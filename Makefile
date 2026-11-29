@@ -88,6 +88,9 @@ manual: $(MANUAL_PDF)
 $(MANUAL_PDF): $(MANUAL_SRC)
 	$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(MANUAL_SRC)
 	$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(MANUAL_SRC)
+	@if grep -q "Rerun to get" manual/manual.log; then \
+		$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(MANUAL_SRC); \
+	fi
 
 src/%.o: src/%.c $(HEADERS)
 	$(CC) $(CFLAGS) -c $< -o $@

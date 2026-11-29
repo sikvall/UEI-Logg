@@ -933,7 +933,7 @@ static int cmd_stat(const char *target_file) {
     printf("\033[1;36m│\033[0m  \033[1mTotalt antal regler:\033[0m        \033[1;32m%7s\033[0m                                           \033[1;36m│\033[0m\n", num_tot);
     if (total_pfx > 0) {
         double avg = (double)sum_pfx_len / (double)total_pfx;
-        char pfx_stat_str[64];
+        char pfx_stat_str[128];
         snprintf(pfx_stat_str, sizeof(pfx_stat_str), "%zu min / %zu max (snitt %.1f tecken)", min_pfx_len, max_pfx_len, avg);
         int pfx_w = utf8_display_width(pfx_stat_str);
         int pad_pfx = 56 - pfx_w;

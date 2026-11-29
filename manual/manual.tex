@@ -136,7 +136,8 @@ make manual
 sudo make install
 sudo make uninstall
 
-# Skapa paket för din Linux-distribution automatiskt i dist/ (deb/rpm/arch/apk/tarball)
+# Skapa paket för din Linux-distribution automatiskt i dist/
+# (deb/rpm/arch/apk/tarball)
 make package
 
 # Specifika paketformat i dist/:
@@ -149,7 +150,8 @@ make dist       # Källkodstarboll (.tar.gz)
 
 # Rensa kompilerade filer, bin/, build/, dist/ och byggda binärer
 make clean
-# Rensa även genererade konfigurationsfiler (config.mk, config.log, config.status)
+# Rensa även genererade konfigurationsfiler
+# (config.mk, config.log, config.status)
 make distclean
 \end{verbatim}
 
@@ -392,7 +394,7 @@ UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv
     \item \textbf{Realtidsförhandsgranskning (Live Preview):} Till höger om inställningslistan visas en interaktiv miniatyr av loggfönstret som omedelbart uppdateras vid varje ändring så att du ser exakt hur färgkombinationerna fungerar i praktiken.
     \item \textbf{Färgpalett:} Bläddra bland 22 noggrant anpassade färger med piltangenterna \texttt{Vänster} och \texttt{Höger}.
     \item \textbf{Ladda förinställd mall (P):} Tryck \texttt{P} för att kopiera färgerna från ett befintligt tema (t.ex.\ Borland, Solarized, Dracula, Militärradio m.fl.) som grund och finjustera sedan detaljerna.
-    \item \textbf{Spara och aktivera:} Bekräfta med \texttt{Enter} eller \texttt{F2}. Profilen sparas i \texttt{\textasciitilde/.ueilogg/station.conf} under parametern \texttt{CUSTOM\_THEME} och aktiveras omedelbart i programmet.
+    \item \textbf{Spara och aktivera:} Bekräfta med \texttt{Enter} eller \texttt{F2}. Profilen sparas i filen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak station.conf} under parametern \texttt{CUSTOM\_THEME} och aktiveras omedelbart i programmet.
 \end{itemize}
 
 \section{Lokal Databas (SQLite3), ADIF och CSV Export}
@@ -406,7 +408,7 @@ All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilo
     \item \textbf{ACID-säkerhet:} Transaktioner och Write-Ahead Logging (WAL) förhindrar korruption vid plötsliga strömavbrott eller krascher.
     \item \textbf{Prestanda i realtid:} Tangenttryckningar (F5/F7 för att ändra hanteringsstatus eller F8 för radering) uppdaterar databasen omedelbart via SQL utan att skriva om tiotusentals rader på disk.
     \item \textbf{Kompakt visning med F6:} Med tangenten \texttt{F6} kan visningen av noteringar i loggraderna snabbt växlas på eller av. När noteringar är avstängda komprimeras tabellen så att varje QSO tar exakt en rad, vilket maximerar antalet synliga kontakter.
-    \item \textbf{Sömlös migrering:} Om standarddatabasen \texttt{\textasciitilde/.ueilogg/qsolog.sq3} saknas men \texttt{\textasciitilde/.ueilogg/qsolog.adi} finns, migreras alla kontakter automatiskt vid första start.
+    \item \textbf{Sömlös migrering:} Om standarddatabasen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} saknas men \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} finns, migreras alla kontakter automatiskt vid första start.
 \end{itemize}
 
 \subsection{Export av loggboken (ADIF och CSV)}
@@ -490,7 +492,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 \texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (\texttt{F7} i inställningar). \\
 \texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning och ADIF import/export. \\
 \texttt{src/settings.c} & Inställningsmodal (F12), databasbyte och konfiguration. \\
-\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/.ueilogg/}. \\
+\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
 \texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
 \texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
 \texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning och regler för DXCC-länder. \\
