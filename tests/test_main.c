@@ -1642,13 +1642,22 @@ static void run_swedish_chars_tests(void) {
         calculate_log_column_layout(89, &l_89);
         calculate_log_column_layout(80, &l_80);
 
-        int num_95_ok = (l_95.show_qso_num == 1 && l_95.col_date == 7 && l_95.col_name == 62);
-        int num_90_ok = (l_90.show_qso_num == 1 && l_90.col_date == 7 && l_90.col_name == 62);
-        int num_89_ok = (l_89.show_qso_num == 0 && l_89.col_date == 2 && l_89.col_name == 57);
-        int num_80_ok = (l_80.show_qso_num == 0 && l_80.col_date == 2 && l_80.col_name == 57);
+        int num_95_ok = (l_95.show_qso_num == 1 && l_95.col_ny == 2 && l_95.col_num == 5 && l_95.col_date == 9 && l_95.w_rst >= 11 && l_95.col_name == l_95.col_rst + l_95.w_rst + 1);
+        int num_90_ok = (l_90.show_qso_num == 1 && l_90.col_ny == 2 && l_90.col_num == 5 && l_90.col_date == 9 && l_90.w_rst >= 11 && l_90.col_name == l_90.col_rst + l_90.w_rst + 1);
+        int num_89_ok = (l_89.show_qso_num == 0 && l_89.col_ny == 2 && l_89.col_date == 5 && l_89.w_rst >= 11 && l_89.col_name == l_89.col_rst + l_89.w_rst + 1);
+        int num_80_ok = (l_80.show_qso_num == 0 && l_80.col_ny == 2 && l_80.col_date == 5 && l_80.w_rst >= 11 && l_80.col_name == l_80.col_rst + l_80.w_rst + 1);
 
         record_result(num_95_ok && num_90_ok && num_89_ok && num_80_ok,
-                      "Kolumn med QSO-nummer visas vid >= 90 kolumner och tas bort vid < 90 kolumner", NULL);
+                      "Ny-kolumn ligger längst till vänster och QSO-nummer visas vid >= 90 kolumner (< 90 döljs)", NULL);
+
+        /* Kontrollera att RST-kolumnen rymmer utökade signalrapporter som 59+10/59+25 (11 tecken) */
+        char rst_ext[32], rst_clipped[32];
+        format_rst_combined("59+10", "59+25", rst_ext, sizeof(rst_ext));
+        utf8_pad_or_clip(rst_clipped, sizeof(rst_clipped), rst_ext, l_95.w_rst, 0);
+        int rst_wide_ok = (l_95.w_rst >= 11 && strcmp(rst_ext, "59+10/59+25") == 0 &&
+                           strncmp(rst_clipped, "59+10/59+25", 11) == 0);
+        record_result(rst_wide_ok,
+                      "RST-kolumnen i Tidigare QSO är minst 11 tecken och rymmer '59+10/59+25' utan trunkering", NULL);
     }
 
     /* 16. load_qsos_from_adif: ignorerar tomma <EOR>, läser sista post utan <EOR> och sorterar kronologiskt */

@@ -64,6 +64,38 @@ static short get_palette_color(int idx) {
     return (COLORS >= 256) ? PALETTE[idx].color_256 : PALETTE[idx].color_8;
 }
 
+static short get_lighter_bg_color(int idx) {
+    if (idx < 0) idx = 0;
+    if (idx >= CUSTOM_PALETTE_SIZE) idx = CUSTOM_PALETTE_SIZE - 1;
+    if (COLORS < 256) return PALETTE[idx].color_8;
+
+    static const short LIGHTER_256[CUSTOM_PALETTE_SIZE] = {
+        235, /* 0:  Svart -> mörk kolgrå */
+        254, /* 1:  Kritvit -> mjuk vit */
+        253, /* 2:  Ljusgrå -> ljusare grå */
+        238, /* 3:  Mörkgrå -> något ljusare grå */
+        18,  /* 4:  Marinblå (Mörk, 17) -> något ljusare marinblå (18) */
+        25,  /* 5:  Havsblå (24) -> något ljusare havsblå (25) */
+        39,  /* 6:  Klarblå (33) -> ljusare blå (39) */
+        153, /* 7:  Ljusblå (117) -> isblå (153) */
+        44,  /* 8:  Cyan (37) -> ljusare cyan (44) */
+        123, /* 9:  Elcyan (87) -> ljusare neoncyan (123) */
+        120, /* 10: Fosforgrön (84) -> ljusare grön (120) */
+        35,  /* 11: Skogsgrön (29) -> ljusare skogsgrön (35) */
+        143, /* 12: Fältgrön (107) -> ljusare oliv (143) */
+        214, /* 13: Bärnsten (178) -> ljusare guld (214) */
+        228, /* 14: Solgul (221) -> ljusare gul (228) */
+        214, /* 15: Orange (208) -> ljusare orange (214) */
+        174, /* 16: Tegelröd (167) -> ljusare röd (174) */
+        203, /* 17: Klar röd (196) -> ljusare röd (203) */
+        218, /* 18: Korallrosa (212) -> ljusare rosa (218) */
+        147, /* 19: Neonlila (141) -> ljusare lila (147) */
+        140, /* 20: Plommon (134) -> ljusare plommon (140) */
+        237  /* 21: Vintage Brun (235) -> något ljusare mörkbrun/grå (237) */
+    };
+    return LIGHTER_256[idx];
+}
+
 const char *custom_theme_get_color_name(int color_idx) {
     if (color_idx < 0 || color_idx >= CUSTOM_PALETTE_SIZE) return "Okänd";
     return PALETTE[color_idx].name;
@@ -188,6 +220,7 @@ void apply_custom_theme_pairs(const CustomTheme *ct) {
     start_color();
 
     short c_bg_main       = get_palette_color(ct->bg_main);
+    short c_bg_new        = get_lighter_bg_color(ct->bg_main);
     short c_fg_text       = get_palette_color(ct->fg_text);
     short c_border        = get_palette_color(ct->border);
     short c_border_active = get_palette_color(ct->border_active);
@@ -219,13 +252,14 @@ void apply_custom_theme_pairs(const CustomTheme *ct) {
     init_pair(CP_EDIT_BADGE,       c_fg_text,       accent_mag);
     init_pair(CP_TABLE_HEADER,     c_title,         c_bg_main);
     init_pair(CP_LOG_ROW,          c_fg_text,       c_bg_main);
+    init_pair(CP_LOG_ROW_NEW,      c_fg_text,       c_bg_new);
     init_pair(CP_LOG_SELECTED,     c_sel_fg,        c_sel_bg);
     init_pair(CP_LOG_MARKED,       c_fg_text,       accent_mag);
     init_pair(CP_FKEY_NUM,         c_topbar_bg,     c_border);
     init_pair(CP_FKEY_LABEL,       c_fg_text,       c_bg_main);
     init_pair(CP_STATUS_OK,        c_status_ok,     c_bg_main);
     init_pair(CP_STATUS_WARN,      c_fg_text,       c_status_warn);
-    init_pair(CP_FLAG_NEW,         c_status_warn,   c_bg_main);
+    init_pair(CP_FLAG_NEW,         c_status_warn,   c_bg_new);
     init_pair(CP_FLAG_HANDLED,     c_status_ok,     c_bg_main);
     init_pair(CP_FLAG_NEW_SEL,     c_status_warn,   c_sel_bg);
     init_pair(CP_FLAG_HANDLED_SEL, c_status_ok,     c_sel_bg);

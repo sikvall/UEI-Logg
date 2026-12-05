@@ -32,6 +32,7 @@ enum {
     CP_EDIT_BADGE,
     CP_TABLE_HEADER,
     CP_LOG_ROW,
+    CP_LOG_ROW_NEW,
     CP_LOG_SELECTED,
     CP_LOG_MARKED,
     CP_FKEY_NUM,
@@ -103,6 +104,8 @@ int get_avail_log_rows(const StationSettings *st);
  */
 typedef struct {
     int show_qso_num; /**< 1 om QSO-nummerkolumn (#) visas (COLS >= 90), 0 om den döljs (COLS < 90) */
+    int col_ny;       /**< X-position för Ny/Hanterad-kolumnen (längst till vänster) */
+    int col_num;      /**< X-position för QSO-nummer (#) när show_qso_num == 1 */
     int col_date;     /**< X-position för datum (YYMMDD) */
     int col_time;     /**< X-position för tid (HHMM) */
     int col_call;     /**< X-position för anropssignal */
@@ -110,6 +113,7 @@ typedef struct {
     int col_band;     /**< X-position för band */
     int col_mode;     /**< X-position för mode */
     int col_rst;      /**< X-position för RST */
+    int w_rst;        /**< Bredd för RST-kolumn (minst 11 tecken för t.ex. 59+10/59+25) */
     int col_name;     /**< X-position för Namn */
     int w_name;       /**< Bredd för Namn-kolumn */
     int col_qth;      /**< X-position för QTH */

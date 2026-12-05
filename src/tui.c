@@ -143,7 +143,8 @@ void apply_color_theme(int theme_idx) {
             break;
         }
 
-        case 1: /* 2. Turbo Pascal / MC Default (Klassisk blå bakgrund) */
+        case 1: { /* 2. Turbo Pascal / MC Default (Klassisk blå bakgrund) */
+            short bg_new = (COLORS >= 256) ? 25 : COLOR_BLUE;
             init_pair(CP_MAIN_BG,        COLOR_YELLOW, COLOR_BLUE);
             init_pair(CP_TOPBAR,         COLOR_BLACK,  COLOR_WHITE);
             init_pair(CP_TOPBAR_ACCENT,  COLOR_RED,    COLOR_WHITE);
@@ -158,13 +159,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_LOG_ROW,        COLOR_CYAN,   COLOR_BLUE);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_CYAN,   bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_BLACK,  COLOR_CYAN);
             init_pair(CP_LOG_MARKED,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_FKEY_NUM,       COLOR_WHITE,  COLOR_BLACK);
             init_pair(CP_FKEY_LABEL,     COLOR_BLACK,  COLOR_CYAN);
             init_pair(CP_STATUS_OK,      COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_STATUS_WARN,    COLOR_YELLOW, COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    COLOR_BLUE);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_BLUE);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_CYAN);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_GREEN,  COLOR_CYAN);
@@ -176,8 +178,10 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_BLUE);
             init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_BLUE);
             break;
+        }
 
-        case 2: /* 3. MC Darkfar (Svart bakgrund med blå accenter och gråa ramar) */
+        case 2: { /* 3. MC Darkfar (Svart bakgrund med blå accenter och gråa ramar) */
+            short bg_new = (COLORS >= 256) ? 235 : COLOR_BLACK;
             init_pair(CP_MAIN_BG,        COLOR_WHITE,  COLOR_BLACK);
             init_pair(CP_TOPBAR,         COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_TOPBAR_ACCENT,  COLOR_YELLOW, COLOR_BLUE);
@@ -192,13 +196,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_BLUE,   COLOR_BLACK);
             init_pair(CP_LOG_ROW,        COLOR_WHITE,  COLOR_BLACK);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_WHITE,  bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_LOG_MARKED,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_FKEY_NUM,       COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_FKEY_LABEL,     COLOR_BLACK,  COLOR_CYAN);
             init_pair(CP_STATUS_OK,      COLOR_CYAN,   COLOR_BLACK);
             init_pair(CP_STATUS_WARN,    COLOR_WHITE,  COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    COLOR_BLACK);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_BLACK);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_BLUE);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_GREEN,  COLOR_BLUE);
@@ -210,8 +215,10 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_BLACK);
             init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_BLACK);
             break;
+        }
 
-        case 3: /* 4. MC Gotar (Svart bakgrund med gula detaljer och gråa ramar) */
+        case 3: { /* 4. MC Gotar (Svart bakgrund med gula detaljer och gråa ramar) */
+            short bg_new = (COLORS >= 256) ? 235 : COLOR_BLACK;
             init_pair(CP_MAIN_BG,        COLOR_YELLOW, COLOR_BLACK);
             init_pair(CP_TOPBAR,         COLOR_BLACK,  COLOR_YELLOW);
             init_pair(CP_TOPBAR_ACCENT,  COLOR_RED,    COLOR_YELLOW);
@@ -226,13 +233,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_WHITE,  COLOR_BLACK);
             init_pair(CP_LOG_ROW,        COLOR_YELLOW, COLOR_BLACK);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_YELLOW, bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_BLACK,  COLOR_YELLOW);
             init_pair(CP_LOG_MARKED,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_FKEY_NUM,       COLOR_BLACK,  COLOR_WHITE);
             init_pair(CP_FKEY_LABEL,     COLOR_BLACK,  COLOR_YELLOW);
             init_pair(CP_STATUS_OK,      COLOR_YELLOW, COLOR_BLACK);
             init_pair(CP_STATUS_WARN,    COLOR_WHITE,  COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    COLOR_BLACK);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_BLACK);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_YELLOW);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_BLACK,  COLOR_YELLOW);
@@ -244,8 +252,10 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_BLACK);
             init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_BLACK);
             break;
+        }
 
-        case 4: /* 5. MC Sand / Gray (Ljusgrå/vit bakgrund med blå och svarta accenter) */
+        case 4: { /* 5. MC Sand / Gray (Ljusgrå/vit bakgrund med blå och svarta accenter) */
+            short bg_new = (COLORS >= 256) ? 255 : COLOR_WHITE;
             init_pair(CP_MAIN_BG,        COLOR_BLACK,  COLOR_WHITE);
             init_pair(CP_TOPBAR,         COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_TOPBAR_ACCENT,  COLOR_YELLOW, COLOR_BLUE);
@@ -260,13 +270,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_BLUE,   COLOR_WHITE);
             init_pair(CP_LOG_ROW,        COLOR_BLACK,  COLOR_WHITE);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_BLACK,  bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_LOG_MARKED,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_FKEY_NUM,       COLOR_YELLOW, COLOR_BLUE);
             init_pair(CP_FKEY_LABEL,     COLOR_WHITE,  COLOR_CYAN);
             init_pair(CP_STATUS_OK,      COLOR_BLUE,   COLOR_WHITE);
             init_pair(CP_STATUS_WARN,    COLOR_WHITE,  COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    COLOR_WHITE);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_WHITE);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_BLUE);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_GREEN,  COLOR_BLUE);
@@ -278,8 +289,10 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_WHITE);
             init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_WHITE);
             break;
+        }
 
-        case 5: /* 6. MC Matrix (Klassisk fosforgrön terminalskärm på svart bakgrund) */
+        case 5: { /* 6. MC Matrix (Klassisk fosforgrön terminalskärm på svart bakgrund) */
+            short bg_new = (COLORS >= 256) ? 235 : COLOR_BLACK;
             init_pair(CP_MAIN_BG,        COLOR_GREEN,  COLOR_BLACK);
             init_pair(CP_TOPBAR,         COLOR_BLACK,  COLOR_GREEN);
             init_pair(CP_TOPBAR_ACCENT,  COLOR_YELLOW, COLOR_BLACK);
@@ -294,13 +307,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_WHITE,  COLOR_BLACK);
             init_pair(CP_LOG_ROW,        COLOR_GREEN,  COLOR_BLACK);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_GREEN,  bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_BLACK,  COLOR_GREEN);
             init_pair(CP_LOG_MARKED,     COLOR_BLACK,  COLOR_GREEN);
             init_pair(CP_FKEY_NUM,       COLOR_GREEN,  COLOR_BLACK);
             init_pair(CP_FKEY_LABEL,     COLOR_BLACK,  COLOR_GREEN);
             init_pair(CP_STATUS_OK,      COLOR_WHITE,  COLOR_BLACK);
             init_pair(CP_STATUS_WARN,    COLOR_WHITE,  COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    COLOR_BLACK);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_BLACK);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_GREEN);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_BLACK,  COLOR_GREEN);
@@ -312,9 +326,11 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_BLACK);
             init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_BLACK);
             break;
+        }
 
         case 6: { /* 7. Ljust färgschema (Ljusgrå bakgrund, svart text, orange ramar, blå highlights) */
             short bg_gray   = (COLORS >= 256) ? 252 : COLOR_WHITE;
+            short bg_new    = (COLORS >= 256) ? 255 : COLOR_WHITE;
             short fg_orange = (COLORS >= 256) ? 208 : COLOR_RED;
             init_pair(CP_MAIN_BG,        COLOR_BLACK,  bg_gray);
             init_pair(CP_TOPBAR,         COLOR_WHITE,  COLOR_BLUE);
@@ -330,13 +346,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
             init_pair(CP_TABLE_HEADER,   COLOR_BLUE,   bg_gray);
             init_pair(CP_LOG_ROW,        COLOR_BLACK,  bg_gray);
+            init_pair(CP_LOG_ROW_NEW,    COLOR_BLACK,  bg_new);
             init_pair(CP_LOG_SELECTED,   COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_LOG_MARKED,     COLOR_WHITE,  fg_orange);
             init_pair(CP_FKEY_NUM,       COLOR_WHITE,  fg_orange);
             init_pair(CP_FKEY_LABEL,     COLOR_WHITE,  COLOR_BLUE);
             init_pair(CP_STATUS_OK,      COLOR_BLUE,   bg_gray);
             init_pair(CP_STATUS_WARN,    COLOR_WHITE,  COLOR_RED);
-            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_gray);
+            init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
             init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  bg_gray);
             init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_BLUE);
             init_pair(CP_FLAG_HANDLED_SEL, COLOR_GREEN,  COLOR_BLUE);
@@ -355,6 +372,7 @@ void apply_color_theme(int theme_idx) {
             short col_mid   = (COLORS >= 256) ? 246 : COLOR_WHITE;
             short col_dark  = (COLORS >= 256) ? 238 : COLOR_BLACK;
             short col_bg    = (COLORS >= 256) ? 233 : COLOR_BLACK;
+            short col_new   = (COLORS >= 256) ? 236 : COLOR_BLACK;
 
             init_pair(CP_MAIN_BG,        col_light,    col_bg);
             init_pair(CP_TOPBAR,         col_bg,       col_light);
@@ -370,13 +388,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     col_light,    col_dark);
             init_pair(CP_TABLE_HEADER,   col_light,    col_bg);
             init_pair(CP_LOG_ROW,        col_light,    col_bg);
+            init_pair(CP_LOG_ROW_NEW,    col_light,    col_new);
             init_pair(CP_LOG_SELECTED,   col_bg,       col_light);
             init_pair(CP_LOG_MARKED,     col_light,    col_dark);
             init_pair(CP_FKEY_NUM,       col_bg,       col_mid);
             init_pair(CP_FKEY_LABEL,     col_bg,       col_light);
             init_pair(CP_STATUS_OK,      col_light,    col_bg);
             init_pair(CP_STATUS_WARN,    col_bg,       col_light);
-            init_pair(CP_FLAG_NEW,         col_light,    col_bg);
+            init_pair(CP_FLAG_NEW,         col_light,    col_new);
             init_pair(CP_FLAG_HANDLED,     col_mid,      col_bg);
             init_pair(CP_FLAG_NEW_SEL,     col_bg,       col_light);
             init_pair(CP_FLAG_HANDLED_SEL, col_dark,     col_light);
@@ -395,6 +414,7 @@ void apply_color_theme(int theme_idx) {
             short amb_mid    = (COLORS >= 256) ? 166 : COLOR_YELLOW; /* Djup bärnstens-orange (#d75f00) */
             short amb_dark   = (COLORS >= 256) ? 130 : COLOR_RED;    /* Mörk bärnsten (#af5f00) */
             short amb_bg     = COLOR_BLACK;
+            short amb_new    = (COLORS >= 256) ? 235 : COLOR_BLACK;
 
             init_pair(CP_MAIN_BG,        amb_bright,   amb_bg);
             init_pair(CP_TOPBAR,         amb_bg,       amb_bright);
@@ -410,13 +430,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     amb_bright,   amb_dark);
             init_pair(CP_TABLE_HEADER,   amb_bright,   amb_bg);
             init_pair(CP_LOG_ROW,        amb_bright,   amb_bg);
+            init_pair(CP_LOG_ROW_NEW,    amb_bright,   amb_new);
             init_pair(CP_LOG_SELECTED,   amb_bg,       amb_bright);
             init_pair(CP_LOG_MARKED,     amb_bg,       amb_mid);
             init_pair(CP_FKEY_NUM,       amb_bg,       amb_dark);
             init_pair(CP_FKEY_LABEL,     amb_bg,       amb_bright);
             init_pair(CP_STATUS_OK,      amb_bright,   amb_bg);
             init_pair(CP_STATUS_WARN,    amb_bg,       amb_bright);
-            init_pair(CP_FLAG_NEW,         amb_bright,   amb_bg);
+            init_pair(CP_FLAG_NEW,         amb_bright,   amb_new);
             init_pair(CP_FLAG_HANDLED,     amb_mid,      amb_bg);
             init_pair(CP_FLAG_NEW_SEL,     amb_bg,       amb_bright);
             init_pair(CP_FLAG_HANDLED_SEL, amb_mid,      amb_bright);
@@ -432,6 +453,7 @@ void apply_color_theme(int theme_idx) {
 
         case 9: { /* 10. Arktisk Natt (Nord Frost - Dämpad skifferblå polarnatt med isblå frost och norrsken) */
             short bg_nord       = (COLORS >= 256) ? 236 : COLOR_BLACK;
+            short bg_nord_new   = (COLORS >= 256) ? 238 : COLOR_BLACK;
             short fg_snow       = (COLORS >= 256) ? 254 : COLOR_WHITE;
             short fg_frost      = (COLORS >= 256) ? 117 : COLOR_CYAN;
             short fg_ice        = (COLORS >= 256) ? 153 : COLOR_CYAN;
@@ -456,13 +478,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_snow,       fg_aurora_pur);
             init_pair(CP_TABLE_HEADER,   fg_frost,      bg_nord);
             init_pair(CP_LOG_ROW,        fg_snow,       bg_nord);
+            init_pair(CP_LOG_ROW_NEW,    fg_snow,       bg_nord_new);
             init_pair(CP_LOG_SELECTED,   bg_nord,       sel_bg);
             init_pair(CP_LOG_MARKED,     fg_snow,       fg_aurora_pur);
             init_pair(CP_FKEY_NUM,       bg_nord,       fg_frost);
             init_pair(CP_FKEY_LABEL,     fg_snow,       bg_nord);
             init_pair(CP_STATUS_OK,      fg_frost,      bg_nord);
             init_pair(CP_STATUS_WARN,    fg_snow,       fg_aurora_red);
-            init_pair(CP_FLAG_NEW,         fg_aurora_red, bg_nord);
+            init_pair(CP_FLAG_NEW,         fg_aurora_red, bg_nord_new);
             init_pair(CP_FLAG_HANDLED,     fg_aurora_grn, bg_nord);
             init_pair(CP_FLAG_NEW_SEL,     fg_aurora_red, sel_bg);
             init_pair(CP_FLAG_HANDLED_SEL, bg_nord,       sel_bg);
@@ -477,7 +500,8 @@ void apply_color_theme(int theme_idx) {
         }
 
         case 10: { /* 11. Field Day (Vintage Radio / Gruvbox - Varm mörkbrun bas, bärnsten och analog stationskänsla) */
-            short bg_vintage   = (COLORS >= 256) ? 235 : COLOR_BLACK;
+            short bg_vintage     = (COLORS >= 256) ? 235 : COLOR_BLACK;
+            short bg_vintage_new = (COLORS >= 256) ? 237 : COLOR_BLACK;
             short fg_cream     = (COLORS >= 256) ? 229 : COLOR_WHITE;
             short fg_amber     = (COLORS >= 256) ? 214 : COLOR_YELLOW;
             short fg_bronze    = (COLORS >= 256) ? 137 : COLOR_YELLOW;
@@ -501,13 +525,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_cream,     fg_mauve);
             init_pair(CP_TABLE_HEADER,   fg_amber,     bg_vintage);
             init_pair(CP_LOG_ROW,        fg_cream,     bg_vintage);
+            init_pair(CP_LOG_ROW_NEW,    fg_cream,     bg_vintage_new);
             init_pair(CP_LOG_SELECTED,   bg_vintage,   sel_bg);
             init_pair(CP_LOG_MARKED,     fg_cream,     fg_mauve);
             init_pair(CP_FKEY_NUM,       bg_vintage,   fg_bronze);
             init_pair(CP_FKEY_LABEL,     fg_cream,     bg_vintage);
             init_pair(CP_STATUS_OK,      fg_amber,     bg_vintage);
             init_pair(CP_STATUS_WARN,    fg_cream,     fg_brick_red);
-            init_pair(CP_FLAG_NEW,         fg_brick_red, bg_vintage);
+            init_pair(CP_FLAG_NEW,         fg_brick_red, bg_vintage_new);
             init_pair(CP_FLAG_HANDLED,     fg_sage,      bg_vintage);
             init_pair(CP_FLAG_NEW_SEL,     fg_brick_red, sel_bg);
             init_pair(CP_FLAG_HANDLED_SEL, bg_vintage,   sel_bg);
@@ -523,6 +548,7 @@ void apply_color_theme(int theme_idx) {
 
         case 11: { /* 12. Mörkerläge (Crimson Night - Skonsamt röd-svart tema för nattpass utan att störa mörkerseendet) */
             short bg_night     = (COLORS >= 256) ? 232 : COLOR_BLACK;
+            short bg_night_new = (COLORS >= 256) ? 235 : COLOR_BLACK;
             short fg_bright    = (COLORS >= 256) ? 196 : COLOR_RED;
             short fg_light_red = (COLORS >= 256) ? 203 : COLOR_RED;
             short fg_mid_red   = (COLORS >= 256) ? 160 : COLOR_RED;
@@ -542,13 +568,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_bright,    fg_dim_red);
             init_pair(CP_TABLE_HEADER,   fg_bright,    bg_night);
             init_pair(CP_LOG_ROW,        fg_light_red, bg_night);
+            init_pair(CP_LOG_ROW_NEW,    fg_light_red, bg_night_new);
             init_pair(CP_LOG_SELECTED,   bg_night,     fg_mid_red);
             init_pair(CP_LOG_MARKED,     fg_bright,    fg_dim_red);
             init_pair(CP_FKEY_NUM,       bg_night,     fg_dim_red);
             init_pair(CP_FKEY_LABEL,     fg_light_red, bg_night);
             init_pair(CP_STATUS_OK,      fg_bright,    bg_night);
             init_pair(CP_STATUS_WARN,    bg_night,     fg_bright);
-            init_pair(CP_FLAG_NEW,         fg_bright,    bg_night);
+            init_pair(CP_FLAG_NEW,         fg_bright,    bg_night_new);
             init_pair(CP_FLAG_HANDLED,     fg_dim_red,   bg_night);
             init_pair(CP_FLAG_NEW_SEL,     fg_bright,    fg_mid_red);
             init_pair(CP_FLAG_HANDLED_SEL, bg_night,     fg_mid_red);
@@ -564,6 +591,7 @@ void apply_color_theme(int theme_idx) {
 
         case 12: { /* 13. Solarized Dark (Djuphav - Ethan Schoonovers vetenskapligt balanserade mörkblå marinpalett) */
             short bg_sol     = (COLORS >= 256) ? 234 : COLOR_BLACK;
+            short bg_sol_new = (COLORS >= 256) ? 236 : COLOR_BLACK;
             short fg_base0   = (COLORS >= 256) ? 250 : COLOR_WHITE;
             short fg_base1   = (COLORS >= 256) ? 254 : COLOR_WHITE;
             short fg_base01  = (COLORS >= 256) ? 241 : COLOR_CYAN;
@@ -590,13 +618,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_base1,     fg_magenta);
             init_pair(CP_TABLE_HEADER,   fg_cyan,      bg_sol);
             init_pair(CP_LOG_ROW,        fg_base0,     bg_sol);
+            init_pair(CP_LOG_ROW_NEW,    fg_base0,     bg_sol_new);
             init_pair(CP_LOG_SELECTED,   fg_base1,     sel_bg);
             init_pair(CP_LOG_MARKED,     fg_base1,     fg_magenta);
             init_pair(CP_FKEY_NUM,       bg_sol,       fg_base01);
             init_pair(CP_FKEY_LABEL,     fg_base0,     bg_sol);
             init_pair(CP_STATUS_OK,      fg_cyan,      bg_sol);
             init_pair(CP_STATUS_WARN,    fg_base1,     fg_red);
-            init_pair(CP_FLAG_NEW,         fg_red,       bg_sol);
+            init_pair(CP_FLAG_NEW,         fg_red,       bg_sol_new);
             init_pair(CP_FLAG_HANDLED,     fg_green,     bg_sol);
             init_pair(CP_FLAG_NEW_SEL,     fg_red,       sel_bg);
             init_pair(CP_FLAG_HANDLED_SEL, fg_green,     sel_bg);
@@ -612,6 +641,7 @@ void apply_color_theme(int theme_idx) {
 
         case 13: { /* 14. Dracula (Neon Skymning - Modern mörk violett palett med neonlila, cyan och rosa accenter) */
             short bg_drac        = (COLORS >= 256) ? 236 : COLOR_BLACK;
+            short bg_drac_new    = (COLORS >= 256) ? 238 : COLOR_BLACK;
             short fg_drac_fg     = (COLORS >= 256) ? 255 : COLOR_WHITE;
             short fg_drac_purple = (COLORS >= 256) ? 141 : COLOR_MAGENTA;
             short fg_drac_cyan   = (COLORS >= 256) ? 117 : COLOR_CYAN;
@@ -637,13 +667,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_drac_fg,     fg_drac_pink);
             init_pair(CP_TABLE_HEADER,   fg_drac_purple, bg_drac);
             init_pair(CP_LOG_ROW,        fg_drac_fg,     bg_drac);
+            init_pair(CP_LOG_ROW_NEW,    fg_drac_fg,     bg_drac_new);
             init_pair(CP_LOG_SELECTED,   fg_drac_fg,     sel_drac_bg);
             init_pair(CP_LOG_MARKED,     fg_drac_fg,     fg_drac_pink);
             init_pair(CP_FKEY_NUM,       bg_drac,        fg_drac_purple);
             init_pair(CP_FKEY_LABEL,     fg_drac_fg,     bg_drac);
             init_pair(CP_STATUS_OK,      fg_drac_cyan,   bg_drac);
             init_pair(CP_STATUS_WARN,    fg_drac_fg,     fg_drac_red);
-            init_pair(CP_FLAG_NEW,         fg_drac_red,    bg_drac);
+            init_pair(CP_FLAG_NEW,         fg_drac_red,    bg_drac_new);
             init_pair(CP_FLAG_HANDLED,     fg_drac_green,  bg_drac);
             init_pair(CP_FLAG_NEW_SEL,     fg_drac_red,    sel_drac_bg);
             init_pair(CP_FLAG_HANDLED_SEL, fg_drac_green,  sel_drac_bg);
@@ -659,6 +690,7 @@ void apply_color_theme(int theme_idx) {
 
         case 14: { /* 15. Militärradio (Fältgrön - Taktisk olivdrab bas, khaki duktext och mässingsdetaljer) */
             short bg_tac     = (COLORS >= 256) ? 234 : COLOR_BLACK;
+            short bg_tac_new = (COLORS >= 256) ? 236 : COLOR_BLACK;
             short fg_khaki   = (COLORS >= 256) ? 187 : COLOR_WHITE;
             short fg_olive   = (COLORS >= 256) ? 107 : COLOR_GREEN;
             short fg_camo    = (COLORS >= 256) ? 65  : COLOR_GREEN;
@@ -682,13 +714,14 @@ void apply_color_theme(int theme_idx) {
             init_pair(CP_EDIT_BADGE,     fg_khaki,     fg_sig_orn);
             init_pair(CP_TABLE_HEADER,   fg_brass,     bg_tac);
             init_pair(CP_LOG_ROW,        fg_khaki,     bg_tac);
+            init_pair(CP_LOG_ROW_NEW,    fg_khaki,     bg_tac_new);
             init_pair(CP_LOG_SELECTED,   fg_brass,     sel_tac_bg);
             init_pair(CP_LOG_MARKED,     fg_khaki,     fg_sig_orn);
             init_pair(CP_FKEY_NUM,       bg_tac,       fg_olive);
             init_pair(CP_FKEY_LABEL,     fg_khaki,     bg_tac);
             init_pair(CP_STATUS_OK,      fg_brass,     bg_tac);
             init_pair(CP_STATUS_WARN,    fg_khaki,     fg_haz_red);
-            init_pair(CP_FLAG_NEW,         fg_haz_red,   bg_tac);
+            init_pair(CP_FLAG_NEW,         fg_haz_red,   bg_tac_new);
             init_pair(CP_FLAG_HANDLED,     fg_olive,     bg_tac);
             init_pair(CP_FLAG_NEW_SEL,     fg_haz_red,   sel_tac_bg);
             init_pair(CP_FLAG_HANDLED_SEL, fg_khaki,     sel_tac_bg);
@@ -1250,8 +1283,9 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout) {
 
     layout->show_qso_num = (total_cols >= 90) ? 1 : 0;
 
-    int max_col = total_cols - 5;
+    int max_col = total_cols - 3;
 
+    const int base_rst  = 11; /* Utökade signalrapporter (t.ex. '59+10/59+25') */
     const int base_name = 14;
     const int base_qth  = 13;
     const int min_qth   = 10;
@@ -1261,24 +1295,29 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout) {
     const int base_loc  = 8;
     const int base_dxcc = 16;
 
+    layout->w_rst = base_rst;
+    layout->col_ny = 2;
+
     if (layout->show_qso_num) {
-        layout->col_date = 7;
-        layout->col_time = 14;
-        layout->col_call = 19;
-        layout->col_freq = 30;
-        layout->col_band = 39;
-        layout->col_mode = 46;
-        layout->col_rst  = 51;
-        layout->col_name = 62;
+        layout->col_num  = 5;
+        layout->col_date = 9;
+        layout->col_time = 16;
+        layout->col_call = 21;
+        layout->col_freq = 32;
+        layout->col_band = 41;
+        layout->col_mode = 48;
+        layout->col_rst  = 53;
+        layout->col_name = layout->col_rst + layout->w_rst + 1;
     } else {
-        layout->col_date = 2;
-        layout->col_time = 9;
-        layout->col_call = 14;
-        layout->col_freq = 25;
-        layout->col_band = 34;
-        layout->col_mode = 41;
-        layout->col_rst  = 46;
-        layout->col_name = 57;
+        layout->col_num  = 0;
+        layout->col_date = 5;
+        layout->col_time = 12;
+        layout->col_call = 17;
+        layout->col_freq = 28;
+        layout->col_band = 37;
+        layout->col_mode = 44;
+        layout->col_rst  = 49;
+        layout->col_name = layout->col_rst + layout->w_rst + 1;
     }
 
     int col_name = layout->col_name;
@@ -1689,11 +1728,11 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
     draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (focus_mode == FOCUS_LOG));
 
     /* Kolumnrubriker och dynamisk layout */
-    int col_ny = main_x + main_w - 4;
-
     LogColumnLayout layout;
     calculate_log_column_layout(main_w, &layout);
 
+    layout.col_ny   += main_x;
+    if (layout.show_qso_num) layout.col_num += main_x;
     layout.col_date += main_x;
     layout.col_time += main_x;
     layout.col_call += main_x;
@@ -1708,10 +1747,16 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
     if (layout.w_loc > 0)  layout.col_loc += main_x;
     if (layout.w_dxcc > 0) layout.col_dxcc += main_x;
 
+    int rst_draw_w = layout.w_rst;
+    int max_rst_w = (main_x + main_w - 2) - layout.col_rst + 1;
+    if (rst_draw_w > max_rst_w) rst_draw_w = max_rst_w;
+    if (rst_draw_w < 0) rst_draw_w = 0;
+
     attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
     mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
+    mvprintw(log_top + 1, layout.col_ny, "Ny");
     if (layout.show_qso_num) {
-        mvprintw(log_top + 1, main_x + 2, "   #");
+        mvprintw(log_top + 1, layout.col_num, "  #");
     }
     mvprintw(log_top + 1, layout.col_date, "YYMMDD");
     mvprintw(log_top + 1, layout.col_time, "HHMM");
@@ -1719,7 +1764,9 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
     mvprintw(log_top + 1, layout.col_freq, "%8s", "Frekv");
     mvprintw(log_top + 1, layout.col_band, "%6s", "Band");
     mvprintw(log_top + 1, layout.col_mode, "Mode");
-    mvprintw(log_top + 1, layout.col_rst,  "%-10s", "RST");
+    if (rst_draw_w > 0) {
+        mvprintw(log_top + 1, layout.col_rst, "%-*.*s", rst_draw_w, rst_draw_w, "RST");
+    }
 
     char h_buf[64];
     if (layout.w_name > 0) {
@@ -1747,7 +1794,6 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
         mvprintw(log_top + 1, layout.col_dxcc, "%s", h_buf);
     }
 
-    mvprintw(log_top + 1, col_ny, "Ny");
     attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 
     /* Bygg lista av filtrerade index */
@@ -1806,7 +1852,7 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
             if (item->color == LOG_COLOR_GREEN)       row_color = CP_LOG_GREEN;
             else if (item->color == LOG_COLOR_YELLOW) row_color = CP_LOG_YELLOW;
             else if (item->color == LOG_COLOR_RED)    row_color = CP_LOG_RED;
-            else row_color = CP_LOG_ROW;
+            else row_color = item->handled ? CP_LOG_ROW : CP_LOG_ROW_NEW;
         }
         int row_attr  = (is_selected || is_marked || item->color != LOG_COLOR_NORMAL) ? A_BOLD : 0;
 
@@ -1814,10 +1860,9 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
         mvhline(row_y, main_x + 1, ' ', main_w - 2);
 
         char mark_char = is_marked ? '*' : (is_selected ? '>' : ' ');
+        mvprintw(row_y, main_x + 1, "%c", mark_char);
         if (layout.show_qso_num) {
-            mvprintw(row_y, main_x + 2, "%c%3d", mark_char, actual_idx + 1);
-        } else {
-            mvprintw(row_y, main_x + 1, "%c", mark_char);
+            mvprintw(row_y, layout.col_num, "%3d", actual_idx + 1);
         }
 
         char d_str[16];
@@ -1840,10 +1885,12 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
         mvprintw(row_y, layout.col_mode, "%-4s", item->mode);
 
         char rst_str[32];
-        format_rst_combined(item->rst_sent, item->rst_rcvd, rst_str, sizeof(rst_str));
-        mvprintw(row_y, layout.col_rst, "%-10.10s", rst_str);
-
         char cell_buf[128];
+        if (rst_draw_w > 0) {
+            format_rst_combined(item->rst_sent, item->rst_rcvd, rst_str, sizeof(rst_str));
+            utf8_pad_or_clip(cell_buf, sizeof(cell_buf), rst_str, rst_draw_w, 0);
+            mvprintw(row_y, layout.col_rst, "%s", cell_buf);
+        }
         if (layout.w_name > 0) {
             utf8_pad_or_clip(cell_buf, sizeof(cell_buf), item->name, layout.w_name, 0);
             mvprintw(row_y, layout.col_name, "%s", cell_buf);
@@ -1893,12 +1940,12 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
         }
 
         attron(COLOR_PAIR(flag_color) | A_BOLD);
-        mvprintw(row_y, col_ny, item->handled ? " ✓ " : " ✗ ");
+        mvprintw(row_y, layout.col_ny, item->handled ? " ✓" : " ✗");
         attroff(COLOR_PAIR(flag_color) | A_BOLD);
 
         if (is_selected) {
             *cur_y = row_y;
-            *cur_x = layout.show_qso_num ? (main_x + 2) : (main_x + 1);
+            *cur_x = main_x + 1;
         }
 
         cur_screen_row++;
@@ -1909,7 +1956,7 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
             attron(COLOR_PAIR(row_color) | row_attr);
             mvhline(note_y, main_x + 1, ' ', main_w - 2);
 
-            int note_col = layout.show_qso_num ? (main_x + 7) : layout.col_date;
+            int note_col = layout.col_date;
             int max_note_w = main_w - (note_col - main_x + 12);
             if (max_note_w < 5) max_note_w = 5;
 
@@ -1920,7 +1967,7 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
                 note_buf[--nlen] = '\0';
             }
 
-            if (is_selected || is_marked || item->color != LOG_COLOR_NORMAL) {
+            if (is_selected || is_marked || item->color != LOG_COLOR_NORMAL || !item->handled) {
                 mvprintw(note_y, note_col, "Notering: %s", note_buf);
                 attroff(COLOR_PAIR(row_color) | row_attr);
             } else {
