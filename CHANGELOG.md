@@ -5,6 +5,16 @@ Formatet baseras på [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/) oc
 
 ---
 
+## [1.1.1] - 2026-12-05
+
+### Ändrat
+- **Utvidgad RST-kolumn i Tidigare QSO**: RST-kolumnen är nu 11 tecken bred så att utökade signalrapporter som `59+10/59+25` visas utan trunkering.
+- **Ny/Hanterad-markering längst till vänster**: Flyttade `Ny`-kolumnen (`✓`/`✗`) till första kolumnen till vänster om QSO-numreringen (`#`) i Tidigare QSO och frigjorde motsvarande utrymme på högerkanten.
+- **Tydligare markering av nya QSO**: Nya/ohanterade QSO (`handled == 0`) har nu en diskret ljusare bakgrundsfärg i logglistan (inkl. statusmarkör och eventuell noteringsrad) i samtliga 16 färgteman.
+- Höjt versionsnummer till `1.1.1`.
+
+---
+
 ## [1.1.0] - 2026-11-25
 
 ### Tillagt
