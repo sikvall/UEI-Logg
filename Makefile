@@ -46,6 +46,8 @@ ARCH_STAGE = build/arch
 APK_STAGE = build/apk
 TAR_STAGE = build/tarball
 BIN_TARBALL = dist/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH).tar.gz
+RELEASE_DIR = release-$(APP_VERSION)
+RELEASE_TARBALL = release-$(APP_VERSION).tar.gz
 
 SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/callbook.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c
 OBJS = $(SRCS:.c=.o)
@@ -191,6 +193,7 @@ tarball: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	rm -rf $(TAR_STAGE)
 	mkdir -p $(TAR_STAGE) dist
 	$(MAKE) install DESTDIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH) PREFIX= BINDIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/bin DATADIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/share/ueilogg DOCDIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/share/doc/ueilogg MANDIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/share/man APPDIR=$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/share/applications
+	install -m 755 packaging/install.sh "$(TAR_STAGE)/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)/install.sh"
 	tar -C $(TAR_STAGE) -czf $(BIN_TARBALL) ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH)
 	@echo "Skapade portabel binärtarboll: $(BIN_TARBALL)"
 
@@ -209,13 +212,71 @@ package pkg:
 		$(MAKE) tarball; \
 	fi
 
+# Bygg komplett release med binärer, manual, mansidor, källkod och alla byggbara distributionspaket
+release: all check
+	@if [ -z "$(APP_VERSION)" ]; then echo "Fel: Kunde inte läsa APP_VERSION från src/version.h"; exit 1; fi
+	@echo "=== Bygger release $(APP_VERSION) ==="
+	rm -rf "$(RELEASE_DIR)" "$(RELEASE_TARBALL)"
+	mkdir -p "$(RELEASE_DIR)/bin" "$(RELEASE_DIR)/man/man1" "$(RELEASE_DIR)/manual" \
+	         "$(RELEASE_DIR)/doc" "$(RELEASE_DIR)/share" "$(RELEASE_DIR)/packages"
+	install -m 755 $(TARGET) "$(RELEASE_DIR)/bin/ueilogg"
+	$(STRIP) "$(RELEASE_DIR)/bin/ueilogg"
+	install -m 755 $(TOOL_TARGET) "$(RELEASE_DIR)/bin/dxcc"
+	$(STRIP) "$(RELEASE_DIR)/bin/dxcc"
+	install -m 644 man/ueilogg.1 "$(RELEASE_DIR)/man/man1/ueilogg.1"
+	install -m 644 man/dxcc.1 "$(RELEASE_DIR)/man/man1/dxcc.1"
+	install -m 644 $(MANUAL_SRC) "$(RELEASE_DIR)/manual/manual.tex"
+	@if [ -f "$(MANUAL_PDF)" ]; then \
+		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
+	elif command -v $(PDFLATEX) >/dev/null 2>&1; then \
+		$(MAKE) manual && install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
+	else \
+		echo "Notering: pdflatex saknas – hoppar över manual.pdf."; \
+	fi
+	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
+	install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"
+	@if [ -f packaging/ueilogg.desktop ]; then \
+		install -m 644 packaging/ueilogg.desktop "$(RELEASE_DIR)/share/ueilogg.desktop"; \
+	fi
+	install -m 755 packaging/install.sh "$(RELEASE_DIR)/install.sh"
+	$(MAKE) dist
+	$(MAKE) tarball
+	cp -f "$(DIST_TARBALL)" "$(BIN_TARBALL)" "$(RELEASE_DIR)/packages/"
+	@if command -v dpkg-deb >/dev/null 2>&1 && [ -f packaging/deb/control.in ]; then \
+		$(MAKE) deb && cp -f "$(DEB_PKG)" "$(RELEASE_DIR)/packages/"; \
+	else \
+		echo "Hoppar över .deb (dpkg-deb eller packaging/deb/control.in saknas)."; \
+	fi
+	@if command -v rpmbuild >/dev/null 2>&1 && [ -f packaging/rpm/ueilogg.spec.in ]; then \
+		$(MAKE) rpm && find dist -maxdepth 1 -type f -name "*.rpm" -exec cp -f {} "$(RELEASE_DIR)/packages/" \;; \
+	else \
+		echo "Hoppar över .rpm (rpmbuild eller packaging/rpm/ueilogg.spec.in saknas)."; \
+	fi
+	@if command -v makepkg >/dev/null 2>&1 && [ "$$(id -u)" -ne 0 ] && [ -f packaging/arch/PKGBUILD.in ]; then \
+		$(MAKE) archpkg && find dist -maxdepth 1 -type f -name "*.pkg.tar.*" -exec cp -f {} "$(RELEASE_DIR)/packages/" \;; \
+	else \
+		echo "Hoppar över Arch-paket (makepkg, icke-root eller packaging/arch/PKGBUILD.in saknas)."; \
+	fi
+	@if command -v abuild >/dev/null 2>&1 && [ -f packaging/alpine/APKBUILD.in ]; then \
+		$(MAKE) apk && find dist -maxdepth 1 -type f -name "*.apk" -exec cp -f {} "$(RELEASE_DIR)/packages/" \;; \
+	else \
+		echo "Hoppar över Alpine-paket (abuild eller packaging/alpine/APKBUILD.in saknas)."; \
+	fi
+	@if command -v sha256sum >/dev/null 2>&1; then \
+		(cd "$(RELEASE_DIR)" && find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS); \
+	fi
+	tar -czf "$(RELEASE_TARBALL)" "$(RELEASE_DIR)"
+	@echo "=== Release klar ==="
+	@echo "Katalog: $(RELEASE_DIR)/"
+	@echo "Tarboll: $(RELEASE_TARBALL)"
+
 clean:
 	rm -rf $(BIN_DIR)
 	rm -f ueilogg dxcc testing src/*.o tests/*.o *.o
 	rm -f manual/*.aux manual/*.log manual/*.out manual/*.toc manual/*.pdf
-	rm -rf build dist
+	rm -rf build dist release-*
 
 distclean: clean
 	rm -f config.mk config.log config.status
 
-.PHONY: all ueilogg dxcc testing clean distclean manual test check install install-strip uninstall deb dist rpm archpkg apk tarball package pkg
+.PHONY: all ueilogg dxcc testing clean distclean manual test check install install-strip uninstall deb dist rpm archpkg apk tarball package pkg release

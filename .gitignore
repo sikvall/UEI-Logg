@@ -25,4 +25,5 @@ dist/
 *.pkg.tar.*
 *.apk
 *.tar.gz
+release-*/
 packaging
