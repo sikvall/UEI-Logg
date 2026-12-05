@@ -2140,6 +2140,8 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 	int list_h = visible_items + 2;
 
 	int scroll_offset = 0;
+	int need_full_redraw = 1;
+	int need_popup_redraw = 1;
 
 	curs_set(0);
 
@@ -2155,47 +2157,75 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			if (scroll_offset < 0) scroll_offset = 0;
 		}
 
-		int cur_y = 0, cur_x = 0;
-		draw_main_screen(st, qso, focus_mode, active_field, 1,
-				 field_cursor_pos, *time_frozen, editing_index,
-				 log_list, selected_log_pos, log_scroll_offset,
-				 search_filter, status_msg, qrb_str, quj_str,
-				 0, NULL,
-				 &cur_y, &cur_x);
-
-		/* Rita popup-ram */
-		draw_box_with_title(pop_y, pop_x, list_h, list_w, "Band", 1);
-
-		/* Rita rullningsindikatorer i ramen om listan är beskuren */
-		if (scroll_offset > 0) {
-			mvprintw(pop_y, pop_x + list_w - 2, "^");
-		}
-		if (scroll_offset + visible_items < BAND_OPTION_COUNT) {
-			mvprintw(pop_y + list_h - 1, pop_x + list_w - 2, "v");
+		if (need_full_redraw) {
+			int cur_y = 0, cur_x = 0;
+			draw_main_screen(st, qso, focus_mode, active_field, 1,
+					 field_cursor_pos, *time_frozen, editing_index,
+					 log_list, selected_log_pos, log_scroll_offset,
+					 search_filter, status_msg, qrb_str, quj_str,
+					 0, NULL,
+					 &cur_y, &cur_x);
+			need_full_redraw = 0;
+			need_popup_redraw = 1;
 		}
 
-		/* Rita alternativen */
-		for (int i = 0; i < visible_items; ++i) {
-			int item_idx = scroll_offset + i;
-			if (item_idx >= BAND_OPTION_COUNT) break;
-			int r = pop_y + 1 + i;
-			int is_sel = (item_idx == sel_idx);
+		if (need_popup_redraw) {
+			/* Rita popup-ram */
+			draw_box_with_title(pop_y, pop_x, list_h, list_w, "Band", 1);
 
-			if (is_sel) {
-				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
-				mvprintw(r, pop_x + 1, " > %-6s < ", BAND_OPTIONS[item_idx]);
-				attroff(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
-			} else {
-				attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-				mvprintw(r, pop_x + 1, "   %-6s   ", BAND_OPTIONS[item_idx]);
-				attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+			/* Rita rullningsindikatorer i ramen om listan är beskuren */
+			if (scroll_offset > 0) {
+				mvprintw(pop_y, pop_x + list_w - 2, "^");
 			}
-		}
+			if (scroll_offset + visible_items < BAND_OPTION_COUNT) {
+				mvprintw(pop_y + list_h - 1, pop_x + list_w - 2, "v");
+			}
 
-		refresh();
+			/* Rita alternativen */
+			for (int i = 0; i < visible_items; ++i) {
+				int item_idx = scroll_offset + i;
+				if (item_idx >= BAND_OPTION_COUNT) break;
+				int r = pop_y + 1 + i;
+				int is_sel = (item_idx == sel_idx);
+
+				if (is_sel) {
+					attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
+					mvprintw(r, pop_x + 1, " > %-6s < ", BAND_OPTIONS[item_idx]);
+					attroff(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
+				} else {
+					attron(COLOR_PAIR(CP_FIELD_INACTIVE));
+					mvprintw(r, pop_x + 1, "   %-6s   ", BAND_OPTIONS[item_idx]);
+					attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+				}
+			}
+
+			refresh();
+			need_popup_redraw = 0;
+		}
 
 		int ch = getch();
-		if (ch == ERR) continue;
+		if (ch == ERR) {
+			draw_top_bar(st);
+			refresh();
+			continue;
+		}
+
+		if (ch == KEY_RESIZE) {
+			pop_x = colon_col;
+			if (pop_x + list_w >= COLS) {
+				pop_x = COLS - list_w - 1;
+			}
+			if (pop_x < 1) pop_x = 1;
+			avail_h = (LINES - 1) - pop_y;
+			visible_items = BAND_OPTION_COUNT;
+			if (visible_items + 2 > avail_h) {
+				visible_items = avail_h - 2;
+				if (visible_items < 4) visible_items = 4;
+			}
+			list_h = visible_items + 2;
+			need_full_redraw = 1;
+			continue;
+		}
 
 		if (ch == 27) {
 			/* Avbryt bandval utan att ändra något */
@@ -2237,22 +2267,29 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			return 3;
 		} else if (ch == KEY_UP || ch == 'k') {
 			sel_idx = (sel_idx - 1 + BAND_OPTION_COUNT) % BAND_OPTION_COUNT;
+			need_popup_redraw = 1;
 		} else if (ch == KEY_DOWN || ch == 'j') {
 			sel_idx = (sel_idx + 1) % BAND_OPTION_COUNT;
+			need_popup_redraw = 1;
 		} else if (ch == KEY_PPAGE) {
 			sel_idx -= visible_items;
 			if (sel_idx < 0) sel_idx = 0;
+			need_popup_redraw = 1;
 		} else if (ch == KEY_NPAGE) {
 			sel_idx += visible_items;
 			if (sel_idx >= BAND_OPTION_COUNT) sel_idx = BAND_OPTION_COUNT - 1;
+			need_popup_redraw = 1;
 		} else if (ch == KEY_HOME) {
 			sel_idx = 0;
+			need_popup_redraw = 1;
 		} else if (ch == KEY_END) {
 			sel_idx = BAND_OPTION_COUNT - 1;
+			need_popup_redraw = 1;
 		} else if (ch >= '0' && ch <= '9') {
 			for (int b = 0; b < BAND_OPTION_COUNT; ++b) {
 				if (BAND_OPTIONS[b][0] == (char)ch) {
 					sel_idx = b;
+					need_popup_redraw = 1;
 					break;
 				}
 			}
