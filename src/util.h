@@ -19,8 +19,8 @@ extern "C" {
  * @brief Buffer-struktur för dynamisk nedladdning via cURL.
  */
 typedef struct {
-    char *data;  /**< Pekare till allokerad textbuffer */
-    size_t len;  /**< Aktuell längd i bytes */
+	char *data;  /**< Pekare till allokerad textbuffer */
+	size_t len;  /**< Aktuell längd i bytes */
 } CurlBuf;
 
 /**
@@ -284,8 +284,8 @@ int parse_tz_offset_seconds(const char *tz_str, long *offset_sec_out);
  * @param top_sz Storlek på top_buf.
  */
 void get_utc_strings(char *date_buf, size_t date_sz,
-                     char *time_buf, size_t time_sz,
-                     char *top_buf, size_t top_sz);
+		     char *time_buf, size_t time_sz,
+		     char *top_buf, size_t top_sz);
 
 /**
  * @brief Saniterar och konverterar en sträng till garanterat giltig UTF-8.

@@ -84,8 +84,8 @@ void compute_qrb_str(const StationSettings *my_st, const QSO *target_qso, char *
  * @param quj_sz Storlek på quj_out.
  */
 void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
-                         char *qrb_out, size_t qrb_sz,
-                         char *quj_out, size_t quj_sz);
+			 char *qrb_out, size_t qrb_sz,
+			 char *quj_out, size_t quj_sz);
 
 /**
  * @brief Beräknar QUJ (bäring i grader) mellan min station och motstationen.

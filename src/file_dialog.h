@@ -29,8 +29,8 @@ extern "C" {
  * @return 1 om användaren bekräftade med Enter, 0 om dialogen avbröts med Esc.
  */
 int run_file_dialog(const char *title, const char *start_dir, const char *ext_filter,
-                    char *selected_path, size_t max_path_len, int is_save_mode,
-                    const char *default_filename);
+		    char *selected_path, size_t max_path_len, int is_save_mode,
+		    const char *default_filename);
 
 #ifdef __cplusplus
 }

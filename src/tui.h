@@ -18,50 +18,50 @@ extern "C" {
  * @brief Färgpar för ncurses TUI.
  */
 enum {
-    CP_MAIN_BG = 1,
-    CP_TOPBAR,
-    CP_TOPBAR_ACCENT,
-    CP_BORDER,
-    CP_BORDER_ACTIVE,
-    CP_TITLE,
-    CP_LABEL,
-    CP_FIELD_INACTIVE,
-    CP_FIELD_ACTIVE,
-    CP_FROZEN_BADGE,
-    CP_LIVE_BADGE,
-    CP_EDIT_BADGE,
-    CP_TABLE_HEADER,
-    CP_LOG_ROW,
-    CP_LOG_ROW_NEW,
-    CP_LOG_SELECTED,
-    CP_LOG_MARKED,
-    CP_FKEY_NUM,
-    CP_FKEY_LABEL,
-    CP_STATUS_OK,
-    CP_STATUS_WARN,
-    CP_FLAG_NEW,
-    CP_FLAG_HANDLED,
-    CP_FLAG_NEW_SEL,
-    CP_FLAG_HANDLED_SEL,
-    CP_FLAG_NEW_MRK,
-    CP_FLAG_HANDLED_MRK,
-    CP_SW_NORMAL,
-    CP_SW_OK,      /**< Grön (optimalt / lugnt) */
-    CP_SW_WARN,    /**< Gul (förhöjt / måttligt) */
-    CP_SW_BAD,     /**< Röd (stört / hög dämpning) */
-    CP_SW_SEVERE,  /**< Magenta / Stark storm */
-    CP_LOG_GREEN,
-    CP_LOG_YELLOW,
-    CP_LOG_RED,
-    CP_LOG_GREEN_SEL,
-    CP_LOG_YELLOW_SEL,
-    CP_LOG_RED_SEL,
-    CP_FLAG_NEW_GRN,
-    CP_FLAG_HANDLED_GRN,
-    CP_FLAG_NEW_YEL,
-    CP_FLAG_HANDLED_YEL,
-    CP_FLAG_NEW_RED,
-    CP_FLAG_HANDLED_RED
+	CP_MAIN_BG = 1,
+	CP_TOPBAR,
+	CP_TOPBAR_ACCENT,
+	CP_BORDER,
+	CP_BORDER_ACTIVE,
+	CP_TITLE,
+	CP_LABEL,
+	CP_FIELD_INACTIVE,
+	CP_FIELD_ACTIVE,
+	CP_FROZEN_BADGE,
+	CP_LIVE_BADGE,
+	CP_EDIT_BADGE,
+	CP_TABLE_HEADER,
+	CP_LOG_ROW,
+	CP_LOG_ROW_NEW,
+	CP_LOG_SELECTED,
+	CP_LOG_MARKED,
+	CP_FKEY_NUM,
+	CP_FKEY_LABEL,
+	CP_STATUS_OK,
+	CP_STATUS_WARN,
+	CP_FLAG_NEW,
+	CP_FLAG_HANDLED,
+	CP_FLAG_NEW_SEL,
+	CP_FLAG_HANDLED_SEL,
+	CP_FLAG_NEW_MRK,
+	CP_FLAG_HANDLED_MRK,
+	CP_SW_NORMAL,
+	CP_SW_OK,      /**< Grön (optimalt / lugnt) */
+	CP_SW_WARN,    /**< Gul (förhöjt / måttligt) */
+	CP_SW_BAD,     /**< Röd (stört / hög dämpning) */
+	CP_SW_SEVERE,  /**< Magenta / Stark storm */
+	CP_LOG_GREEN,
+	CP_LOG_YELLOW,
+	CP_LOG_RED,
+	CP_LOG_GREEN_SEL,
+	CP_LOG_YELLOW_SEL,
+	CP_LOG_RED_SEL,
+	CP_FLAG_NEW_GRN,
+	CP_FLAG_HANDLED_GRN,
+	CP_FLAG_NEW_YEL,
+	CP_FLAG_HANDLED_YEL,
+	CP_FLAG_NEW_RED,
+	CP_FLAG_HANDLED_RED
 };
 
 /**
@@ -103,29 +103,29 @@ int get_avail_log_rows(const StationSettings *st);
  * @brief Struktur som beskriver den dynamiska kolumnlayouten för loggraderna baserat på fönsterbredd.
  */
 typedef struct {
-    int show_qso_num; /**< 1 om QSO-nummerkolumn (#) visas (COLS >= 90), 0 om den döljs (COLS < 90) */
-    int col_ny;       /**< X-position för Ny/Hanterad-kolumnen (längst till vänster) */
-    int col_num;      /**< X-position för QSO-nummer (#) när show_qso_num == 1 */
-    int col_date;     /**< X-position för datum (YYMMDD) */
-    int col_time;     /**< X-position för tid (HHMM) */
-    int col_call;     /**< X-position för anropssignal */
-    int col_freq;     /**< X-position för frekvens */
-    int col_band;     /**< X-position för band */
-    int col_mode;     /**< X-position för mode */
-    int col_rst;      /**< X-position för RST */
-    int w_rst;        /**< Bredd för RST-kolumn (minst 11 tecken för t.ex. 59+10/59+25) */
-    int col_name;     /**< X-position för Namn */
-    int w_name;       /**< Bredd för Namn-kolumn */
-    int col_qth;      /**< X-position för QTH */
-    int w_qth;        /**< Bredd för QTH-kolumn (min 10, max 30; döljs vid COLS < 80) */
-    int col_qrb;      /**< X-position för QRB */
-    int w_qrb;        /**< Bredd för QRB-kolumn (döljs före QTH vid platsbrist) */
-    int col_quj;      /**< X-position för QUJ (bäring) */
-    int w_quj;        /**< Bredd för QUJ-kolumn (döljs samtidigt som QRB) */
-    int col_loc;      /**< X-position för Lokator */
-    int w_loc;        /**< Bredd för Lokator-kolumn */
-    int col_dxcc;     /**< X-position för DXCC */
-    int w_dxcc;       /**< Bredd för DXCC-kolumn */
+	int show_qso_num; /**< 1 om QSO-nummerkolumn (#) visas (COLS >= 90), 0 om den döljs (COLS < 90) */
+	int col_ny;       /**< X-position för Ny/Hanterad-kolumnen (längst till vänster) */
+	int col_num;      /**< X-position för QSO-nummer (#) när show_qso_num == 1 */
+	int col_date;     /**< X-position för datum (YYMMDD) */
+	int col_time;     /**< X-position för tid (HHMM) */
+	int col_call;     /**< X-position för anropssignal */
+	int col_freq;     /**< X-position för frekvens */
+	int col_band;     /**< X-position för band */
+	int col_mode;     /**< X-position för mode */
+	int col_rst;      /**< X-position för RST */
+	int w_rst;        /**< Bredd för RST-kolumn (minst 11 tecken för t.ex. 59+10/59+25) */
+	int col_name;     /**< X-position för Namn */
+	int w_name;       /**< Bredd för Namn-kolumn */
+	int col_qth;      /**< X-position för QTH */
+	int w_qth;        /**< Bredd för QTH-kolumn (min 10, max 30; döljs vid COLS < 80) */
+	int col_qrb;      /**< X-position för QRB */
+	int w_qrb;        /**< Bredd för QRB-kolumn (döljs före QTH vid platsbrist) */
+	int col_quj;      /**< X-position för QUJ (bäring) */
+	int w_quj;        /**< Bredd för QUJ-kolumn (döljs samtidigt som QRB) */
+	int col_loc;      /**< X-position för Lokator */
+	int w_loc;        /**< Bredd för Lokator-kolumn */
+	int col_dxcc;     /**< X-position för DXCC */
+	int w_dxcc;       /**< Bredd för DXCC-kolumn */
 } LogColumnLayout;
 
 /**
@@ -146,7 +146,7 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout);
  * @return Antal matchande rader.
  */
 int build_filtered_indices(const QSOList *log_list, const char *search_filter,
-                           int *indices_out, int max_out);
+			   int *indices_out, int max_out);
 
 /**
  * @brief Ritar en ncurses-ram med titel och anpassad färg beroende på fokus.
@@ -195,8 +195,8 @@ void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list);
  * @param cur_x Utdatapekare för markörens x-position.
  */
 void draw_field_aligned(int row, int colon_col, const char *label, const char *val,
-                        int width, int is_active, int cursor_pos,
-                        int *cur_y, int *cur_x);
+			int width, int is_active, int cursor_pos,
+			int *cur_y, int *cur_x);
 
 /**
  * @brief Ritar bandväljarfältet.
@@ -209,8 +209,8 @@ void draw_field_aligned(int row, int colon_col, const char *label, const char *v
  * @param cur_x Utdatapekare för markör x.
  */
 void draw_band_selector_aligned(int row, int colon_col, const char *val,
-                                int is_active, int band_selecting,
-                                int *cur_y, int *cur_x);
+				int is_active, int band_selecting,
+				int *cur_y, int *cur_x);
 
 /**
  * @brief Ritar nedersta funktionsknappsraden (F1..F12) beroende på skärm och fokus.
@@ -239,9 +239,9 @@ void draw_space_weather_box(int top_y, int left_x, int width);
  * @param band_filter_active 1 om endast spots på inställt band ska visas, 0 för alla band.
  */
 void draw_cluster_box(int top_y, int left_x, int h, int w,
-                      const char *current_band, int band_filter_active,
-                      const QSOList *log_list, int is_focused,
-                      int selected_pos, int *scroll_offset);
+		      const char *current_band, int band_filter_active,
+		      const QSOList *log_list, int is_focused,
+		      int selected_pos, int *scroll_offset);
 
 /**
  * @brief Ritar hela huvudskärmen (inmatningsformulär, rymdväder och loggtabell).
@@ -266,13 +266,13 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
  * @param cur_x Utdatapekare för terminalmarkörens kolumn.
  */
 void draw_main_screen(const StationSettings *st, const QSO *qso,
-                      FocusMode focus_mode, int active_field, int band_selecting,
-                      int field_cursor_pos, int time_frozen, int editing_index,
-                      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
-                      const char *search_filter, const char *status_msg,
-                      const char *qrb_str, const char *quj_str,
-                      int selected_cluster_pos, int *cluster_scroll_offset,
-                      int *cur_y, int *cur_x);
+		      FocusMode focus_mode, int active_field, int band_selecting,
+		      int field_cursor_pos, int time_frozen, int editing_index,
+		      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
+		      const char *search_filter, const char *status_msg,
+		      const char *qrb_str, const char *quj_str,
+		      int selected_cluster_pos, int *cluster_scroll_offset,
+		      int *cur_y, int *cur_x);
 
 /**
  * @brief Visar och hanterar en sökdialog i fönstrets nederkant för att filtrera loggrader (F3).
@@ -305,11 +305,11 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
  * @return 1 vid val, 0 vid avbryt, 2 vid Tab, 3 vid Shift-Tab.
  */
 int run_band_dropdown(StationSettings *st, QSO *qso,
-                      FocusMode focus_mode, int active_field,
-                      int field_cursor_pos, int *time_frozen, int editing_index,
-                      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
-                      const char *search_filter, char *status_msg, size_t status_sz,
-                      const char *qrb_str, const char *quj_str, int band_row, int colon_col);
+		      FocusMode focus_mode, int active_field,
+		      int field_cursor_pos, int *time_frozen, int editing_index,
+		      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
+		      const char *search_filter, char *status_msg, size_t status_sz,
+		      const char *qrb_str, const char *quj_str, int band_row, int colon_col);
 
 /**
  * @brief Hämtar pekare och maxlängd för det strängfält i QSO-strukturen som motsvarar ett fältindex.
@@ -365,8 +365,8 @@ int step_field_vertical(int current_field, int dir, int pref_col);
  * @param current_quj Buffer för QUJ.
  */
 void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *active_field,
-                    int *field_cursor_pos, int *editing_index, char *last_smcb_call,
-                    char *current_qrb, char *current_quj);
+		    int *field_cursor_pos, int *editing_index, char *last_smcb_call,
+		    char *current_qrb, char *current_quj);
 
 #ifdef __cplusplus
 }

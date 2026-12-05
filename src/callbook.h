@@ -78,9 +78,9 @@ void start_smcb_background_lookup(const char *base_call);
  * @param qrb_sz Storlek på QRB-bufferten.
  */
 void poll_smcb_background_result(QSO *qso, const StationSettings *st,
-                                 int active_field, int *cursor_pos,
-                                 char *status_msg, size_t status_sz,
-                                 char *current_qrb, size_t qrb_sz);
+				 int active_field, int *cursor_pos,
+				 char *status_msg, size_t status_sz,
+				 char *current_qrb, size_t qrb_sz);
 
 /**
  * @brief Avbryter pågående bakgrundstrådar och frigör resurser för SM Callbook.

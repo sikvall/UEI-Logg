@@ -18,12 +18,12 @@ extern "C" {
  * @brief Sammanställd statistik för loggen.
  */
 typedef struct {
-    int total_qsos;       /**< Totalt antal loggade samtal */
-    int unique_stations;  /**< Antal unika anropssignaler */
-    int unique_dxcc;      /**< Antal unika DXCC-entiteter körda */
-    int unique_grids;     /**< Antal unika lokatorrutor (4 tecken) */
-    int unique_bandland;  /**< Antal unika kombinationer av DXCC och band */
-    int rate_last_hour;   /**< Antal loggade QSO de senaste 60 minuterna */
+	int total_qsos;       /**< Totalt antal loggade samtal */
+	int unique_stations;  /**< Antal unika anropssignaler */
+	int unique_dxcc;      /**< Antal unika DXCC-entiteter körda */
+	int unique_grids;     /**< Antal unika lokatorrutor (4 tecken) */
+	int unique_bandland;  /**< Antal unika kombinationer av DXCC och band */
+	int rate_last_hour;   /**< Antal loggade QSO de senaste 60 minuterna */
 } LogStats;
 
 /**
@@ -144,9 +144,9 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val);
  * @return 1 om information hittades i loggen, annars 0.
  */
 int find_call_in_log(const QSOList *log_list, const char *call_in,
-                     char *name_out, size_t name_sz,
-                     char *qth_out, size_t qth_sz,
-                     char *grid_out, size_t grid_sz);
+		     char *name_out, size_t name_sz,
+		     char *qth_out, size_t qth_sz,
+		     char *grid_out, size_t grid_sz);
 
 /**
  * @brief Returnerar 1 om anropssignalen redan finns registrerad i loggboken, annars 0.
@@ -164,9 +164,9 @@ int is_call_in_log(const QSOList *log_list, const char *call_in);
  * @param status_sz Storlek på statusbufferten.
  */
 void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
-                               const StationSettings *st,
-                               char *last_smcb_call, size_t last_smcb_sz,
-                               char *status_msg, size_t status_sz);
+			       const StationSettings *st,
+			       char *last_smcb_call, size_t last_smcb_sz,
+			       char *status_msg, size_t status_sz);
 
 /**
  * @brief Sparar senast använda frekvens, band och mode till stationsinställningarna.
@@ -207,12 +207,12 @@ void step_band_choice(QSO *qso, StationSettings *st, int delta);
  * @param quj_sz Storlek på QUJ-bufferten.
  */
 void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
-                                   const QSOList *log_list,
-                                   StationSettings *st,
-                                   char *last_smcb_call, size_t last_smcb_sz,
-                                   char *status_msg, size_t status_sz,
-                                   char *current_qrb, size_t qrb_sz,
-                                   char *current_quj, size_t quj_sz);
+				   const QSOList *log_list,
+				   StationSettings *st,
+				   char *last_smcb_call, size_t last_smcb_sz,
+				   char *status_msg, size_t status_sz,
+				   char *current_qrb, size_t qrb_sz,
+				   char *current_quj, size_t quj_sz);
 
 /**
  * @brief Validerar formuläret och sparar pågående QSO till loggboken (eller uppdaterar vid redigering).
@@ -230,11 +230,11 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
  * @param current_quj Buffer för QUJ (eller NULL).
  */
 void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
-                          int *field_cursor_pos, int *editing_index,
-                          StationSettings *st, QSOList *log_list,
-                          char *last_smcb_call,
-                          char *status_msg, size_t status_sz,
-                          char *current_qrb, char *current_quj);
+			  int *field_cursor_pos, int *editing_index,
+			  StationSettings *st, QSOList *log_list,
+			  char *last_smcb_call,
+			  char *status_msg, size_t status_sz,
+			  char *current_qrb, char *current_quj);
 
 #ifdef __cplusplus
 }

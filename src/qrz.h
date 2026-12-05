@@ -27,9 +27,9 @@ extern "C" {
  * @return 1 om information hämtades med framgång, annars 0.
  */
 int qrz_lookup(const char *username, const char *password, const char *call_in,
-               char *name_out, size_t name_sz,
-               char *qth_out, size_t qth_sz,
-               char *grid_out, size_t grid_sz);
+	       char *name_out, size_t name_sz,
+	       char *qth_out, size_t qth_sz,
+	       char *grid_out, size_t grid_sz);
 
 /**
  * @brief Slår upp i intern minnescache för QRZ.COM.
@@ -44,10 +44,10 @@ int qrz_lookup(const char *username, const char *password, const char *call_in,
  * @return 1 vid positiv träff i cachen, annars 0.
  */
 int lookup_qrz_cache(const char *call_in,
-                     char *name_out, size_t name_sz,
-                     char *qth_out, size_t qth_sz,
-                     char *grid_out, size_t grid_sz,
-                     int *was_cached);
+		     char *name_out, size_t name_sz,
+		     char *qth_out, size_t qth_sz,
+		     char *grid_out, size_t grid_sz,
+		     int *was_cached);
 
 /**
  * @brief Sparar ett uppslagsresultat i den interna QRZ-cachen.
@@ -79,9 +79,9 @@ void start_qrz_background_lookup(const char *username, const char *password, con
  * @param qrb_sz Storlek på QRB-bufferten.
  */
 void poll_qrz_background_result(QSO *qso, const StationSettings *st,
-                                int active_field, int *cursor_pos,
-                                char *status_msg, size_t status_sz,
-                                char *current_qrb, size_t qrb_sz);
+				int active_field, int *cursor_pos,
+				char *status_msg, size_t status_sz,
+				char *current_qrb, size_t qrb_sz);
 
 /**
  * @brief Invaliderar cachad sessionsnyckel för QRZ.COM (t.ex. vid felaktig session eller credentials).
@@ -121,7 +121,7 @@ int qrz_parse_logbook_response(const char *resp, char *err_out, size_t err_sz);
  * @return 1 vid framgång, 0 vid fel.
  */
 int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
-                       char *err_out, size_t err_sz);
+		       char *err_out, size_t err_sz);
 
 /**
  * @brief Hämtar loggade QSO:n från QRZ.COM Logbook API (ACTION=FETCH).
@@ -133,7 +133,7 @@ int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSetting
  * @return 1 vid framgång, 0 vid fel.
  */
 int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
-                      char *err_out, size_t err_sz);
+		      char *err_out, size_t err_sz);
 
 #ifdef __cplusplus
 }

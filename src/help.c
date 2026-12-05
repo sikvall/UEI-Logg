@@ -26,256 +26,256 @@
  * @brief Hjälpsektion / flik.
  */
 typedef struct {
-    const char *tab_name;
-    const char *title;
-    const char *lines[48];
-    int line_count;
+	const char *tab_name;
+	const char *title;
+	const char *lines[48];
+	int line_count;
 } HelpTopic;
 
 static const HelpTopic HELP_TOPICS[] = {
-    {
-        "[1] Tangenter",
-        "Globala tangentbordskommandon",
-        {
-            "F1 el. ^D   - Toggla DX-Kluster på/av (vertikal ruta på vänster sida)",
-            "F2           - Starta UTC-klockan igen i formuläret (även om inmatning börjat)",
-            "Enter        - Logga och spara pågående QSO (även till QRZ vid Automatisk)",
-            "Ctrl+L (^L)  - Logga direkt mot QRZ.COM (i formulär eller på loggrad)",
-            "F3 el. ^F    - Sök och filtrera rader i logglistan i realtid",
-            "F4 el. ^O    - Växla tangentbordsfokus mellan inmatningsfält och loggrader",
-            "F5           - Manuellt uppslag mot QRZ.COM (eller lokala källor)",
-            "F6           - Växla visning av noteringar i loggraderna (på/av)",
-            "F7           - Beräkna QRB på nytt i formuläret (lokator föredras, annars QTH)",
-            "F9           - Denna hjälpdialog (tillgänglig i logg- och inställningsskärm)",
-            "F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt",
-            "Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
-            "Ctrl+B (^B)  - Toggla DX-Kluster bandfilter (inställt band / alla band)",
-            "Ctrl+S (^S)  - Spotta aktuell anropssignal och frekvens till klustret (W3LPL)",
-            "Enter (i DX) - Överför vald signal & frekvens till QSO och ställ markör i RST T",
-            "F12          - Stationsinställningar, ADIF-filhantering & färgscheman",
-            "ESC          - Rensa formulär, återställ sökning eller lämna loggläge",
-            "",
-            "Navigering:",
-            "  Tab / Shift-Tab - Stega framåt / bakåt mellan inmatningsfälten",
-            "  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
-            "  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
-            "  PgUp / PgDown   - Bläddra en hel sida i logglistan",
-            NULL
-        },
-        22
-    },
-    {
-        "[2] Inmatning",
-        "QSO-inmatning & Formulärregler",
-        {
-            "Statistikruta (visas vid fönsterhöjd >= 30 rader):",
-            "  * QSO: Totalt antal loggade kontakter i loggboken.",
-            "  * Stationer: Antal unika anropssignaler.",
-            "  * DXCC: Antal unika DXCC-entiteter körda.",
-            "  * Lokatorer: Antal unika 4-teckens Maidenhead-rutor (t.ex. JO65).",
-            "  * Bandland: Antal unika kombinationer av DXCC och amatörband.",
-            "  * Rate: Antal loggade QSO de senaste 60 minuterna (uppdateras varje minut).",
-            "  * Vid skärmhöjd < 30 rader döljs statistikrutan för mer plats.",
-            "",
-            "Markör och fältrensning:",
-            "  * När ett fält väljs ställs markören på det första tecknet (pos 0).",
-            "  * När du börjar skriva i ett fält rensas fältet innan första bokstaven visas.",
-            "  * Delete (DEL) i ett inmatningsfält rensar hela fältet.",
-            "  * Backspace raderar tecknet till vänster om markören.",
-            "",
-            "Fältordning och format (4 rader):",
-            "  * Rad 1: Signal (10), RST T (6), RST R (6), Namn (14)",
-            "  * Rad 2: DXCC (land), Lokator (6), QRB (avstånd), QTH (14)",
-            "  * Rad 3: Frekvens (MHz), Band (dropdown), Mode, QUJ (bäring)",
-            "  * Rad 4: Datum (YYYY-MM-DD), UTC (HH:MM el. HHMM), Notering (resten av raden)",
-            "",
-            "Smarta funktioner:",
-            "  * Klockan uppdateras live tills inmatning påbörjas (F2 startar klockan igen).",
-            "  * Frekvens i MHz (t.ex. 14.074 eller 14074) identifierar automatiskt amatörbandet.",
-            "  * I Band-fältet: tryck Enter för interaktiv drop-down, eller 0-9 för snabbval.",
-            "  * QRB (avstånd) och QUJ (bäring) beräknas kontinuerligt mot egen lokator.",
-            "  * Auto-RST: sätter automatiskt 59 (telefoni/digi) eller 599 (CW) om aktiverat.",
-            NULL
-        },
-        27
-    },
-    {
-        "[3] Uppslag",
-        "Uppslagsfunktioner & Prioritetsordning",
-        {
-            "Prioritetsordning vid uppslag av anropssignal:",
-            "  1. Den lokala loggboken (qsolog.sq3) kontrolleras alltid först.",
-            "  2. Om ej i loggen: QRZ.COM (om aktiverat i inställningarna).",
-            "  3. DXCC-land slås alltid automatiskt upp direkt ur dxcc.txt.",
-            "",
-            "Automatiskt uppslag:",
-            "  * Utförs i bakgrunden utan att blockera programmet när markören lämnar Signal,",
-            "    eller automatiskt efter ca 1 sekunds inaktivitet på Signal-fältet.",
-            "  * Information om Namn, QTH och Lokator fylls automatiskt i vid träff.",
-            "  * DXCC uppdateras automatiskt i realtid så fort anropssignalen skrivs in.",
-            "",
-            "Manuellt uppslag:",
-            "  * F5: Slår upp mot QRZ.COM om det är aktiverat och inloggningsuppgifter finns.",
-            "        Vid träff fylls namn, QTH och lokator i och QRB beräknas.",
-            "",
-            "Konfiguration (F12):",
-            "  * Auto QRZ.COM kan ställas i tre lägen: Av, Auto eller Manuell:",
-            "    - Av: Helt avslaget (uppslag sker ej, varken automatiskt eller med F5).",
-            "    - Auto: Slår upp automatiskt i bakgrunden vid inmatning och paus.",
-            "    - Manuell: Uppslag sker endast när du aktivt trycker F5 i formuläret.",
-            "  * För QRZ.COM krävs giltigt användarnamn och lösenord.",
-            NULL
-        },
-        19
-    },
-    {
-        "[4] Logghantering",
-        "Loggrader, Redigering & Markering",
-        {
-            "Fokus och navigering:",
-            "  * Tryck F4 (eller Ctrl+O) för att växla mellan formulär och loggrader.",
-            "  * Piltangenterna Upp / Ned stegar radvis i loggen.",
-            "  * Page Up / Page Down bläddrar hela sidor i logghistoriken.",
-            "  * Home / End: Går längst upp respektive längst ned i aktuell logglista.",
-            "  * w / s: Ändra ordning på raderna (flytta vald rad uppåt / nedåt).",
-            "",
-            "Färg och statusändring:",
-            "  * c: Cykla bakgrundsfärg på raden (Standard -> Grön -> Gul -> Röd).",
-            "  * Insert (INS): Markerar eller avmarkerar aktuell loggrad.",
-            "  * Ctrl+L (^L): Loggar markerade rader eller vald rad direkt till QRZ.COM.",
-            "  * F5: Växlar status mellan Hanterad (✓) och Ny (✗).",
-            "  * F6: Växlar visning av noteringar i loggraderna (på/av).",
-            "  * F7: Sätter ALLA loggrader som Hanterade (✓).",
-            "  * Om rader är markerade med INS påverkas alla markerade rader samtidigt.",
-            "",
-            "Redigering och radering:",
-            "  * Enter på en rad: Laddar upp QSO:t i formuläret för direkt korrigering.",
-            "    När du trycker Enter i formuläret sparas ändringen och du återgår till loggen.",
-            "  * F8: Raderar markerade rader (eller vald rad) efter bekräftelse.",
-            "",
-            "Sök och filtrering (F3 / Ctrl+F):",
-            "  * Filtrera rader på anropssignal, namn, QTH, frekvens, band eller mode.",
-            "  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
-            NULL
-        },
-        26
-    },
-    {
-        "[5] DX-Kluster",
-        "DX-Kluster (DXSpider / W3LPL)",
-        {
-            "Inbyggt DX-Kluster i vertikal sidopanel till vänster:",
-            "  * F1 el. Ctrl+D: Toggla visning av klusterrutan (öppnar/stänger anslutning).",
-            "  * Ctrl+K: Hoppa till klusterrutan eller tillbaka till formulär/logg.",
-            "  * Bredd: 12 teckens innerbredd som rymmer anropssignaler & frekvens i kHz.",
-            "  * Koppling: Telnet till dxc.w3lpl.net:7373 (fallback port 23) i bakgrunden.",
-            "  * Inloggning: Loggar automatiskt in med stationens anropssignal.",
-            "  * Lokator & DXCC: Sätter set/qra och set/dxcc automatiskt om ifyllt i F12.",
-            "",
-            "Navigering och val:",
-            "  * Pilar Upp / Ned (även j/k, PgUp/PgDn, Home/End) bläddrar bland mottagna spots.",
-            "  * Enter på en signal överför anropssignal och frekvens direkt till QSO-inmatningen,",
-            "    uppdaterar band & DXCC-uppslag automatiskt och ställer markören i RST T.",
-            "  * Esc / F4 / Ctrl+K återgår till formuläret utan att ändra pågående QSO.",
-            "",
-            "Färgsättning och markering:",
-            "  * Använder samma färgschema som QSO-raderna för en enhetlig layout.",
-            "  * Körda stationer: Signaler som redan finns i loggen markeras i grått.",
-            "  * Nya spots: Nya signaler framhävs i gult under 5 minuter.",
-            "  * Aktiv markering visas med samma markörfärg som i logglistan.",
-            "",
-            "Bandfiltrering och spottning:",
-            "  * Ctrl+B: Toggla filter mellan endast inställt amatörband eller alla band.",
-            "  * Signalerna sorteras alltid i frekvensordning med lägsta frekvensen överst.",
-            "  * Ctrl+S: Spotta aktuell inmatad signal och frekvens direkt till klustret.",
-            "  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
-            NULL
-        },
-        26
-    },
-    {
-        "[6] Inställningar",
-        "Konfiguration, Fildialog & ADIF (F12)",
-        {
-            "Stationsinställningar (~/.ueilogg/station.conf):",
-            "  * Min signal, Operatörsnamn, QTH och Lokator (6 tecken, t.ex. JO89VJ).",
-            "  * Lokal tidszon (t.ex. Europe/Stockholm) för korrekt tidsvisning i listen.",
-            "  * Inloggningsuppgifter för QRZ.COM samt QRZ Logbook API-nyckel.",
-            "  * Auto QRZ.COM: Av, Auto eller Manuell (vid Manuell sker uppslag enbart via F5).",
-            "  * Direktlogg QRZ.COM: Av, Automatisk (vid Enter) eller Manuell (via Ctrl+L).",
-            "    Default är Manuell om användarnamn och lösenord för QRZ.COM är ifyllda.",
-            "  * Färgscheman: 16 teman med UEI-tema som default samt Egen profil (F7 för editor).",
-            "  * Databas (~/.ueilogg/): Byt eller skapa en ny loggdatabas (default: qsolog.sq3).",
-            "    Skriv ett nytt namn och tryck Enter/F2 eller tryck F3 för att välja befintlig.",
-            "  * DX-Kluster: Sparar visningsläge och bandfilter i station.conf.",
-            "  * Bygginformation: Versionsnummer, byggdatum och kompilator visas nederst i rutan.",
-            "",
-            "ADIF Import (F5 i inställningar):",
-            "  * Interaktiv katalogbläddrare med filter för .adi och .adif-filer.",
-            "  * Importerar kompletta QSO-fält med automatisk dubblettkontroll.",
-            "",
-            "ADIF Export (F6 i inställningar):",
-            "  * Exportera alla rader, endast markerade rader, eller endast nya (ohanterade).",
-            "  * Skapar standardiserade ADIF-filer med automatiska tidsstämplade namn.",
-            "",
-            "Exportera CSV (i inställningar):",
-            "  * Exporterar loggen till standard CSV för Excel, Google Docs och LibreOffice.",
-            "  * Första raden innehåller kolumnnamn i samma ordning som loggraderna.",
-            "  * Skriver UTF-8 BOM för automatisk och korrekt teckentolkning (Å, Ä, Ö).",
-            "",
-            "Synka till QRZ.COM (i inställningar):",
-            "  * Skickar alla ohanterade QSO direkt till QRZ.COM Logbook via dess API.",
-            "  * Lyckade sändningar markeras automatiskt som hanterade (✓).",
-            "",
-            "Synka från QRZ.COM (F8 i inställningar):",
-            "  * Hämtar och slår samman QSO:n från QRZ.COM till den lokala loggboken.",
-            "  * Avkodar XML/HTML-entiteter och ignorerar automatiskt dubbletter.",
-            "",
-            "Töm loggbok:",
-            "  * Möjlighet att rensa loggboken inför nya tävlingar eller tester (med bekräftelse).",
-            "",
-            "DXCC-verktyg och kommandorad:",
-            "  * ueilogg --logfile <filnamn> : Välj specifik databasfil i ~/.ueilogg/ vid start.",
-            "  * dxcc update : Uppdatera ~/.ueilogg/dxcc.txt från cty.csv online.",
-            "  * dxcc stat   : Visa tabellstatistik över DXCC-entiteter och prefix.",
-            NULL
-        },
-        39
-    },
-    {
-        "[7] Rymdväder",
-        "Rymdväder & HF-Konditioner (hf.avitec.se)",
-        {
-            "Realtidsdata hämtas asynkront i bakgrunden utan fördröjning:",
-            "",
-            "Geomagnetiskt K-index (K/Kp):",
-            "  * 0 - 2 (Grönt):  Lugna geomagnetiska förhållanden. Utmärkta HF-signaler.",
-            "  * 3 - 4 (Gult):   Oroliga förhållanden. Risk för fading och dämpning i norr.",
-            "  * 5 - 9 (Rött):   Geomagnetisk storm! Kraftig dämpning av HF-vågor och absorption.",
-            "",
-            "MUF och LUF (Maximal & Lägsta användbara frekvens):",
-            "  * MUF anger den högsta frekvens som jonosfären reflekterar.",
-            "  * Frekvenser över MUF passerar ut i rymden; frekvenser under LUF dämpas ut.",
-            "",
-            "DX / NVIS (Bästa band):",
-            "  * DX/NVIS visar beräknade optimala amatörband just nu för DX respektive",
-            "    lokala/regionala marknära NVIS-förbindelser (t.ex. 15m/80m från hf.avitec.se).",
-            "",
-            "CME & Solvind:",
-            "  * CME (Coronal Mass Ejection): Solstormar som slungas ut mot jorden.",
-            "  * Solvindshastighet (km/s): Normalt 300-400 km/s. Vid >500 km/s ökar K-index.",
-            "",
-            "Aurora / Polarsken:",
-            "  * Vid förhöjd aurora-aktivitet uppstår möjlighet till norrskensstuds på 6m och 2m.",
-            "",
-            "Fönsteranpassning & Inställningar:",
-            "  * Rymdvädersrutan visas när fönstret har minst 25 rader (döljs vid < 25).",
-            "  * Statistikrutan visas när fönstret har minst 30 rader (döljs vid < 30).",
-            "  * Statistikrutan kan även stängas av helt via inställningsmenyn (F12).",
-            NULL
-        },
-        23
-    }
+	{
+		"[1] Tangenter",
+		"Globala tangentbordskommandon",
+		{
+			"F1 el. ^D   - Toggla DX-Kluster på/av (vertikal ruta på vänster sida)",
+			"F2           - Starta UTC-klockan igen i formuläret (även om inmatning börjat)",
+			"Enter        - Logga och spara pågående QSO (även till QRZ vid Automatisk)",
+			"Ctrl+L (^L)  - Logga direkt mot QRZ.COM (i formulär eller på loggrad)",
+			"F3 el. ^F    - Sök och filtrera rader i logglistan i realtid",
+			"F4 el. ^O    - Växla tangentbordsfokus mellan inmatningsfält och loggrader",
+			"F5           - Manuellt uppslag mot QRZ.COM (eller lokala källor)",
+			"F6           - Växla visning av noteringar i loggraderna (på/av)",
+			"F7           - Beräkna QRB på nytt i formuläret (lokator föredras, annars QTH)",
+			"F9           - Denna hjälpdialog (tillgänglig i logg- och inställningsskärm)",
+			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt",
+			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
+			"Ctrl+B (^B)  - Toggla DX-Kluster bandfilter (inställt band / alla band)",
+			"Ctrl+S (^S)  - Spotta aktuell anropssignal och frekvens till klustret (W3LPL)",
+			"Enter (i DX) - Överför vald signal & frekvens till QSO och ställ markör i RST T",
+			"F12          - Stationsinställningar, ADIF-filhantering & färgscheman",
+			"ESC          - Rensa formulär, återställ sökning eller lämna loggläge",
+			"",
+			"Navigering:",
+			"  Tab / Shift-Tab - Stega framåt / bakåt mellan inmatningsfälten",
+			"  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
+			"  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
+			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
+			NULL
+		},
+		22
+	},
+	{
+		"[2] Inmatning",
+		"QSO-inmatning & Formulärregler",
+		{
+			"Statistikruta (visas vid fönsterhöjd >= 30 rader):",
+			"  * QSO: Totalt antal loggade kontakter i loggboken.",
+			"  * Stationer: Antal unika anropssignaler.",
+			"  * DXCC: Antal unika DXCC-entiteter körda.",
+			"  * Lokatorer: Antal unika 4-teckens Maidenhead-rutor (t.ex. JO65).",
+			"  * Bandland: Antal unika kombinationer av DXCC och amatörband.",
+			"  * Rate: Antal loggade QSO de senaste 60 minuterna (uppdateras varje minut).",
+			"  * Vid skärmhöjd < 30 rader döljs statistikrutan för mer plats.",
+			"",
+			"Markör och fältrensning:",
+			"  * När ett fält väljs ställs markören på det första tecknet (pos 0).",
+			"  * När du börjar skriva i ett fält rensas fältet innan första bokstaven visas.",
+			"  * Delete (DEL) i ett inmatningsfält rensar hela fältet.",
+			"  * Backspace raderar tecknet till vänster om markören.",
+			"",
+			"Fältordning och format (4 rader):",
+			"  * Rad 1: Signal (10), RST T (6), RST R (6), Namn (14)",
+			"  * Rad 2: DXCC (land), Lokator (6), QRB (avstånd), QTH (14)",
+			"  * Rad 3: Frekvens (MHz), Band (dropdown), Mode, QUJ (bäring)",
+			"  * Rad 4: Datum (YYYY-MM-DD), UTC (HH:MM el. HHMM), Notering (resten av raden)",
+			"",
+			"Smarta funktioner:",
+			"  * Klockan uppdateras live tills inmatning påbörjas (F2 startar klockan igen).",
+			"  * Frekvens i MHz (t.ex. 14.074 eller 14074) identifierar automatiskt amatörbandet.",
+			"  * I Band-fältet: tryck Enter för interaktiv drop-down, eller 0-9 för snabbval.",
+			"  * QRB (avstånd) och QUJ (bäring) beräknas kontinuerligt mot egen lokator.",
+			"  * Auto-RST: sätter automatiskt 59 (telefoni/digi) eller 599 (CW) om aktiverat.",
+			NULL
+		},
+		27
+	},
+	{
+		"[3] Uppslag",
+		"Uppslagsfunktioner & Prioritetsordning",
+		{
+			"Prioritetsordning vid uppslag av anropssignal:",
+			"  1. Den lokala loggboken (qsolog.sq3) kontrolleras alltid först.",
+			"  2. Om ej i loggen: QRZ.COM (om aktiverat i inställningarna).",
+			"  3. DXCC-land slås alltid automatiskt upp direkt ur dxcc.txt.",
+			"",
+			"Automatiskt uppslag:",
+			"  * Utförs i bakgrunden utan att blockera programmet när markören lämnar Signal,",
+			"    eller automatiskt efter ca 1 sekunds inaktivitet på Signal-fältet.",
+			"  * Information om Namn, QTH och Lokator fylls automatiskt i vid träff.",
+			"  * DXCC uppdateras automatiskt i realtid så fort anropssignalen skrivs in.",
+			"",
+			"Manuellt uppslag:",
+			"  * F5: Slår upp mot QRZ.COM om det är aktiverat och inloggningsuppgifter finns.",
+			"        Vid träff fylls namn, QTH och lokator i och QRB beräknas.",
+			"",
+			"Konfiguration (F12):",
+			"  * Auto QRZ.COM kan ställas i tre lägen: Av, Auto eller Manuell:",
+			"    - Av: Helt avslaget (uppslag sker ej, varken automatiskt eller med F5).",
+			"    - Auto: Slår upp automatiskt i bakgrunden vid inmatning och paus.",
+			"    - Manuell: Uppslag sker endast när du aktivt trycker F5 i formuläret.",
+			"  * För QRZ.COM krävs giltigt användarnamn och lösenord.",
+			NULL
+		},
+		19
+	},
+	{
+		"[4] Logghantering",
+		"Loggrader, Redigering & Markering",
+		{
+			"Fokus och navigering:",
+			"  * Tryck F4 (eller Ctrl+O) för att växla mellan formulär och loggrader.",
+			"  * Piltangenterna Upp / Ned stegar radvis i loggen.",
+			"  * Page Up / Page Down bläddrar hela sidor i logghistoriken.",
+			"  * Home / End: Går längst upp respektive längst ned i aktuell logglista.",
+			"  * w / s: Ändra ordning på raderna (flytta vald rad uppåt / nedåt).",
+			"",
+			"Färg och statusändring:",
+			"  * c: Cykla bakgrundsfärg på raden (Standard -> Grön -> Gul -> Röd).",
+			"  * Insert (INS): Markerar eller avmarkerar aktuell loggrad.",
+			"  * Ctrl+L (^L): Loggar markerade rader eller vald rad direkt till QRZ.COM.",
+			"  * F5: Växlar status mellan Hanterad (✓) och Ny (✗).",
+			"  * F6: Växlar visning av noteringar i loggraderna (på/av).",
+			"  * F7: Sätter ALLA loggrader som Hanterade (✓).",
+			"  * Om rader är markerade med INS påverkas alla markerade rader samtidigt.",
+			"",
+			"Redigering och radering:",
+			"  * Enter på en rad: Laddar upp QSO:t i formuläret för direkt korrigering.",
+			"    När du trycker Enter i formuläret sparas ändringen och du återgår till loggen.",
+			"  * F8: Raderar markerade rader (eller vald rad) efter bekräftelse.",
+			"",
+			"Sök och filtrering (F3 / Ctrl+F):",
+			"  * Filtrera rader på anropssignal, namn, QTH, frekvens, band eller mode.",
+			"  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
+			NULL
+		},
+		26
+	},
+	{
+		"[5] DX-Kluster",
+		"DX-Kluster (DXSpider / W3LPL)",
+		{
+			"Inbyggt DX-Kluster i vertikal sidopanel till vänster:",
+			"  * F1 el. Ctrl+D: Toggla visning av klusterrutan (öppnar/stänger anslutning).",
+			"  * Ctrl+K: Hoppa till klusterrutan eller tillbaka till formulär/logg.",
+			"  * Bredd: 12 teckens innerbredd som rymmer anropssignaler & frekvens i kHz.",
+			"  * Koppling: Telnet till dxc.w3lpl.net:7373 (fallback port 23) i bakgrunden.",
+			"  * Inloggning: Loggar automatiskt in med stationens anropssignal.",
+			"  * Lokator & DXCC: Sätter set/qra och set/dxcc automatiskt om ifyllt i F12.",
+			"",
+			"Navigering och val:",
+			"  * Pilar Upp / Ned (även j/k, PgUp/PgDn, Home/End) bläddrar bland mottagna spots.",
+			"  * Enter på en signal överför anropssignal och frekvens direkt till QSO-inmatningen,",
+			"    uppdaterar band & DXCC-uppslag automatiskt och ställer markören i RST T.",
+			"  * Esc / F4 / Ctrl+K återgår till formuläret utan att ändra pågående QSO.",
+			"",
+			"Färgsättning och markering:",
+			"  * Använder samma färgschema som QSO-raderna för en enhetlig layout.",
+			"  * Körda stationer: Signaler som redan finns i loggen markeras i grått.",
+			"  * Nya spots: Nya signaler framhävs i gult under 5 minuter.",
+			"  * Aktiv markering visas med samma markörfärg som i logglistan.",
+			"",
+			"Bandfiltrering och spottning:",
+			"  * Ctrl+B: Toggla filter mellan endast inställt amatörband eller alla band.",
+			"  * Signalerna sorteras alltid i frekvensordning med lägsta frekvensen överst.",
+			"  * Ctrl+S: Spotta aktuell inmatad signal och frekvens direkt till klustret.",
+			"  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
+			NULL
+		},
+		26
+	},
+	{
+		"[6] Inställningar",
+		"Konfiguration, Fildialog & ADIF (F12)",
+		{
+			"Stationsinställningar (~/.ueilogg/station.conf):",
+			"  * Min signal, Operatörsnamn, QTH och Lokator (6 tecken, t.ex. JO89VJ).",
+			"  * Lokal tidszon (t.ex. Europe/Stockholm) för korrekt tidsvisning i listen.",
+			"  * Inloggningsuppgifter för QRZ.COM samt QRZ Logbook API-nyckel.",
+			"  * Auto QRZ.COM: Av, Auto eller Manuell (vid Manuell sker uppslag enbart via F5).",
+			"  * Direktlogg QRZ.COM: Av, Automatisk (vid Enter) eller Manuell (via Ctrl+L).",
+			"    Default är Manuell om användarnamn och lösenord för QRZ.COM är ifyllda.",
+			"  * Färgscheman: 16 teman med UEI-tema som default samt Egen profil (F7 för editor).",
+			"  * Databas (~/.ueilogg/): Byt eller skapa en ny loggdatabas (default: qsolog.sq3).",
+			"    Skriv ett nytt namn och tryck Enter/F2 eller tryck F3 för att välja befintlig.",
+			"  * DX-Kluster: Sparar visningsläge och bandfilter i station.conf.",
+			"  * Bygginformation: Versionsnummer, byggdatum och kompilator visas nederst i rutan.",
+			"",
+			"ADIF Import (F5 i inställningar):",
+			"  * Interaktiv katalogbläddrare med filter för .adi och .adif-filer.",
+			"  * Importerar kompletta QSO-fält med automatisk dubblettkontroll.",
+			"",
+			"ADIF Export (F6 i inställningar):",
+			"  * Exportera alla rader, endast markerade rader, eller endast nya (ohanterade).",
+			"  * Skapar standardiserade ADIF-filer med automatiska tidsstämplade namn.",
+			"",
+			"Exportera CSV (i inställningar):",
+			"  * Exporterar loggen till standard CSV för Excel, Google Docs och LibreOffice.",
+			"  * Första raden innehåller kolumnnamn i samma ordning som loggraderna.",
+			"  * Skriver UTF-8 BOM för automatisk och korrekt teckentolkning (Å, Ä, Ö).",
+			"",
+			"Synka till QRZ.COM (i inställningar):",
+			"  * Skickar alla ohanterade QSO direkt till QRZ.COM Logbook via dess API.",
+			"  * Lyckade sändningar markeras automatiskt som hanterade (✓).",
+			"",
+			"Synka från QRZ.COM (F8 i inställningar):",
+			"  * Hämtar och slår samman QSO:n från QRZ.COM till den lokala loggboken.",
+			"  * Avkodar XML/HTML-entiteter och ignorerar automatiskt dubbletter.",
+			"",
+			"Töm loggbok:",
+			"  * Möjlighet att rensa loggboken inför nya tävlingar eller tester (med bekräftelse).",
+			"",
+			"DXCC-verktyg och kommandorad:",
+			"  * ueilogg --logfile <filnamn> : Välj specifik databasfil i ~/.ueilogg/ vid start.",
+			"  * dxcc update : Uppdatera ~/.ueilogg/dxcc.txt från cty.csv online.",
+			"  * dxcc stat   : Visa tabellstatistik över DXCC-entiteter och prefix.",
+			NULL
+		},
+		39
+	},
+	{
+		"[7] Rymdväder",
+		"Rymdväder & HF-Konditioner (hf.avitec.se)",
+		{
+			"Realtidsdata hämtas asynkront i bakgrunden utan fördröjning:",
+			"",
+			"Geomagnetiskt K-index (K/Kp):",
+			"  * 0 - 2 (Grönt):  Lugna geomagnetiska förhållanden. Utmärkta HF-signaler.",
+			"  * 3 - 4 (Gult):   Oroliga förhållanden. Risk för fading och dämpning i norr.",
+			"  * 5 - 9 (Rött):   Geomagnetisk storm! Kraftig dämpning av HF-vågor och absorption.",
+			"",
+			"MUF och LUF (Maximal & Lägsta användbara frekvens):",
+			"  * MUF anger den högsta frekvens som jonosfären reflekterar.",
+			"  * Frekvenser över MUF passerar ut i rymden; frekvenser under LUF dämpas ut.",
+			"",
+			"DX / NVIS (Bästa band):",
+			"  * DX/NVIS visar beräknade optimala amatörband just nu för DX respektive",
+			"    lokala/regionala marknära NVIS-förbindelser (t.ex. 15m/80m från hf.avitec.se).",
+			"",
+			"CME & Solvind:",
+			"  * CME (Coronal Mass Ejection): Solstormar som slungas ut mot jorden.",
+			"  * Solvindshastighet (km/s): Normalt 300-400 km/s. Vid >500 km/s ökar K-index.",
+			"",
+			"Aurora / Polarsken:",
+			"  * Vid förhöjd aurora-aktivitet uppstår möjlighet till norrskensstuds på 6m och 2m.",
+			"",
+			"Fönsteranpassning & Inställningar:",
+			"  * Rymdvädersrutan visas när fönstret har minst 25 rader (döljs vid < 25).",
+			"  * Statistikrutan visas när fönstret har minst 30 rader (döljs vid < 30).",
+			"  * Statistikrutan kan även stängas av helt via inställningsmenyn (F12).",
+			NULL
+		},
+		23
+	}
 };
 
 static const int NUM_HELP_TOPICS = (int)(sizeof(HELP_TOPICS) / sizeof(HELP_TOPICS[0]));
@@ -284,162 +284,163 @@ static const int NUM_HELP_TOPICS = (int)(sizeof(HELP_TOPICS) / sizeof(HELP_TOPIC
  * @brief Visar och kör den interaktiva hjälpdialogen (F9).
  * @param st Min stations inställningar.
  */
-void run_help_modal(const StationSettings *st) {
-    (void)st;
-    int current_topic = 0;
-    int scroll_offset = 0;
-    curs_set(0);
+void run_help_modal(const StationSettings *st)
+{
+	(void)st;
+	int current_topic = 0;
+	int scroll_offset = 0;
+	curs_set(0);
 
-    while (1) {
-        erase();
-        int dialog_w = COLS - 4;
-        if (dialog_w > 86) dialog_w = 86;
-        if (dialog_w < 56) dialog_w = 56;
+	while (1) {
+		erase();
+		int dialog_w = COLS - 4;
+		if (dialog_w > 86) dialog_w = 86;
+		if (dialog_w < 56) dialog_w = 56;
 
-        int dialog_h = LINES - 2;
-        if (dialog_h > 26) dialog_h = 26;
-        if (dialog_h < 16) dialog_h = 16;
+		int dialog_h = LINES - 2;
+		if (dialog_h > 26) dialog_h = 26;
+		if (dialog_h < 16) dialog_h = 16;
 
-        int top_y = (LINES - dialog_h) / 2;
-        int left_x = (COLS - dialog_w) / 2;
-        if (top_y < 0) top_y = 0;
-        if (left_x < 0) left_x = 0;
+		int top_y = (LINES - dialog_h) / 2;
+		int left_x = (COLS - dialog_w) / 2;
+		if (top_y < 0) top_y = 0;
+		if (left_x < 0) left_x = 0;
 
-        /* Bakgrundsfyllning */
-        attron(COLOR_PAIR(CP_MAIN_BG));
-        for (int r = 0; r < dialog_h; ++r) {
-            mvhline(top_y + r, left_x, ' ', dialog_w);
-        }
-        attroff(COLOR_PAIR(CP_MAIN_BG));
+		/* Bakgrundsfyllning */
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = 0; r < dialog_h; ++r) {
+			mvhline(top_y + r, left_x, ' ', dialog_w);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
 
-        /* Fönsterram med rubrik (inklusive version och byggdatum) */
-        char help_title[128];
-        snprintf(help_title, sizeof(help_title),
-                 "Hjälp & Dokumentation (F9) – %s (%s)", APP_TITLE_STRING, APP_BUILD_DATE);
-        if (utf8_display_width(help_title) + 4 > dialog_w) {
-            snprintf(help_title, sizeof(help_title),
-                     "Hjälp (F9) – %s (%s)", APP_TITLE_STRING, APP_BUILD_DATE);
-        }
-        draw_box_with_title(top_y, left_x, dialog_h, dialog_w, help_title, 1);
+		/* Fönsterram med rubrik (inklusive version och byggdatum) */
+		char help_title[128];
+		snprintf(help_title, sizeof(help_title),
+			 "Hjälp & Dokumentation (F9) – %s (%s)", APP_TITLE_STRING, APP_BUILD_DATE);
+		if (utf8_display_width(help_title) + 4 > dialog_w) {
+			snprintf(help_title, sizeof(help_title),
+				 "Hjälp (F9) – %s (%s)", APP_TITLE_STRING, APP_BUILD_DATE);
+		}
+		draw_box_with_title(top_y, left_x, dialog_h, dialog_w, help_title, 1);
 
-        /* Flikrad högst upp */
-        int tab_y = top_y + 1;
-        int tab_x = left_x + 2;
-        for (int t = 0; t < NUM_HELP_TOPICS; ++t) {
-            const char *tname = HELP_TOPICS[t].tab_name;
-            int tlen = (int)strlen(tname);
-            if (tab_x + tlen + 2 > left_x + dialog_w - 2) break;
+		/* Flikrad högst upp */
+		int tab_y = top_y + 1;
+		int tab_x = left_x + 2;
+		for (int t = 0; t < NUM_HELP_TOPICS; ++t) {
+			const char *tname = HELP_TOPICS[t].tab_name;
+			int tlen = (int)strlen(tname);
+			if (tab_x + tlen + 2 > left_x + dialog_w - 2) break;
 
-            if (t == current_topic) {
-                attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-                mvprintw(tab_y, tab_x, " %s ", tname);
-                attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-            } else {
-                attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-                mvprintw(tab_y, tab_x, " %s ", tname);
-                attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
-            }
-            tab_x += tlen + 3;
-        }
+			if (t == current_topic) {
+				attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+				mvprintw(tab_y, tab_x, " %s ", tname);
+				attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+			} else {
+				attron(COLOR_PAIR(CP_FIELD_INACTIVE));
+				mvprintw(tab_y, tab_x, " %s ", tname);
+				attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+			}
+			tab_x += tlen + 3;
+		}
 
-        /* Avgränsningslinje under flikarna */
-        attron(COLOR_PAIR(CP_BORDER));
-        mvhline(top_y + 2, left_x + 1, ACS_HLINE, dialog_w - 2);
-        attroff(COLOR_PAIR(CP_BORDER));
+		/* Avgränsningslinje under flikarna */
+		attron(COLOR_PAIR(CP_BORDER));
+		mvhline(top_y + 2, left_x + 1, ACS_HLINE, dialog_w - 2);
+		attroff(COLOR_PAIR(CP_BORDER));
 
-        /* Avsnittets underrubrik */
-        attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
-        mvprintw(top_y + 3, left_x + 3, "%s", HELP_TOPICS[current_topic].title);
-        attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+		/* Avsnittets underrubrik */
+		attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+		mvprintw(top_y + 3, left_x + 3, "%s", HELP_TOPICS[current_topic].title);
+		attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 
-        /* Textinnehåll */
-        int avail_text_rows = dialog_h - 7;
-        if (avail_text_rows < 1) avail_text_rows = 1;
+		/* Textinnehåll */
+		int avail_text_rows = dialog_h - 7;
+		if (avail_text_rows < 1) avail_text_rows = 1;
 
-        const HelpTopic *topic = &HELP_TOPICS[current_topic];
-        int total_lines = topic->line_count;
+		const HelpTopic *topic = &HELP_TOPICS[current_topic];
+		int total_lines = topic->line_count;
 
-        if (scroll_offset + avail_text_rows > total_lines) {
-            scroll_offset = total_lines - avail_text_rows;
-        }
-        if (scroll_offset < 0) scroll_offset = 0;
+		if (scroll_offset + avail_text_rows > total_lines) {
+			scroll_offset = total_lines - avail_text_rows;
+		}
+		if (scroll_offset < 0) scroll_offset = 0;
 
-        for (int i = 0; i < avail_text_rows; ++i) {
-            int line_idx = scroll_offset + i;
-            int row_y = top_y + 4 + i;
-            if (line_idx < total_lines && topic->lines[line_idx] != NULL) {
-                const char *line = topic->lines[line_idx];
-                if (line[0] != '\0' && (line[0] != ' ' && line[0] != '*')) {
-                    attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-                    mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
-                    attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
-                } else if (line[0] == ' ' && line[2] == '*') {
-                    attron(COLOR_PAIR(CP_LOG_ROW));
-                    mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
-                    attroff(COLOR_PAIR(CP_LOG_ROW));
-                } else {
-                    attron(COLOR_PAIR(CP_LOG_ROW));
-                    mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
-                    attroff(COLOR_PAIR(CP_LOG_ROW));
-                }
-            }
-        }
+		for (int i = 0; i < avail_text_rows; ++i) {
+			int line_idx = scroll_offset + i;
+			int row_y = top_y + 4 + i;
+			if (line_idx < total_lines && topic->lines[line_idx] != NULL) {
+				const char *line = topic->lines[line_idx];
+				if (line[0] != '\0' && (line[0] != ' ' && line[0] != '*')) {
+					attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
+					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
+					attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
+				} else if (line[0] == ' ' && line[2] == '*') {
+					attron(COLOR_PAIR(CP_LOG_ROW));
+					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
+					attroff(COLOR_PAIR(CP_LOG_ROW));
+				} else {
+					attron(COLOR_PAIR(CP_LOG_ROW));
+					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
+					attroff(COLOR_PAIR(CP_LOG_ROW));
+				}
+			}
+		}
 
-        /* Avgränsningslinje över bottenraden */
-        int bot_line_y = top_y + dialog_h - 3;
-        attron(COLOR_PAIR(CP_BORDER));
-        mvhline(bot_line_y, left_x + 1, ACS_HLINE, dialog_w - 2);
-        attroff(COLOR_PAIR(CP_BORDER));
+		/* Avgränsningslinje över bottenraden */
+		int bot_line_y = top_y + dialog_h - 3;
+		attron(COLOR_PAIR(CP_BORDER));
+		mvhline(bot_line_y, left_x + 1, ACS_HLINE, dialog_w - 2);
+		attroff(COLOR_PAIR(CP_BORDER));
 
-        /* Navigeringsinstruktioner längst ned */
-        attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-        mvprintw(bot_line_y + 1, left_x + 3, "1-7 / Pilar V-H: Byt flik   Pilar U-N / PgUp-Dn: Rulla   Esc / Enter: Stäng");
-        attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
+		/* Navigeringsinstruktioner längst ned */
+		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
+		mvprintw(bot_line_y + 1, left_x + 3, "1-7 / Pilar V-H: Byt flik   Pilar U-N / PgUp-Dn: Rulla   Esc / Enter: Stäng");
+		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
-        /* Rullningsindikator om innehållet är längre än fönstret */
-        if (total_lines > avail_text_rows) {
-            int pct = (int)((double)(scroll_offset + avail_text_rows) / (double)total_lines * 100.0);
-            if (pct > 100) pct = 100;
-            attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
-            mvprintw(bot_line_y + 1, left_x + dialog_w - 12, "[%3d%%]", pct);
-            attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
-        }
+		/* Rullningsindikator om innehållet är längre än fönstret */
+		if (total_lines > avail_text_rows) {
+			int pct = (int)((double)(scroll_offset + avail_text_rows) / (double)total_lines * 100.0);
+			if (pct > 100) pct = 100;
+			attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+			mvprintw(bot_line_y + 1, left_x + dialog_w - 12, "[%3d%%]", pct);
+			attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+		}
 
-        refresh();
+		refresh();
 
-        int ch = getch();
-        if (ch == ERR) continue;
+		int ch = getch();
+		if (ch == ERR) continue;
 
-        if (ch == 27 || ch == KEY_F(9) || ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-            curs_set(1);
-            break;
-        } else if (ch >= '1' && ch <= '0' + NUM_HELP_TOPICS) {
-            current_topic = ch - '1';
-            scroll_offset = 0;
-        } else if (ch == KEY_LEFT || ch == KEY_BTAB) {
-            current_topic = (current_topic + NUM_HELP_TOPICS - 1) % NUM_HELP_TOPICS;
-            scroll_offset = 0;
-        } else if (ch == KEY_RIGHT || ch == '\t') {
-            current_topic = (current_topic + 1) % NUM_HELP_TOPICS;
-            scroll_offset = 0;
-        } else if (ch == KEY_UP) {
-            if (scroll_offset > 0) scroll_offset--;
-        } else if (ch == KEY_DOWN) {
-            if (scroll_offset + avail_text_rows < total_lines) scroll_offset++;
-        } else if (ch == KEY_PPAGE) {
-            scroll_offset -= avail_text_rows;
-            if (scroll_offset < 0) scroll_offset = 0;
-        } else if (ch == KEY_NPAGE) {
-            scroll_offset += avail_text_rows;
-            if (scroll_offset + avail_text_rows > total_lines) {
-                scroll_offset = total_lines - avail_text_rows;
-            }
-            if (scroll_offset < 0) scroll_offset = 0;
-        } else if (ch == KEY_HOME) {
-            scroll_offset = 0;
-        } else if (ch == KEY_END) {
-            scroll_offset = total_lines - avail_text_rows;
-            if (scroll_offset < 0) scroll_offset = 0;
-        }
-    }
+		if (ch == 27 || ch == KEY_F(9) || ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+			curs_set(1);
+			break;
+		} else if (ch >= '1' && ch <= '0' + NUM_HELP_TOPICS) {
+			current_topic = ch - '1';
+			scroll_offset = 0;
+		} else if (ch == KEY_LEFT || ch == KEY_BTAB) {
+			current_topic = (current_topic + NUM_HELP_TOPICS - 1) % NUM_HELP_TOPICS;
+			scroll_offset = 0;
+		} else if (ch == KEY_RIGHT || ch == '\t') {
+			current_topic = (current_topic + 1) % NUM_HELP_TOPICS;
+			scroll_offset = 0;
+		} else if (ch == KEY_UP) {
+			if (scroll_offset > 0) scroll_offset--;
+		} else if (ch == KEY_DOWN) {
+			if (scroll_offset + avail_text_rows < total_lines) scroll_offset++;
+		} else if (ch == KEY_PPAGE) {
+			scroll_offset -= avail_text_rows;
+			if (scroll_offset < 0) scroll_offset = 0;
+		} else if (ch == KEY_NPAGE) {
+			scroll_offset += avail_text_rows;
+			if (scroll_offset + avail_text_rows > total_lines) {
+				scroll_offset = total_lines - avail_text_rows;
+			}
+			if (scroll_offset < 0) scroll_offset = 0;
+		} else if (ch == KEY_HOME) {
+			scroll_offset = 0;
+		} else if (ch == KEY_END) {
+			scroll_offset = total_lines - avail_text_rows;
+			if (scroll_offset < 0) scroll_offset = 0;
+		}
+	}
 }

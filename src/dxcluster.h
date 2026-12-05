@@ -23,24 +23,24 @@ extern "C" {
  * @brief En enskild DX-spot från klustret.
  */
 typedef struct {
-    char call[32];         /**< Anropssignal på den spottade stationen (t.ex. "SM5UEI") */
-    double freq_khz;       /**< Frekvens i kHz (t.ex. 14025.1) */
-    char band[16];         /**< Amatörband (t.ex. "20 m") */
-    char spotter[32];      /**< Den som skickade spotten (t.ex. "W3LPL") */
-    char comment[64];      /**< Kommentar / mode / rapport */
-    char time_str[16];     /**< Tid i UTC (t.ex. "1205Z") */
-    time_t received_at;    /**< Tidsstämpel för mottagning */
+	char call[32];         /**< Anropssignal på den spottade stationen (t.ex. "SM5UEI") */
+	double freq_khz;       /**< Frekvens i kHz (t.ex. 14025.1) */
+	char band[16];         /**< Amatörband (t.ex. "20 m") */
+	char spotter[32];      /**< Den som skickade spotten (t.ex. "W3LPL") */
+	char comment[64];      /**< Kommentar / mode / rapport */
+	char time_str[16];     /**< Tid i UTC (t.ex. "1205Z") */
+	time_t received_at;    /**< Tidsstämpel för mottagning */
 } DxSpot;
 
 /**
  * @brief Anslutningsstatus för DX-Klustret.
  */
 typedef enum {
-    CLUSTER_DISCONNECTED = 0,
-    CLUSTER_CONNECTING,
-    CLUSTER_LOGGING_IN,
-    CLUSTER_CONNECTED,
-    CLUSTER_ERROR
+	CLUSTER_DISCONNECTED = 0,
+	CLUSTER_CONNECTING,
+	CLUSTER_LOGGING_IN,
+	CLUSTER_CONNECTED,
+	CLUSTER_ERROR
 } ClusterState;
 
 /**

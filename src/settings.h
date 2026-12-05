@@ -48,8 +48,8 @@ void finalize_imported_qso(QSO *current, const StationSettings *st);
  * @return Antal importerade QSO:n, eller -1 vid fel.
  */
 int import_qsos_from_memory(const char *content, size_t content_len, QSOList *list,
-                            const StationSettings *st, int mark_as_handled,
-                            const char *progress_title);
+			    const StationSettings *st, int mark_as_handled,
+			    const char *progress_title);
 
 /**
  * @brief Importerar QSO:n från en extern ADIF-fil till logglistan med dubblettkontroll.
@@ -91,7 +91,7 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
  * @return Antal framgångsrikt synkade QSO, 0 om inga behövde synkas, eller negativt vid fel/saknad nyckel.
  */
 int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
-                               char *status_msg, size_t status_sz);
+			       char *status_msg, size_t status_sz);
 
 /**
  * @brief Tömmer hela loggboken på disk och i minnet.
@@ -131,8 +131,8 @@ void build_default_export_csv_filename(char *out, size_t out_sz, const StationSe
  * @param status_sz Storlek på statusbufferten.
  */
 void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
-                        QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
-                        char *status_msg, size_t status_sz);
+			QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
+			char *status_msg, size_t status_sz);
 
 /**
  * @brief Byter aktiv SQLite-databas i ~/.ueilogg/ till angivet databasnamn, laddar om QSO-listan och nollställer markör/redigering.
@@ -148,8 +148,8 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
  * @return 0 vid framgång, -1 om nya databasen inte kunde öppnas.
  */
 int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
-                            QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
-                            const char *new_db_name, char *status_msg, size_t status_sz);
+			    QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
+			    const char *new_db_name, char *status_msg, size_t status_sz);
 
 #ifdef __cplusplus
 }
