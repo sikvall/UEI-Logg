@@ -1,4 +1,4 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[12pt,a4paper]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
@@ -16,6 +16,7 @@
 \usepackage{enumitem}
 \usepackage{microtype}
 \usepackage{xcolor}
+\usepackage{newpxtext,newpxmath}
 
 \usepackage[
     colorlinks=true,
@@ -31,7 +32,7 @@
     \LARGE\textbf{UEI-Logg v1.2.1}\\[0.3cm]
     \large Användarmanual och Teknisk Referens
 }
-\author{Täpp Amders Sikvall\\ SM5UEI}
+\author{Täpp Anders Sikvall\\ SM5UEI}
 \date{\today}
 
 \begin{document}
@@ -43,7 +44,8 @@
 \noindent\textbf{UEI-Logg} är ett textbaserat (TUI) loggboksprogram för amatörradio konstruerat för snabb och störningsfri loggning i realtid. Programmet körs i Linux-terminalen via \texttt{ncurses} och förenar klassisk ergonomi från Turbo Pascal och Midnight Commander med moderna funktioner: automatisk DXCC-identifiering i realtid, asynkrona signaluppslag samt direktloggning och tvåvägssynkronisering mot QRZ.com, beräkning av avstånd och bäring (QRB/QUJ), realtidsvisning av rymdväder, HF-konditioner och optimala band (DX/NVIS) från \texttt{hf.avitec.se}, flexibla färgteman, fullt ADIF 3-stöd samt ett fristående verktyg för att underhålla DXCC-databasen.
 \end{abstract}
 
-\vspace{0.5cm}
+\newpage
+
 \tableofcontents
 \newpage
 
@@ -62,7 +64,7 @@ Programmets styrkor:
     \item \textbf{Flexibel logghantering:} Sortera och flytta loggrader direkt med \texttt{w}/\texttt{s}, cykla radfärger med \texttt{c} och återgå automatiskt till logglistan efter sparad redigering.
     \item \textbf{Titelrad och statistikruta:} Visar \texttt{UEI-Logg}, versionsnummer samt centrerad stationsinfo; fullständig bygginformation (datum och kompilator) visas i inställningsrutan (F12). Statistikpanelen visar antal QSO, unika stationer, DXCC, lokatorer, bandland och QSO-takt (Rate).
     \item \textbf{Musstyrning (På/Av i \texttt{F12}, default På):} Klicka direkt på fält i inmatningsrutan, F-knappar i bottenraden, \texttt{● CAT} i översta statusraden eller på en spot i DX-klustret (enkelklick väljer direkt spot och QSY:ar radion). I logglistan markerar enkelklick en rad, dubbelklick öppnar raden för redigering och högerklick togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster, fildialog och hjälp.
-    \item \textbf{Radiostyrning (CAT) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \texttt{F4}) med flimmerfri live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
+    \item \textbf{Radiostyrning (CAT/CI-V) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \texttt{F4}) med live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
     \item \textbf{Inbyggt DX-Kluster (DXSpider / W3LPL):} Vertikal sidopanel (12 teckens bredd) med asynkron telnet-koppling mot W3LPL. Visar mottagna spots i frekvensordning med lägsta frekvensen överst. Möjliggör snabb bläddring och direktval med \texttt{Enter} (överför signal och frekvens samt ställer markör i RST T), bandfiltrering samt spottning.
     \item \textbf{ADIF 3-kompatibilitet:} Smidig import och export för LoTW, eQSL, ClubLog m.fl.
     \item \textbf{DXCC-hjälpverktyg:} Fristående terminalprogram (\texttt{dxcc}) för databasuppdatering och statistik.
@@ -80,7 +82,7 @@ För att kompilera och köra programmet krävs följande verktyg och utvecklings
     \item \textbf{ncursesw:} Terminalgränssnitt med bredtecken-/UTF-8-stöd (\texttt{libncursesw5-dev} eller \texttt{libncurses-dev}).
     \item \textbf{libcurl:} cURL-klientbibliotek för HTTPS-anrop (\texttt{libcurl4-openssl-dev}).
     \item \textbf{sqlite3:} Databasmotorn för lokal logglagring (\texttt{libsqlite3-dev}).
-    \item \textbf{Hamlib (valfritt, rekommenderas):} Radiostyrning (CAT) via \texttt{libhamlib-dev} / \texttt{libhamlib4} (laddas dynamiskt via \texttt{dlopen}).
+    \item \textbf{Hamlib (valfritt, rekommenderas):} Radiostyrning (CAT) via \texttt{libhamlib-dev} / \texttt{libhamlib4}.
     \item \textbf{pthread och libm:} Standard POSIX-trådar och matematikbibliotek (ingår i systemets C-standardbibliotek).
     \item \textbf{pdfLaTeX (valfritt):} TeX Live för att bygga denna manual till PDF.
 \end{itemize}
@@ -200,7 +202,7 @@ Inmatningsfältet är ordnat på fyra rader:
     \begin{itemize}
         \item \texttt{DXCC}: Identifierat land utifrån prefix eller uppslag.
         \item \texttt{Lokator}: 4- eller 6-teckens Maidenhead-lokator (t.ex.\ \texttt{JO89we}).
-        \item \texttt{QRB}: Beräknat avstånd i kilometer (visas som grön indikator). Med tangenten \texttt{F7} i inmatningsläget beräknas QRB och bäring (QUJ) om direkt baserat på angiven lokator (i första hand) eller QTH.
+        \item \texttt{QRB}: Beräknat avstånd i kilometer (visas som grön indikator). Med tangenten \texttt{F7} i inmatningsläget beräknas QRB och bäring (QUJ) om direkt baserat på angiven lokator i första hand eller QTH i andra hand. Koordinater för QTH slås upp via openstreetmap om det finns internetförbindelse.
         \item \texttt{QTH}: Motstationens stad eller ort.
     \end{itemize}
     \item \textbf{Rad 3:}
@@ -381,7 +383,7 @@ UEI-Logg innehåller en fullt integrerad telnet-klient för DX-Kluster (DXSpider
     \item \textbf{Direktval med Enter:} Trycker du på \texttt{Enter} på en markerad spot överförs motstationens anropssignal och frekvens (i MHz) omedelbart till inmatningsfältet, amatörband och DXCC slås upp i realtid, fokus växlar till inmatning och textmarkören ställs automatiskt i rapportfältet \textbf{RST T}.
     \item \textbf{Färgkodning:} Klusterrutan har tre tydliga nivåer: nya spots (inkl.\ vid första inläsningen, upp till 3 minuter i listan) framhävs tydligt ljusare (kritvit fet text i UEI-tema, ljus fet accent i övriga teman), signaler äldre än 3 minuter får normal (ej fet) färg, och stationer som redan finns loggade tonas ned i grått.
     \item \textbf{Bandfiltrering (Ctrl+B):} Tangenten \texttt{Ctrl+B} växlar mellan att visa enbart spots på loggens för tillfället inställda amatörband eller alla mottagna spots oavsett band.
-    \item \textbf{Spotta signal (Ctrl+S):} Med snabbkommandot \texttt{Ctrl+S} skickas aktuell inmatad motstation och frekvens direkt till DX-klustret. Terminalens mjukvaruflödesstyrning (\texttt{IXON}) har avaktiverats så att \texttt{Ctrl+S} inte fryser terminalutmatningen.
+    \item \textbf{Spotta signal (Ctrl+S):} Med snabbkommandot \texttt{Ctrl+S} skickas aktuell inmatad motstation och frekvens direkt till DX-klustret. Terminalens mjukvaruflödesstyrning (\texttt{XON/XOFF}) har avaktiverats så att \texttt{Ctrl+S} inte fryser terminalutmatningen.
 \end{itemize}
 
 \subsection{QRZ.COM-integration: Uppslag, Direktloggning och Synkronisering}
@@ -429,6 +431,55 @@ Den inbyggda filväljaren föreslår automatiskt ett standardfilnamn baserat på
 
 \subsection{Import av ADIF}
 Via \texttt{F5} i inställningsmenyn kan du läsa in externa ADIF-filer från WSJT-X, N1MM, Log4OM, MacLoggerDX eller andra loggprogram. Fält som signal, frekvens, band, mode, datum, tid, rapporter, namn, QTH och lokator importeras, kontrolleras mot dubbletter och sparas direkt i den aktiva SQLite3-databasen.
+
+
+\subsection{Beräkning och Lagring av QRB och QUJ}
+Programmet omvandlar Maidenhead-lokatorer (4 eller 6 tecken) till longitud och latitud. Därefter beräknas storcirkelavstånd ($d$) och kompassbäring ($\theta$) till motstationen med sfärisk trigonometri baserat på jordens medelradie ($R \approx 6371\,\text{km}$).
+
+Resultatet sparas permanent i aktiv SQLite3-databas under fältet \texttt{distance} så snart det har beräknats. I användargränssnittet visas avståndet dels i inmatningsrutans fält \texttt{QRB} och bäring \texttt{QUJ} vid registrering, dels i loggradstabellens dedikerade kolumner \texttt{QRB} (som ren siffra utan enhetsändelse, t.ex.\ \texttt{344}) och \texttt{QUJ} (i grader, t.ex.\ \texttt{145°}) mellan \texttt{QTH} och \texttt{Lokator}. Saknade avstånd beräknas och sparas automatiskt vid uppstart och vid ändring av stationsinställningar.
+
+\section{Radiostyrning (CAT) via Hamlib}
+\label{sec:cat}
+
+UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hanterar över 400 radiomodeller (Icom, Yaesu, Kenwood, Elecraft, FlexRadio m.fl.) samt nätverksdaemons som \texttt{rigctld} och \texttt{flrig}. För att programmet alltid ska starta smidigt även på datorer utan installerad Hamlib laddas \texttt{libhamlib.so.4} dynamiskt vid körning via \texttt{dlopen()}. Om biblioteket saknas visas posten \emph{Radiostyrning (F4)} i \texttt{F12} som utgråad med förklaringen \emph{Hamlib saknas}.
+
+\subsection{Synkronisering mellan Radio, Logg och DX-Kluster}
+\begin{itemize}
+	\item \textbf{Radio $\rightarrow$ Logg:} En dedikerad bakgrundstråd läser kontinuerligt frekvens, amatörband och (valfritt) trafiksätt utan att frysa terminalen, med valbara pollningsintervall ned till \texttt{20\,ms (Realtid)} och \texttt{50\,ms (Jättesnabb)}. Frekvensen i formuläret avrundas och formateras alltid strikt till \texttt{MMMM.KKK} (exakt 3 decimaler). Vid redigering av ett befintligt QSO skrivs inga fält över; så snart redigeringen avslutas återställs radions live-frekvens omedelbart.
+	\item \textbf{DX-Kluster $\rightarrow$ Radio:} Enkelklick eller \texttt{Enter} på en spot i DX-klustret skickar asynkron frekvens-QSY (exakt Hz till radion, \texttt{MMMM.KKK} i formuläret) utan att ändra trafiksätt. Så länge du inte har börjat skriva i formuläret kan du klicka vidare mellan nya spots direkt (bandbyte räknas inte som påbörjat QSO).
+	\item \textbf{Formulär $\rightarrow$ Radio, ATU, Frekvensstegning \& Spottning:} Manuell inmatning av frekvens, band eller mode i QSO-formuläret (via \texttt{Enter}, \texttt{Tab}, piltangenter eller bandväljare) styr radion när funktionen är aktiverad (aldrig vid redigering av ett befintligt QSO, och sprider aldrig \texttt{USB-D}/\texttt{DATA} vid vanligt band-/frekvensbyte). I inmatningsrutan stegar \texttt{Ctrl+Höger}/\texttt{Ctrl+Vänster} frekvensen $+1$/$-1$\,kHz och \texttt{Ctrl+Upp}/\texttt{Ctrl+Ned} $+5$/$-5$\,kHz (och uppdaterar radion via CAT). Valfri automatisk antennavstämning (\textbf{ATU vid bandbyte} via \texttt{RIG\_OP\_TUNE}, default \emph{Av}, med 300\,ms stabiliseringstid och upp till 3 automatiska omförsök) kan slås på i Radioinställningarna, och \texttt{Ctrl+T} i inmatningsrutan skickar ett manuellt ATU Tune-kommando när CAT är anslutet. Vid spottning med \texttt{Ctrl+S} används radions exakta 0,1\,kHz-frekvens när CAT är anslutet.
+	\item \textbf{Trafiksättsregler:} Explicita moder (\texttt{LSB}, \texttt{USB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{RTTY}) styr radion exakt. För \texttt{SSB} väljs \texttt{LSB} under 9\,MHz och \texttt{USB} från 9\,MHz, med undantag för \textbf{60\,m (5,25--5,45\,MHz)} som alltid har \texttt{USB} som standard. \textbf{\texttt{R-SSB}} vänder sidbandet (\texttt{USB} under 9\,MHz utom 60\,m $\rightarrow$ \texttt{LSB}, \texttt{LSB} från 9\,MHz). Digitala moder som \texttt{FT8}/\texttt{FT4} använder \texttt{PKTUSB} med \texttt{USB} som fallback.
+	\item \textbf{Statusindikator \& robust USB-hotplug:} Översta statusraden visar alltid \texttt{● CAT} (grön plupp = ansluten, grå plupp = ej ansluten; klick öppnar Radioinställningarna). Vid urdragen USB-kabel släpps enheten direkt (pluppen blir grå) och återanslutning sker automatiskt varje sekund med \texttt{/dev/serial/by-id/}-fallback även om Linux byter \texttt{/dev/ttyUSB0} $\rightarrow$ \texttt{/dev/ttyUSB1}.
+\end{itemize}
+
+\subsection{Inställningssida (F12 $\rightarrow$ F4) och Live-debugruta}
+Radiostyrningen har en egen helskärmssida under \texttt{F12} $\rightarrow$ \texttt{F4} (eller klick på \texttt{● CAT}) där ändringar appliceras och sparas omedelbart. Sidan erbjuder sökbar modellväljare (\texttt{F3}), automatisk enhets-/portskanner (\texttt{F3} på \emph{Enhet/Adress}) för \texttt{/dev/serial/by-id/*}, \texttt{/dev/ttyUSB*} och \texttt{/dev/ttyACM*}, serieportsparametrar (baudrate, databitar/paritet/stoppbitar, handskakning, DTR/RTS med säkert förval \emph{Av}, CI-V-adress som alltid tolkas hexadecimalt såsom \texttt{94}, \texttt{94h} eller \texttt{0x94}) samt en flimmerfri \textbf{live-debugruta}:
+\begin{itemize}
+	\item \texttt{>} visar paket/kommandon skickade till radion i breddanpassat \textbf{hexdump-format} med hexkoder till vänster och vertikaljusterad \texttt{|ASCII|}-kolumn till höger.
+	\item \texttt{<} visar svar mottagna från radion i samma hexdump-format.
+	\item \texttt{F5} återansluter live, \texttt{F6} pausar/återupptar loggflödet, \texttt{F7} rensar debugrutan och \texttt{F9} öppnar onlinehjälpen direkt på fliken \emph{[8] Radio}.
+\end{itemize}
+
+\subsection{Icom IC-7300 (USB) och serieportsbehörighet (\texttt{dialout})}
+Referenshårdvaran \textbf{Icom IC-7300} (modell \texttt{3073}) ansluts direkt via USB-kabel. Välj den stabila enhetssökvägen under \texttt{/dev/serial/by-id/usb-Silicon\_Labs\_...}, CI-V-adress \texttt{94h} / \texttt{0x94} (eller tomt för modellstandard), baudrate \texttt{Auto} / \texttt{19200} / \texttt{115200} (matcha radions meny \emph{CI-V USB Baud Rate}), samt \texttt{DTR = Av} och \texttt{RTS = Av}.
+
+För att öppna serieportar i Linux utan \texttt{root}-rättigheter måste användaren vara medlem i gruppen \texttt{dialout}:
+\begin{verbatim}
+	sudo usermod -aG dialout USERNAME
+	newgrp dialout
+\end{verbatim}
+Byt ut \texttt{USERNAME} mot ditt användarnamn. Kommandot \texttt{newgrp dialout} aktiverar gruppmedlemskapet direkt i aktuell terminal; för att ändringen ska gälla i alla terminaler och fönster loggar du ut och in igen.
+
+\section{Musstyrning}
+\label{sec:mouse}
+
+UEI-Logg har inbyggt musstöd i terminalen via \texttt{ncursesw} (kan slås av/på under \texttt{F12} $\rightarrow$ \emph{Musstyrning}, default \emph{På}, sparas som \texttt{MOUSE\_ENABLED} i \texttt{station.conf}):
+\begin{itemize}
+	\item \textbf{QSO-inmatning \& statusrad:} Klick på ett fält aktiverar fältet (klick på \emph{Band} öppnar bandväljaren direkt; klick på \texttt{[TID FRYST]}/\texttt{[LIVE UTC]} startar klockan live). Klick på \texttt{● CAT} öppnar Radioinställningarna. Klick på valfri F-knapp längst ned utlöser funktionstangenten.
+	\item \textbf{DX-Kluster:} Enkelklick på en spot överför signal/frekvens och skickar QSY till radion; klick på klusterrutans titelrad togglar bandfiltret (\texttt{Ctrl+B}); mushjul skrollar.
+	\item \textbf{Tidigare QSO:} Enkelklick markerar rad, dubbelklick laddar upp raden i formuläret för redigering, \textbf{högerklick} togglar mellan Ny (\ding{55}) och Hanterad ($\checkmark$), och mushjul bläddrar loggen.
+	\item \textbf{Modaler \& dialoger:} Fullt musstöd (klick och mushjul) i bandväljaren, inställningar (\texttt{F12}), Radioinställningar (\texttt{F4}) inkl. modellväljare/enhetsskanner, hjälpdialogen (\texttt{F9}, klickbara flikar) samt fildialogen. Håll ned \texttt{Shift} för vanlig terminal-kopiering.
+\end{itemize}
 
 \section{Hjälpprogrammet dxcc}
 \label{sec:dxcc}
@@ -480,98 +531,8 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
     \item \textbf{DX/NVIS:} Beräknade rekommendationer för bästa amatörradioband just nu hämtade direkt från \texttt{hf.avitec.se}. Fältet anger optimalt band för interkontinentala DX-kontakter respektive marknära NVIS-trafik (Near Vertical Incidence Skywave) utan dödzon inom 0--600 km (t.ex.\ \texttt{15m/80m}).
 \end{itemize}
 
-\section{Filstruktur och Teknisk Översikt}
-\label{sec:tech}
 
-\subsection{Viktiga filer i projektet}
-
-\begin{table}[htbp]
-\centering
-\small
-\begin{tabularx}{\textwidth}{lX}
-\toprule
-\textbf{Fil / Katalog} & \textbf{Beskrivning} \\
-\midrule
-\texttt{src/version.h} & Central definition av programnamn, versionsnummer och byggdatum. \\
-\texttt{src/main.c} & Huvudloop, händelselyssnare och tangentbordsstyrning. \\
-\texttt{src/db.c} / \texttt{db.h} & SQLite3-databaslager för databaserna i \texttt{\textasciitilde/.ueilogg/} (schema, CRUD, WAL). \\
-\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, färgteman och rutfördelning. \\
-\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (\texttt{F7} i inställningar). \\
-\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning och ADIF import/export. \\
-\texttt{src/settings.c} & Inställningsmodal (F12), databasbyte och konfiguration. \\
-\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
-\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
-\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
-\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
-\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ \texttt{F4}) med live-debugruta. \\
-\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning och regler för DXCC-länder. \\
-\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
-\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
-\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg och synk). \\
-\texttt{src/callbook.c} & Hjälpmodul för bakgrundsuppslag. \\
-\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV. \\
-\texttt{src/help.c} & Hjälpdialoger (F1 och F9). \\
-\texttt{tests/test\_main.c} & Fristående automatiserad testsvit för enhets- och regressionstester (140 tester, isolerad temporär \texttt{HOME}). \\
-\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
-\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
-\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
-\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
-\texttt{\textasciitilde/.ueilogg/dxcc.txt} & Databas över DXCC-entiteter och prefix. \\
-\bottomrule
-\end{tabularx}
-\caption{Projektets filstruktur.}
-\end{table}
-
-\subsection{Beräkning och Lagring av QRB och QUJ}
-Programmet omvandlar Maidenhead-lokatorer (4 eller 6 tecken) till longitud och latitud. Därefter beräknas storcirkelavstånd ($d$) och kompassbäring ($\theta$) till motstationen med sfärisk trigonometri baserat på jordens medelradie ($R \approx 6371\,\text{km}$).
-
-Resultatet sparas permanent i aktiv SQLite3-databas under fältet \texttt{distance} så snart det har beräknats. I användargränssnittet visas avståndet dels i inmatningsrutans fält \texttt{QRB} och bäring \texttt{QUJ} vid registrering, dels i loggradstabellens dedikerade kolumner \texttt{QRB} (som ren siffra utan enhetsändelse, t.ex.\ \texttt{344}) och \texttt{QUJ} (i grader, t.ex.\ \texttt{145°}) mellan \texttt{QTH} och \texttt{Lokator}. Saknade avstånd beräknas och sparas automatiskt vid uppstart och vid ändring av stationsinställningar.
-
-\section{Radiostyrning (CAT) via Hamlib}
-\label{sec:cat}
-
-UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hanterar över 400 radiomodeller (Icom, Yaesu, Kenwood, Elecraft, FlexRadio m.fl.) samt nätverksdaemons som \texttt{rigctld} och \texttt{flrig}. För att programmet alltid ska starta smidigt även på datorer utan installerad Hamlib laddas \texttt{libhamlib.so.4} dynamiskt vid körning via \texttt{dlopen()}. Om biblioteket saknas visas posten \emph{Radiostyrning (F4)} i \texttt{F12} som utgråad med förklaringen \emph{Hamlib saknas}.
-
-\subsection{Synkronisering mellan Radio, Logg och DX-Kluster}
-\begin{itemize}
-    \item \textbf{Radio $\rightarrow$ Logg:} En dedikerad bakgrundstråd läser kontinuerligt frekvens, amatörband och (valfritt) trafiksätt utan att frysa terminalen, med valbara pollningsintervall ned till \texttt{20\,ms (Realtid)} och \texttt{50\,ms (Jättesnabb)}. Frekvensen i formuläret avrundas och formateras alltid strikt till \texttt{MMMM.KKK} (exakt 3 decimaler). Vid redigering av ett befintligt QSO skrivs inga fält över; så snart redigeringen avslutas återställs radions live-frekvens omedelbart.
-    \item \textbf{DX-Kluster $\rightarrow$ Radio:} Enkelklick eller \texttt{Enter} på en spot i DX-klustret skickar asynkron frekvens-QSY (exakt Hz till radion, \texttt{MMMM.KKK} i formuläret) utan att ändra trafiksätt. Så länge du inte har börjat skriva i formuläret kan du klicka vidare mellan nya spots direkt (bandbyte räknas inte som påbörjat QSO).
-    \item \textbf{Formulär $\rightarrow$ Radio, ATU, Frekvensstegning \& Spottning:} Manuell inmatning av frekvens, band eller mode i QSO-formuläret (via \texttt{Enter}, \texttt{Tab}, piltangenter eller bandväljare) styr radion när funktionen är aktiverad (aldrig vid redigering av ett befintligt QSO, och sprider aldrig \texttt{USB-D}/\texttt{DATA} vid vanligt band-/frekvensbyte). I inmatningsrutan stegar \texttt{Ctrl+Höger}/\texttt{Ctrl+Vänster} frekvensen $+1$/$-1$\,kHz och \texttt{Ctrl+Upp}/\texttt{Ctrl+Ned} $+5$/$-5$\,kHz (och uppdaterar radion via CAT). Valfri automatisk antennavstämning (\textbf{ATU vid bandbyte} via \texttt{RIG\_OP\_TUNE}, default \emph{Av}, med 300\,ms stabiliseringstid och upp till 3 automatiska omförsök) kan slås på i Radioinställningarna, och \texttt{Ctrl+T} i inmatningsrutan skickar ett manuellt ATU Tune-kommando när CAT är anslutet. Vid spottning med \texttt{Ctrl+S} används radions exakta 0,1\,kHz-frekvens när CAT är anslutet.
-    \item \textbf{Trafiksättsregler:} Explicita moder (\texttt{LSB}, \texttt{USB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{RTTY}) styr radion exakt. För \texttt{SSB} väljs \texttt{LSB} under 9\,MHz och \texttt{USB} från 9\,MHz, med undantag för \textbf{60\,m (5,25--5,45\,MHz)} som alltid har \texttt{USB} som standard. \textbf{\texttt{R-SSB}} vänder sidbandet (\texttt{USB} under 9\,MHz utom 60\,m $\rightarrow$ \texttt{LSB}, \texttt{LSB} från 9\,MHz). Digitala moder som \texttt{FT8}/\texttt{FT4} använder \texttt{PKTUSB} med \texttt{USB} som fallback.
-    \item \textbf{Statusindikator \& robust USB-hotplug:} Översta statusraden visar alltid \texttt{● CAT} (grön plupp = ansluten, grå plupp = ej ansluten; klick öppnar Radioinställningarna). Vid urdragen USB-kabel släpps enheten direkt (pluppen blir grå) och återanslutning sker automatiskt varje sekund med \texttt{/dev/serial/by-id/}-fallback även om Linux byter \texttt{/dev/ttyUSB0} $\rightarrow$ \texttt{/dev/ttyUSB1}.
-\end{itemize}
-
-\subsection{Inställningssida (F12 $\rightarrow$ F4) och Live-debugruta}
-Radiostyrningen har en egen helskärmssida under \texttt{F12} $\rightarrow$ \texttt{F4} (eller klick på \texttt{● CAT}) där ändringar appliceras och sparas omedelbart. Sidan erbjuder sökbar modellväljare (\texttt{F3}), automatisk enhets-/portskanner (\texttt{F3} på \emph{Enhet/Adress}) för \texttt{/dev/serial/by-id/*}, \texttt{/dev/ttyUSB*} och \texttt{/dev/ttyACM*}, serieportsparametrar (baudrate, databitar/paritet/stoppbitar, handskakning, DTR/RTS med säkert förval \emph{Av}, CI-V-adress som alltid tolkas hexadecimalt såsom \texttt{94}, \texttt{94h} eller \texttt{0x94}) samt en flimmerfri \textbf{live-debugruta}:
-\begin{itemize}
-    \item \texttt{>} visar paket/kommandon skickade till radion i breddanpassat \textbf{hexdump-format} med hexkoder till vänster och vertikaljusterad \texttt{|ASCII|}-kolumn till höger.
-    \item \texttt{<} visar svar mottagna från radion i samma hexdump-format.
-    \item \texttt{F5} återansluter live, \texttt{F6} pausar/återupptar loggflödet, \texttt{F7} rensar debugrutan och \texttt{F9} öppnar onlinehjälpen direkt på fliken \emph{[8] Radio}.
-\end{itemize}
-
-\subsection{Icom IC-7300 (USB) och serieportsbehörighet (\texttt{dialout})}
-Referenshårdvaran \textbf{Icom IC-7300} (modell \texttt{3073}) ansluts direkt via USB-kabel. Välj den stabila enhetssökvägen under \texttt{/dev/serial/by-id/usb-Silicon\_Labs\_...}, CI-V-adress \texttt{94h} / \texttt{0x94} (eller tomt för modellstandard), baudrate \texttt{Auto} / \texttt{19200} / \texttt{115200} (matcha radions meny \emph{CI-V USB Baud Rate}), samt \texttt{DTR = Av} och \texttt{RTS = Av}.
-
-För att öppna serieportar i Linux utan \texttt{root}-rättigheter måste användaren vara medlem i gruppen \texttt{dialout}:
-\begin{verbatim}
-sudo usermod -aG dialout USERNAME
-newgrp dialout
-\end{verbatim}
-Byt ut \texttt{USERNAME} mot ditt användarnamn. Kommandot \texttt{newgrp dialout} aktiverar gruppmedlemskapet direkt i aktuell terminal; för att ändringen ska gälla i alla terminaler och fönster loggar du ut och in igen.
-
-\section{Musstyrning}
-\label{sec:mouse}
-
-UEI-Logg har inbyggt musstöd i terminalen via \texttt{ncursesw} (kan slås av/på under \texttt{F12} $\rightarrow$ \emph{Musstyrning}, default \emph{På}, sparas som \texttt{MOUSE\_ENABLED} i \texttt{station.conf}):
-\begin{itemize}
-    \item \textbf{QSO-inmatning \& statusrad:} Klick på ett fält aktiverar fältet (klick på \emph{Band} öppnar bandväljaren direkt; klick på \texttt{[TID FRYST]}/\texttt{[LIVE UTC]} startar klockan live). Klick på \texttt{● CAT} öppnar Radioinställningarna. Klick på valfri F-knapp längst ned utlöser funktionstangenten.
-    \item \textbf{DX-Kluster:} Enkelklick på en spot överför signal/frekvens och skickar QSY till radion; klick på klusterrutans titelrad togglar bandfiltret (\texttt{Ctrl+B}); mushjul skrollar.
-    \item \textbf{Tidigare QSO:} Enkelklick markerar rad, dubbelklick laddar upp raden i formuläret för redigering, \textbf{högerklick} togglar mellan Ny (\ding{55}) och Hanterad ($\checkmark$), och mushjul bläddrar loggen.
-    \item \textbf{Modaler \& dialoger:} Fullt musstöd (klick och mushjul) i bandväljaren, inställningar (\texttt{F12}), Radioinställningar (\texttt{F4}) inkl. modellväljare/enhetsskanner, hjälpdialogen (\texttt{F9}, klickbara flikar) samt fildialogen. Håll ned \texttt{Shift} för vanlig terminal-kopiering.
-\end{itemize}
-
-\section{Automatiserade Enhetstester (testing)}
-\label{sec:testing}
+\section{Automatiserad enhetstestning}
 
 Projektet inkluderar en separat testbinär, \texttt{testing}, som kör 140 omfattande verifieringstester i 20 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
@@ -604,14 +565,47 @@ $ ./testing
 \end{verbatim}
 Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären returnerar statuskod 0 vid felfri körning.
 
-\section{Sammanfattning}
-\label{sec:summary}
+\section{Filstruktur och Teknisk Översikt}
+\label{sec:tech}
 
-UEI-Logg erbjuder ett blixtsnabbt, tillförlitligt och tangentbordsoptimerat verktyg för amatörradiologgning. Kombinationen av retro-layout, realtidsstatistik, rymdvädersbevakning och automatisk uppslagning gör programmet väl lämpat för såväl daglig trafik som intensiva tävlingar.
+\subsection{Viktiga filer i projektet}
 
-\vspace{1cm}
-\begin{center}
-\textbf{73 de SM5UEI!}
-\end{center}
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabularx}{\textwidth}{lX}
+		\toprule
+		\textbf{Fil / Katalog} & \textbf{Beskrivning} \\
+		\midrule
+		\texttt{src/version.h} & Central definition av programnamn, versionsnummer och byggdatum. \\
+		\texttt{src/main.c} & Huvudloop, händelselyssnare och tangentbordsstyrning. \\
+		\texttt{src/db.c} / \texttt{db.h} & SQLite3-databaslager för databaserna i \texttt{\textasciitilde/.ueilogg/} (schema, CRUD, WAL). \\
+		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, färgteman och rutfördelning. \\
+		\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (\texttt{F7} i inställningar). \\
+		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning och ADIF import/export. \\
+		\texttt{src/settings.c} & Inställningsmodal (F12), databasbyte och konfiguration. \\
+		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
+		\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
+		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
+		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
+		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ \texttt{F4}) med live-debugruta. \\
+		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning och regler för DXCC-länder. \\
+		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
+		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
+		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg och synk). \\
+		\texttt{src/callbook.c} & Hjälpmodul för bakgrundsuppslag. \\
+		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV. \\
+		\texttt{src/help.c} & Hjälpdialoger (F1 och F9). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit för enhets- och regressionstester (140 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
+		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
+		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
+		\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
+		\texttt{\textasciitilde/.ueilogg/dxcc.txt} & Databas över DXCC-entiteter och prefix. \\
+		\bottomrule
+	\end{tabularx}
+	\caption{Projektets filstruktur.}
+\end{table}
+
 
 \end{document}
