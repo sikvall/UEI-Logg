@@ -6,7 +6,7 @@ Detta dokument utgör den tekniska arkitektur- och planeringsreferensen för **U
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.1.1) – textbaserat (TUI) amatörradiologgprogram i C11.
+- **Applikation**: **UEI-Logg** (v1.2.0) – textbaserat (TUI) amatörradiologgprogram i C11.
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek**: `ncursesw` (UTF-8 TUI), `sqlite3` (WAL-databas i `~/.ueilogg/`), `libcurl` (QRZ.COM, rymdväder, DXCC), `pthread`, `libm`, `libdl`.
 - **Trådmodell**:

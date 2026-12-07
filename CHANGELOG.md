@@ -5,6 +5,21 @@ Formatet baseras på [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/) oc
 
 ---
 
+## [1.2.0] - 2026-12-07
+
+### Tillagt
+- Portabelt POSIX-installationsskript (`packaging/install.sh`) inkluderat i `make release` och `make tarball` med automatisk system-/XDG-/FHS-/BSD-detektering, `--uninstall` och `ldd`-kontroll.
+- Arkitektur- och specifikationsdokument ([PROJECT.md](PROJECT.md)) för kommande radiostyrning (CAT) via Hamlib.
+
+### Ändrat
+- Omformaterat samtliga `.c`- och `.h`-filer enligt Linux Kernel Coding Style (tabbindrag, K&R-klammerparenteser, `switch`/`case`-justering).
+- Höjt versionsnummer till `1.2.0` inför ny minor-utgåva.
+
+### Rättat
+- Eliminerat flimmer ("flappande") i bandväljaren (`run_band_dropdown`) genom att bara rita om bakgrundsskärmen vid öppning/`KEY_RESIZE` och bara uppdatera titelradsklockan vid timeout.
+
+---
+
 ## [1.1.1] - 2026-12-05
 
 ### Ändrat
