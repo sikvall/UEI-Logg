@@ -8,6 +8,7 @@
 
 - [Funktioner](#funktioner)
 - [Statistikruta och Rymdvädersruta](#statistikruta-och-rymdvädersruta)
+- [Radiostyrning (CAT) via Hamlib](#radiostyrning-cat-via-hamlib)
 - [Systemkrav och förutsättningar](#systemkrav-och-förutsättningar)
 - [Installation av nödvändiga utvecklingspaket](#installation-av-nödvändiga-utvecklingspaket)
 - [Kompilering och bygge](#kompilering-och-bygge)
@@ -23,6 +24,8 @@
 
 - **4-raders QSO-inmatning**: Optimerat och kompakt inmatningsformulär (Signal, RST T, RST R, Namn, DXCC, Lokator, QRB, QTH, Frekvens, Band, Mode, QUJ, Datum, UTC, Notering). Tomma RST-fält sparas blanka när `Auto RST 59/59` är avstängt (default) eller när inget fyllts i. Flexibel tidsinmatning som accepterar både `HH:MM` (t.ex. `21:58`) och `HHMM` (`2158`). Tangenten `F2` startar UTC-klockan igen så att den rullar live även om inmatning påbörjats. `F7` i inmatningsläget beräknar om QRB och QUJ (bäring) från angiven lokator (föredras) eller QTH. Vid redigering av ett tidigare sparat QSO märks det automatiskt som nytt (`Ny = ✗`).
 - **Titelrad med namn, version och stationsinfo**: Översta listen visar applikationens namn och versionsnummer från `src/version.h` (`UEI-Logg v1.2.0`), centrerad stationsinfo (`Anropssignal QTH Lokator` utan parenteser runt QTH) samt aktuell UTC-tid (`YYYY-MM-DD HH:MM UTC`). Fullständig bygginformation (byggdatum, kompilator och version) finns i inställningsrutan (`F12`).
+- **Musstyrning (På/Av i `F12`, default På)**: Klicka direkt på fält i inmatningsrutan, F-knappar i bottenraden, `● CAT` i översta statusraden eller på en spot i DX-klustret (enkelklick väljer spot och QSY:ar radion). I logglistan markerar enkelklick en rad, dubbelklick öppnar raden för redigering och **högerklick** togglar mellan Ny (`✗`) och Hanterad (`✓`). Mushjul skrollar i logg, kluster, fildialog och hjälp. *(Håll ned `Shift` vid musmarkering för vanlig terminal-kopiering.)*
+- **Radiostyrning (CAT) via Hamlib**: Stöder över 400 radiomodeller (Icom, Yaesu, Kenwood, Elecraft m.fl., med **Icom IC-7300** som förvald referensmodell) samt nätverksdaemons (`rigctld`, `flrig`). Läser frekvens, band och valfritt trafiksätt kontinuerligt i bakgrunden (strikt avrundat till `MMMM.KKK`), styr radion (QSY) vid `Enter` i DX-klustret samt vid manuell ändring i QSO-formuläret (aldrig vid redigering av ett befintligt QSO). Dedikerad helskärmsinställningssida (`F12` -> `F4`) med sökbar modellväljare, portskanner och flimmerfri **live-debugruta** (`>` skickat, `<` mottaget). Hamlib laddas dynamiskt via `dlopen` så att `ueilogg` alltid startar och fungerar även på datorer utan `libhamlib4`.
 - **Inbyggt DX-Kluster (DXSpider / W3LPL)**: Vertikal ruta på vänster sida i systemet (12 teckens innerbredd) som togglas med **F1** eller **Ctrl+D**. Ansluter asynkront via telnet till DXSpider hos W3LPL (`dxc.w3lpl.net:7373`, fallback port `23`), loggar in med operatörens anropssignal och sätter automatiskt lokator (`set/qra`) och DXCC (`set/dxcc`) om ifyllda. Visar spottade anropssignaler sorterade i frekvensordning med lägsta frekvensen upptill och frekvensen i kHz formaterad under varje signal. Stationer som redan finns loggade markeras i grått, och nya stationer markeras i gult under 5 minuter. Tangenten **Ctrl+B** togglar mellan att visa alla band eller endast signaler på loggens inställda band. Med **Ctrl+S** spottas aktuell inmatad signal och frekvens direkt till klustret. Kopplingen stängs automatiskt när rutan döljs och återansluter automatiskt vid avbrott.
 - **SQLite3 Databas i `~/.ueilogg/` med WAL-läge**: Persistent och kraschsäker databaslagring i `~/.ueilogg/qsolog.sq3` (default). På inställningssidan (`F12`) går det att byta eller skapa en ny databas med valfritt namn (eller välja befintlig `.sq3` med `F3`). Loggrutan visar alltid aktiv databas (`Tidigare QSO (<databas>)`). Automatisk engångsmigrering från `~/.ueilogg/qsolog.adi` och sanering av UTF-8 (Å, Ä, Ö).
 - **Live-statistikruta**: Visar antal loggade QSO, unika anropssignaler (`Stationer`), unika `DXCC`, unika 4-teckens `Lokatorer`, körda `Bandland` samt QSO-takt per timme (`Rate`). Kan stängas av via inställningsmenyn (`F12`).
@@ -83,6 +86,35 @@ Rymdvädersrutan är placerad längst ner i terminalfönstret (ovanför funktion
 
 ---
 
+## Radiostyrning (CAT) via Hamlib
+
+UEI-Logg har inbyggt CAT-stöd via **Hamlib** (`libhamlib4`, laddat mjukt vid körning via `dlopen` så att programmet alltid startar även om Hamlib saknas på maskinen):
+
+- **Radio $\rightarrow$ Logg**: Bakgrundstråden läser frekvens, band och (valfritt) trafiksätt i realtid (valbara pollningsintervall ända ned till **`20 ms (Realtid)`** och **`50 ms (Jättesnabb)`**). Frekvensen avrundas och formateras alltid till **`MMMM.KKK`** (exakt 3 decimaler). Vid redigering av ett gammalt QSO skrivs fälten aldrig över, och så snart redigeringen avslutas återställs radions live-frekvens direkt.
+- **DX-Kluster $\rightarrow$ Radio**: Enkelklick eller `Enter` på en spot i DX-klustret skickar asynkron frekvens-QSY med exakt Hz till radion (medan loggformuläret visar `MMMM.KKK`) utan att ändra trafiksätt. Så länge du inte börjat skriva i formuläret kan du klicka vidare på nästa spot direkt (bandbyte räknas inte som påbörjat QSO).
+- **Formulär $\rightarrow$ Radio, ATU & Spottning**: Manuell ändring av frekvens, band eller trafiksätt i QSO-formuläret (med `Enter`, `Tab`, pilar eller bandväljare) styr radion (aldrig vid redigering av befintligt QSO, och sprider aldrig `USB-D`/`DATA` vid vanligt band-/frekvensbyte). Valfri **ATU vid bandbyte** (`RIG_OP_TUNE`, default Av) kan aktiveras på Radio-sidan. Vid spottning med `Ctrl+S` skickas radions exakta 0,1 kHz-frekvens när CAT är anslutet.
+- **Trafiksättsregler**: Explicita moder styr exakt (`LSB`, `USB`, `CW`, `AM`, `FM`, `RTTY`, `FT8`/`FT4` $\rightarrow$ `PKTUSB`). För `SSB` används `LSB` under 9 MHz och `USB` från 9 MHz – med undantag för **60 m (`5.25–5.45 MHz`)** som alltid har **`USB`** som standard. **`R-SSB`** vänder sidbandet (`USB` under 9 MHz utom 60 m $\rightarrow$ `LSB`, `LSB` från 9 MHz).
+- **Statusindikator & robust USB-hotplug**: Översta statusraden visar **`● CAT`** (grön plupp = ansluten, grå plupp = ej ansluten; klick öppnar Radioinställningarna). Vid urdragen USB-kabel släpps porten direkt och återanslutning sker automatiskt varje sekund med `/dev/serial/by-id/`-fallback (hittar tillbaka även om Linux byter `/dev/ttyUSB0` $\rightarrow$ `/dev/ttyUSB1`).
+- **Inställningssida & Live-debugruta (`F12` $\rightarrow$ `F4`)**: Ändringar appliceras och sparas omedelbart. Sökbar modellväljare (`F3`), enhetsskanner (`F3` på **`Enhet/Adress`** för `/dev/serial/by-id/*`, `/dev/ttyUSB*`, `/dev/ttyACM*`), hexadecimalt tolkad CI-V-adress (`94`, `94h`, `0x94`), baudrate, DTR/RTS (säkert förval `Av`) samt en flimmerfri live-debugruta med `>` (skickat) och `<` (mottaget), `F5` (återanslut live), `F6` (pausa) och `F7` (rensa).
+
+### Serieportsbehörighet i Linux (`dialout`)
+
+För att `ueilogg` ska kunna öppna USB-/serieportar (t.ex. `/dev/serial/by-id/usb-Silicon_Labs_CP2102_...` för Icom IC-7300) utan `root`-rättigheter måste din användare tillhöra gruppen `dialout`:
+
+```bash
+sudo usermod -aG dialout USERNAME
+newgrp dialout
+```
+
+*(Byt ut `USERNAME` mot ditt användarnamn. `newgrp dialout` aktiverar gruppen direkt i aktuell terminal; logga ut och in igen om du vill att ändringen ska gälla i alla terminaler och fönster.)*
+
+### Tips för Icom IC-7300 (USB) och `rigctld`
+
+- **Direkt USB (IC-7300)**: Öppna `F12` $\rightarrow$ `F4` (eller klicka på `● CAT`), välj modell **3073 (`Icom IC-7300`)**, välj `/dev/serial/by-id/...` via `F3` på **`Enhet/Adress`**, kontrollera baudrate (`Auto` / `19200` / `115200` beroende på radions *CI-V USB Baud Rate*), `CI-V = 94h` (eller `0x94`), `DTR = Av`, `RTS = Av` — ändringar appliceras direkt och trafiken rullar live i debugrutan.
+- **Dela radion med WSJT-X / JS8Call (`rigctld`)**: Starta `rigctld -m 3073 -r /dev/ttyUSB0 -s 115200` och välj anslutningstyp `rigctld (TCP)` med port `127.0.0.1:4532` i `F12` $\rightarrow$ `F4`.
+
+---
+
 ## Systemkrav och förutsättningar
 
 För att kompilera och köra UEI-Logg krävs följande:
@@ -94,6 +126,7 @@ För att kompilera och köra UEI-Logg krävs följande:
    - **ncursesw** (ncurses med bredteckenstöd / UTF-8): Terminalgränssnitt och fönsterhantering (`libncursesw5-dev` eller `libncurses-dev`).
    - **libcurl**: HTTP- och HTTPS-förfrågningar för rymdväder, QRZ.COM och DXCC-uppdateringar (`libcurl4-openssl-dev`).
    - **sqlite3**: Databasmotorn för lokal lagring i `~/.ueilogg/qsolog.sq3` (`libsqlite3-dev`).
+   - **Hamlib (valfritt, rekommenderas)**: Radiostyrning (CAT) via `libhamlib-dev` / `libhamlib4` (laddas dynamiskt vid körning via `dlopen`).
    - **libm**: Standard C matematikbibliotek för QRB- och storcirkelberäkningar.
    - **pthread**: POSIX-trådar för bakgrundshämtning utan att frysa terminalgränssnittet.
    - **pdfLaTeX (valfritt)**: TeX Live för att kompilera användarmanualen till PDF (`make manual`).
@@ -127,7 +160,7 @@ Kör följande exakta kommandon för att installera allt som krävs:
 sudo apt update
 
 # 2. Installera nödvändiga utvecklingspaket för att bygga ueilogg, dxcc och testing
-sudo apt install -y build-essential libncursesw5-dev libcurl4-openssl-dev libsqlite3-dev
+sudo apt install -y build-essential libncursesw5-dev libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
 
 # 3. (Valfritt) Installera LaTeX-paket för att kunna bygga användarmanualen (manual/manual.pdf)
 sudo apt install -y texlive-latex-base texlive-latex-extra texlive-lang-european
@@ -136,20 +169,20 @@ sudo apt install -y texlive-latex-base texlive-latex-extra texlive-lang-european
 ### Fedora / RHEL / CentOS / AlmaLinux / Rocky Linux
 
 ```bash
-sudo dnf install -y gcc make ncurses-devel libcurl-devel sqlite-devel
+sudo dnf install -y gcc make ncurses-devel libcurl-devel sqlite-devel hamlib-devel
 ```
 
 ### Arch Linux / Manjaro
 
 ```bash
-sudo pacman -Syu --needed base-devel ncurses curl sqlite
+sudo pacman -Syu --needed base-devel ncurses curl sqlite hamlib
 ```
 
 ### openSUSE
 
 ```bash
 sudo zypper refresh
-sudo zypper install -y gcc make ncurses-devel libcurl-devel sqlite3-devel
+sudo zypper install -y gcc make ncurses-devel libcurl-devel sqlite3-devel hamlib-devel
 ```
 
 ---
@@ -173,7 +206,7 @@ make all
 Detta skapar följande byggda filer i projektkatalogen:
 - **`bin/ueilogg`**: Det huvudsakliga TUI-loggboksprogrammet.
 - **`bin/dxcc`**: Hjälpverktyg för uppdatering och analys av DXCC-databasen (`~/.ueilogg/dxcc.txt`).
-- **`bin/testing`**: Fristående automatiserad testsvit för enhets- och regressionstester (115 tester).
+- **`bin/testing`**: Fristående automatiserad testsvit för enhets- och regressionstester (140 tester).
 - **`manual/manual.pdf`**: Komplett användarmanual i PDF-format.
 
 ### Bygg enskilda mål
@@ -312,7 +345,7 @@ När `ueilogg` körs är följande tangenter tillgängliga:
 | **Enter (i kluster)** | Välj markerad spot: anropssignal och frekvens överförs till formuläret och markören ställs i RST T |
 | **Ctrl+B** | Toggla DX-Kluster filter: endast aktuellt band eller alla band |
 | **Ctrl+S** | "Spotta" aktuell anropssignal och frekvens till DX-Klustret |
-| **F12** | Öppna och spara inställningar (Min Station, Databas i `~/.ueilogg/`, QRZ, direktlogg, synkronisering [F8], färgteman, egen färgprofilseditor [F7], ADIF/CSV-export, ADIF-import, reglage m.m.) |
+| **F12** | Öppna och spara inställningar (Min Station, Databas i `~/.ueilogg/`, QRZ, direktlogg, synkronisering [F8], **Radiostyrning / CAT [F4]**, färgteman, egen färgprofilseditor [F7], ADIF/CSV-export, ADIF-import, reglage m.m.) |
 | **F10** / **Ctrl+Q** | Avsluta programmet |
 | **Tab** / **Skift+Tab** | Stega framåt / bakåt mellan inmatningsfälten |
 | **Pilar Upp/Ned/Vänster/Höger** | Navigera i formulär, fält och menyer |

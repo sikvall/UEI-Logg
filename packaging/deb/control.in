@@ -4,9 +4,10 @@ Section: hamradio
 Priority: optional
 Architecture: @ARCH@
 Maintainer: Anders Sikvall <sm5uei@avitec.se>
-Depends: libc6, libncursesw6 | libncursesw5, libtinfo6 | libtinfo5, libcurl4t64 | libcurl4, libsqlite3-0
+Depends: libc6, libncursesw6 | libncursesw5, libtinfo6 | libtinfo5, libcurl4t64 | libcurl4, libsqlite3-0, libhamlib4t64 | libhamlib4
 Installed-Size: @INSTALLED_SIZE@
 Description: Textbaserat loggboksprogram (TUI) för radioamatörer
  UEI-Logg är ett snabbt, tangentbordsstyrt loggboksprogram i terminalen
- med SQLite3-lagring i ~/.ueilogg/, DXCC-uppslag (dxcc), QRZ.COM-integration,
- ADIF/CSV-stöd, QRB/QUJ-beräkning och rymdväder från hf.avitec.se.
+ med SQLite3-lagring i ~/.ueilogg/, DXCC-uppslag (dxcc), DX-kluster,
+ radiostyrning (CAT) via Hamlib, QRZ.COM-integration, ADIF/CSV-stöd,
+ QRB/QUJ-beräkning och rymdväder från hf.avitec.se.

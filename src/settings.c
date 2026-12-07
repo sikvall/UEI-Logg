@@ -14,6 +14,8 @@
 #include "file_dialog.h"
 #include "help.h"
 #include "theme_editor.h"
+#include "rig_cat.h"
+#include "rig_settings.h"
 #include "version.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -41,6 +43,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	st->qrz_log_enabled = QRZ_LOG_OFF;
 	st->show_stats = 1;
 	st->show_space_weather = 1;
+	st->mouse_enabled = 1;
 	st->show_notes = 1;
 	st->show_cluster = 0;
 	st->cluster_band_filter = 0;
@@ -55,6 +58,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	copy_str(st->last_freq, sizeof(st->last_freq), "14.200");
 	copy_str(st->last_mode, sizeof(st->last_mode), "SSB");
 	copy_str(st->db_name, sizeof(st->db_name), DEFAULT_LOG_NAME);
+	rig_config_init_defaults(&st->rig);
 
 	FILE *fp = fopen(filename, "r");
 	if (fp == NULL) {
@@ -137,6 +141,8 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->show_stats = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_SW") == 0 || strcasecmp(key, "SHOW_SPACE_WEATHER") == 0 || strcasecmp(key, "SPACE_WEATHER") == 0) {
 			st->show_space_weather = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "MOUSE_ENABLED") == 0 || strcasecmp(key, "MOUSE") == 0) {
+			st->mouse_enabled = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_NOTES") == 0 || strcasecmp(key, "NOTES") == 0) {
 			st->show_notes = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_CLUSTER") == 0 || strcasecmp(key, "CLUSTER") == 0) {
@@ -159,6 +165,59 @@ void load_station_settings(const char *filename, StationSettings *st)
 			to_upper_str(st->last_mode);
 		} else if ((strcasecmp(key, "DB_FILE") == 0 || strcasecmp(key, "DATABASE") == 0) && val[0] != '\0') {
 			normalize_db_name(val, st->db_name, sizeof(st->db_name));
+		} else if (strcasecmp(key, "RIG_ENABLED") == 0) {
+			st->rig.enabled = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "RIG_CONN_TYPE") == 0) {
+			int ct = atoi(val);
+			if (ct >= 0 && ct <= 2) st->rig.conn_type = ct;
+		} else if (strcasecmp(key, "RIG_MODEL") == 0 && val[0] != '\0') {
+			int m = atoi(val);
+			if (m > 0) st->rig.model_id = m;
+		} else if (strcasecmp(key, "RIG_PORT") == 0) {
+			copy_str(st->rig.port, sizeof(st->rig.port), val);
+		} else if (strcasecmp(key, "RIG_BAUD") == 0) {
+			int b = atoi(val);
+			if (b >= 0) st->rig.baud_rate = b;
+		} else if (strcasecmp(key, "RIG_DATA_BITS") == 0) {
+			int d = atoi(val);
+			if (d == 0 || d == 7 || d == 8) st->rig.data_bits = d;
+		} else if (strcasecmp(key, "RIG_STOP_BITS") == 0) {
+			int s = atoi(val);
+			if (s == 0 || s == 1 || s == 2) st->rig.stop_bits = s;
+		} else if (strcasecmp(key, "RIG_PARITY") == 0) {
+			int p = atoi(val);
+			if (p >= 0 && p <= 3) st->rig.parity = p;
+		} else if (strcasecmp(key, "RIG_HANDSHAKE") == 0) {
+			int h = atoi(val);
+			if (h >= 0 && h <= 3) st->rig.handshake = h;
+		} else if (strcasecmp(key, "RIG_DTR") == 0) {
+			int d = atoi(val);
+			if (d >= 0 && d <= 2) st->rig.dtr_state = d;
+		} else if (strcasecmp(key, "RIG_RTS") == 0) {
+			int r = atoi(val);
+			if (r >= 0 && r <= 2) st->rig.rts_state = r;
+		} else if (strcasecmp(key, "RIG_CIV_ADDR") == 0) {
+			copy_str(st->rig.civ_addr, sizeof(st->rig.civ_addr), val);
+		} else if (strcasecmp(key, "RIG_POLL_MS") == 0) {
+			int pm = atoi(val);
+			if (pm >= 20 && pm <= 5000) st->rig.poll_ms = pm;
+		} else if (strcasecmp(key, "RIG_TIMEOUT_MS") == 0) {
+			int tm = atoi(val);
+			if (tm >= 100 && tm <= 10000) st->rig.timeout_ms = tm;
+		} else if (strcasecmp(key, "RIG_EXTRA_CONF") == 0) {
+			copy_str(st->rig.extra_conf, sizeof(st->rig.extra_conf), val);
+		} else if (strcasecmp(key, "RIG_SYNC_MODE") == 0) {
+			int sm = atoi(val);
+			if (sm >= 0 && sm <= 2) st->rig.sync_mode = sm;
+		} else if (strcasecmp(key, "RIG_QSY_ON_SPOT") == 0) {
+			st->rig.qsy_on_spot = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "RIG_SPOT_AUTO_MODE") == 0) {
+			int am = atoi(val);
+			if (am >= 0 && am <= 2) st->rig.spot_auto_mode = am;
+		} else if (strcasecmp(key, "RIG_QSY_ON_FORM_EDIT") == 0) {
+			st->rig.qsy_on_form_edit = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "RIG_TUNE_ON_BAND_CHANGE") == 0) {
+			st->rig.tune_on_band_change = (atoi(val) != 0) ? 1 : 0;
 		}
 	}
 	fclose(fp);
@@ -217,6 +276,7 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "FILTER_LOG=%d\n", st->filter_log ? 1 : 0);
 	fprintf(fp, "SHOW_STATS=%d\n", st->show_stats ? 1 : 0);
 	fprintf(fp, "SHOW_SW=%d\n", st->show_space_weather ? 1 : 0);
+	fprintf(fp, "MOUSE_ENABLED=%d\n", st->mouse_enabled ? 1 : 0);
 	fprintf(fp, "SHOW_NOTES=%d\n", st->show_notes ? 1 : 0);
 	fprintf(fp, "SHOW_CLUSTER=%d\n", st->show_cluster ? 1 : 0);
 	fprintf(fp, "CLUSTER_BAND_FILTER=%d\n", st->cluster_band_filter ? 1 : 0);
@@ -226,6 +286,26 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "BAND=%s\n", st->last_band);
 	fprintf(fp, "MODE=%s\n", st->last_mode);
 	fprintf(fp, "DB_FILE=%s\n", st->db_name[0] ? st->db_name : DEFAULT_LOG_NAME);
+	fprintf(fp, "RIG_ENABLED=%d\n", st->rig.enabled ? 1 : 0);
+	fprintf(fp, "RIG_CONN_TYPE=%d\n", st->rig.conn_type);
+	fprintf(fp, "RIG_MODEL=%d\n", st->rig.model_id);
+	fprintf(fp, "RIG_PORT=%s\n", st->rig.port);
+	fprintf(fp, "RIG_BAUD=%d\n", st->rig.baud_rate);
+	fprintf(fp, "RIG_DATA_BITS=%d\n", st->rig.data_bits);
+	fprintf(fp, "RIG_STOP_BITS=%d\n", st->rig.stop_bits);
+	fprintf(fp, "RIG_PARITY=%d\n", st->rig.parity);
+	fprintf(fp, "RIG_HANDSHAKE=%d\n", st->rig.handshake);
+	fprintf(fp, "RIG_DTR=%d\n", st->rig.dtr_state);
+	fprintf(fp, "RIG_RTS=%d\n", st->rig.rts_state);
+	fprintf(fp, "RIG_CIV_ADDR=%s\n", st->rig.civ_addr);
+	fprintf(fp, "RIG_POLL_MS=%d\n", st->rig.poll_ms);
+	fprintf(fp, "RIG_TIMEOUT_MS=%d\n", st->rig.timeout_ms);
+	fprintf(fp, "RIG_EXTRA_CONF=%s\n", st->rig.extra_conf);
+	fprintf(fp, "RIG_SYNC_MODE=%d\n", st->rig.sync_mode);
+	fprintf(fp, "RIG_QSY_ON_SPOT=%d\n", st->rig.qsy_on_spot ? 1 : 0);
+	fprintf(fp, "RIG_SPOT_AUTO_MODE=%d\n", st->rig.spot_auto_mode);
+	fprintf(fp, "RIG_QSY_ON_FORM_EDIT=%d\n", st->rig.qsy_on_form_edit ? 1 : 0);
+	fprintf(fp, "RIG_TUNE_ON_BAND_CHANGE=%d\n", st->rig.tune_on_band_change ? 1 : 0);
 	fclose(fp);
 	return 0;
 }
@@ -875,6 +955,8 @@ static void draw_settings_action_row(int y, int colon_col, int fcol, const char 
 	}
 }
 
+static int s_settings_row_field[UI_MAX_HIT_ROWS];
+
 /**
  * @brief Ritar inställningsfönstret (F12) med alla fält och knappar.
  */
@@ -885,6 +967,10 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 	int dummy_y = 3, dummy_x = 24;
 	if (!cur_y) cur_y = &dummy_y;
 	if (!cur_x) cur_x = &dummy_x;
+
+	for (int r = 0; r < UI_MAX_HIT_ROWS; ++r) {
+		s_settings_row_field[r] = -1;
+	}
 
 	erase();
 
@@ -906,6 +992,13 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 	}
 #define FIELD_Y(idx) (((idx) >= scroll_offset && (idx) < scroll_offset + visible_rows) \
 							? (start_y + ((idx) - scroll_offset)) : -1)
+
+	for (int idx = 0; idx < STATION_FIELD_COUNT; ++idx) {
+		int fy = FIELD_Y(idx);
+		if (fy >= 0 && fy < UI_MAX_HIT_ROWS) {
+			s_settings_row_field[fy] = idx;
+		}
+	}
 
 	int colon_col = 22;
 	int fw = COLS - colon_col - 5;
@@ -1064,9 +1157,45 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 	draw_settings_action_row(FIELD_Y(20), colon_col, fcol, "Synka från QRZ (F8)",
 				 "[ F8 / Enter: Hämta nya QSO från QRZ.COM ]", active == 20, 0, cur_y, cur_x);
 
-	/* Fält 21: Töm loggbok */
-	draw_settings_action_row(FIELD_Y(21), colon_col, fcol, "Töm loggbok",
-				 "[ Tryck Enter för att tömma ]", active == 21, 1, cur_y, cur_x);
+	/* Fält 21: Radiostyrning (CAT / Hamlib, F4) */
+	int r_rig = FIELD_Y(21);
+	if (r_rig >= 0) {
+		if (!rig_cat_has_hamlib()) {
+			attron(COLOR_PAIR(CP_BORDER));
+			int llen = utf8_display_width("Radiostyrning (F4)");
+			mvprintw(r_rig, colon_col - llen, "Radiostyrning (F4):");
+			mvprintw(r_rig, fcol, "[ Av – Hamlib saknas ]");
+			attroff(COLOR_PAIR(CP_BORDER));
+			if (active == 21 && cur_y && cur_x) {
+				*cur_y = r_rig;
+				*cur_x = fcol + 2;
+			}
+		} else {
+			char rig_hint[128];
+			if (edit->rig.enabled) {
+				int dm = (edit->rig.conn_type == RIG_CONN_TYPE_RIGCTLD) ? RIG_MODEL_ID_NETRIGCTL :
+					 (edit->rig.conn_type == RIG_CONN_TYPE_FLRIG) ? RIG_MODEL_ID_FLRIG :
+					 edit->rig.model_id;
+				char mname[48];
+				rig_cat_lookup_model_name(dm, mname, sizeof(mname));
+				snprintf(rig_hint, sizeof(rig_hint), "[ F4 / Enter: På (%s, %.24s) ]",
+					 mname, edit->rig.port[0] ? edit->rig.port : "-");
+			} else {
+				snprintf(rig_hint, sizeof(rig_hint),
+					 "[ F4 / Enter: Av – Konfigurera radio (Hamlib)... ]");
+			}
+			draw_settings_action_row(r_rig, colon_col, fcol, "Radiostyrning (F4)",
+						 rig_hint, active == 21, 0, cur_y, cur_x);
+		}
+	}
+
+	/* Fält 22: Musstyrning */
+	draw_settings_toggle_row(FIELD_Y(22), colon_col, fcol, "Musstyrning",
+				 edit->mouse_enabled ? "På" : "Av", active == 22, cur_y, cur_x);
+
+	/* Fält 23: Töm loggbok */
+	draw_settings_action_row(FIELD_Y(23), colon_col, fcol, "Töm loggbok",
+				 "[ Tryck Enter för att tömma ]", active == 23, 1, cur_y, cur_x);
 
 	if (scroll_offset > 0) {
 		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
@@ -1097,7 +1226,8 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 	const char *footer_hint =
 		(active == 10) ? "Enter: Välj tema. F7 / E: Redigera egen profil. F2/F12: Spara." :
 	(active == 15) ? "Skriv databasnamn (~/.ueilogg) eller F3: Välj befintlig. Enter/F2: Byt." :
-	"Tab/Pilar: Byt fält. F5=Import, F6=Export, F8=QRZ-synk. F2/F12: Spara.";
+	(active == 21) ? "F4 / Enter: Öppna Radio/Hamlib-inställningar & live-debugruta." :
+	"Tab/Pilar: Byt fält. F4=Radio, F5=Import, F6=Export, F8=QRZ-synk. F2/F12: Spara.";
 
 	if (LINES >= 28) {
 		/* Gott om plats: status, bygginfo och tangenttips på separata rader */
@@ -1700,12 +1830,23 @@ static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 	char target_db[128];
 	copy_str(target_db, sizeof(target_db), edit->db_name);
 
+	int rig_changed = (memcmp(&st->rig, &edit->rig, sizeof(RigConfig)) != 0);
+
 	/* Behåll föregående db_name i *st tills databasbytet har bekräftats */
 	*st = *edit;
 	if (db_changed && orig_db_name != NULL) {
 		copy_str(st->db_name, sizeof(st->db_name), orig_db_name);
 	}
 	apply_color_theme(st->theme);
+	tui_set_mouse_enabled(st->mouse_enabled);
+
+	if (rig_changed) {
+		if (st->rig.enabled && rig_cat_has_hamlib()) {
+			rig_cat_start(&st->rig);
+		} else {
+			rig_cat_stop();
+		}
+	}
 
 	if (db_changed) {
 		int rc = switch_station_database(st, qso, editing_index, log_list,
@@ -1756,16 +1897,55 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
 		int ch = (input_res == ERR) ? ERR : (int)wch;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK) {
+				int fk = tui_hit_test_fkey_bar(mev.y, mev.x);
+				if (fk != ERR && (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED))) {
+					ch = fk;
+				} else if (mev.bstate & BUTTON4_PRESSED) {
+					ch = KEY_UP;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					ch = KEY_DOWN;
+				}
+#endif
+				else if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) &&
+					 mev.y >= 0 && mev.y < UI_MAX_HIT_ROWS &&
+					 s_settings_row_field[mev.y] >= 0) {
+					int clicked_fld = s_settings_row_field[mev.y];
+					if (active < 8 || active == 15) {
+						if (clicked_fld != active) {
+							save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+										log_list, selected_log_pos, log_scroll_offset,
+										status_msg, status_sz);
+							copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+							edit = *st;
+						}
+					}
+					active = clicked_fld;
+					cursor_pos = settings_field_cursor_end(&edit, active);
+					if (clicked_fld == 8 || clicked_fld == 9 ||
+					    (clicked_fld >= 10 && clicked_fld <= 14) ||
+					    (clicked_fld >= 16 && clicked_fld <= 23)) {
+						ch = ' ';
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
 		if (ch == ERR) {
 			continue;
-		} else if (ch == KEY_F(12)) {
+		} else if (ch == KEY_F(12) || ch == 27) {
 			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 						log_list, selected_log_pos, log_scroll_offset,
 						status_msg, status_sz);
-			return;
-		} else if (ch == 27) {
-			apply_color_theme(st->theme);
-			copy_str(status_msg, status_sz, "Inställningar stängda utan att spara.");
 			return;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal(&edit);
@@ -1779,6 +1959,14 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				cursor_pos = 0;
 			} else {
 				cursor_pos = utf8_display_width(edit.db_name);
+				if (pick == 1) {
+					save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+								log_list, selected_log_pos, log_scroll_offset,
+								status_msg, status_sz);
+					copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+					edit = *st;
+					cursor_pos = utf8_display_width(edit.db_name);
+				}
 			}
 			continue;
 		} else if (ch == KEY_F(7) || (active == 10 && (ch == 'e' || ch == 'E'))) {
@@ -1787,6 +1975,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				edit.theme = THEME_CUSTOM;
 				set_custom_theme(&edit.custom_theme);
 				apply_color_theme(THEME_CUSTOM);
+				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+							log_list, selected_log_pos, log_scroll_offset,
+							status_msg, status_sz);
 				copy_str(status_msg, status_sz, "Egen färgprofil sparad och aktiverad!");
 			} else {
 				apply_color_theme(edit.theme);
@@ -1873,7 +2064,23 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			if (adif_data) free(adif_data);
 			apply_color_theme(edit.theme);
 			continue;
-		} else if (active == 21 && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+		} else if (ch == KEY_F(4) || (active == 21 && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' '))) {
+			if (!rig_cat_has_hamlib()) {
+				copy_str(status_msg, status_sz,
+					 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
+			} else if (run_rig_settings_editor(&edit, status_msg, status_sz)) {
+				st->rig = edit.rig;
+				save_station_settings(CONFIG_FILE, st);
+			}
+			apply_color_theme(edit.theme);
+			continue;
+		} else if (active == 22 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ' || ch == '\n' || ch == '\r' || ch == KEY_ENTER)) {
+			edit.mouse_enabled = !edit.mouse_enabled;
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
+			continue;
+		} else if (active == 23 && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			int confirm = 0;
 			while (1) {
 				int box_h = 7, box_w = 46;
@@ -1907,10 +2114,12 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				if (selected_log_pos) *selected_log_pos = 0;
 				if (log_scroll_offset) *log_scroll_offset = 0;
 				apply_color_theme(st->theme);
+	tui_set_mouse_enabled(st->mouse_enabled);
 				copy_str(status_msg, status_sz, "Loggboken har tömts!");
 				return;
 			} else {
 				apply_color_theme(st->theme);
+	tui_set_mouse_enabled(st->mouse_enabled);
 			}
 		} else if (ch == KEY_F(2) || ch == 19 || (active < 16 && active != 10 && (ch == '\n' || ch == '\r' || ch == KEY_ENTER))) {
 			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
@@ -1918,9 +2127,23 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						status_msg, status_sz);
 			return;
 		} else if (ch == '\t' || ch == KEY_DOWN) {
+			if (active < 8 || active == 15) {
+				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+							log_list, selected_log_pos, log_scroll_offset,
+							status_msg, status_sz);
+				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+				edit = *st;
+			}
 			active = (active + 1) % STATION_FIELD_COUNT;
 			cursor_pos = settings_field_cursor_end(&edit, active);
 		} else if (ch == KEY_BTAB || ch == KEY_UP) {
+			if (active < 8 || active == 15) {
+				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+							log_list, selected_log_pos, log_scroll_offset,
+							status_msg, status_sz);
+				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+				edit = *st;
+			}
 			active = (active + STATION_FIELD_COUNT - 1) % STATION_FIELD_COUNT;
 			cursor_pos = settings_field_cursor_end(&edit, active);
 		} else if (active == 8 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
@@ -1929,6 +2152,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			} else {
 				edit.qrz_enabled = (edit.qrz_enabled + 1) % 3;
 			}
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active == 9 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
 			user_changed_qrz_log = 1;
 			if (ch == KEY_LEFT) {
@@ -1936,6 +2162,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			} else {
 				edit.qrz_log_enabled = (edit.qrz_log_enabled + 1) % 3;
 			}
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active == 10 && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ' || ch == KEY_LEFT || ch == KEY_RIGHT)) {
 			int ret = run_theme_dropdown(&edit, log_list, status_msg);
 			if (ret == 4) {
@@ -1943,19 +2172,36 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 							log_list, selected_log_pos, log_scroll_offset,
 							status_msg, status_sz);
 				return;
-			} else if (ret == 2) {
-				active = (active + 1) % STATION_FIELD_COUNT;
-			} else if (ret == 3) {
-				active = (active + STATION_FIELD_COUNT - 1) % STATION_FIELD_COUNT;
+			} else if (ret > 0) {
+				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+							log_list, selected_log_pos, log_scroll_offset,
+							status_msg, status_sz);
+				if (ret == 2) {
+					active = (active + 1) % STATION_FIELD_COUNT;
+				} else if (ret == 3) {
+					active = (active + STATION_FIELD_COUNT - 1) % STATION_FIELD_COUNT;
+				}
 			}
 		} else if (active == 11 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
 			edit.auto_rst_59 = !edit.auto_rst_59;
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active == 12 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
 			edit.filter_log = !edit.filter_log;
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active == 13 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
 			edit.show_stats = !edit.show_stats;
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active == 14 && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
 			edit.show_space_weather = !edit.show_space_weather;
+			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 		} else if (active < 8 || active == 15) {
 			char *buf = (active == 0) ? edit.call :
 			(active == 1) ? edit.name :

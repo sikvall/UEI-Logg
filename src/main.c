@@ -13,6 +13,8 @@
 #include "settings.h"
 #include "space_weather.h"
 #include "dxcluster.h"
+#include "rig_cat.h"
+#include "rig_settings.h"
 #include "tui.h"
 #include "util.h"
 #include "help.h"
@@ -115,6 +117,129 @@ static void update_qso_derived_after_removal(QSO *qso, int active_field,
 }
 
 /**
+ * @brief Pollar senaste CAT-tillståndet från bakgrundstråden och uppdaterar formuläret.
+ * Skriver aldrig över fält vid redigering av ett befintligt QSO (editing_index >= 0),
+ * men återställer radions live-frekvens direkt när redigeringen avslutas.
+ */
+static void poll_rig_cat_updates(QSO *current_qso, StationSettings *station,
+				 FocusMode focus_mode, int active_field,
+				 int field_fresh, int editing_index,
+				 int *prev_editing_index, uint64_t *last_rig_seq)
+{
+	if (!current_qso || !station || !prev_editing_index || !last_rig_seq) {
+		return;
+	}
+	if (*prev_editing_index >= 0 && editing_index < 0) {
+		/* Redigering avslutades: tvinga omedelbar återställning till radions frekvens */
+		*last_rig_seq = 0;
+	}
+	*prev_editing_index = editing_index;
+
+	if (!station->rig.enabled || !rig_cat_has_hamlib()) {
+		return;
+	}
+
+	RigSnapshot snap;
+	rig_cat_get_snapshot(&snap);
+	if (snap.state != RIG_CONN_CONNECTED || snap.seq == 0 || snap.seq == *last_rig_seq) {
+		return;
+	}
+
+	if (editing_index >= 0) {
+		/* Aldrig överskriv ett befintligt QSO som redigeras */
+		*last_rig_seq = snap.seq;
+		return;
+	}
+
+	if (focus_mode == FOCUS_INPUT && !field_fresh &&
+	    (active_field == FLD_FREQ || active_field == FLD_BAND || active_field == FLD_MODE)) {
+		/* Vänta tills användaren lämnar fältet som just redigeras manuellt */
+		return;
+	}
+
+	if (snap.freq_mhz_str[0] != '\0') {
+		copy_str(current_qso->freq, sizeof(current_qso->freq), snap.freq_mhz_str);
+		copy_str(station->last_freq, sizeof(station->last_freq), snap.freq_mhz_str);
+	}
+	if (snap.band[0] != '\0') {
+		copy_str(current_qso->band, sizeof(current_qso->band), snap.band);
+		copy_str(station->last_band, sizeof(station->last_band), snap.band);
+	}
+	if (station->rig.sync_mode != RIG_SYNC_MODE_OFF && snap.raw_mode[0] != '\0') {
+		char mapped_mode[16];
+		rig_cat_map_hamlib_mode_to_log(snap.raw_mode, current_qso->mode,
+					       station->rig.sync_mode,
+					       mapped_mode, sizeof(mapped_mode));
+		if (mapped_mode[0] != '\0') {
+			copy_str(current_qso->mode, sizeof(current_qso->mode), mapped_mode);
+			copy_str(station->last_mode, sizeof(station->last_mode), mapped_mode);
+		}
+	}
+
+	*last_rig_seq = snap.seq;
+}
+
+/**
+ * @brief Skickar QSY till radion när användaren manuellt ändrat frekvens, band eller mode
+ * i QSO-formuläret (aldrig vid redigering av ett befintligt QSO).
+ */
+static void maybe_qsy_from_form(const QSO *current_qso, const StationSettings *station,
+				int left_field, int editing_index, int field_was_edited,
+				char *status_msg, size_t status_sz)
+{
+	if (!current_qso || !station || editing_index >= 0 || !field_was_edited) {
+		return;
+	}
+	if (!station->rig.enabled || !station->rig.qsy_on_form_edit || !rig_cat_is_connected()) {
+		return;
+	}
+	if (left_field != FLD_FREQ && left_field != FLD_BAND && left_field != FLD_MODE) {
+		return;
+	}
+
+	double mhz = parse_and_normalize_freq(current_qso->freq, NULL, 0);
+	if (mhz <= 0.0) {
+		return;
+	}
+
+	char rig_mode[16] = "";
+	if (left_field == FLD_MODE || station->rig.sync_mode != RIG_SYNC_MODE_OFF) {
+		const char *eff_mode = current_qso->mode;
+		if (left_field != FLD_MODE &&
+		    (strcasecmp(eff_mode, "DATA") == 0 ||
+		     strcasecmp(eff_mode, "PKTUSB") == 0 ||
+		     strcasecmp(eff_mode, "PKTLSB") == 0)) {
+			/* Sprid aldrig USB-D/LSB-D (DATA) automatiskt vid vanligt band-/frekvensbyte */
+			eff_mode = "SSB";
+		}
+		rig_cat_map_log_mode_to_rig(eff_mode, mhz, rig_mode, sizeof(rig_mode));
+	}
+
+	RigSnapshot snap;
+	rig_cat_get_snapshot(&snap);
+	double target_hz = mhz * 1000000.0;
+	double diff_hz = snap.freq_hz - target_hz;
+	if (diff_hz < 0.0) {
+		diff_hz = -diff_hz;
+	}
+
+	int freq_changed = (diff_hz >= 500.0);
+	int mode_changed = (rig_mode[0] != '\0' && strcmp(snap.raw_mode, rig_mode) != 0);
+	if (!freq_changed && !mode_changed) {
+		return;
+	}
+
+	rig_cat_qsy_async(target_hz, rig_mode[0] ? rig_mode : NULL);
+	if (status_msg && status_sz > 0) {
+		if (rig_mode[0] != '\0') {
+			snprintf(status_msg, status_sz, "CAT QSY -> %.3f MHz (%s)", mhz, rig_mode);
+		} else {
+			snprintf(status_msg, status_sz, "CAT QSY -> %.3f MHz", mhz);
+		}
+	}
+}
+
+/**
  * @brief Programmets huvudfunktion: initierar delsystem, laddar data och driver händelseloopen.
  * @return 0 vid normal avslutning.
  */
@@ -205,9 +330,16 @@ int main(int argc, char *argv[])
 		dxcluster_start(station.cluster_host, station.cluster_port, station.call, station.gridsquare, my_dxcc);
 	}
 
-	/* Initiera terminalgränssnittet (ncurses) och aktivera valt tema */
+	/* Initiera CAT-radiostyrning (Hamlib laddas dynamiskt via dlopen) */
+	rig_cat_init();
+	if (station.rig.enabled && rig_cat_has_hamlib()) {
+		rig_cat_start(&station.rig);
+	}
+
+	/* Initiera terminalgränssnittet (ncurses) och aktivera valt tema & mus */
 	tui_init();
 	apply_color_theme(station.theme);
+	tui_set_mouse_enabled(station.mouse_enabled);
 
 	/* Tillstånd för aktiv inmatning */
 	QSO current_qso;
@@ -223,6 +355,8 @@ int main(int argc, char *argv[])
 	int field_cursor_pos = 0;
 	int field_fresh = 1;
 	int editing_index = -1;
+	int prev_editing_index = -1;
+	uint64_t last_rig_seq = 0;
 	int edit_from_log = 0;
 	int idle_ticks_on_call = 0;
 	int idle_ticks_on_qth = 0;
@@ -266,6 +400,11 @@ int main(int argc, char *argv[])
 					   status_msg, sizeof(status_msg),
 					   current_qrb, sizeof(current_qrb));
 
+		/* Uppdatera frekvens, band och mode från ansluten radio (CAT) */
+		poll_rig_cat_updates(&current_qso, &station, focus_mode, active_field,
+				     field_fresh, editing_index,
+				     &prev_editing_index, &last_rig_seq);
+
 		if (current_qso.qth[0] != '\0' || current_qso.gridsquare[0] != '\0') {
 			if (current_quj[0] == '-' && current_qrb[0] != '-') {
 				compute_quj_str(&station, &current_qso, current_quj, sizeof(current_quj));
@@ -292,15 +431,24 @@ int main(int argc, char *argv[])
 				 selected_cluster_pos, &cluster_scroll_offset,
 				 &cur_y, &cur_x);
 
+		/* Anpassa ncurses-timeout för mjuk realtidsuppdatering vid snabb CAT-polling */
+		int ui_tmo = 250;
+		if (station.rig.enabled && rig_cat_is_connected() && station.rig.poll_ms < 250) {
+			ui_tmo = (station.rig.poll_ms < 40) ? 40 : station.rig.poll_ms;
+		}
+		timeout(ui_tmo);
+
 		/* Läs in användartangent med timeout */
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
 		int ch = (input_res == ERR) ? ERR : (int)wch;
 		if (ch == ERR) {
+			int call_idle_target = (500 + ui_tmo - 1) / ui_tmo;
+			int geo_idle_target  = (750 + ui_tmo - 1) / ui_tmo;
 			/* Paus i inmatning: utför automatiska uppslag när användaren stannar upp */
 			if (focus_mode == FOCUS_INPUT && active_field == FLD_CALL && current_qso.call[0] != '\0') {
 				idle_ticks_on_call++;
-				if (idle_ticks_on_call == 2) {
+				if (idle_ticks_on_call == call_idle_target) {
 					maybe_lookup_call_details(&current_qso, &log_list, &station,
 								  last_smcb_call, sizeof(last_smcb_call),
 								  status_msg, sizeof(status_msg));
@@ -309,13 +457,13 @@ int main(int argc, char *argv[])
 			}
 			if (focus_mode == FOCUS_INPUT && active_field == FLD_QTH && current_qso.qth[0] != '\0') {
 				idle_ticks_on_qth++;
-				if (idle_ticks_on_qth == 3) {
+				if (idle_ticks_on_qth == geo_idle_target) {
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
 				}
 			}
 			if (focus_mode == FOCUS_INPUT && active_field == FLD_GRID && current_qso.gridsquare[0] != '\0') {
 				idle_ticks_on_grid++;
-				if (idle_ticks_on_grid == 3) {
+				if (idle_ticks_on_grid == geo_idle_target) {
 					if (is_valid_locator(current_qso.gridsquare)) {
 						compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
 					}
@@ -327,6 +475,142 @@ int main(int argc, char *argv[])
 		idle_ticks_on_call = 0;
 		idle_ticks_on_qth = 0;
 		idle_ticks_on_grid = 0;
+
+		/* MUSHANTERING PÅ HUVUDSKÄRMEN */
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) != OK) {
+				continue;
+			}
+			UiHitResult hit = tui_hit_test_main(tui_get_main_hitboxes(), mev.y, mev.x);
+
+			/* Mushjul upp/ned */
+			int wheel_dir = 0;
+			if (mev.bstate & BUTTON4_PRESSED) {
+				wheel_dir = -1;
+			}
+#ifdef BUTTON5_PRESSED
+			else if (mev.bstate & BUTTON5_PRESSED) {
+				wheel_dir = +1;
+			}
+#endif
+			if (wheel_dir != 0) {
+				if (hit.kind == HIT_CLUSTER_SPOT || hit.kind == HIT_CLUSTER_BOX ||
+				    hit.kind == HIT_CLUSTER_TITLE) {
+					DxSpot cspots[64];
+					int ccnt = 0;
+					dxcluster_get_spots(cspots, 64,
+							    station.cluster_band_filter ? current_qso.band : NULL,
+							    &ccnt);
+					selected_cluster_pos += wheel_dir * 2;
+					if (selected_cluster_pos < 0) selected_cluster_pos = 0;
+					if (selected_cluster_pos >= ccnt) selected_cluster_pos = (ccnt > 0) ? ccnt - 1 : 0;
+					cluster_scroll_offset += wheel_dir * 2;
+					if (cluster_scroll_offset < 0) cluster_scroll_offset = 0;
+					if (ccnt > 0 && cluster_scroll_offset >= ccnt) cluster_scroll_offset = ccnt - 1;
+				} else if (log_list.count > 0) {
+					int max_e = (int)log_list.count;
+					int *tmp_f = malloc((size_t)max_e * sizeof(int));
+					int f_cnt = tmp_f ? build_filtered_indices(&log_list, active_filter, tmp_f, max_e) : 0;
+					free(tmp_f);
+					if (f_cnt > 0) {
+						selected_log_pos += wheel_dir * 3;
+						if (selected_log_pos < 0) selected_log_pos = 0;
+						if (selected_log_pos >= f_cnt) selected_log_pos = f_cnt - 1;
+						int avail = get_avail_log_rows(&station);
+						log_scroll_offset += wheel_dir * 3;
+						if (log_scroll_offset + avail > f_cnt) log_scroll_offset = f_cnt - avail;
+						if (log_scroll_offset < 0) log_scroll_offset = 0;
+					}
+				}
+				continue;
+			}
+
+			/* Högerklick på en loggrad: toggla mellan Ny (✗) och Hanterad (✓) */
+			if ((mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) &&
+			    hit.kind == HIT_LOG_ROW && hit.index >= 0) {
+				focus_mode = FOCUS_LOG;
+				selected_log_pos = hit.index;
+				ch = KEY_F(5);
+			} else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+				if (hit.kind == HIT_FKEY && hit.index != ERR) {
+					ch = hit.index;
+				} else if (hit.kind == HIT_CAT_INDICATOR) {
+					if (!rig_cat_has_hamlib()) {
+						copy_str(status_msg, sizeof(status_msg),
+							 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
+					} else {
+						run_rig_settings_editor(&station, status_msg, sizeof(status_msg));
+						apply_color_theme(station.theme);
+					}
+					continue;
+				} else if (hit.kind == HIT_CLOCK_BADGE) {
+					focus_mode = FOCUS_INPUT;
+					ch = KEY_F(2);
+				} else if (hit.kind == HIT_CLUSTER_TITLE) {
+					ch = 2; /* Ctrl+B: toggla bandfilter */
+				} else if (hit.kind == HIT_CLUSTER_SPOT && hit.index >= 0) {
+					if (editing_index >= 0 || time_frozen > 0) {
+						copy_str(status_msg, sizeof(status_msg),
+							 "Pågående QSO påbörjat – tryck Esc för att rensa innan ny klusterspot väljs.");
+						continue;
+					}
+					/* Enkelklick i DX-klustret väljer spot direkt och QSY:ar radion */
+					prev_focus_mode = focus_mode;
+					focus_mode = FOCUS_CLUSTER;
+					selected_cluster_pos = hit.index;
+					ch = '\n';
+				} else if (hit.kind == HIT_CLUSTER_BOX) {
+					if (focus_mode != FOCUS_CLUSTER) {
+						prev_focus_mode = focus_mode;
+						focus_mode = FOCUS_CLUSTER;
+					}
+					continue;
+				} else if (hit.kind == HIT_INPUT_FIELD &&
+					   hit.index >= 0 && hit.index < QSO_FIELD_COUNT) {
+					if (focus_mode == FOCUS_INPUT && active_field != hit.index) {
+						apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
+									      last_smcb_call, sizeof(last_smcb_call),
+									      status_msg, sizeof(status_msg),
+									      current_qrb, sizeof(current_qrb),
+									      current_quj, sizeof(current_quj));
+						maybe_qsy_from_form(&current_qso, &station, active_field,
+								    editing_index, !field_fresh,
+								    status_msg, sizeof(status_msg));
+					}
+					focus_mode = FOCUS_INPUT;
+					active_field = hit.index;
+					preferred_col = field_default_col(active_field);
+					field_cursor_pos = 0;
+					field_fresh = 1;
+					if (active_field == FLD_BAND) {
+						ch = '\n';
+					} else {
+						continue;
+					}
+				} else if (hit.kind == HIT_INPUT_BOX) {
+					focus_mode = FOCUS_INPUT;
+					continue;
+				} else if (hit.kind == HIT_LOG_ROW && hit.index >= 0) {
+					focus_mode = FOCUS_LOG;
+					selected_log_pos = hit.index;
+					if (mev.bstate & BUTTON1_DOUBLE_CLICKED) {
+						ch = '\n';
+					} else {
+						continue;
+					}
+				} else if (hit.kind == HIT_LOG_BOX) {
+					if (log_list.count > 0) {
+						focus_mode = FOCUS_LOG;
+					}
+					continue;
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
 
 		/* GLOBALA FUNKTIONSTANGENTER */
 		if (ch == 27) {
@@ -484,6 +768,14 @@ int main(int argc, char *argv[])
 				continue;
 			}
 			double khz = mhz * 1000.0;
+			if (rig_cat_is_connected()) {
+				RigSnapshot rsnap;
+				rig_cat_get_snapshot(&rsnap);
+				if (rsnap.freq_hz > 0.0 &&
+				    strcmp(rsnap.freq_mhz_str, current_qso.freq) == 0) {
+					khz = rsnap.freq_hz / 1000.0;
+				}
+			}
 			char sp_comment[128] = "";
 			if (current_qso.mode[0] != '\0' && current_qso.comment[0] != '\0') {
 				snprintf(sp_comment, sizeof(sp_comment), "%.30s %.60s", current_qso.mode, current_qso.comment);
@@ -557,15 +849,35 @@ int main(int argc, char *argv[])
 				selected_cluster_pos = (cspot_cnt > 0) ? cspot_cnt - 1 : 0;
 				continue;
 			} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+				if (editing_index >= 0 || time_frozen > 0) {
+					copy_str(status_msg, sizeof(status_msg),
+						 "Pågående QSO påbörjat – tryck Esc för att rensa innan ny klusterspot väljs.");
+					continue;
+				}
 				if (cspot_cnt > 0 && selected_cluster_pos < cspot_cnt) {
 					DxSpot *chosen = &cspots[selected_cluster_pos];
+
+					/* Rensa ev. tidigare överförd spots fält så nästa spot visas helt rent */
+					current_qso.name[0] = '\0';
+					current_qso.qth[0] = '\0';
+					current_qso.gridsquare[0] = '\0';
+					current_qso.dxcc[0] = '\0';
+					current_qso.comment[0] = '\0';
+					current_qso.distance[0] = '\0';
+					current_qso.rst_sent[0] = '\0';
+					current_qso.rst_rcvd[0] = '\0';
+					last_smcb_call[0] = '\0';
+					copy_str(current_qrb, sizeof(current_qrb), "-");
+					copy_str(current_quj, sizeof(current_quj), "-");
+
 					copy_str(current_qso.call, sizeof(current_qso.call), chosen->call);
 					trim_str(current_qso.call);
 					to_upper_str(current_qso.call);
 
-					/* Frekvens i MHz med 3 decimaler */
+					/* Frekvens i MHz avrundad till exakt 3 decimaler (MMMM.KKK) */
 					double mhz = chosen->freq_khz / 1000.0;
-					snprintf(current_qso.freq, sizeof(current_qso.freq), "%.3f", mhz);
+					rig_cat_format_freq_mmmm_kkk(chosen->freq_khz * 1000.0,
+								     current_qso.freq, sizeof(current_qso.freq));
 
 					/* Amatörband från spot eller gissat */
 					if (chosen->band[0] != '\0') {
@@ -582,13 +894,29 @@ int main(int argc, char *argv[])
 					/* Beräkna QRB och QUJ om lokator finns */
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
 
+					/* Styr radion (QSY, endast frekvens – ändrar ej mode) om CAT är ansluten */
+					int did_qsy = 0;
+					if (station.rig.enabled && station.rig.qsy_on_spot &&
+					    rig_cat_is_connected()) {
+						rig_cat_qsy_async(chosen->freq_khz * 1000.0, NULL);
+						did_qsy = 1;
+					}
+
 					/* Återgå till inmatningsrutan och ställ markören i RST T-fältet */
 					focus_mode = FOCUS_INPUT;
 					active_field = FLD_RSTS;
 					field_cursor_pos = 0;
 					field_fresh = 1;
 
-					snprintf(status_msg, sizeof(status_msg), "Valde %s (%.1f kHz) från klustret.", chosen->call, chosen->freq_khz);
+					if (did_qsy) {
+						snprintf(status_msg, sizeof(status_msg),
+							 "QSY -> %s (%.1f kHz) från klustret.",
+							 chosen->call, chosen->freq_khz);
+					} else {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Valde %s (%.1f kHz) från klustret.",
+							 chosen->call, chosen->freq_khz);
+					}
 				}
 				continue;
 			}
@@ -1193,6 +1521,11 @@ int main(int argc, char *argv[])
 						    &log_list, selected_log_pos, &log_scroll_offset,
 						    active_filter, status_msg, sizeof(status_msg),
 						    current_qrb, current_quj, band_row, band_col);
+			if (ret > 0) {
+				maybe_qsy_from_form(&current_qso, &station, FLD_BAND,
+						    editing_index, 1,
+						    status_msg, sizeof(status_msg));
+			}
 			if (ret == 2) {
 				active_field = (active_field + 1) % QSO_FIELD_COUNT;
 				preferred_col = field_default_col(active_field);
@@ -1212,11 +1545,21 @@ int main(int argc, char *argv[])
 				copy_str(status_msg, sizeof(status_msg), "Direktlogg mot QRZ.COM är avslagen i inställningarna (F12).");
 				continue;
 			}
+			int was_edited = !field_fresh;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
 						      last_smcb_call, sizeof(last_smcb_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, was_edited,
+					    status_msg, sizeof(status_msg));
+			if (ch != 12 && was_edited && editing_index < 0 &&
+			    (active_field == FLD_FREQ || active_field == FLD_MODE) &&
+			    current_qso.call[0] == '\0') {
+				field_fresh = 1;
+				continue;
+			}
 			int prev_editing_index = editing_index;
 			size_t count_before = log_list.count;
 			try_save_current_qso(&current_qso, &time_frozen, &active_field,
@@ -1251,6 +1594,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			active_field = (active_field + 1) % QSO_FIELD_COUNT;
 			preferred_col = field_default_col(active_field);
 			field_cursor_pos = 0;
@@ -1263,6 +1609,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			active_field = (active_field + QSO_FIELD_COUNT - 1) % QSO_FIELD_COUNT;
 			preferred_col = field_default_col(active_field);
 			field_cursor_pos = 0;
@@ -1275,6 +1624,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			preferred_col = field_default_col(active_field);
 			active_field = step_field_vertical(active_field, +1, preferred_col);
 			field_cursor_pos = 0;
@@ -1287,6 +1639,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			preferred_col = field_default_col(active_field);
 			active_field = step_field_vertical(active_field, -1, preferred_col);
 			field_cursor_pos = 0;
@@ -1299,6 +1654,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			active_field = FLD_CALL;
 			preferred_col = 0;
 			field_cursor_pos = 0;
@@ -1311,6 +1669,9 @@ int main(int argc, char *argv[])
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
+			maybe_qsy_from_form(&current_qso, &station, active_field,
+					    editing_index, !field_fresh,
+					    status_msg, sizeof(status_msg));
 			active_field = FLD_COMM;
 			preferred_col = 4;
 			field_cursor_pos = 0;
@@ -1422,6 +1783,7 @@ int main(int argc, char *argv[])
 	persist_qso_radio_settings(&current_qso, &station);
 
 	/* Rensa resurser och stäng bakgrundstrådar */
+	rig_cat_cleanup();
 	callbook_cleanup();
 	qrz_cleanup();
 	dxcluster_stop();

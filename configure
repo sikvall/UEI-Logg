@@ -50,6 +50,7 @@ enable_debug="no"
 enable_werror="no"
 enable_static="no"
 enable_manual="auto"
+enable_hamlib="auto"
 quiet="no"
 host_alias=""
 build_alias=""
@@ -94,6 +95,8 @@ Valfria funktioner:
   --disable-static        länka dynamiskt mot systemets bibliotek [standard]
   --enable-manual         kräv pdflatex och bygg manual/manual.pdf
   --disable-manual        hoppa över PDF-manualen även om pdflatex finns
+  --enable-hamlib         kräv Hamlib (<hamlib/rig.h>) för CAT-radiostyrning
+  --disable-hamlib        bygg utan Hamlib-headers (CAT inaktiverat)
 
 Införda miljövariabler (kan även anges som VAR=VÄRDE):
   CC          C-kompilator (t.ex. gcc, clang)
@@ -198,6 +201,10 @@ for opt in "$@"; do
             enable_manual="yes" ;;
         --disable-manual|--enable-manual=no)
             enable_manual="no" ;;
+        --enable-hamlib|--enable-hamlib=yes)
+            enable_hamlib="yes" ;;
+        --disable-hamlib|--enable-hamlib=no)
+            enable_hamlib="no" ;;
         --disable-dependency-tracking|--enable-dependency-tracking|--disable-silent-rules|--enable-silent-rules|--disable-option-checking)
             ;;
         *=*)
@@ -382,6 +389,9 @@ CURL_CFLAGS=""
 CURL_LIBS="-lcurl"
 SQLITE_CFLAGS=""
 SQLITE_LIBS="-lsqlite3"
+HAMLIB_CFLAGS=""
+HAMLIB_VERSION=""
+have_hamlib=0
 
 if [ -n "$PKG_CONFIG" ]; then
     if "$PKG_CONFIG" --exists ncursesw >/dev/null 2>&1; then
@@ -395,6 +405,10 @@ if [ -n "$PKG_CONFIG" ]; then
     if "$PKG_CONFIG" --exists sqlite3 >/dev/null 2>&1; then
         SQLITE_CFLAGS="$("$PKG_CONFIG" --cflags sqlite3 2>/dev/null || true)"
         SQLITE_LIBS="$("$PKG_CONFIG" --libs sqlite3 2>/dev/null || echo "-lsqlite3")"
+    fi
+    if [ "$enable_hamlib" != "no" ] && "$PKG_CONFIG" --exists hamlib >/dev/null 2>&1; then
+        HAMLIB_CFLAGS="$("$PKG_CONFIG" --cflags hamlib 2>/dev/null || true)"
+        HAMLIB_VERSION="$("$PKG_CONFIG" --modversion hamlib 2>/dev/null || true)"
     fi
 fi
 
@@ -417,7 +431,7 @@ if [ "$enable_werror" = "yes" ]; then
 fi
 
 EXTRA_PKG_CFLAGS=""
-for _cf in $NCURSES_CFLAGS $CURL_CFLAGS $SQLITE_CFLAGS; do
+for _cf in $NCURSES_CFLAGS $CURL_CFLAGS $SQLITE_CFLAGS $HAMLIB_CFLAGS; do
     case "$_cf" in
         -D_DEFAULT_SOURCE|-D_XOPEN_SOURCE=*)
             continue
@@ -468,6 +482,15 @@ check_header "ncurses.h"   || die "<ncurses.h> saknas. Kör ./install_dependenci
 check_header "curl/curl.h" || die "<curl/curl.h> saknas. Kör ./install_dependencies.sh först."
 check_header "sqlite3.h"   || die "<sqlite3.h> saknas. Kör ./install_dependencies.sh först."
 check_header "pthread.h"   || die "<pthread.h> saknas."
+
+if [ "$enable_hamlib" != "no" ]; then
+    if check_header "hamlib/rig.h"; then
+        have_hamlib=1
+        FINAL_CFLAGS="$FINAL_CFLAGS -DHAVE_HAMLIB=1"
+    elif [ "$enable_hamlib" = "yes" ]; then
+        die "--enable-hamlib angavs, men <hamlib/rig.h> saknas. Installera libhamlib-dev / hamlib-devel."
+    fi
+fi
 
 msg_check "whether linking against ncursesw, libcurl and sqlite3 succeeds"
 _tmp_lc="$(mktemp /tmp/ueilogg_lnk_XXXXXX.c)"
@@ -547,6 +570,7 @@ if [ "$quiet" != "yes" ]; then
     echo "  Kompilator (CC)   : $CC"
     echo "  Länkningsläge     : $( [ "$enable_static" = "yes" ] && echo "statiskt (-static)" || echo "dynamiskt (.so)" )"
     echo "  Debug-läge        : $enable_debug"
+    echo "  Hamlib CAT-stöd   : $( [ "$have_hamlib" = "1" ] && echo "ja (dlopen, ${HAMLIB_VERSION:-hamlib/rig.h})" || echo "nej" )"
     echo "  Bygg PDF-manual   : $( [ "$build_manual" = "1" ] && echo "ja ($PDFLATEX)" || echo "nej" )"
     echo "  Install-prefix    : $prefix"
     echo "  Binärer install.  : $bindir (byggs i ./bin/)"

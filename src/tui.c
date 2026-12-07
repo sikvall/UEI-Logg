@@ -11,6 +11,7 @@
 #include "qrb.h"
 #include "space_weather.h"
 #include "dxcluster.h"
+#include "rig_cat.h"
 #include "util.h"
 #include <ctype.h>
 #include "theme_editor.h"
@@ -103,11 +104,144 @@ void tui_init(void)
 	fflush(stdout);
 }
 
+typedef struct {
+	int x1;
+	int x2;
+	int key_code;
+} FKeyHit;
+
+static MainScreenHitboxes g_main_hb;
+static FKeyHit g_fkey_hits[UI_MAX_FKEY_HITS];
+static int g_fkey_hit_count = 0;
+static int g_fkey_hit_y = -1;
+
+static void reset_main_hitboxes(void)
+{
+	memset(&g_main_hb, 0, sizeof(g_main_hb));
+	g_main_hb.cat_indicator.y = -1;
+	g_main_hb.clock_badge.y = -1;
+	g_main_hb.cluster_title.y = -1;
+	for (int i = 0; i < QSO_FIELD_COUNT; ++i) {
+		g_main_hb.fields[i].y = -1;
+	}
+	for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {
+		g_main_hb.cluster_row_spot[i] = -1;
+		g_main_hb.log_row_pos[i] = -1;
+	}
+}
+
+void tui_set_mouse_enabled(int enabled)
+{
+	if (enabled) {
+		mmask_t mask = BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED |
+			       BUTTON3_CLICKED | BUTTON3_PRESSED |
+			       BUTTON4_PRESSED;
+#ifdef BUTTON5_PRESSED
+		mask |= BUTTON5_PRESSED;
+#endif
+		mousemask(mask, NULL);
+		mouseinterval(160);
+	} else {
+		mousemask(0, NULL);
+	}
+}
+
+const MainScreenHitboxes *tui_get_main_hitboxes(void)
+{
+	return &g_main_hb;
+}
+
+int tui_hit_test_fkey_bar(int y, int x)
+{
+	if (y != g_fkey_hit_y) return ERR;
+	for (int i = 0; i < g_fkey_hit_count; ++i) {
+		if (x >= g_fkey_hits[i].x1 && x <= g_fkey_hits[i].x2) {
+			return g_fkey_hits[i].key_code;
+		}
+	}
+	return ERR;
+}
+
+static int in_rect1d(const UiRect1D *r, int y, int x)
+{
+	return (r && r->y >= 0 && y == r->y && x >= r->x1 && x <= r->x2);
+}
+
+static int in_box(const UiBoxRect *b, int y, int x)
+{
+	return (b && y >= b->y1 && y <= b->y2 && x >= b->x1 && x <= b->x2);
+}
+
+UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
+{
+	UiHitResult res = { HIT_NONE, -1 };
+
+	int fkey = tui_hit_test_fkey_bar(y, x);
+	if (fkey != ERR) {
+		res.kind = HIT_FKEY;
+		res.index = fkey;
+		return res;
+	}
+
+	if (!hb || !hb->valid) return res;
+
+	if (in_rect1d(&hb->cat_indicator, y, x)) {
+		res.kind = HIT_CAT_INDICATOR;
+		return res;
+	}
+	if (in_rect1d(&hb->clock_badge, y, x)) {
+		res.kind = HIT_CLOCK_BADGE;
+		return res;
+	}
+
+	for (int i = 0; i < QSO_FIELD_COUNT; ++i) {
+		if (in_rect1d(&hb->fields[i], y, x)) {
+			res.kind = HIT_INPUT_FIELD;
+			res.index = i;
+			return res;
+		}
+	}
+
+	if (hb->cluster_visible) {
+		if (in_rect1d(&hb->cluster_title, y, x)) {
+			res.kind = HIT_CLUSTER_TITLE;
+			return res;
+		}
+		if (in_box(&hb->cluster_box, y, x)) {
+			if (y >= 0 && y < UI_MAX_HIT_ROWS && hb->cluster_row_spot[y] >= 0) {
+				res.kind = HIT_CLUSTER_SPOT;
+				res.index = hb->cluster_row_spot[y];
+				return res;
+			}
+			res.kind = HIT_CLUSTER_BOX;
+			return res;
+		}
+	}
+
+	if (in_box(&hb->input_box, y, x)) {
+		res.kind = HIT_INPUT_BOX;
+		return res;
+	}
+
+	if (in_box(&hb->log_box, y, x)) {
+		if (y >= 0 && y < UI_MAX_HIT_ROWS && hb->log_row_pos[y] >= 0) {
+			res.kind = HIT_LOG_ROW;
+			res.index = hb->log_row_pos[y];
+			return res;
+		}
+		res.kind = HIT_LOG_BOX;
+		return res;
+	}
+
+	return res;
+}
+
 /**
  * @brief Avslutar ncurses och återställer terminalen till normalt läge.
  */
 void tui_cleanup(void)
 {
+	mousemask(0, NULL);
 	endwin();
 }
 
@@ -773,6 +907,17 @@ void apply_color_theme(int theme_idx)
 	init_pair(CP_FLAG_NEW_RED,     COLOR_WHITE,  c_red_bg);
 	init_pair(CP_FLAG_HANDLED_RED, COLOR_GREEN,  c_red_bg);
 
+	/* Färgpar för radio/CAT-indikator i översta statusraden (grön = ansluten, grå = ej ansluten) */
+	short tb_fg = COLOR_WHITE, tb_bg = COLOR_BLUE;
+	pair_content(CP_TOPBAR, &tb_fg, &tb_bg);
+	short cat_on_fg  = (COLORS >= 256) ? 46  : COLOR_GREEN;
+	short cat_off_fg = (COLORS >= 256) ? 245 : COLOR_WHITE;
+	if (cat_on_fg == tb_bg) {
+		cat_on_fg = (COLORS >= 256) ? 118 : COLOR_YELLOW;
+	}
+	init_pair(CP_TOPBAR_CAT_ON,  cat_on_fg,  tb_bg);
+	init_pair(CP_TOPBAR_CAT_OFF, cat_off_fg, tb_bg);
+
 	bkgd(COLOR_PAIR(CP_MAIN_BG));
 }
 
@@ -864,6 +1009,24 @@ void draw_top_bar(const StationSettings *st)
 	attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 
 	int after_ver_col = ver_col + 1 + utf8_display_width(APP_VERSION);
+
+	/* Radio/CAT-indikator i statusraden: grön plupp = ansluten, grå plupp = ej ansluten */
+	int cat_col = after_ver_col + 2;
+	if (cat_col + 6 < COLS) {
+		int cat_conn = (st != NULL && st->rig.enabled && rig_cat_is_connected());
+		attron(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+		       (cat_conn ? A_BOLD : A_DIM));
+		mvprintw(0, cat_col, "●");
+		attroff(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+			(cat_conn ? A_BOLD : A_DIM));
+		attron(COLOR_PAIR(CP_TOPBAR));
+		mvprintw(0, cat_col + 1, " CAT");
+		attroff(COLOR_PAIR(CP_TOPBAR));
+		g_main_hb.cat_indicator.y = 0;
+		g_main_hb.cat_indicator.x1 = cat_col;
+		g_main_hb.cat_indicator.x2 = cat_col + 4;
+		after_ver_col = cat_col + 5;
+	}
 
 	char station_info[128];
 	char clean_call[32] = "";
@@ -1131,65 +1294,72 @@ void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *searc
 	typedef struct {
 		const char *fkey;
 		const char *label;
+		int key_code;
 	} FKeyItem;
 
 	FKeyItem items[16];
 	int count = 0;
 
 	if (mode_type == 1) {
-		items[count++] = (FKeyItem){"F2", "Spara"};
-		items[count++] = (FKeyItem){"F5", "Import"};
-		items[count++] = (FKeyItem){"F6", "Export"};
-		items[count++] = (FKeyItem){"F9", "Hjälp"};
-		items[count++] = (FKeyItem){"Esc", "Stäng"};
+		items[count++] = (FKeyItem){"F2",  "Spara",  KEY_F(2)};
+		items[count++] = (FKeyItem){"F4",  "Radio",  KEY_F(4)};
+		items[count++] = (FKeyItem){"F5",  "Import", KEY_F(5)};
+		items[count++] = (FKeyItem){"F6",  "Export", KEY_F(6)};
+		items[count++] = (FKeyItem){"F9",  "Hjälp",  KEY_F(9)};
+		items[count++] = (FKeyItem){"Esc", "Stäng",  27};
 	} else {
 		if (focus_mode == FOCUS_CLUSTER) {
-			items[count++] = (FKeyItem){"Enter", "Välj"};
-			items[count++] = (FKeyItem){"Esc", "Tillbaka"};
-			items[count++] = (FKeyItem){"^K", "Växla"};
-			items[count++] = (FKeyItem){"Pilar", "Bläddra"};
-			items[count++] = (FKeyItem){"F1", "Kluster*"};
-			items[count++] = (FKeyItem){"^B", "Band"};
-			items[count++] = (FKeyItem){"^S", "Spotta"};
-			items[count++] = (FKeyItem){"F12", (COLS >= 92) ? "Inställn." : "Inst"};
+			items[count++] = (FKeyItem){"Enter", "Välj",     '\n'};
+			items[count++] = (FKeyItem){"Esc",   "Tillbaka", 27};
+			items[count++] = (FKeyItem){"^K",    "Växla",    11};
+			items[count++] = (FKeyItem){"Pilar", "Bläddra",  ERR};
+			items[count++] = (FKeyItem){"F1",    "Kluster*", KEY_F(1)};
+			items[count++] = (FKeyItem){"^B",    "Band",     2};
+			items[count++] = (FKeyItem){"^S",    "Spotta",   19};
+			items[count++] = (FKeyItem){"F12",   (COLS >= 92) ? "Inställn." : "Inst", KEY_F(12)};
 		} else if (focus_mode == FOCUS_LOG) {
-			items[count++] = (FKeyItem){"F1", show_cluster ? "Kluster*" : "Kluster"};
-			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster"};
-			items[count++] = (FKeyItem){"Esc", (search_filter && search_filter[0]) ? "Återställ" : "Rensa"};
-			items[count++] = (FKeyItem){"Enter", "Redigera"};
-			items[count++] = (FKeyItem){"^L", "QRZ"};
-			items[count++] = (FKeyItem){"F4", "Fokus"};
-			items[count++] = (FKeyItem){"F5", "Hant/Ny"};
-			items[count++] = (FKeyItem){"F6", "Noter"};
-			items[count++] = (FKeyItem){"F7", "Alla hant."};
-			items[count++] = (FKeyItem){"F8", "Radera"};
-			items[count++] = (FKeyItem){"F12", "Inställn."};
+			items[count++] = (FKeyItem){"F1",    show_cluster ? "Kluster*" : "Kluster", KEY_F(1)};
+			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster", 11};
+			items[count++] = (FKeyItem){"Esc",   (search_filter && search_filter[0]) ? "Återställ" : "Rensa", 27};
+			items[count++] = (FKeyItem){"Enter", "Redigera", '\n'};
+			items[count++] = (FKeyItem){"^L",    "QRZ",      12};
+			items[count++] = (FKeyItem){"F4",    "Fokus",    KEY_F(4)};
+			items[count++] = (FKeyItem){"F5",    "Hant/Ny",  KEY_F(5)};
+			items[count++] = (FKeyItem){"F6",    "Noter",    KEY_F(6)};
+			items[count++] = (FKeyItem){"F7",    "Alla hant.", KEY_F(7)};
+			items[count++] = (FKeyItem){"F8",    "Radera",   KEY_F(8)};
+			items[count++] = (FKeyItem){"F12",   "Inställn.", KEY_F(12)};
 		} else {
-			items[count++] = (FKeyItem){"F1", show_cluster ? "Kluster*" : "Kluster"};
-			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster"};
-			items[count++] = (FKeyItem){"Esc", (search_filter && search_filter[0]) ? "Återställ" : "Rensa"};
-			items[count++] = (FKeyItem){"F2", (COLS >= 92) ? "Klocka" : "UTC"};
-			items[count++] = (FKeyItem){"^L", "QRZ"};
-			items[count++] = (FKeyItem){"F3", (search_filter && search_filter[0]) ? "Sök*" : "Sök"};
-			items[count++] = (FKeyItem){"F4", "Logg"};
-			items[count++] = (FKeyItem){"F5", (COLS >= 92) ? "Uppslag" : "Uppsl"};
-			items[count++] = (FKeyItem){"F6", "Noter"};
-			items[count++] = (FKeyItem){"F7", "QRB"};
-			items[count++] = (FKeyItem){"F9", "Hjälp"};
-			items[count++] = (FKeyItem){"F10", (COLS >= 92) ? "Avsluta" : "Avsl"};
+			items[count++] = (FKeyItem){"F1",  show_cluster ? "Kluster*" : "Kluster", KEY_F(1)};
+			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster", 11};
+			items[count++] = (FKeyItem){"Esc", (search_filter && search_filter[0]) ? "Återställ" : "Rensa", 27};
+			items[count++] = (FKeyItem){"F2",  (COLS >= 92) ? "Klocka" : "UTC", KEY_F(2)};
+			items[count++] = (FKeyItem){"^L",  "QRZ",      12};
+			items[count++] = (FKeyItem){"F3",  (search_filter && search_filter[0]) ? "Sök*" : "Sök", KEY_F(3)};
+			items[count++] = (FKeyItem){"F4",  "Logg",     KEY_F(4)};
+			items[count++] = (FKeyItem){"F5",  (COLS >= 92) ? "Uppslag" : "Uppsl", KEY_F(5)};
+			items[count++] = (FKeyItem){"F6",  "Noter",    KEY_F(6)};
+			items[count++] = (FKeyItem){"F7",  "QRB",      KEY_F(7)};
+			items[count++] = (FKeyItem){"F9",  "Hjälp",    KEY_F(9)};
+			items[count++] = (FKeyItem){"F10", (COLS >= 92) ? "Avsluta" : "Avsl", KEY_F(10)};
 			if (show_cluster) {
-				items[count++] = (FKeyItem){"^B", "Band"};
-				items[count++] = (FKeyItem){"^S", "Spotta"};
+				items[count++] = (FKeyItem){"^B", "Band",   2};
+				items[count++] = (FKeyItem){"^S", "Spotta", 19};
 			}
-			items[count++] = (FKeyItem){"F12", (COLS >= 92) ? "Inställn." : "Inst"};
+			items[count++] = (FKeyItem){"F12", (COLS >= 92) ? "Inställn." : "Inst", KEY_F(12)};
 		}
 	}
+
+	g_fkey_hit_count = 0;
+	g_fkey_hit_y = y;
 
 	int col = 0;
 	for (int i = 0; i < count; ++i) {
 		int klen = (int)strlen(items[i].fkey);
 		int llen = utf8_display_width(items[i].label);
 		if (col + klen + llen > COLS) break;
+
+		int start_col = col;
 
 		attron(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
 		mvprintw(y, col, "%s", items[i].fkey);
@@ -1200,6 +1370,13 @@ void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *searc
 		mvprintw(y, col, "%s", items[i].label);
 		attroff(COLOR_PAIR(CP_FKEY_LABEL));
 		col += llen;
+
+		if (items[i].key_code != ERR && g_fkey_hit_count < UI_MAX_FKEY_HITS) {
+			g_fkey_hits[g_fkey_hit_count].x1 = start_col;
+			g_fkey_hits[g_fkey_hit_count].x2 = col - 1;
+			g_fkey_hits[g_fkey_hit_count].key_code = items[i].key_code;
+			g_fkey_hit_count++;
+		}
 
 		if (col < COLS) {
 			mvaddch(y, col++, ' ');
@@ -1555,12 +1732,18 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 			}
 
 			/* Rad 1: Anropssignal */
+			if (cur_r >= 0 && cur_r < UI_MAX_HIT_ROWS) {
+				g_main_hb.cluster_row_spot[cur_r] = i;
+			}
 			attron(COLOR_PAIR(call_pair) | call_attr);
 			mvprintw(cur_r, left_x + 1, "%-12.12s", spots[i].call);
 			attroff(COLOR_PAIR(call_pair) | call_attr);
 			cur_r++;
 
 			/* Rad 2: Frekvens i kHz under signalen */
+			if (cur_r >= 0 && cur_r < UI_MAX_HIT_ROWS) {
+				g_main_hb.cluster_row_spot[cur_r] = i;
+			}
 			char f_str[32];
 			if (spots[i].freq_khz >= 100000.0) {
 				snprintf(f_str, sizeof(f_str), "%8.1f kHz", spots[i].freq_khz);
@@ -1597,6 +1780,7 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 		      int *cur_y, int *cur_x)
 {
 	erase();
+	reset_main_hitboxes();
 
 	if (COLS < MIN_COLS || LINES < MIN_LINES) {
 		mvprintw(LINES / 2, 2, "Fönstret är för litet (%dx%d). Minsta storlek är %dx%d.",
@@ -1614,6 +1798,14 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 	int main_w = COLS - main_x;
 
 	if (cluster_visible) {
+		g_main_hb.cluster_visible = 1;
+		g_main_hb.cluster_box.y1 = 1;
+		g_main_hb.cluster_box.y2 = LINES - 2;
+		g_main_hb.cluster_box.x1 = 0;
+		g_main_hb.cluster_box.x2 = cluster_w - 1;
+		g_main_hb.cluster_title.y = 1;
+		g_main_hb.cluster_title.x1 = 0;
+		g_main_hb.cluster_title.x2 = cluster_w - 1;
 		draw_cluster_box(1, 0, LINES - 2, cluster_w, qso->band, st->cluster_band_filter,
 				 log_list, (focus_mode == FOCUS_CLUSTER),
 				 selected_cluster_pos, cluster_scroll_offset);
@@ -1647,6 +1839,14 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 		mvprintw(input_top, main_x + main_w - 13, "[LIVE UTC]");
 		attroff(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
 	}
+	g_main_hb.valid = 1;
+	g_main_hb.input_box.y1 = input_top;
+	g_main_hb.input_box.y2 = input_top + input_h - 1;
+	g_main_hb.input_box.x1 = main_x;
+	g_main_hb.input_box.x2 = main_x + main_w - 1;
+	g_main_hb.clock_badge.y = input_top;
+	g_main_hb.clock_badge.x1 = main_x + main_w - badge_w + 2;
+	g_main_hb.clock_badge.x2 = main_x + main_w - 2;
 
 	/* Statusmeddelande i fönsterlisten: tre tecken till höger om "QSO-inmatning" */
 	if (status_msg != NULL && status_msg[0] != '\0') {
@@ -1730,6 +1930,21 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 	draw_field_aligned(input_top + 4, c2, "UTC",      qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c3, lbl_not,    qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
 
+	/* Registrera klickytor för samtliga 13 inmatningsfält (etikett + fält) */
+	g_main_hb.fields[FLD_CALL] = (UiRect1D){ input_top + 1, main_x + 1, c1 + 1 + 10 };
+	g_main_hb.fields[FLD_RSTS] = (UiRect1D){ input_top + 1, c2 - 6,     c2 + 1 + 6 };
+	g_main_hb.fields[FLD_RSTR] = (UiRect1D){ input_top + 1, c3 - 6,     c3 + 1 + 6 };
+	g_main_hb.fields[FLD_NAME] = (UiRect1D){ input_top + 1, c4 - 5,     c4 + 1 + form_w_name };
+	g_main_hb.fields[FLD_DXCC] = (UiRect1D){ input_top + 2, main_x + 1, c1 + 1 + form_w_dxcc };
+	g_main_hb.fields[FLD_GRID] = (UiRect1D){ input_top + 2, c2 - 8,     c2 + 1 + 6 };
+	g_main_hb.fields[FLD_QTH]  = (UiRect1D){ input_top + 2, c4 - 4,     c4 + 1 + form_w_qth };
+	g_main_hb.fields[FLD_FREQ] = (UiRect1D){ input_top + 3, main_x + 1, c1 + 1 + 10 };
+	g_main_hb.fields[FLD_BAND] = (UiRect1D){ input_top + 3, c2 - 5,     c2 + 10 };
+	g_main_hb.fields[FLD_MODE] = (UiRect1D){ input_top + 3, c3 - 5,     c3 + 1 + 6 };
+	g_main_hb.fields[FLD_DATE] = (UiRect1D){ input_top + 4, main_x + 1, c1 + 1 + 10 };
+	g_main_hb.fields[FLD_TIME] = (UiRect1D){ input_top + 4, c2 - 4,     c2 + 1 + 6 };
+	g_main_hb.fields[FLD_COMM] = (UiRect1D){ input_top + 4, c3 - 9,     main_x + main_w - 2 };
+
 	/* RITA LOGGRADSKOMPONENTEN */
 	int show_notes = (st == NULL || st->show_notes);
 	int show_sw = (st == NULL || st->show_space_weather);
@@ -1746,6 +1961,10 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 		snprintf(log_title, sizeof(log_title), "Tidigare QSO (%s)", db_base);
 	}
 	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (focus_mode == FOCUS_LOG));
+	g_main_hb.log_box.y1 = log_top;
+	g_main_hb.log_box.y2 = log_top + log_h - 1;
+	g_main_hb.log_box.x1 = main_x;
+	g_main_hb.log_box.x2 = main_x + main_w - 1;
 
 	/* Kolumnrubriker och dynamisk layout */
 	LogColumnLayout layout;
@@ -1854,6 +2073,9 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 
 	while (cur_screen_row < log_avail_rows && f_idx < filtered_count) {
 		int row_y = log_top + 2 + cur_screen_row;
+		if (row_y >= 0 && row_y < UI_MAX_HIT_ROWS) {
+			g_main_hb.log_row_pos[row_y] = f_idx;
+		}
 		int actual_idx = filtered_indices[f_idx];
 		const QSO *item = &log_list->items[actual_idx];
 
@@ -1973,6 +2195,9 @@ void draw_main_screen(const StationSettings *st, const QSO *qso,
 		/* Om det finns en Notering och visning av noteringar är på och det finns plats kvar: visa den på raden under */
 		if (show_notes && item->comment[0] != '\0' && cur_screen_row < log_avail_rows) {
 			int note_y = log_top + 2 + cur_screen_row;
+			if (note_y >= 0 && note_y < UI_MAX_HIT_ROWS) {
+				g_main_hb.log_row_pos[note_y] = f_idx;
+			}
 			attron(COLOR_PAIR(row_color) | row_attr);
 			mvhline(note_y, main_x + 1, ' ', main_w - 2);
 
@@ -2119,6 +2344,7 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 		      const char *search_filter, char *status_msg, size_t status_sz,
 		      const char *qrb_str, const char *quj_str, int band_row, int colon_col)
 {
+	(void)time_frozen;
 	int cur_idx = find_band_index(qso->band);
 	if (cur_idx < 0) cur_idx = 0;
 	int sel_idx = cur_idx;
@@ -2209,6 +2435,37 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			refresh();
 			continue;
 		}
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK) {
+				if (mev.bstate & BUTTON4_PRESSED) {
+					ch = KEY_UP;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					ch = KEY_DOWN;
+				}
+#endif
+				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+					if (mev.y >= pop_y + 1 && mev.y < pop_y + 1 + visible_items &&
+					    mev.x >= pop_x && mev.x < pop_x + list_w) {
+						int idx = scroll_offset + (mev.y - (pop_y + 1));
+						if (idx >= 0 && idx < BAND_OPTION_COUNT) {
+							sel_idx = idx;
+							ch = '\n';
+						} else {
+							continue;
+						}
+					} else {
+						ch = 27; /* Klick utanför stänger dropdownen */
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
 
 		if (ch == KEY_RESIZE) {
 			pop_x = colon_col;
@@ -2233,34 +2490,19 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			curs_set(1);
 			return 0;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
-			/* Bekräfta val */
-			if (*time_frozen == 0) {
-				get_utc_strings(qso->date, sizeof(qso->date),
-						qso->time_utc, sizeof(qso->time_utc), NULL, 0);
-				*time_frozen = 1;
-			}
+			/* Bekräfta val (bandbyte fryser inte UTC-klockan och räknas inte som påbörjat QSO) */
 			set_band_choice(qso, st, sel_idx);
 			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
 			curs_set(1);
 			return 1;
 		} else if (ch == '\t') {
 			/* Bekräfta och gå framåt */
-			if (*time_frozen == 0) {
-				get_utc_strings(qso->date, sizeof(qso->date),
-						qso->time_utc, sizeof(qso->time_utc), NULL, 0);
-				*time_frozen = 1;
-			}
 			set_band_choice(qso, st, sel_idx);
 			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
 			curs_set(1);
 			return 2;
 		} else if (ch == KEY_BTAB) {
 			/* Bekräfta och gå bakåt */
-			if (*time_frozen == 0) {
-				get_utc_strings(qso->date, sizeof(qso->date),
-						qso->time_utc, sizeof(qso->time_utc), NULL, 0);
-				*time_frozen = 1;
-			}
 			set_band_choice(qso, st, sel_idx);
 			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
 			curs_set(1);

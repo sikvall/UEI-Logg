@@ -2,7 +2,7 @@
  * @file help.c
  * @brief Implementering av den interaktiva hjälpdialogen (F9) i UEI-Logg.
  *
- * Visar omfattande hjälp indelad i sju informativa flikar:
+ * Visar omfattande hjälp indelad i åtta informativa flikar:
  * 1. Globala snabbkommandon
  * 2. QSO-inmatning & fältrensning/redigeringsregler
  * 3. Uppslagsfunktioner (Logg -> QRZ.COM -> DXCC)
@@ -10,6 +10,7 @@
  * 5. DX-Kluster (DXSpider / W3LPL)
  * 6. Inställningar, fildialog och ADIF import/export
  * 7. Rymdväder, K-index och HF-konditioner
+ * 8. Radiostyrning (CAT / Hamlib)
  */
 
 #define _XOPEN_SOURCE 700
@@ -60,9 +61,11 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
 			"  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
 			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
+			"  Musstyrning     - Klick på fält/F-knappar/CAT, enkelklick i kluster = QSY,",
+			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		22
+		24
 	},
 	{
 		"[2] Inmatning",
@@ -208,6 +211,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Databas (~/.ueilogg/): Byt eller skapa en ny loggdatabas (default: qsolog.sq3).",
 			"    Skriv ett nytt namn och tryck Enter/F2 eller tryck F3 för att välja befintlig.",
 			"  * DX-Kluster: Sparar visningsläge och bandfilter i station.conf.",
+			"  * Radiostyrning (F4 i F12): Öppnar CAT/Hamlib-inställningar & live-debug.",
 			"  * Bygginformation: Versionsnummer, byggdatum och kompilator visas nederst i rutan.",
 			"",
 			"ADIF Import (F5 i inställningar):",
@@ -240,7 +244,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc stat   : Visa tabellstatistik över DXCC-entiteter och prefix.",
 			NULL
 		},
-		39
+		40
 	},
 	{
 		"[7] Rymdväder",
@@ -275,6 +279,44 @@ static const HelpTopic HELP_TOPICS[] = {
 			NULL
 		},
 		23
+	},
+	{
+		"[8] Radio",
+		"Radiostyrning (CAT) via Hamlib (F12 -> F4)",
+		{
+			"Stöder >400 radiomodeller via Hamlib (Icom, Yaesu, Kenwood, Elecraft m.fl.)",
+			"samt nätverksdaemons (rigctld / flrig). Hamlib laddas mjukt via dlopen:",
+			"saknas libhamlib4 på datorn startar UEI-Logg ändå utan CAT.",
+			"",
+			"Synkronisering Radio <-> Logg:",
+			"  * Radio -> Logg: Frekvens och band (samt valfritt Mode) läses kontinuerligt",
+			"    i bakgrunden. Frekvensen avrundas alltid till MMMM.KKK (3 decimaler).",
+			"  * Skriver aldrig över fält när du redigerar ett befintligt QSO i loggen.",
+			"  * DX-Kluster -> Radio: Klick eller Enter på en spot skickar direkt QSY",
+			"    (exakt Hz till radion, MMMM.KKK i loggen; ändrar ej Mode). Du kan klicka",
+			"    vidare på nästa spot så länge du inte börjat skriva i formuläret.",
+			"  * Formulär -> Radio: Manuell ändring av frekvens/band/mode (Enter/Tab/pilar)",
+			"    styr radion (aldrig vid redigering av gammalt QSO; sprider ej USB-D).",
+			"    Valfri ATU-tuning (RIG_OP_TUNE) vid bandbyte (default Av).",
+			"  * Trafiksätt: LSB/USB/CW/AM/FM/RTTY styrs exakt; SSB väljer LSB <9 MHz",
+			"    (utom 60 m som alltid har USB som standard) och USB >=9 MHz. R-SSB vänder.",
+			"",
+			"Inställningar (F12 -> F4 / klick på ● CAT) & Live-debugruta:",
+			"  * Ändringar appliceras och sparas omedelbart. Pollning ned till 20 ms.",
+			"  * F3 på Modell / Enhet/Adress öppnar sökbar modellväljare resp. portskanner.",
+			"  * Debugrutan visar trafik i realtid utan flimmer: '>' skickat, '<' mottaget.",
+			"  * F5 återansluter live, F6 pausar loggen, F7 rensar. Robust USB-hotplug.",
+			"",
+			"Icom IC-7300 (USB) & serieportsbehörighet (dialout):",
+			"  * Välj modell 3073 (IC-7300), enhet /dev/serial/by-id/usb-Silicon_Labs_...",
+			"    (19200/115200 baud, CI-V 94/94h/0x94 tolkas alltid som hex, DTR/RTS=Av).",
+			"  * För serieportsåtkomst i Linux krävs medlemskap i gruppen dialout:",
+			"      sudo usermod -aG dialout USERNAME",
+			"      newgrp dialout",
+			"    (logga ut och in igen om du vill att ändringen gäller alla terminaler).",
+			NULL
+		},
+		29
 	}
 };
 
@@ -394,7 +436,7 @@ void run_help_modal(const StationSettings *st)
 
 		/* Navigeringsinstruktioner längst ned */
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		mvprintw(bot_line_y + 1, left_x + 3, "1-7 / Pilar V-H: Byt flik   Pilar U-N / PgUp-Dn: Rulla   Esc / Enter: Stäng");
+		mvprintw(bot_line_y + 1, left_x + 3, "1-8 / Pilar V-H: Byt flik   Pilar U-N / PgUp-Dn: Rulla   Esc / Enter: Stäng");
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 		/* Rullningsindikator om innehållet är längre än fönstret */
@@ -410,6 +452,51 @@ void run_help_modal(const StationSettings *st)
 
 		int ch = getch();
 		if (ch == ERR) continue;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK) {
+				if (mev.bstate & BUTTON4_PRESSED) {
+					if (scroll_offset > 0) scroll_offset -= 3;
+					if (scroll_offset < 0) scroll_offset = 0;
+					continue;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					scroll_offset += 3;
+					if (scroll_offset + avail_text_rows > total_lines) {
+						scroll_offset = total_lines - avail_text_rows;
+					}
+					if (scroll_offset < 0) scroll_offset = 0;
+					continue;
+				}
+#endif
+				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+					if (mev.y == tab_y) {
+						int tx = left_x + 2;
+						for (int t = 0; t < NUM_HELP_TOPICS; ++t) {
+							int tlen = (int)strlen(HELP_TOPICS[t].tab_name);
+							if (tx + tlen + 2 > left_x + dialog_w - 2) break;
+							if (mev.x >= tx && mev.x < tx + tlen + 2) {
+								current_topic = t;
+								scroll_offset = 0;
+								break;
+							}
+							tx += tlen + 3;
+						}
+						continue;
+					} else if (mev.y < top_y || mev.y >= top_y + dialog_h ||
+						   mev.x < left_x || mev.x >= left_x + dialog_w) {
+						ch = 27;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
 
 		if (ch == 27 || ch == KEY_F(9) || ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 			curs_set(1);

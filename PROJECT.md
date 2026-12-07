@@ -10,9 +10,9 @@ Detta dokument utgör den tekniska arkitektur- och planeringsreferensen för **U
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek**: `ncursesw` (UTF-8 TUI), `sqlite3` (WAL-databas i `~/.ueilogg/`), `libcurl` (QRZ.COM, rymdväder, DXCC), `pthread`, `libm`, `libdl`.
 - **Trådmodell**:
-  - **Huvudtråd** (`src/main.c`, `src/tui.c`, `src/settings.c`): Äger all `ncurses`-ritning och `get_wch()`. Får **aldrig** blockeras av nätverks- eller serieports-I/O.
-  - **Bakgrundstrådar**: `src/space_weather.c` (`hf.avitec.se`), `src/dxcluster.c` (DXSpider/W3LPL telnet), `src/qrz.c` & `src/callbook.c` (asynkrona signaluppslag). All datautväxling sker via `pthread_mutex_t`-skyddade tillstånd.
-- **Bygg-, test- & releasesystem**: `./configure` $\rightarrow$ `config.mk` $\rightarrow$ `Makefile` (`bin/ueilogg`, `bin/dxcc`, `bin/testing` med 128 tester, `manual/manual.pdf`, `make release` inkl. portabelt `install.sh` och `.deb`/`.rpm`/Arch/Alpine-stöd).
+  - **Huvudtråd** (`src/main.c`, `src/tui.c`, `src/settings.c`, `src/rig_settings.c`): Äger all `ncurses`-ritning, `get_wch()` samt musstyrning (`KEY_MOUSE` + hitbox-tabell). Får **aldrig** blockeras av nätverks- eller serieports-I/O.
+  - **Bakgrundstrådar**: `src/space_weather.c` (`hf.avitec.se`), `src/dxcluster.c` (DXSpider/W3LPL telnet), `src/qrz.c` & `src/callbook.c` (asynkrona signaluppslag) samt `src/rig_cat.c` (Hamlib CAT-pollning, QSY & ATU-tuning). All datautväxling sker via `pthread_mutex_t`-skyddade tillstånd.
+- **Bygg-, test- & releasesystem**: `./configure` $\rightarrow$ `config.mk` $\rightarrow$ `Makefile` (`bin/ueilogg`, `bin/dxcc`, `bin/testing` med **140 tester** i 20 avsnitt i isolerad temporär `HOME`, `manual/manual.pdf`, `make release` inkl. portabelt `install.sh` och `.deb`/`.rpm`/Arch/Alpine-stöd).
 
 ---
 
@@ -701,13 +701,30 @@ För att användaren ska kunna komma igång med radiostyrningen utan att behöva
 
 ---
 
-### 2.13 Beslutade designval (klart för Etapp 1)
+### 2.13 Implementeringsstatus & justeringar från verklig IC-7300-drift (v1.2.0 – KLART)
 
-Samtliga designfrågor är nu fastställda:
+Samtliga etapper (1–4) för **Radiostyrning (CAT) via Hamlib** är nu implementerade och verifierade mot fysisk **Icom IC-7300** samt automatiserade tester (`bin/testing`, Sektion `[19]`):
 
-1. **Frekvensformat**: Frekvensvisning i formulär och logg hålls strikt i formatet **`MMMM.KKK`** med avrundning till närmaste kHz / exakt 3 decimaler (`llround(freq_hz / 1000.0)`).
-2. **Trafiksätt (Mode) vid DX-spot**: Trafiksättet uppdateras från DX-klustret **när mode-information finns** i spotten (t.ex. `CW`, `SSB`, `USB`, `LSB`, `R-SSB`, `FT8`, `FT4`, `RTTY`, `FM`, `AM`, `PSK`) – och uppdaterar då både radion och formulärets `Mode`-fält. Saknar spotten mode-information behålls nuvarande trafiksätt som standard.
-3. **Omvänd styrning från formuläret (`RIG_QSY_ON_FORM_EDIT`)**: Manuell inmatning av frekvens (och val av band/mode) i QSO-formuläret styr också radion när funktionen är aktiverad (`På` som förval på Radio-sidan) – **aldrig** vid redigering av ett befintligt QSO (`editing_index >= 0`).
-4. **Paketberoende & mjuk degradering utan Hamlib**:
-   - `.deb`-paketet (`packaging/deb/control.in`) har `libhamlib4t64 | libhamlib4` under **`Depends`**.
-   - `bin/ueilogg` laddar `libhamlib.so.4` dynamiskt vid start via **`dlopen()`** så applikationen **alltid startar och fungerar fullt ut** även på maskiner utan Hamlib. Saknas Hamlib hålls CAT avstängt och inställningen i `F12` visas utgråad med förklaringen **`"Hamlib saknas"`**.
+1. **Frekvensformat**: Strikt **`MMMM.KKK`** (`llround(freq_hz / 1000.0)`).
+2. **DX-kluster QSY (endast frekvens)**: Efter praktiska tester ändrades klusterval så att det **aldrig byter trafiksätt (`Mode`)**, eftersom klusterkommentarer ofta saknar pålitlig mode-info — enbart exakt frekvens skickas till radion.
+3. **Omvänd styrning från formuläret (`RIG_QSY_ON_FORM_EDIT`)**: Manuell inmatning av frekvens (`Enter`/`Tab`/pilar), bandbyte eller mode styr radion (aldrig vid redigering av befintligt QSO). Generiskt `DATA`/`PKTUSB`/`PKTLSB` sprids aldrig automatiskt vid vanligt band-/frekvensbyte (förhindrar oönskat `USB-D`/`LSB-D`), och en 30 ms paus mellan `rig_set_freq` och `rig_set_mode` säkerställer att IC-7300 hinner ladda bandregistret.
+4. **ATU vid bandbyte (`RIG_TUNE_ON_BAND_CHANGE`)**: Valfri automatisk antennavstämning (`rig_vfo_op(..., RIG_OP_TUNE)`, default **Av**) när ett aktivt CAT-QSY växlar amatörband.
+5. **Realtidspolling & statusindikator**: Pollningsintervall ända ned till **`20 ms (Realtid)`** och **`50 ms (Jättesnabb)`** med dynamisk `ncurses`-timeout. Översta statusraden visar **`● CAT`** (grön = ansluten, grå = ej ansluten; klickbar).
+6. **Robust USB-hotplug & CI-V hex**: `cache_timeout=0`, direkt `stat(active_port)`/`st_rdev`-kontroll och omedelbar nedkoppling vid `-RIG_EIO`, 1 s reconnect med automatisk `/dev/serial/by-id/`-fallback (klarar `ttyUSB0` $\rightarrow$ `ttyUSB1`), hex-tolkning av `CI-V-adress` (`94`, `94h`, `0x94`) samt stöd för Hamlib 4.6.5:s `RX N characters`-loggformat i live-debugrutan.
+7. **Omedelbar applicering & `Enhet/Adress`**: Alla ändringar i `F12` och `F12` $\rightarrow$ `F4` appliceras och sparas omedelbart till `~/.ueilogg/station.conf`. Fältet heter **`Enhet/Adress (F3)`**.
+8. **Paketberoende & mjuk degradering**: `.deb` har `libhamlib4t64 | libhamlib4` i `Depends`, medan `bin/ueilogg` laddar `libhamlib.so.4` via **`dlopen()`** så programmet alltid startar utan Hamlib (`"Hamlib saknas"` i `F12`).
+
+---
+
+## 3. Musstyrning (v1.2.0 – KLART)
+
+Fullständig musstyrning via `ncursesw` (`mousemask` + `KEY_MOUSE` + `getmouse`) är implementerad och kan slås av/på i `F12` (**`Musstyrning`**, default **På**, `MOUSE_ENABLED=1|0` i `station.conf`):
+
+- **Hitbox-arkitektur (`src/tui.h`, `src/tui.c`)**: `draw_main_screen()`, `draw_top_bar()`, `draw_cluster_box()` och `draw_bottom_fkey_bar()` registrerar exakta skärmkoordinater i `MainScreenHitboxes` (`tui_hit_test_main()` och `tui_hit_test_fkey_bar()`), inkl. 2-raders klusterspots och 2-raders QSO med noteringar.
+- **Huvudskärm (`src/main.c`)**:
+  - Klick på fält i QSO-inmatningen aktiverar fältet (klick på `Band` öppnar band-dropdownen direkt; bandbyte fryser ej klockan och räknas ej som påbörjat QSO).
+  - Klick på `● CAT` öppnar Radioinställningarna (`F4`); klick på `[TID FRYST]`/`[LIVE UTC]` startar klockan live (`F2`); klick på valfri F-knapp längst ned utlöser funktionstangenten.
+  - **DX-Kluster**: Enkelklick väljer direkt spot och skickar frekvens-QSY (och går att klicka vidare mellan spots så länge man inte börjat skriva i formuläret); klick på titelraden togglar bandfiltret (`Ctrl+B`); mushjul skrollar.
+  - **Tidigare QSO**: Enkelklick markerar rad, dubbelklick laddar upp för redigering, **högerklick** togglar mellan Ny (`✗`) och Hanterad (`✓`), mushjul bläddrar loggen.
+- **Modaler & dialoger**: Enhetligt musstöd (klick + mushjul) i band-dropdown (`src/tui.c`), `F12`-inställningar (`src/settings.c`), `F4`-Radioinställningar inkl. modellväljare och enhetsskanner (`src/rig_settings.c`), `F9`-hjälpdialogens flikar (`src/help.c`) samt fildialogen (`src/file_dialog.c`).
+- **Tester**: 4 nya enhetstester i Sektion `[20]` i `tests/test_main.c` (totalt **140 tester** i isolerad temporär `HOME`).

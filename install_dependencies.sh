@@ -231,6 +231,7 @@ install_debian_ubuntu() {
     PACKAGES+=(
         "libcurl4-openssl-dev"
         "libsqlite3-dev"
+        "libhamlib-dev"
     )
 
     # Valfria LaTeX-paket för PDF-manualen (manual/manual.tex):
@@ -294,6 +295,7 @@ install_fedora_rhel() {
         "ncurses-devel"
         "libcurl-devel"
         "sqlite-devel"
+        "hamlib-devel"
     )
 
     # Valfria LaTeX-paket för manual/manual.tex
@@ -348,6 +350,7 @@ install_arch() {
         "ncurses"
         "curl"
         "sqlite"
+        "hamlib"
     )
 
     # LaTeX i Arch Linux delades upp 2023 (gamla "texlive-core" ersattes av
@@ -397,6 +400,7 @@ install_opensuse() {
         "ncurses-devel"
         "libcurl-devel"
         "sqlite3-devel"
+        "hamlib-devel"
     )
 
     # Valfria LaTeX-paket för manual/manual.tex
@@ -448,6 +452,7 @@ install_alpine() {
         "ncurses-dev"
         "curl-dev"
         "sqlite-dev"
+        "hamlib-dev"
     )
 
     if [ "$INSTALL_LATEX" -eq 1 ]; then
@@ -477,6 +482,7 @@ install_void() {
         "ncurses-devel"
         "libcurl-devel"
         "sqlite-devel"
+        "hamlib-devel"
     )
 
     if [ "$INSTALL_LATEX" -eq 1 ]; then
@@ -555,6 +561,7 @@ case "$OS_ID" in
                 echo "  - ncursesw utveckling (libncurses-dev / ncurses-devel)"
                 echo "  - libcurl utveckling (libcurl4-openssl-dev / libcurl-devel)"
                 echo "  - SQLite3 utveckling (libsqlite3-dev / sqlite-devel)"
+                echo "  - Hamlib utveckling för CAT-radiostyrning (libhamlib-dev / hamlib-devel / hamlib)"
                 echo "  - (Valfritt för PDF-manual) TeX Live / pdflatex med babel-swedish"
                 exit 1
             fi

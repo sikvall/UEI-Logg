@@ -419,6 +419,51 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		int input_res = get_wch(&wch);
 		int ch = (input_res == ERR) ? ERR : (int)wch;
 		if (ch == ERR) continue;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK) {
+				if (mev.bstate & BUTTON4_PRESSED) {
+					focus_area = 1;
+					ch = KEY_UP;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					focus_area = 1;
+					ch = KEY_DOWN;
+				}
+#endif
+				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+					if (is_save_mode && mev.y == top_y + 2 &&
+					    mev.x >= left_x && mev.x < left_x + dialog_w) {
+						focus_area = 0;
+						continue;
+					} else if (mev.y >= list_top_y && mev.y < list_top_y + list_height &&
+						   mev.x >= left_x && mev.x < left_x + dialog_w) {
+						int idx = scroll_offset + (mev.y - list_top_y);
+						if (idx >= 0 && (size_t)idx < count) {
+							focus_area = 1;
+							selected_pos = idx;
+							if (mev.bstate & BUTTON1_DOUBLE_CLICKED) {
+								ch = '\n';
+							} else {
+								continue;
+							}
+						} else {
+							continue;
+						}
+					} else if (mev.y < top_y || mev.y >= top_y + dialog_h ||
+						   mev.x < left_x || mev.x >= left_x + dialog_w) {
+						ch = 27;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
 
 		if (ch == 27) {
 			if (items) free(items);

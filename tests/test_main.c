@@ -10,6 +10,7 @@
 #include <math.h>
 #include <unistd.h>
 #include <locale.h>
+#include <sys/stat.h>
 
 #include "qsolog.h"
 #include "db.h"
@@ -23,6 +24,7 @@
 #include "space_weather.h"
 #include "theme_editor.h"
 #include "dxcluster.h"
+#include "rig_cat.h"
 
 static int g_tests_run = 0;
 static int g_tests_passed = 0;
@@ -2122,9 +2124,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 22 */
-	record_result(STATION_FIELD_COUNT == 22,
-		      "STATION_FIELD_COUNT är 22 (inkl. Databas, Exportera CSV, Synka till QRZ och Synka från QRZ)", NULL);
+	/* 1. STATION_FIELD_COUNT är 24 */
+	record_result(STATION_FIELD_COUNT == 24,
+		      "STATION_FIELD_COUNT är 24 (inkl. Databas, CSV, Synka QRZ, Radiostyrning och Musstyrning)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -3024,6 +3026,345 @@ static void run_dxcluster_tests(void)
 }
 
 /* ========================================================================= */
+/* 19. Tester för Radiostyrning (CAT / Hamlib)                               */
+/* ========================================================================= */
+static void run_rig_cat_tests(void)
+{
+	printf("\n" ANSI_BLUE "[19] Tester för Radiostyrning (CAT / Hamlib)" ANSI_RESET "\n");
+
+	/* 1. Standardvärden i RigConfig (säkra förval för IC-7300) */
+	{
+		RigConfig cfg;
+		rig_config_init_defaults(&cfg);
+		int ok = (cfg.enabled == 0) &&
+			(cfg.conn_type == RIG_CONN_TYPE_SERIAL) &&
+			(cfg.model_id == RIG_MODEL_DEFAULT_IC7300) &&
+			(cfg.dtr_state == RIG_LINE_OFF) &&
+			(cfg.rts_state == RIG_LINE_OFF) &&
+			(cfg.poll_ms == 250) &&
+			(cfg.timeout_ms == 500) &&
+			(cfg.sync_mode == RIG_SYNC_MODE_SMART) &&
+			(cfg.qsy_on_spot == 1) &&
+			(cfg.spot_auto_mode == 0) &&
+			(cfg.qsy_on_form_edit == 1) &&
+			(cfg.tune_on_band_change == 0);
+		record_result(ok, "rig_config_init_defaults ger säkra förval (IC-7300, DTR/RTS Av, QSY på)", NULL);
+	}
+
+	/* 2. Strikt frekvensavrundning till MMMM.KKK (exakt 3 decimaler) */
+	{
+		char f1[32], f2[32], f3[32], f4[32], f5[32];
+		rig_cat_format_freq_mmmm_kkk(14195600.0, f1, sizeof(f1));
+		rig_cat_format_freq_mmmm_kkk(14195400.0, f2, sizeof(f2));
+		rig_cat_format_freq_mmmm_kkk(7074500.0,  f3, sizeof(f3));
+		rig_cat_format_freq_mmmm_kkk(3525000.0,  f4, sizeof(f4));
+		rig_cat_format_freq_mmmm_kkk(144300000.0, f5, sizeof(f5));
+		int ok = (strcmp(f1, "14.196") == 0) &&
+			(strcmp(f2, "14.195") == 0) &&
+			(strcmp(f3, "7.075") == 0) &&
+			(strcmp(f4, "3.525") == 0) &&
+			(strcmp(f5, "144.300") == 0);
+		record_result(ok, "rig_cat_format_freq_mmmm_kkk avrundar korrekt till MMMM.KKK (3 decimaler)", NULL);
+	}
+
+	/* 3. Spara och ladda alla 19 RIG_*-nycklar i station.conf */
+	{
+		const char *tmp_conf = "/tmp/ueilogg_test_rig_station.conf";
+		StationSettings s_out, s_in;
+		memset(&s_out, 0, sizeof(s_out));
+		rig_config_init_defaults(&s_out.rig);
+		copy_str(s_out.call, sizeof(s_out.call), "SM5UEI");
+		s_out.rig.enabled = 1;
+		s_out.rig.conn_type = RIG_CONN_TYPE_RIGCTLD;
+		s_out.rig.model_id = 3073;
+		copy_str(s_out.rig.port, sizeof(s_out.rig.port), "127.0.0.1:4532");
+		s_out.rig.baud_rate = 115200;
+		s_out.rig.data_bits = 8;
+		s_out.rig.stop_bits = 2;
+		s_out.rig.parity = RIG_CFG_PARITY_EVEN;
+		s_out.rig.handshake = RIG_CFG_HS_HARDWARE;
+		s_out.rig.dtr_state = RIG_LINE_ON;
+		s_out.rig.rts_state = RIG_LINE_UNSET;
+		copy_str(s_out.rig.civ_addr, sizeof(s_out.rig.civ_addr), "0x94");
+		s_out.rig.poll_ms = 300;
+		s_out.rig.timeout_ms = 750;
+		copy_str(s_out.rig.extra_conf, sizeof(s_out.rig.extra_conf), "retry=2,write_delay=5");
+		s_out.rig.sync_mode = RIG_SYNC_MODE_DIRECT;
+		s_out.rig.qsy_on_spot = 0;
+		s_out.rig.spot_auto_mode = 2;
+		s_out.rig.qsy_on_form_edit = 0;
+		s_out.rig.tune_on_band_change = 1;
+
+		save_station_settings(tmp_conf, &s_out);
+		load_station_settings(tmp_conf, &s_in);
+		unlink(tmp_conf);
+
+		int ok = (s_in.rig.enabled == 1) &&
+			(s_in.rig.conn_type == RIG_CONN_TYPE_RIGCTLD) &&
+			(s_in.rig.model_id == 3073) &&
+			(strcmp(s_in.rig.port, "127.0.0.1:4532") == 0) &&
+			(s_in.rig.baud_rate == 115200) &&
+			(s_in.rig.data_bits == 8) &&
+			(s_in.rig.stop_bits == 2) &&
+			(s_in.rig.parity == RIG_CFG_PARITY_EVEN) &&
+			(s_in.rig.handshake == RIG_CFG_HS_HARDWARE) &&
+			(s_in.rig.dtr_state == RIG_LINE_ON) &&
+			(s_in.rig.rts_state == RIG_LINE_UNSET) &&
+			(strcmp(s_in.rig.civ_addr, "0x94") == 0) &&
+			(s_in.rig.poll_ms == 300) &&
+			(s_in.rig.timeout_ms == 750) &&
+			(strcmp(s_in.rig.extra_conf, "retry=2,write_delay=5") == 0) &&
+			(s_in.rig.sync_mode == RIG_SYNC_MODE_DIRECT) &&
+			(s_in.rig.qsy_on_spot == 0) &&
+			(s_in.rig.spot_auto_mode == 2) &&
+			(s_in.rig.qsy_on_form_edit == 0) &&
+			(s_in.rig.tune_on_band_change == 1);
+		record_result(ok, "station.conf sparar och läser tillbaka alla 20 RIG_*-nycklar exakt", NULL);
+	}
+
+	/* 4. Mode-mappning Radio -> Logg (inkl. Smart-bevarande av FT8/FT4) */
+	{
+		char m1[16], m2[16], m3[16], m4[16], m5[16], m6[16], m7[16];
+		rig_cat_map_hamlib_mode_to_log("USB", "CW", RIG_SYNC_MODE_SMART, m1, sizeof(m1));
+		rig_cat_map_hamlib_mode_to_log("LSB", "CW", RIG_SYNC_MODE_SMART, m2, sizeof(m2));
+		rig_cat_map_hamlib_mode_to_log("CWR", "SSB", RIG_SYNC_MODE_SMART, m3, sizeof(m3));
+		rig_cat_map_hamlib_mode_to_log("PKTUSB", "FT8", RIG_SYNC_MODE_SMART, m4, sizeof(m4));
+		rig_cat_map_hamlib_mode_to_log("PKTUSB", "SSB", RIG_SYNC_MODE_SMART, m5, sizeof(m5));
+		rig_cat_map_hamlib_mode_to_log("PKTUSB", "FT8", RIG_SYNC_MODE_DIRECT, m6, sizeof(m6));
+		rig_cat_map_hamlib_mode_to_log("FM", "SSB", RIG_SYNC_MODE_SMART, m7, sizeof(m7));
+		int ok = (strcmp(m1, "SSB") == 0) &&
+			(strcmp(m2, "SSB") == 0) &&
+			(strcmp(m3, "CW") == 0) &&
+			(strcmp(m4, "FT8") == 0) &&
+			(strcmp(m5, "DATA") == 0) &&
+			(strcmp(m6, "DATA") == 0) &&
+			(strcmp(m7, "FM") == 0);
+		record_result(ok, "rig_cat_map_hamlib_mode_to_log mappar SSB/CW/FM/DATA och bevarar FT8 i Smart-läge", NULL);
+	}
+
+	/* 5. Mode-mappning Logg -> Radio (inkl. 9 MHz-gräns, 60m=USB och R-SSB) */
+	{
+		char r1[16], r2[16], r3[16], r4[16], r5[16], r6[16], r7[16], r8[16], r9[16];
+		rig_cat_map_log_mode_to_rig("SSB",   7.090, r1, sizeof(r1));  /* <9 MHz -> LSB */
+		rig_cat_map_log_mode_to_rig("SSB",  14.195, r2, sizeof(r2));  /* >=9 MHz -> USB */
+		rig_cat_map_log_mode_to_rig("SSB",   5.357, r3, sizeof(r3));  /* 60m -> USB */
+		rig_cat_map_log_mode_to_rig("R-SSB", 7.090, r4, sizeof(r4));  /* omvänd <9 MHz -> USB */
+		rig_cat_map_log_mode_to_rig("R-SSB", 14.195, r5, sizeof(r5)); /* omvänd >=9 MHz -> LSB */
+		rig_cat_map_log_mode_to_rig("R-SSB", 5.357, r6, sizeof(r6));  /* omvänd 60m -> LSB */
+		rig_cat_map_log_mode_to_rig("AM",    3.700, r7, sizeof(r7));  /* explicit AM */
+		rig_cat_map_log_mode_to_rig("FM",  145.500, r8, sizeof(r8));  /* explicit FM */
+		rig_cat_map_log_mode_to_rig("FT8",  14.074, r9, sizeof(r9));  /* digital -> PKTUSB */
+		int ok = (strcmp(r1, "LSB") == 0) &&
+			(strcmp(r2, "USB") == 0) &&
+			(strcmp(r3, "USB") == 0) &&
+			(strcmp(r4, "USB") == 0) &&
+			(strcmp(r5, "LSB") == 0) &&
+			(strcmp(r6, "LSB") == 0) &&
+			(strcmp(r7, "AM") == 0) &&
+			(strcmp(r8, "FM") == 0) &&
+			(strcmp(r9, "PKTUSB") == 0);
+		record_result(ok, "rig_cat_map_log_mode_to_rig hanterar 9 MHz, 60m=USB, R-SSB, AM/FM och FT8", NULL);
+	}
+
+	/* 6. DX-kluster spot-kommentar -> trafiksätt (med/utan bandplans-fallback) */
+	{
+		char rm1[16], lm1[16], rm2[16], lm2[16], rm3[16], lm3[16], rm4[16], lm4[16];
+		int h1 = rig_cat_infer_spot_rig_mode(14.025, "CQ DX CW", 0, rm1, sizeof(rm1), lm1, sizeof(lm1));
+		int h2 = rig_cat_infer_spot_rig_mode(5.357, "SSB CQ 60m", 0, rm2, sizeof(rm2), lm2, sizeof(lm2));
+		int h3 = rig_cat_infer_spot_rig_mode(14.025, "loud sigs", 0, rm3, sizeof(rm3), lm3, sizeof(lm3));
+		int h4 = rig_cat_infer_spot_rig_mode(14.025, "loud sigs", 1, rm4, sizeof(rm4), lm4, sizeof(lm4));
+		int ok = (h1 == 1 && strcmp(rm1, "CW") == 0 && strcmp(lm1, "CW") == 0) &&
+			(h2 == 1 && strcmp(rm2, "USB") == 0 && strcmp(lm2, "SSB") == 0) &&
+			(h3 == 0) &&
+			(h4 == 1 && strcmp(rm4, "CW") == 0 && strcmp(lm4, "CW") == 0);
+		record_result(ok, "rig_cat_infer_spot_rig_mode tolkar spot-kommentarer och valfri bandplans-fallback", NULL);
+	}
+
+	/* 7. Debug-ringbuffert för rå binär CI-V hex och ASCII med '>' / '<' */
+	{
+		rig_cat_clear_debug_entries();
+		rig_cat_set_trace_enabled(1);
+		const unsigned char civ_tx[] = { 0xFE, 0xFE, 0x94, 0xE0, 0x03, 0xFD };
+		rig_cat_debug_feed_raw_packet(RIG_DIR_TX, civ_tx, sizeof(civ_tx));
+		rig_cat_debug_feed_hamlib_line("read_block(): RX 14 bytes");
+		rig_cat_debug_feed_hamlib_line("0000    46 41 30 30 30 31 34 31 39 35 30 30 30 3b    FA00014195000;");
+
+		RigDebugEntry entries[8];
+		int cnt = rig_cat_get_debug_entries(entries, 8);
+		int ok = (cnt >= 2) &&
+			(entries[0].dir == RIG_DIR_TX) &&
+			(strstr(entries[0].line, "FE FE 94 E0 03 FD") != NULL) &&
+			(entries[1].dir == RIG_DIR_RX) &&
+			(strstr(entries[1].line, "FA00014195000;") != NULL);
+		rig_cat_set_trace_enabled(0);
+		rig_cat_clear_debug_entries();
+		record_result(ok, "Live-debugbuffert formaterar CI-V hex (TX '>') och CAT ASCII (RX '<')", NULL);
+	}
+
+	/* 8. Live-integrationstest mot Hamlib RIG_MODEL_DUMMY (modell 1) */
+	{
+		rig_cat_init();
+		if (!rig_cat_has_hamlib()) {
+			record_result(1, "Hamlib ej installerat: mjuk dlopen-fallback verifierad utan krasch", NULL);
+		} else {
+			RigConfig dcfg;
+			rig_config_init_defaults(&dcfg);
+			dcfg.enabled = 1;
+			dcfg.conn_type = RIG_CONN_TYPE_SERIAL;
+			dcfg.model_id = RIG_MODEL_ID_DUMMY;
+			dcfg.poll_ms = 50;
+			rig_cat_start(&dcfg);
+
+			int connected = 0;
+			for (int i = 0; i < 40; ++i) {
+				if (rig_cat_is_connected()) {
+					connected = 1;
+					break;
+				}
+				usleep(50000);
+			}
+
+			int qsy_ok = 0;
+			if (connected) {
+				rig_cat_qsy_async(14195600.0, "USB");
+				for (int i = 0; i < 40; ++i) {
+					RigSnapshot snap;
+					rig_cat_get_snapshot(&snap);
+					if (strcmp(snap.freq_mhz_str, "14.196") == 0 &&
+					    strcmp(snap.band, "20 m") == 0 &&
+					    strcmp(snap.raw_mode, "USB") == 0) {
+						qsy_ok = 1;
+						break;
+					}
+					usleep(50000);
+				}
+			}
+
+			rig_cat_stop();
+			rig_cat_cleanup();
+			record_result(connected && qsy_ok,
+				      "RIG_MODEL_DUMMY (Hamlib live): anslut, QSY 14195.6 kHz USB -> 14.196 / 20 m", NULL);
+		}
+	}
+}
+
+/* ========================================================================= */
+/* 20. Tester för Musstyrning & klickytor (Hitboxes)                         */
+/* ========================================================================= */
+static void run_mouse_hitbox_tests(void)
+{
+	printf("\n" ANSI_BLUE "[20] Tester för Musstyrning & klickytor (Hitboxes)" ANSI_RESET "\n");
+
+	/* 1. mouse_enabled default = 1 och round-trip via station.conf */
+	{
+		const char *tmp_conf = "/tmp/ueilogg_test_mouse_station.conf";
+		StationSettings s_def, s_out, s_in;
+		load_station_settings("/tmp/nonexistent_ueilogg_mouse_12345.conf", &s_def);
+		int def_ok = (s_def.mouse_enabled == 1);
+
+		s_out = s_def;
+		s_out.mouse_enabled = 0;
+		save_station_settings(tmp_conf, &s_out);
+		load_station_settings(tmp_conf, &s_in);
+		unlink(tmp_conf);
+		record_result(def_ok && s_in.mouse_enabled == 0,
+			      "mouse_enabled har default På (1) och persisteras som MOUSE_ENABLED i station.conf", NULL);
+	}
+
+	/* 2. Träfftestning för statusrad (CAT), klocka och inmatningsfält */
+	{
+		MainScreenHitboxes hb;
+		memset(&hb, 0, sizeof(hb));
+		hb.valid = 1;
+		hb.cat_indicator = (UiRect1D){ 0, 17, 21 };
+		hb.clock_badge   = (UiRect1D){ 5, 85, 95 };
+		hb.input_box     = (UiBoxRect){ 5, 10, 14, 99 };
+		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
+		for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {
+			hb.cluster_row_spot[i] = -1;
+			hb.log_row_pos[i] = -1;
+		}
+		hb.fields[FLD_CALL] = (UiRect1D){ 6, 15, 34 };
+		hb.fields[FLD_FREQ] = (UiRect1D){ 8, 15, 34 };
+		hb.fields[FLD_BAND] = (UiRect1D){ 8, 42, 57 };
+
+		UiHitResult h_cat  = tui_hit_test_main(&hb, 0, 18);
+		UiHitResult h_clk  = tui_hit_test_main(&hb, 5, 90);
+		UiHitResult h_call = tui_hit_test_main(&hb, 6, 20);
+		UiHitResult h_band = tui_hit_test_main(&hb, 8, 48);
+		UiHitResult h_box  = tui_hit_test_main(&hb, 7, 80);
+
+		int ok = (h_cat.kind == HIT_CAT_INDICATOR) &&
+			(h_clk.kind == HIT_CLOCK_BADGE) &&
+			(h_call.kind == HIT_INPUT_FIELD && h_call.index == FLD_CALL) &&
+			(h_band.kind == HIT_INPUT_FIELD && h_band.index == FLD_BAND) &&
+			(h_box.kind == HIT_INPUT_BOX);
+		record_result(ok, "tui_hit_test_main träffar CAT-indikator, klocka, inmatningsfält och inmatningsruta", NULL);
+	}
+
+	/* 3. Träfftestning för DX-klusterrutan (titel + 2-raders spots) */
+	{
+		MainScreenHitboxes hb;
+		memset(&hb, 0, sizeof(hb));
+		hb.valid = 1;
+		hb.cat_indicator.y = -1;
+		hb.clock_badge.y = -1;
+		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
+		for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {
+			hb.cluster_row_spot[i] = -1;
+			hb.log_row_pos[i] = -1;
+		}
+		hb.cluster_visible = 1;
+		hb.cluster_title = (UiRect1D){ 1, 0, 13 };
+		hb.cluster_box   = (UiBoxRect){ 1, 22, 0, 13 };
+		hb.cluster_row_spot[2] = 0;
+		hb.cluster_row_spot[3] = 0;
+		hb.cluster_row_spot[4] = 1;
+		hb.cluster_row_spot[5] = 1;
+
+		UiHitResult h_t  = tui_hit_test_main(&hb, 1, 5);
+		UiHitResult h_s0 = tui_hit_test_main(&hb, 3, 6);
+		UiHitResult h_s1 = tui_hit_test_main(&hb, 4, 2);
+		UiHitResult h_cb = tui_hit_test_main(&hb, 15, 6);
+
+		int ok = (h_t.kind == HIT_CLUSTER_TITLE) &&
+			(h_s0.kind == HIT_CLUSTER_SPOT && h_s0.index == 0) &&
+			(h_s1.kind == HIT_CLUSTER_SPOT && h_s1.index == 1) &&
+			(h_cb.kind == HIT_CLUSTER_BOX);
+		record_result(ok, "tui_hit_test_main träffar klustertitel och båda raderna för varje klusterspot", NULL);
+	}
+
+	/* 4. Träfftestning för loggrader (inkl. 2-raders QSO med notering) */
+	{
+		MainScreenHitboxes hb;
+		memset(&hb, 0, sizeof(hb));
+		hb.valid = 1;
+		hb.cat_indicator.y = -1;
+		hb.clock_badge.y = -1;
+		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
+		for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {
+			hb.cluster_row_spot[i] = -1;
+			hb.log_row_pos[i] = -1;
+		}
+		hb.log_box = (UiBoxRect){ 11, 22, 14, 99 };
+		hb.log_row_pos[13] = 0; /* QSO #0 huvudrad */
+		hb.log_row_pos[14] = 0; /* QSO #0 noteringsrad */
+		hb.log_row_pos[15] = 1; /* QSO #1 huvudrad */
+
+		UiHitResult h_r0  = tui_hit_test_main(&hb, 13, 30);
+		UiHitResult h_n0  = tui_hit_test_main(&hb, 14, 30);
+		UiHitResult h_r1  = tui_hit_test_main(&hb, 15, 30);
+		UiHitResult h_lb  = tui_hit_test_main(&hb, 20, 30);
+
+		int ok = (h_r0.kind == HIT_LOG_ROW && h_r0.index == 0) &&
+			(h_n0.kind == HIT_LOG_ROW && h_n0.index == 0) &&
+			(h_r1.kind == HIT_LOG_ROW && h_r1.index == 1) &&
+			(h_lb.kind == HIT_LOG_BOX);
+		record_result(ok, "tui_hit_test_main mappar både huvudrad och noteringsrad till rätt loggrad", NULL);
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -3032,6 +3373,12 @@ int main(int argc, char *argv[])
 	(void)argv;
 
 	setlocale(LC_ALL, "");
+
+	/* Isolera HOME till en temporär katalog så att testerna aldrig rör användarens ~/.ueilogg/ */
+	char test_home[128];
+	snprintf(test_home, sizeof(test_home), "/tmp/ueilogg_test_home_%ld", (long)getpid());
+	mkdir(test_home, 0700);
+	setenv("HOME", test_home, 1);
 
 	printf("====================================================\n");
 	printf("   UEI-Logg Automatiserad Testsvit (testing)        \n");
@@ -3055,6 +3402,15 @@ int main(int argc, char *argv[])
 	run_version_and_blank_rst_tests();
 	run_ueilogg_dir_and_db_switch_tests();
 	run_dxcluster_tests();
+	run_rig_cat_tests();
+	run_mouse_hitbox_tests();
+
+	/* Städa upp temporär test-HOME */
+	char rm_cmd[256];
+	snprintf(rm_cmd, sizeof(rm_cmd), "rm -rf '%s'", test_home);
+	if (system(rm_cmd) != 0) {
+		/* ignorera ev. städfel */
+	}
 
 	printf("\n====================================================\n");
 	printf("Slutresultat: %d av %d tester lyckades.\n", g_tests_passed, g_tests_run);

@@ -61,7 +61,9 @@ enum {
 	CP_FLAG_NEW_YEL,
 	CP_FLAG_HANDLED_YEL,
 	CP_FLAG_NEW_RED,
-	CP_FLAG_HANDLED_RED
+	CP_FLAG_HANDLED_RED,
+	CP_TOPBAR_CAT_ON,
+	CP_TOPBAR_CAT_OFF
 };
 
 /**
@@ -73,6 +75,77 @@ void tui_init(void);
  * @brief Avslutar ncurses och återställer terminalens normala läge.
  */
 void tui_cleanup(void);
+
+/**
+ * @brief Aktiverar eller stänger av musstyrning (ncurses mousemask).
+ * @param enabled 1 = på, 0 = av.
+ */
+void tui_set_mouse_enabled(int enabled);
+
+#define UI_MAX_HIT_ROWS 128
+#define UI_MAX_FKEY_HITS 16
+
+typedef struct {
+	int y;
+	int x1;
+	int x2;
+} UiRect1D;
+
+typedef struct {
+	int y1;
+	int y2;
+	int x1;
+	int x2;
+} UiBoxRect;
+
+typedef struct {
+	int       valid;
+	UiRect1D  cat_indicator;
+	UiRect1D  clock_badge;
+	UiBoxRect input_box;
+	UiRect1D  fields[QSO_FIELD_COUNT];
+	int       cluster_visible;
+	UiBoxRect cluster_box;
+	UiRect1D  cluster_title;
+	int       cluster_row_spot[UI_MAX_HIT_ROWS]; /* -1 om ingen spot på skärmrad y */
+	UiBoxRect log_box;
+	int       log_row_pos[UI_MAX_HIT_ROWS];      /* -1 om ingen loggrad på skärmrad y */
+} MainScreenHitboxes;
+
+typedef enum {
+	HIT_NONE = 0,
+	HIT_CAT_INDICATOR,
+	HIT_CLOCK_BADGE,
+	HIT_INPUT_FIELD,
+	HIT_INPUT_BOX,
+	HIT_CLUSTER_TITLE,
+	HIT_CLUSTER_SPOT,
+	HIT_CLUSTER_BOX,
+	HIT_LOG_ROW,
+	HIT_LOG_BOX,
+	HIT_FKEY
+} UiHitKind;
+
+typedef struct {
+	UiHitKind kind;
+	int       index; /* FLD_*, spot_pos, filtered_log_pos, eller key_code för HIT_FKEY */
+} UiHitResult;
+
+/**
+ * @brief Returnerar senaste ritade huvudskärmens klickytor (hitboxes).
+ */
+const MainScreenHitboxes *tui_get_main_hitboxes(void);
+
+/**
+ * @brief Träfftestar en skärmkoordinat (y, x) mot huvudskärmens klickytor och bottenrad.
+ */
+UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x);
+
+/**
+ * @brief Träfftestar en skärmkoordinat (y, x) mot senast ritade funktionstangentrad.
+ * @return Motsvarande tangentkod (t.ex. KEY_F(12), 27, '\n') eller ERR om ingen träff.
+ */
+int tui_hit_test_fkey_bar(int y, int x);
 
 /**
  * @brief Aktiverar ett av de definierade färgschemana i THEME_NAMES.

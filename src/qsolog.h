@@ -14,6 +14,7 @@
 #endif
 
 #include "version.h"
+#include "rig_cat.h"
 #include <ctype.h>
 #include <limits.h>
 #include <locale.h>
@@ -72,7 +73,7 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 22
+#define STATION_FIELD_COUNT 24
 
 #ifndef KEY_CTRL_HOME
 #define KEY_CTRL_HOME 2001
@@ -200,6 +201,7 @@ typedef struct {
 	int  filter_log;       /**< 1 om loggrader filtreras automatiskt efter inmatad signal */
 	int  show_stats;       /**< 1 om statistikrutan ovanför QSO-inmatningen ska visas (default 1) */
 	int  show_space_weather; /**< 1 om rymdvädersrutan längst ned ska visas (default 1) */
+	int  mouse_enabled;    /**< 1 om musstyrning i terminalen är aktiverad (default 1) */
 	int  show_notes;       /**< 1 om noteringsrader i loggen ska visas (default 1) */
 	int  show_cluster;     /**< 1 om DX-klusterfönstret till vänster ska visas (F11/Ctrl+D) */
 	int  cluster_band_filter; /**< 1 om DX-klustret filtrerar på inställt band, 0 för alla band (Ctrl+B) */
@@ -209,6 +211,7 @@ typedef struct {
 	char last_band[16];    /**< Senast använda band */
 	char last_mode[16];    /**< Senast använda mode */
 	char db_name[128];     /**< Filnamn för aktiv SQLite-databas i ~/.ueilogg/ (default: qsolog.sq3) */
+	RigConfig rig;         /**< Inställningar för CAT-radiostyrning via Hamlib */
 } StationSettings;
 
 /**

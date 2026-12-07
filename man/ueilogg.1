@@ -18,8 +18,8 @@ för radioamatörer.
 Programmet hanterar QSO-loggning i realtid med lokal SQLite3-databas (WAL-läge),
 automatisk avstånds- och bäringsberäkning (QRB/QUJ) via Maidenhead-lokator,
 DXCC-uppslag mot lokal prefixdatabas, hämtning av rymdväder (SFI, A-index,
-K-index och bandkonditioner), anpassningsbara färgteman samt export/import av
-ADIF och CSV.
+K-index och bandkonditioner), radiostyrning (CAT) via Hamlib, anpassningsbara
+färgteman samt export/import av ADIF och CSV.
 .PP
 Valfri integration mot QRZ.COM (XML-uppslag och Logbook API) finns tillgänglig
 i inställningarna.
@@ -102,8 +102,8 @@ I klusterrutan: överför markerad anropssignal och frekvens till formuläret oc
 .TP
 .B F12
 Öppna inställningar (Min Station, databas i \fI~/.ueilogg/\fR, QRZ.COM,
-färgteman och egen färgprofilseditor [\fBF7\fR], ADIF/CSV-export och ADIF-import,
-samt bygginformation nederst i rutan).
+radiostyrning/CAT [\fBF4\fR], färgteman och egen färgprofilseditor [\fBF7\fR],
+ADIF/CSV-export och ADIF-import, samt bygginformation nederst i rutan).
 .TP
 .BR F10 " / " Ctrl+Q
 Avsluta programmet.
@@ -125,13 +125,43 @@ Hoppa till början (Signal) eller slutet (Notering) i formuläret.
 .TP
 .BR Ctrl+Home " / " Ctrl+End
 Hoppa till första eller sista posten i loggen.
+.TP
+.B Musstyrning
+Kan slås av/på i \fBF12\fR (default på). Klick på fält, F-knappar och \fB● CAT\fR
+i statusraden; enkelklick på en DX-klusterspot väljer spot och QSY:ar radion;
+enkelklick på en loggrad markerar raden, dubbelklick laddar upp raden i
+formuläret för redigering och \fBhögerklick\fR togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster,
+fildialog och hjälp.
 .SH FILES
 Alla användarspecifika konfigurations- och databasfiler lagras i användarens
 hemkatalog under \fI~/.ueilogg/\fR:
 .TP
 .I ~/.ueilogg/station.conf
 Konfigurationsfil för station, operatör, lokator, tidszon, vald databas,
-QRZ-inställningar och färgtema.
+QRZ-inställningar, CAT/Hamlib-parametrar (\fBRIG_*\fR) och färgtema.
+.SH RADIO CONTROL (CAT)
+Radiostyrning konfigureras under \fBF12\fR -> \fBF4\fR (eller genom att klicka på
+\fB● CAT\fR i översta statusraden, där grön plupp visar ansluten och grå plupp ej
+ansluten) och stöder över 400 radiomodeller via Hamlib (laddas dynamiskt via
+\fBdlopen\fR; saknas \fIlibhamlib4\fR startar \fBueilogg\fR ändå med CAT inaktiverat)
+samt \fBrigctld\fR och \fBflrig\fR.
+Inställningssidan har sökbar modellväljare (\fBF3\fR), enhets-/portskanner
+(\fBF3\fR på \fBEnhet/Adress\fR), snabb realtidspolling (ned till 20 ms), valfri
+automatisk antennavstämning vid bandbyte (\fBRIG_OP_TUNE\fR, default av),
+robust USB-återanslutning med \fI/dev/serial/by-id/\fR-fallback samt en
+flimmerfri live-debugruta (\fB>\fR skickat, \fB<\fR mottaget).
+Ändringar på inställningssidorna appliceras och sparas omedelbart.
+DX-klusterval skickar enbart frekvens-QSY (lämnar trafiksättet orört).
+.PP
+För direkt USB-/serieportsåtkomst i Linux krävs medlemskap i gruppen
+\fBdialout\fR:
+.PP
+.RS
+.EX
+sudo usermod \-aG dialout USERNAME
+newgrp dialout
+.EE
+.RE
 .TP
 .I ~/.ueilogg/qsolog.sq3
 Standarddatabas i SQLite3-format.
