@@ -81,6 +81,18 @@ extern char g_log_filename[PATH_MAX];
 #ifndef KEY_CTRL_END
 #define KEY_CTRL_END 2002
 #endif
+#ifndef KEY_CTRL_UP
+#define KEY_CTRL_UP 2003
+#endif
+#ifndef KEY_CTRL_DOWN
+#define KEY_CTRL_DOWN 2004
+#endif
+#ifndef KEY_CTRL_RIGHT
+#define KEY_CTRL_RIGHT 2005
+#endif
+#ifndef KEY_CTRL_LEFT
+#define KEY_CTRL_LEFT 2006
+#endif
 
 /* Tillåtna band i bandlistan samt standardfrekvens (MHz) med 3 decimaler */
 extern const char * const BAND_OPTIONS[];

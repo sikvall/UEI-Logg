@@ -88,6 +88,18 @@ void tui_init(void)
 	define_key("\033[8^",   KEY_CTRL_END);
 	define_key("\033[7;5~", KEY_CTRL_HOME);
 	define_key("\033[8;5~", KEY_CTRL_END);
+	define_key("\033[1;5A", KEY_CTRL_UP);
+	define_key("\033[1;5B", KEY_CTRL_DOWN);
+	define_key("\033[1;5C", KEY_CTRL_RIGHT);
+	define_key("\033[1;5D", KEY_CTRL_LEFT);
+	define_key("\033[5A",   KEY_CTRL_UP);
+	define_key("\033[5B",   KEY_CTRL_DOWN);
+	define_key("\033[5C",   KEY_CTRL_RIGHT);
+	define_key("\033[5D",   KEY_CTRL_LEFT);
+	define_key("\033Oa",    KEY_CTRL_UP);
+	define_key("\033Ob",    KEY_CTRL_DOWN);
+	define_key("\033Oc",    KEY_CTRL_RIGHT);
+	define_key("\033Od",    KEY_CTRL_LEFT);
 	define_key("\033[H",    KEY_HOME);
 	define_key("\033[F",    KEY_END);
 	define_key("\033OH",    KEY_HOME);
@@ -251,6 +263,8 @@ void tui_cleanup(void)
  * solarized dark, dracula och militärradio.
  * @param theme_idx Index på schemat (0..THEME_COUNT-1).
  */
+static int s_active_theme = THEME_DEFAULT;
+
 void apply_color_theme(int theme_idx)
 {
 	if (!has_colors()) return;
@@ -259,6 +273,7 @@ void apply_color_theme(int theme_idx)
 	if (theme_idx < 0 || theme_idx >= THEME_COUNT) {
 		theme_idx = THEME_DEFAULT;
 	}
+	s_active_theme = theme_idx;
 
 	switch (theme_idx) {
 	case 0: { /* 1. UEI-tema (Standard - Marinblå bas, solgula accenter, skogsgröna ramar och bärnstensfokus) */
@@ -1691,7 +1706,7 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 			int is_sel = (is_focused && i == selected_pos);
 			int in_log = is_call_in_log(log_list, spots[i].call);
 			double age_sec = difftime(now, spots[i].received_at);
-			int is_new = (!in_log && age_sec >= 0.0 && age_sec <= 300.0);
+			int is_new = (!in_log && age_sec >= 0.0 && age_sec <= 180.0);
 
 			int call_pair = CP_LOG_ROW;
 			int call_attr = A_BOLD;
@@ -1709,23 +1724,24 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 					freq_attr |= A_DIM;
 				}
 			} else {
-				/* Omarkerad rad: Samma färgschema som i QSO-raderna */
+				/* Omarkerad rad: tre tydliga nivåer (ny <3 min, normal >=3 min, redan körd) */
 				if (in_log) {
-					/* Stationer som redan finns i loggen markeras i grått */
+					/* Stationer som redan finns i loggen tonas ned (grå/dim) */
 					call_pair = CP_FIELD_INACTIVE;
 					call_attr = A_DIM;
 					freq_pair = CP_FIELD_INACTIVE;
 					freq_attr = A_DIM;
 				} else if (is_new) {
-					/* Nya stationer markeras i gult under 5 minuter */
-					call_pair = CP_SW_WARN;
+					/* Nya stationer (< 3 min i listan): kritvit i UEI-tema, annars ljus highlight */
+					int new_pair = (s_active_theme == 0) ? CP_TITLE : CP_SW_WARN;
+					call_pair = new_pair;
 					call_attr = A_BOLD;
-					freq_pair = CP_SW_WARN;
-					freq_attr = 0;
+					freq_pair = new_pair;
+					freq_attr = A_BOLD;
 				} else {
-					/* Standard QSO-radfärgschema */
+					/* Stationer äldre än 3 minuter får normal (ej fet) färg */
 					call_pair = CP_LOG_ROW;
-					call_attr = A_BOLD;
+					call_attr = 0;
 					freq_pair = CP_LOG_ROW;
 					freq_attr = 0;
 				}

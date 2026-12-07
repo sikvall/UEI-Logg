@@ -45,6 +45,7 @@ static RigSnapshot     g_rig_snap;
 static int             g_cmd_pending = 0;
 static double          g_cmd_freq_hz = 0.0;
 static char            g_cmd_mode[16] = "";
+static int             g_tune_pending = 0;
 
 /* Debugringbuffert (egen mutex så debug-callback aldrig deadlockar med g_rig_mutex) */
 static pthread_mutex_t g_dbg_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -119,7 +120,52 @@ static void format_now_hms_ms(char *out, size_t out_sz)
 		 tm_now.tm_hour % 100, tm_now.tm_min % 100, tm_now.tm_sec % 100, ms);
 }
 
-static void debug_push_locked(RigDebugDir dir, const char *text)
+void rig_cat_format_hexdump_line(const unsigned char *bytes, size_t len,
+				 size_t width_bytes, int mid_gap, int ascii_gap,
+				 char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!bytes || len == 0) return;
+	if (width_bytes < len) width_bytes = len;
+
+	size_t pos = 0;
+	for (size_t i = 0; i < width_bytes; ++i) {
+		if (i > 0 && pos + 1 < out_sz) {
+			out[pos++] = ' ';
+		}
+		if (mid_gap && width_bytes >= 16 && i == 8 && pos + 1 < out_sz) {
+			out[pos++] = ' ';
+		}
+		if (i < len) {
+			if (pos + 2 < out_sz) {
+				int w = snprintf(out + pos, out_sz - pos, "%02X",
+						 (unsigned int)bytes[i]);
+				if (w > 0) pos += (size_t)w;
+			}
+		} else {
+			if (pos + 2 < out_sz) {
+				out[pos++] = ' ';
+				out[pos++] = ' ';
+			}
+		}
+	}
+
+	if (ascii_gap < 1) ascii_gap = 1;
+	for (int s = 0; s < ascii_gap && pos + 1 < out_sz; ++s) {
+		out[pos++] = ' ';
+	}
+	if (pos + 1 < out_sz) out[pos++] = '|';
+	for (size_t i = 0; i < len && pos + 1 < out_sz; ++i) {
+		unsigned char c = bytes[i];
+		out[pos++] = (c >= 0x20 && c <= 0x7E) ? (char)c : '.';
+	}
+	if (pos + 1 < out_sz) out[pos++] = '|';
+	out[pos] = '\0';
+}
+
+static void debug_push_entry_locked(RigDebugDir dir, const char *text,
+				    const unsigned char *raw, size_t raw_len)
 {
 	if (!text || text[0] == '\0') return;
 	int idx = (g_dbg_head + g_dbg_count) % RIG_DEBUG_RING_SIZE;
@@ -132,7 +178,20 @@ static void debug_push_locked(RigDebugDir dir, const char *text)
 	format_now_hms_ms(g_dbg_ring[idx].time_str, sizeof(g_dbg_ring[idx].time_str));
 	g_dbg_ring[idx].dir = dir;
 	copy_str(g_dbg_ring[idx].line, sizeof(g_dbg_ring[idx].line), text);
+	if (raw && raw_len > 0) {
+		size_t copy_len = (raw_len < sizeof(g_dbg_ring[idx].raw)) ?
+				  raw_len : sizeof(g_dbg_ring[idx].raw);
+		memcpy(g_dbg_ring[idx].raw, raw, copy_len);
+		g_dbg_ring[idx].raw_len = copy_len;
+	} else {
+		g_dbg_ring[idx].raw_len = 0;
+	}
 	g_dbg_seq++;
+}
+
+static void debug_push_locked(RigDebugDir dir, const char *text)
+{
+	debug_push_entry_locked(dir, text, NULL, 0);
 }
 
 static void debug_log(RigDebugDir dir, const char *fmt, ...)
@@ -157,40 +216,11 @@ static void flush_parsed_packet_locked(void)
 		return;
 	}
 
-	int is_ascii = 1;
-	for (size_t i = 0; i < g_parse_len; ++i) {
-		unsigned char c = g_parse_buf[i];
-		if (!((c >= 0x20 && c <= 0x7E) || c == '\r' || c == '\n' || c == '\t')) {
-			is_ascii = 0;
-			break;
-		}
-	}
-
 	char line[160];
-	if (is_ascii) {
-		size_t pos = 0;
-		for (size_t i = 0; i < g_parse_len && pos + 1 < sizeof(line); ++i) {
-			unsigned char c = g_parse_buf[i];
-			if (c == '\r' || c == '\n') continue;
-			line[pos++] = (char)c;
-		}
-		line[pos] = '\0';
-		trim_str(line);
-		if (line[0] != '\0') {
-			debug_push_locked(g_parse_dir, line);
-		}
-	} else {
-		size_t pos = 0;
-		for (size_t i = 0; i < g_parse_len && pos + 4 < sizeof(line); ++i) {
-			int w = snprintf(line + pos, sizeof(line) - pos,
-					 (i == 0) ? "%02X" : " %02X",
-					 (unsigned int)g_parse_buf[i]);
-			if (w > 0) pos += (size_t)w;
-		}
-		line[pos] = '\0';
-		if (line[0] != '\0') {
-			debug_push_locked(g_parse_dir, line);
-		}
+	size_t chunk = (g_parse_len <= 16) ? g_parse_len : 16;
+	rig_cat_format_hexdump_line(g_parse_buf, chunk, 16, 1, 2, line, sizeof(line));
+	if (line[0] != '\0') {
+		debug_push_entry_locked(g_parse_dir, line, g_parse_buf, g_parse_len);
 	}
 
 	g_parse_len = 0;
@@ -1008,6 +1038,33 @@ static void find_by_id_for_port(const char *port, char *out, size_t out_sz)
 	closedir(d);
 }
 
+static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
+{
+	if (!rig || !g_hl.rig_vfo_op) return -1;
+	if (settle_ms > 0) {
+		usleep((useconds_t)settle_ms * 1000U);
+	}
+	int trc = -RIG_EINTERNAL;
+	for (int attempt = 0; attempt < 3; ++attempt) {
+		if (attempt > 0) {
+			usleep(250000);
+		}
+		trc = g_hl.rig_vfo_op(rig, RIG_VFO_CURR, RIG_OP_TUNE);
+		if (trc == RIG_OK) {
+			debug_log(RIG_DIR_INFO, "ATU Tune startad (%s%s)",
+				  reason ? reason : "RIG_OP_TUNE",
+				  (attempt > 0) ? ", efter omförsök" : "");
+			return RIG_OK;
+		}
+		if (trc == -RIG_ENIMPL || trc == -RIG_ENAVAIL || trc == -RIG_EIO) {
+			break;
+		}
+	}
+	debug_log(RIG_DIR_ERROR, "ATU Tune (RIG_OP_TUNE) fel: %s",
+		  g_hl.rigerror ? g_hl.rigerror(trc) : "fel");
+	return trc;
+}
+
 static void *rig_cat_thread_fn(void *arg)
 {
 	(void)arg;
@@ -1027,6 +1084,7 @@ static void *rig_cat_thread_fn(void *arg)
 		int do_cmd = 0;
 		double cmd_freq = 0.0;
 		char cmd_mode[16] = "";
+		int do_tune = 0;
 		int need_reconf = 0;
 
 		pthread_mutex_lock(&g_rig_mutex);
@@ -1044,6 +1102,10 @@ static void *rig_cat_thread_fn(void *arg)
 			cmd_freq = g_cmd_freq_hz;
 			copy_str(cmd_mode, sizeof(cmd_mode), g_cmd_mode);
 			g_cmd_pending = 0;
+		}
+		if (g_tune_pending) {
+			do_tune = 1;
+			g_tune_pending = 0;
 		}
 		pthread_mutex_unlock(&g_rig_mutex);
 
@@ -1196,6 +1258,17 @@ static void *rig_cat_thread_fn(void *arg)
 			copy_str(prev_band, sizeof(prev_band), g_rig_snap.band);
 			pthread_mutex_unlock(&g_rig_mutex);
 
+			/* Om första pollingen inte hunnit fylla prev_band ännu, läs av aktuell frekvens först */
+			if (prev_band[0] == '\0' && cmd_freq > 0.0 && g_hl.rig_get_freq != NULL) {
+				freq_t cur_f = 0.0;
+				if (g_hl.rig_get_freq(rig, RIG_VFO_CURR, &cur_f) == RIG_OK && cur_f > 0.0) {
+					const char *cb = guess_band_from_mhz((double)cur_f / 1000000.0);
+					if (cb && cb[0] != '\0') {
+						copy_str(prev_band, sizeof(prev_band), cb);
+					}
+				}
+			}
+
 			if (cmd_freq > 0.0) {
 				int rc = g_hl.rig_set_freq(rig, RIG_VFO_CURR, (freq_t)cmd_freq);
 				if (rc == RIG_OK) {
@@ -1226,7 +1299,7 @@ static void *rig_cat_thread_fn(void *arg)
 			if (cmd_mode[0] != '\0') {
 				if (band_changed_by_qsy) {
 					/* Låt radion ladda färdigt nya bandregistret innan mode (och DATA=OFF) sätts */
-					usleep(30000);
+					usleep(50000);
 				}
 				rmode_t rmode = g_hl.rig_parse_mode(cmd_mode);
 				if (rmode != RIG_MODE_NONE) {
@@ -1257,17 +1330,21 @@ static void *rig_cat_thread_fn(void *arg)
 			}
 			if (band_changed_by_qsy && local_cfg.tune_on_band_change &&
 			    g_hl.rig_vfo_op != NULL) {
-				/* Kort paus så radion hinner slå om bandrelä och mode innan ATU startar */
-				usleep(150000);
-				int trc = g_hl.rig_vfo_op(rig, RIG_VFO_CURR, RIG_OP_TUNE);
-				if (trc == RIG_OK) {
-					debug_log(RIG_DIR_INFO, "ATU Tune startad vid bandbyte (%s -> %s)",
-						  prev_band, new_band_buf);
-					suppress_poll_until_ms = now_ms() + 1500;
-				} else {
-					debug_log(RIG_DIR_ERROR, "ATU Tune (RIG_OP_TUNE) fel: %s",
-						  g_hl.rigerror ? g_hl.rigerror(trc) : "fel");
+				/* Ge radion 300 ms att slå om bandrelä och bandstack innan ATU startar,
+				 * med automatiska omförsök om radion svarar upptagen/NG. */
+				char reason[64];
+				snprintf(reason, sizeof(reason), "bandbyte %s -> %s",
+					 prev_band, new_band_buf);
+				if (rig_trigger_atu_tune(rig, reason, 300) == RIG_OK) {
+					suppress_poll_until_ms = now_ms() + 2000;
 				}
+			}
+		}
+
+		/* Utför manuellt ATU-tune-kommando (Ctrl+T) omedelbart */
+		if (do_tune && rig != NULL && g_hl.rig_vfo_op != NULL) {
+			if (rig_trigger_atu_tune(rig, "Ctrl+T", 0) == RIG_OK) {
+				suppress_poll_until_ms = now_ms() + 2000;
 			}
 		}
 
@@ -1350,7 +1427,7 @@ static void *rig_cat_thread_fn(void *arg)
 		}
 
 		pthread_mutex_lock(&g_rig_mutex);
-		if (g_rig_running && !g_rig_reconfigure && !g_cmd_pending) {
+		if (g_rig_running && !g_rig_reconfigure && !g_cmd_pending && !g_tune_pending) {
 			pthread_cond_timedwait(&g_rig_cond, &g_rig_mutex, &ts);
 		}
 		pthread_mutex_unlock(&g_rig_mutex);
@@ -1428,6 +1505,7 @@ void rig_cat_stop(void)
 	g_rig_running = 0;
 	g_rig_cfg.enabled = 0;
 	g_cmd_pending = 0;
+	g_tune_pending = 0;
 	pthread_cond_signal(&g_rig_cond);
 	pthread_mutex_unlock(&g_rig_mutex);
 
@@ -1486,6 +1564,24 @@ int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode)
 	pthread_cond_signal(&g_rig_cond);
 	pthread_mutex_unlock(&g_rig_mutex);
 	return 0;
+}
+
+int rig_cat_tune_async(void)
+{
+#ifdef HAVE_HAMLIB
+	if (!g_hl.loaded || g_hl.rig_vfo_op == NULL) return -1;
+	pthread_mutex_lock(&g_rig_mutex);
+	if (!g_rig_running || g_rig_snap.state != RIG_CONN_CONNECTED) {
+		pthread_mutex_unlock(&g_rig_mutex);
+		return -1;
+	}
+	g_tune_pending = 1;
+	pthread_cond_signal(&g_rig_cond);
+	pthread_mutex_unlock(&g_rig_mutex);
+	return 0;
+#else
+	return -1;
+#endif
 }
 
 void rig_cat_set_trace_enabled(int enabled)

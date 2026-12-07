@@ -10,6 +10,7 @@
 #include "rig_settings.h"
 #include "rig_cat.h"
 #include "settings.h"
+#include "help.h"
 #include "tui.h"
 #include "util.h"
 
@@ -151,7 +152,48 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 		mvprintw(top_y + 1, left_x + 2, "%s", empty_buf);
 		attroff(COLOR_PAIR(CP_BORDER));
 	} else {
-		for (int i = 0; i < cnt && i < log_rows; ++i) {
+		int show_ts = (inner_w >= 40);
+		int prefix_len = show_ts ? 15 : 2;
+		int avail = inner_w - prefix_len;
+		size_t bpl = 8;
+		int mid_gap = 0;
+		int ascii_gap = 2;
+
+		if (avail >= 68) {
+			bpl = 16;
+			mid_gap = 1;
+			ascii_gap = 2;
+		} else if (avail >= 51) {
+			bpl = 12;
+			mid_gap = 0;
+			ascii_gap = 2;
+		} else if (avail >= 50) {
+			bpl = 12;
+			mid_gap = 0;
+			ascii_gap = 1;
+		} else if (avail >= 35) {
+			bpl = 8;
+			mid_gap = 0;
+			ascii_gap = 2;
+		} else if (avail >= 34) {
+			bpl = 8;
+			mid_gap = 0;
+			ascii_gap = 1;
+		} else {
+			int calc = (avail - 2) / 4;
+			bpl = (size_t)((calc >= 4) ? calc : 4);
+			mid_gap = 0;
+			ascii_gap = 1;
+		}
+
+		struct {
+			int  pair;
+			int  attr;
+			char text[224];
+		} vis[128];
+		int vcnt = 0;
+
+		for (int i = 0; i < cnt && vcnt < 128; ++i) {
 			const RigDebugEntry *e = &entries[i];
 			char prefix = '*';
 			int pair = CP_BORDER;
@@ -170,19 +212,52 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 				attr = A_BOLD;
 			}
 
-			char full_line[224];
-			if (inner_w >= 40) {
-				snprintf(full_line, sizeof(full_line), "%.15s %c %.180s",
-					 e->time_str, prefix, e->line);
+			if (e->raw_len > 0) {
+				for (size_t off = 0; off < e->raw_len && vcnt < 128; off += bpl) {
+					size_t chunk = e->raw_len - off;
+					if (chunk > bpl) chunk = bpl;
+					char hex_line[160];
+					rig_cat_format_hexdump_line(e->raw + off, chunk, bpl,
+								    mid_gap, ascii_gap,
+								    hex_line, sizeof(hex_line));
+					vis[vcnt].pair = pair;
+					vis[vcnt].attr = attr;
+					if (off == 0) {
+						if (show_ts) {
+							snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+								 "%.12s %c %s", e->time_str, prefix, hex_line);
+						} else {
+							snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+								 "%c %s", prefix, hex_line);
+						}
+					} else {
+						snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+							 "%*s%s", prefix_len, "", hex_line);
+					}
+					vcnt++;
+				}
 			} else {
-				snprintf(full_line, sizeof(full_line), "%c %.180s",
-					 prefix, e->line);
+				vis[vcnt].pair = pair;
+				vis[vcnt].attr = attr;
+				if (show_ts) {
+					snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+						 "%.12s %c %.180s", e->time_str, prefix, e->line);
+				} else {
+					snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+						 "%c %.180s", prefix, e->line);
+				}
+				vcnt++;
 			}
+		}
+
+		int start_v = (vcnt > log_rows) ? (vcnt - log_rows) : 0;
+		for (int r = 0; r < log_rows && (start_v + r) < vcnt; ++r) {
 			char clipped[224];
-			utf8_pad_or_clip(clipped, sizeof(clipped), full_line, inner_w, 0);
-			attron(COLOR_PAIR(pair) | attr);
-			mvprintw(top_y + 1 + i, left_x + 1, "%s", clipped);
-			attroff(COLOR_PAIR(pair) | attr);
+			utf8_pad_or_clip(clipped, sizeof(clipped),
+					 vis[start_v + r].text, inner_w, 0);
+			attron(COLOR_PAIR(vis[start_v + r].pair) | vis[start_v + r].attr);
+			mvprintw(top_y + 1 + r, left_x + 1, "%s", clipped);
+			attroff(COLOR_PAIR(vis[start_v + r].pair) | vis[start_v + r].attr);
 		}
 	}
 
@@ -736,7 +811,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			attron(COLOR_PAIR(CP_FKEY_LABEL));
 			mvhline(LINES - 1, 0, ' ', COLS);
 			attroff(COLOR_PAIR(CP_FKEY_LABEL));
-			const char *bar = " F3 Välj modell/enhet  F5 Återanslut  F6 Pausa logg  F7 Rensa  Esc/F12 Stäng";
+			const char *bar = " F3 Modell/enhet  F5 Återanslut  F6 Pausa  F7 Rensa  F9 Hjälp  Esc/F12 Stäng";
 			char clip_bar[160];
 			utf8_pad_or_clip(clip_bar, sizeof(clip_bar), bar, COLS, 0);
 			attron(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
@@ -765,11 +840,12 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 #endif
 				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
 					if (mev.y == LINES - 1) {
-						/* Klick i bottenraden (F3 / F5 / F6 / F7 / Esc) */
-						if (mev.x < 21) ch = KEY_F(3);
-						else if (mev.x < 37) ch = KEY_F(5);
-						else if (mev.x < 53) ch = KEY_F(6);
-						else if (mev.x < 64) ch = KEY_F(7);
+						/* Klick i bottenraden (F3 / F5 / F6 / F7 / F9 / Esc) */
+						if (mev.x < 17) ch = KEY_F(3);
+						else if (mev.x < 32) ch = KEY_F(5);
+						else if (mev.x < 42) ch = KEY_F(6);
+						else if (mev.x < 52) ch = KEY_F(7);
+						else if (mev.x < 62) ch = KEY_F(9);
 						else ch = 27;
 					} else if (mev.y >= 2 && mev.y < 2 + RIG_SETTINGS_FIELDS &&
 						   (!side_by_side || mev.x < dbg_x)) {
@@ -839,6 +915,11 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		} else if (ch == KEY_F(7)) {
 			rig_cat_clear_debug_entries();
+			need_full_redraw = 1;
+			continue;
+		} else if (ch == KEY_F(9)) {
+			run_help_modal_topic(edit, 7);
+			timeout(50);
 			need_full_redraw = 1;
 			continue;
 		} else if (ch == KEY_F(3)) {

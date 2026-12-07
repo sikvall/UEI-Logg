@@ -27,6 +27,13 @@ extern "C" {
  */
 void run_help_modal(const StationSettings *st);
 
+/**
+ * @brief Visar den interaktiva hjälpdialogen (F9) direkt på en specifik flik (0-baserat index).
+ * @param st Min stations inställningar.
+ * @param initial_topic Flikindex (0..7), t.ex. 5 för Inställningar eller 7 för CAT/CI-V.
+ */
+void run_help_modal_topic(const StationSettings *st, int initial_topic);
+
 #ifdef __cplusplus
 }
 #endif

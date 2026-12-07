@@ -2977,20 +2977,20 @@ static void run_dxcluster_tests(void)
 			      "is_call_in_log identifierar stationer som redan finns i loggen (gråmarkeras)", NULL);
 	}
 
-	/* 13. Tidsdifferens: Nya signaler identifieras under 5 minuter (gulmarkeras) */
+	/* 13. Tidsdifferens: Nya signaler identifieras under 3 minuter (gulmarkeras) */
 	{
 		time_t now = time(NULL);
 		time_t spot_recent = now - 120;  /* 2 minuter gammal -> gul */
-		time_t spot_old = now - 360;     /* 6 minuter gammal -> standard */
+		time_t spot_old = now - 240;     /* 4 minuter gammal -> standard */
 
 		double age_recent = difftime(now, spot_recent);
 		double age_old = difftime(now, spot_old);
 
-		int is_new_recent = (age_recent >= 0.0 && age_recent <= 300.0);
-		int is_new_old = (age_old >= 0.0 && age_old <= 300.0);
+		int is_new_recent = (age_recent >= 0.0 && age_recent <= 180.0);
+		int is_new_old = (age_old >= 0.0 && age_old <= 180.0);
 
 		record_result(is_new_recent && !is_new_old,
-			      "Nya spots markeras som nya i upp till 5 minuter (300 sekunder)", NULL);
+			      "Nya spots markeras som nya i upp till 3 minuter (180 sekunder)", NULL);
 	}
 
 	/* 14. Överföring av vald spot till QSO-inmatning och fokus på RST T */
@@ -3193,12 +3193,16 @@ static void run_rig_cat_tests(void)
 		int cnt = rig_cat_get_debug_entries(entries, 8);
 		int ok = (cnt >= 2) &&
 			(entries[0].dir == RIG_DIR_TX) &&
+			(entries[0].raw_len == sizeof(civ_tx)) &&
 			(strstr(entries[0].line, "FE FE 94 E0 03 FD") != NULL) &&
+			(strstr(entries[0].line, "|......|") != NULL) &&
 			(entries[1].dir == RIG_DIR_RX) &&
-			(strstr(entries[1].line, "FA00014195000;") != NULL);
+			(entries[1].raw_len == 14) &&
+			(strstr(entries[1].line, "46 41 30 30 30 31 34 31  39 35 30 30 30 3B") != NULL) &&
+			(strstr(entries[1].line, "|FA00014195000;|") != NULL);
 		rig_cat_set_trace_enabled(0);
 		rig_cat_clear_debug_entries();
-		record_result(ok, "Live-debugbuffert formaterar CI-V hex (TX '>') och CAT ASCII (RX '<')", NULL);
+		record_result(ok, "Live-debugbuffert formaterar hexdump (hex + |ASCII|) för TX '>' och RX '<'", NULL);
 	}
 
 	/* 8. Live-integrationstest mot Hamlib RIG_MODEL_DUMMY (modell 1) */

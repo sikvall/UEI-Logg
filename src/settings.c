@@ -1948,7 +1948,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						status_msg, status_sz);
 			return;
 		} else if (ch == KEY_F(9)) {
-			run_help_modal(&edit);
+			run_help_modal_topic(&edit, 5);
 			apply_color_theme(edit.theme);
 			continue;
 		} else if (ch == KEY_F(3)) {

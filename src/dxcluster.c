@@ -149,7 +149,8 @@ void dxcluster_get_status(char *buf, size_t sz)
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
-void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter, const char *comment, const char *time_str)
+void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter,
+			       const char *comment, const char *time_str)
 {
 	if (!call || call[0] == '\0' || freq_khz <= 0.0) return;
 
@@ -201,6 +202,8 @@ void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *sp
 	copy_str(s->spotter, sizeof(s->spotter), spotter ? spotter : "");
 	copy_str(s->comment, sizeof(s->comment), comment ? comment : "");
 	copy_str(s->time_str, sizeof(s->time_str), time_str ? time_str : "");
+	/* Alla mottagna spots (även vid initial inläsning) får aktuell tidsstämpel
+	 * så att de är tydligt highlightade i 3 minuter innan de övergår till normal färg. */
 	s->received_at = time(NULL);
 
 	pthread_mutex_unlock(&g_cluster_mutex);
@@ -661,7 +664,8 @@ static void *dxcluster_worker_thread(void *arg)
 						if (acc_len > 0) {
 							DxSpot sp;
 							if (dxcluster_parse_line(line_acc, &sp)) {
-								dxcluster_add_spot_direct(sp.call, sp.freq_khz, sp.spotter, sp.comment, sp.time_str);
+								dxcluster_add_spot_direct(sp.call, sp.freq_khz, sp.spotter,
+											  sp.comment, sp.time_str);
 							}
 						}
 						acc_len = 0;

@@ -1,5 +1,5 @@
 .\" Manpage för ueilogg(1)
-.TH UEILOGG 1 "2026-12-07" "UEI-Logg 1.2.0" "Användarmanual"
+.TH UEILOGG 1 "2026-12-07" "UEI-Logg 1.2.1" "Användarmanual"
 .SH NAME
 ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .SH SYNOPSIS
@@ -86,7 +86,9 @@ I loggläge: radera vald eller markerade rader (med bekräftelse).
 I inställningar: synkronisera nya QSO från QRZ.COM.
 .TP
 .B F9
-Öppna den inbyggda hjälpdialogen.
+Öppna den inbyggda hjälpdialogen. Tillgänglig överallt: i huvudfönstret, i
+Inställningar (\fBF12\fR, öppnar fliken \fI[6] Inställningar\fR) samt i
+Radio/CAT-inställningar (\fBF12\fR -> \fBF4\fR, öppnar fliken \fI[8] Radio\fR).
 .TP
 .B Ctrl+B
 Toggla DX-Kluster filter mellan alla band och endast inställt band.
@@ -99,6 +101,12 @@ I klusterrutan: överför markerad anropssignal och frekvens till formuläret oc
 .TP
 .B Ctrl+S
 "Spotta" aktuell inmatad anropssignal och frekvens till DX-Klustret.
+.TP
+.B Ctrl+T
+I inmatningsläge: skicka ATU Tune-kommando (\fBRIG_OP_TUNE\fR) till radion om CAT är aktiverat och anslutet.
+.TP
+.BR Ctrl+Vänster " / " Ctrl+Höger " / " Ctrl+Upp " / " Ctrl+Ned
+I inmatningsläge: stega frekvensen \fB-1 kHz\fR / \fB+1 kHz\fR (vänster/höger) respektive \fB+5 kHz\fR / \fB-5 kHz\fR (upp/ned) och skicka QSY till radion om CAT/CI-V är anslutet.
 .TP
 .B F12
 Öppna inställningar (Min Station, databas i \fI~/.ueilogg/\fR, QRZ.COM,
@@ -147,9 +155,12 @@ ansluten) och stöder över 400 radiomodeller via Hamlib (laddas dynamiskt via
 samt \fBrigctld\fR och \fBflrig\fR.
 Inställningssidan har sökbar modellväljare (\fBF3\fR), enhets-/portskanner
 (\fBF3\fR på \fBEnhet/Adress\fR), snabb realtidspolling (ned till 20 ms), valfri
-automatisk antennavstämning vid bandbyte (\fBRIG_OP_TUNE\fR, default av),
-robust USB-återanslutning med \fI/dev/serial/by-id/\fR-fallback samt en
-flimmerfri live-debugruta (\fB>\fR skickat, \fB<\fR mottaget).
+automatisk antennavstämning vid bandbyte (\fBRIG_OP_TUNE\fR, default av, med
+300 ms stabiliseringstid och upp till 3 automatiska omförsök), manuell ATU-tuning
+via \fBCtrl+T\fR i inmatningsrutan, robust USB-återanslutning med
+\fI/dev/serial/by-id/\fR-fallback, \fBF9\fR-hjälp direkt på fliken \fI[8] Radio\fR
+samt en flimmerfri live-debugruta i hexdump-format (\fBhex |ASCII|\fR, \fB>\fR
+skickat, \fB<\fR mottaget).
 Ändringar på inställningssidorna appliceras och sparas omedelbart.
 DX-klusterval skickar enbart frekvens-QSY (lämnar trafiksättet orört).
 .PP

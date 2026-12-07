@@ -29,7 +29,7 @@
 typedef struct {
 	const char *tab_name;
 	const char *title;
-	const char *lines[48];
+	const char *lines[72];
 	int line_count;
 } HelpTopic;
 
@@ -47,11 +47,13 @@ static const HelpTopic HELP_TOPICS[] = {
 			"F5           - Manuellt uppslag mot QRZ.COM (eller lokala källor)",
 			"F6           - Växla visning av noteringar i loggraderna (på/av)",
 			"F7           - Beräkna QRB på nytt i formuläret (lokator föredras, annars QTH)",
-			"F9           - Denna hjälpdialog (tillgänglig i logg- och inställningsskärm)",
+			"F9           - Denna hjälpdialog (i huvudfönstret, Inställningar F12 & Radio F4)",
 			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
 			"Ctrl+B (^B)  - Toggla DX-Kluster bandfilter (inställt band / alla band)",
 			"Ctrl+S (^S)  - Spotta aktuell anropssignal och frekvens till klustret (W3LPL)",
+			"Ctrl+T (^T)  - Skicka ATU Tune-kommando till radion (i inmatningsrutan med CAT)",
+			"Ctrl+Pilar   - Stega frekvens ±1 kHz (vänster/höger) eller ±5 kHz (upp/ned) + CAT",
 			"Enter (i DX) - Överför vald signal & frekvens till QSO och ställ markör i RST T",
 			"F12          - Stationsinställningar, ADIF-filhantering & färgscheman",
 			"ESC          - Rensa formulär, återställ sökning eller lämna loggläge",
@@ -65,7 +67,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		24
+		26
 	},
 	{
 		"[2] Inmatning",
@@ -184,7 +186,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Färgsättning och markering:",
 			"  * Använder samma färgschema som QSO-raderna för en enhetlig layout.",
 			"  * Körda stationer: Signaler som redan finns i loggen markeras i grått.",
-			"  * Nya spots: Nya signaler framhävs i gult under 5 minuter.",
+			"  * Nya spots: Nya signaler (inkl. vid första inläsningen) framhävs tydligt",
+			"    ljusare under 3 min; äldre får normal färg och redan körda tonas ned.",
 			"  * Aktiv markering visas med samma markörfärg som i logglistan.",
 			"",
 			"Bandfiltrering och spottning:",
@@ -194,7 +197,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
 			NULL
 		},
-		26
+		27
 	},
 	{
 		"[6] Inställningar",
@@ -282,41 +285,61 @@ static const HelpTopic HELP_TOPICS[] = {
 	},
 	{
 		"[8] Radio",
-		"Radiostyrning (CAT) via Hamlib (F12 -> F4)",
+		"Radiostyrning (CAT / CI-V) via Hamlib (F12 -> F4 / klick på ● CAT)",
 		{
-			"Stöder >400 radiomodeller via Hamlib (Icom, Yaesu, Kenwood, Elecraft m.fl.)",
-			"samt nätverksdaemons (rigctld / flrig). Hamlib laddas mjukt via dlopen:",
-			"saknas libhamlib4 på datorn startar UEI-Logg ändå utan CAT.",
+			"Stöder >400 radiomodeller via Hamlib (Icom CI-V, Yaesu CAT, Kenwood, Elecraft",
+			"m.fl.) samt rigctld/flrig. Hamlib laddas mjukt via dlopen: saknas libhamlib4",
+			"startar UEI-Logg ändå med CAT avstängt. Översta statusraden visar ● CAT",
+			"(grön = ansluten, grå = ej ansluten; klick öppnar Radioinställningarna).",
 			"",
-			"Synkronisering Radio <-> Logg:",
-			"  * Radio -> Logg: Frekvens och band (samt valfritt Mode) läses kontinuerligt",
-			"    i bakgrunden. Frekvensen avrundas alltid till MMMM.KKK (3 decimaler).",
-			"  * Skriver aldrig över fält när du redigerar ett befintligt QSO i loggen.",
-			"  * DX-Kluster -> Radio: Klick eller Enter på en spot skickar direkt QSY",
-			"    (exakt Hz till radion, MMMM.KKK i loggen; ändrar ej Mode). Du kan klicka",
-			"    vidare på nästa spot så länge du inte börjat skriva i formuläret.",
-			"  * Formulär -> Radio: Manuell ändring av frekvens/band/mode (Enter/Tab/pilar)",
-			"    styr radion (aldrig vid redigering av gammalt QSO; sprider ej USB-D).",
-			"    Valfri ATU-tuning (RIG_OP_TUNE) vid bandbyte (default Av).",
+			"Samtliga inställningar på Radio/CAT-sidan (sparas och appliceras direkt):",
+			"  1. Radiostyrning    - Slår på/av bakgrundstråden för CAT/CI-V-kommunikation.",
+			"  2. Anslutning       - USB/Seriell (Direkt), Hamlib rigctld (TCP, port 4532)",
+			"                        eller flrig (TCP, port 12345) för delning med WSJT-X.",
+			"  3. Radiomodell (F3) - Hamlib-modellnummer (default 3073 = Icom IC-7300).",
+			"                        Tryck F3 för sökbar lista över alla >400 modeller.",
+			"  4. Enhet/Adress (F3)- Serieport (t.ex. /dev/serial/by-id/... el. /dev/ttyUSB0)",
+			"                        eller värd:port för TCP. F3 skannar anslutna enheter.",
+			"  5. Baudrate         - Modellstandard (Auto) eller fast 1200..115200 baud.",
+			"                        Måste matcha radions meny (t.ex. IC-7300 CI-V USB Baud).",
+			"  6. Ramformat        - Databitar/paritet/stoppbitar (Auto, 8N1 Icom/Kenwood,",
+			"                        8N2 Yaesu/äldre Kenwood, 8E1, 8O1, 7E1).",
+			"  7. Handskakning     - Flödesstyrning: Auto, Ingen, RTS/CTS eller XON/XOFF.",
+			"  8. DTR / RTS        - Styrlinjer (default OFF/OFF så PTT/CW aldrig nycklas).",
+			"                        Välj ON/OFF endast för äldre CI-V-interface med matning.",
+			"  9. CI-V-adress      - Icom CI-V-bussadress i hex (t.ex. 94, 94h eller 0x94;",
+			"                        tomt = modellstandard). Tolkas alltid hexadecimalt.",
+			" 10. Poll / Timeout   - Hur ofta radion läses av: 20 ms (Realtid), 50 ms",
+			"                        (Jättesnabb), 100 ms, 250 ms (Standard), 500/1000 ms.",
+			" 11. Extra conf       - Avancerade Hamlib nyckel=värde-par (som rigctl -C).",
+			" 12. Synka Mode       - Av (endast frekv/band), Smart (bevarar FT8/FT4 i loggen)",
+			"                        eller Direkt (skriver alltid över Mode från radion).",
+			" 13. QSY vid DX-spot  - På (Endast frekvens) eller Av. Klick/Enter i DX-klustret",
+			"                        skickar exakt frekvens till radion utan att ändra Mode.",
+			" 14. QSY från form.   - Manuell ändring av frekvens/band/mode i formuläret styr",
+			"                        radion (aldrig vid redigering av ett befintligt QSO).",
+			" 15. ATU vid bandbyte - Default Av. När På skickas RIG_OP_TUNE automatiskt om",
+			"                        ett CAT-frekvensbyte byter band (300 ms paus + omförsök).",
+			"",
+			"Synkronisering, Trafiksätt & Kortkommandon:",
+			"  * Radio -> Logg: Frekvens avrundas alltid strikt till MMMM.KKK (3 decimaler).",
+			"    Skriver aldrig över ett befintligt QSO som redigeras.",
+			"  * Ctrl+T i inmatningsrutan: Skickar manuellt ATU Tune-kommando (RIG_OP_TUNE).",
+			"  * Ctrl+Pilar i inmatningsrutan: Stega ±1 kHz (vänster/höger) eller ±5 kHz (upp/ned).",
 			"  * Trafiksätt: LSB/USB/CW/AM/FM/RTTY styrs exakt; SSB väljer LSB <9 MHz",
 			"    (utom 60 m som alltid har USB som standard) och USB >=9 MHz. R-SSB vänder.",
+			"  * Robust USB-hotplug: Upptäcker urdragen kabel direkt (● CAT blir grå) och",
+			"    återansluter varje sekund med /dev/serial/by-id/-fallback (ttyUSB0->ttyUSB1).",
 			"",
-			"Inställningar (F12 -> F4 / klick på ● CAT) & Live-debugruta:",
-			"  * Ändringar appliceras och sparas omedelbart. Pollning ned till 20 ms.",
-			"  * F3 på Modell / Enhet/Adress öppnar sökbar modellväljare resp. portskanner.",
-			"  * Debugrutan visar trafik i realtid utan flimmer: '>' skickat, '<' mottaget.",
-			"  * F5 återansluter live, F6 pausar loggen, F7 rensar. Robust USB-hotplug.",
-			"",
-			"Icom IC-7300 (USB) & serieportsbehörighet (dialout):",
-			"  * Välj modell 3073 (IC-7300), enhet /dev/serial/by-id/usb-Silicon_Labs_...",
-			"    (19200/115200 baud, CI-V 94/94h/0x94 tolkas alltid som hex, DTR/RTS=Av).",
-			"  * För serieportsåtkomst i Linux krävs medlemskap i gruppen dialout:",
+			"Live-debugruta & Linux serieportsbehörighet (dialout):",
+			"  * Debugrutan visar trafik som hexdump (hex + |ASCII|): '>' TX, '<' RX,",
+			"    '*' status och '!' fel. F5 återansluter, F6 pausar logg, F7 rensar.",
+			"  * För USB/serieportsåtkomst utan root krävs gruppen dialout:",
 			"      sudo usermod -aG dialout USERNAME",
 			"      newgrp dialout",
-			"    (logga ut och in igen om du vill att ändringen gäller alla terminaler).",
 			NULL
 		},
-		29
+		50
 	}
 };
 
@@ -328,8 +351,13 @@ static const int NUM_HELP_TOPICS = (int)(sizeof(HELP_TOPICS) / sizeof(HELP_TOPIC
  */
 void run_help_modal(const StationSettings *st)
 {
+	run_help_modal_topic(st, 0);
+}
+
+void run_help_modal_topic(const StationSettings *st, int initial_topic)
+{
 	(void)st;
-	int current_topic = 0;
+	int current_topic = (initial_topic >= 0 && initial_topic < NUM_HELP_TOPICS) ? initial_topic : 0;
 	int scroll_offset = 0;
 	curs_set(0);
 

@@ -1314,7 +1314,58 @@ int main(int argc, char *argv[])
 		}
 
 		/* FOKUS I INMATNINGSFÄLTEN (FOCUS_INPUT) */
-		if (ch == KEY_F(2)) {
+		if (ch == KEY_CTRL_RIGHT || ch == KEY_CTRL_LEFT ||
+		    ch == KEY_CTRL_UP || ch == KEY_CTRL_DOWN) {
+			/* Ctrl+Höger/Vänster (+/-1 kHz) och Ctrl+Upp/Ned (+/-5 kHz) */
+			int step_khz = (ch == KEY_CTRL_RIGHT) ? 1 :
+				       (ch == KEY_CTRL_LEFT)  ? -1 :
+				       (ch == KEY_CTRL_UP)    ? 5 : -5;
+			band_selecting = 0;
+			double cur_mhz = parse_and_normalize_freq(current_qso.freq, NULL, 0);
+			if (cur_mhz <= 0.0) {
+				int bidx = find_band_index(current_qso.band);
+				if (bidx >= 0) {
+					cur_mhz = parse_and_normalize_freq(BAND_DEFAULT_FREQ[bidx], NULL, 0);
+				}
+			}
+			if (cur_mhz > 0.0) {
+				long long new_khz = llround(cur_mhz * 1000.0) + (long long)step_khz;
+				if (new_khz < 1) new_khz = 1;
+				snprintf(current_qso.freq, sizeof(current_qso.freq),
+					 "%lld.%03lld", new_khz / 1000LL, new_khz % 1000LL);
+				const char *gb = guess_band_from_mhz((double)new_khz / 1000.0);
+				if (gb && gb[0] != '\0') {
+					copy_str(current_qso.band, sizeof(current_qso.band), gb);
+				}
+				if (active_field == FLD_FREQ) {
+					field_cursor_pos = utf8_display_width(current_qso.freq);
+					field_fresh = 1;
+				}
+				int sent_cat = 0;
+				if (editing_index < 0 && station.rig.enabled && rig_cat_is_connected()) {
+					if (rig_cat_qsy_async((double)new_khz * 1000.0, NULL) == 0) {
+						sent_cat = 1;
+					}
+				}
+				snprintf(status_msg, sizeof(status_msg),
+					 "Frekvens %+d kHz -> %s MHz%s",
+					 step_khz, current_qso.freq, sent_cat ? " (CAT)" : "");
+			}
+			continue;
+		} else if (ch == 20) {
+			/* Ctrl+T: Skicka ATU Tune-kommando (RIG_OP_TUNE) till radion om CAT är ansluten */
+			band_selecting = 0;
+			if (!station.rig.enabled || !rig_cat_has_hamlib()) {
+				copy_str(status_msg, sizeof(status_msg), "CAT-radiostyrning är inte aktiverad (F12 -> F4).");
+			} else if (!rig_cat_is_connected()) {
+				copy_str(status_msg, sizeof(status_msg), "Radion är inte ansluten (CAT).");
+			} else if (rig_cat_tune_async() == 0) {
+				copy_str(status_msg, sizeof(status_msg), "Skickade ATU Tune-kommando till radion (Ctrl+T).");
+			} else {
+				copy_str(status_msg, sizeof(status_msg), "Fel: Kunde inte skicka ATU Tune-kommando.");
+			}
+			continue;
+		} else if (ch == KEY_F(2)) {
 			/* F2: Starta UTC-klockan igen så att den kör live även om inmatning börjat */
 			band_selecting = 0;
 			time_frozen = -1;

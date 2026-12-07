@@ -5,6 +5,23 @@ Formatet baseras på [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/) oc
 
 ---
 
+## [1.2.1] - 2026-12-07
+
+### Tillagt
+- **`Ctrl+T` för manuell ATU-tuning**: I inmatningsrutan skickar `Ctrl+T` nu ett asynkront ATU Tune-kommando (`RIG_OP_TUNE`) direkt till radion när CAT är aktiverat och anslutet (`rig_cat_tune_async()`).
+- **Frekvensstegning med `Ctrl+Piltangenter`**: I inmatningsrutan stegar `Ctrl+Höger` / `Ctrl+Vänster` frekvensen `+1 kHz` / `-1 kHz` och `Ctrl+Upp` / `Ctrl+Ned` `+5 kHz` / `-5 kHz`, samt skickar QSY till radion när CAT/CI-V är anslutet.
+- **Utökad onlinehjälp (`F9`) för CAT/CI-V & kontextuell öppning**: Fliken `[8] Radio` dokumenterar nu samtliga 15 fält på inställningssidan för radiostyrning, synkronisering, `Ctrl+T`, USB-hotplug och live-debug. `F9` är nu tillgängligt direkt både i Inställningar (`F12`, öppnar `[6] Inställningar`) och i Radio/CAT-inställningar (`F12` → `F4`, öppnar `[8] Radio`).
+- **Hexdump-visning (`hex |ASCII|`) i live-debugrutan**: All TX/RX-trafik i Radio/CAT-debugrutan visas nu med hexkoder till vänster och motsvarande justerad ASCII-kolumn (`|...|`) till höger som i ett hexdump-program, anpassad efter terminalfönstrets bredd.
+
+### Ändrat
+- **DX-kluster highlight i tre nivåer (3 minuter)**: Nya spots (inklusive när signaler laddas första gången) visas tydligt ljusare (kritvit fet text i UEI-tema, ljus fet highlight i övriga teman) under 3 minuter (180 s); efter 3 minuter får de normal (ej fet) färg, och stationer som redan finns i loggen tonas ned (grå/dim).
+- Höjt versionsnummer till `1.2.1`.
+
+### Åtgärdat
+- **Tillförlitligare ATU-avstämning vid bandbyte**: Ökad stabiliseringstid efter bandbyte (`300 ms` före `RIG_OP_TUNE`, `50 ms` före `rig_set_mode`), upp till 3 automatiska omförsök (`250 ms` mellanrum) om radion svarar upptagen/CI-V NG, direkt frekvensavläsning om `prev_band` saknas direkt efter anslutning samt `2000 ms` pollpaus under pågående avstämning.
+
+---
+
 ## [1.2.0] - 2026-12-07
 
 ### Hamlibsupport för rigstyrning

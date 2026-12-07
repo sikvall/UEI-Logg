@@ -103,9 +103,11 @@ typedef enum {
 } RigDebugDir;
 
 typedef struct {
-	char        time_str[16]; /* HH:MM:SS.mmm */
-	RigDebugDir dir;          /* RIG_DIR_TX ('>'), RIG_DIR_RX ('<'), INFO ('*'), ERROR ('!') */
-	char        line[160];    /* Rå hex (CI-V) eller ASCII (CAT/rigctld) */
+	char          time_str[16]; /* HH:MM:SS.mmm */
+	RigDebugDir   dir;          /* RIG_DIR_TX ('>'), RIG_DIR_RX ('<'), INFO ('*'), ERROR ('!') */
+	char          line[160];    /* Hexdump-rad ("FE FE ...  |..|") eller status/feltext */
+	unsigned char raw[64];      /* Rå bytes för TX/RX (breddanpassad hexdump i TUI) */
+	size_t        raw_len;      /* Antal råa bytes (0 för INFO/ERROR) */
 } RigDebugEntry;
 
 typedef struct {
@@ -129,6 +131,7 @@ void        rig_cat_get_snapshot(RigSnapshot *out);
 
 /* Styrning (icke-blockerande) */
 int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode);
+int rig_cat_tune_async(void);
 
 /* Debug-spårning för inställningssidans live-debugruta */
 void     rig_cat_set_trace_enabled(int enabled);
@@ -137,6 +140,9 @@ int      rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries);
 void     rig_cat_clear_debug_entries(void);
 void     rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, size_t len);
 void     rig_cat_debug_feed_hamlib_line(const char *line);
+void     rig_cat_format_hexdump_line(const unsigned char *bytes, size_t len,
+				     size_t width_bytes, int mid_gap, int ascii_gap,
+				     char *out, size_t out_sz);
 
 /* Katalog & hjälpverktyg (testbara utan hårdvara) */
 int  rig_cat_list_models(RigModelInfo **out_list, int *out_count);

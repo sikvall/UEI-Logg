@@ -6,7 +6,7 @@ Detta dokument utgör den tekniska arkitektur- och planeringsreferensen för **U
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.2.0) – textbaserat (TUI) amatörradiologgprogram i C11.
+- **Applikation**: **UEI-Logg** (v1.2.1) – textbaserat (TUI) amatörradiologgprogram i C11.
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek**: `ncursesw` (UTF-8 TUI), `sqlite3` (WAL-databas i `~/.ueilogg/`), `libcurl` (QRZ.COM, rymdväder, DXCC), `pthread`, `libm`, `libdl`.
 - **Trådmodell**:
@@ -262,9 +262,10 @@ typedef struct {
 	int  timeout_ms;       /* Kommando-timeout i ms (default 500) */
 	char extra_conf[128];  /* Avancerade nyckel=värde-par (som rigctl -C) */
 	int  sync_mode;        /* RIG_SYNC_MODE_* (default RIG_SYNC_MODE_SMART) */
-	int  qsy_on_spot;      /* 1 = styr radion vid Enter i DX-klustret */
-	int  spot_auto_mode;   /* 1 = sätt även CW/USB/LSB/PKTUSB vid DX-spot QSY */
-	int  qsy_on_form_edit; /* 0 = endast DX-spot styr, 1 = även manuell Frekv/Band styr radio */
+	int  qsy_on_spot;         /* 1 = styr radion vid Enter/klick i DX-klustret (endast frekvens) */
+	int  spot_auto_mode;      /* 0 = ändra ej mode (default) */
+	int  qsy_on_form_edit;    /* 1 = manuell ändring av Frekv/Band/Mode i formuläret styr radion */
+	int  tune_on_band_change; /* 1 = kör RIG_OP_TUNE vid CAT-bandbyte (300 ms paus + omförsök) */
 } RigConfig;
 
 typedef struct {
@@ -288,9 +289,11 @@ typedef enum {
 } RigDebugDir;
 
 typedef struct {
-	char        time_str[16]; /* HH:MM:SS.mmm */
-	RigDebugDir dir;          /* RIG_DIR_TX ('>'), RIG_DIR_RX ('<'), INFO ('*'), ERROR ('!') */
-	char        line[160];    /* Rå hex (CI-V) eller ASCII (CAT/rigctld) + ev. avkodning */
+	char          time_str[16]; /* HH:MM:SS.mmm */
+	RigDebugDir   dir;          /* RIG_DIR_TX ('>'), RIG_DIR_RX ('<'), INFO ('*'), ERROR ('!') */
+	char          line[160];    /* Hexdump-rad ("FE FE ...  |..|") eller status/feltext */
+	unsigned char raw[64];      /* Rå bytes för TX/RX (breddanpassad hexdump i TUI) */
+	size_t        raw_len;      /* Antal råa bytes (0 för INFO/ERROR) */
 } RigDebugEntry;
 
 typedef struct {
@@ -445,6 +448,11 @@ När användaren trycker `Enter` på vald spot `chosen`:
 - När användaren trycker **`Ctrl+S`** för att spotta aktuell station till DX-klustret:
   - Om CAT är ansluten (`rig_cat_is_connected()`) och radions avrundade `MMMM.KKK` matchar `current_qso.freq`, skickas radions **exakta frekvens med 0,1 kHz upplösning** (t.ex. `14025.1 kHz` i stället för avrundade `14025.0 kHz`) till klustret – samtidigt som formuläret och loggen behåller formatet `MMMM.KKK`.
   - Om användaren manuellt skrivit in en annan frekvens i formuläret skickas givetvis formulärets frekvens.
+
+#### Flöde 4: Snabbstegning (`Ctrl+Piltangenter`) & manuell/automatisk ATU-tuning (`Ctrl+T` / `RIG_OP_TUNE`)
+- **`Ctrl+Höger` / `Ctrl+Vänster`** (`KEY_CTRL_RIGHT` / `KEY_CTRL_LEFT`): Stegar frekvensen `+1 kHz` / `-1 kHz` i inmatningsrutan (`FOCUS_INPUT`), uppdaterar frekvens (`MMMM.KKK`) och band samt skickar asynkron frekvens-QSY via `rig_cat_qsy_async()` när CAT är anslutet (och inget gammalt QSO redigeras).
+- **`Ctrl+Upp` / `Ctrl+Ned`** (`KEY_CTRL_UP` / `KEY_CTRL_DOWN`): Stegar frekvensen `+5 kHz` / `-5 kHz` på samma sätt.
+- **`Ctrl+T`**: Skickar asynkront `RIG_OP_TUNE` via `rig_cat_tune_async()`. Vid automatisk **ATU vid bandbyte** (`tune_on_band_change`) väntar bakgrundstråden `300 ms` på bandreläer/bandstack, gör upp till 3 försök (`250 ms` mellanrum) vid busy/NG och pausar pollingen i `2000 ms`.
 
 ---
 
