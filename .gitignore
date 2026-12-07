@@ -27,3 +27,4 @@ dist/
 *.tar.gz
 release-*/
 packaging
+*~
