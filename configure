@@ -49,6 +49,9 @@ sysconfdir=""
 enable_debug="no"
 enable_werror="no"
 enable_static="no"
+enable_static_ncurses="no"
+enable_static_curl="no"
+enable_static_sqlite="no"
 enable_manual="auto"
 enable_hamlib="auto"
 quiet="no"
@@ -91,8 +94,19 @@ Valfria funktioner:
   --enable-debug          kompilera med felsökningssymboler (-g -O0 -DDEBUG)
   --disable-debug         kompilera optimerat utan debug (-O2) [standard]
   --enable-werror         behandla kompilatorvarningar som fel (-Werror)
-  --enable-static         länka statiskt mot .a-bibliotek om möjligt
+  --enable-static         länka helt statiskt mot .a-bibliotek (-static)
   --disable-static        länka dynamiskt mot systemets bibliotek [standard]
+  --enable-partial-static länka ncursesw, libcurl och sqlite3 statiskt men behåll
+                          glibc/libdl dynamiskt (rekommenderas med Hamlib dlopen)
+  --disable-partial-static
+                          inaktivera delvis statisk länkning [standard]
+  --enable-static-ncurses länka ncursesw (+ tinfo) statiskt
+  --disable-static-ncurses
+                          länka ncursesw dynamiskt [standard]
+  --enable-static-curl    länka libcurl statiskt (med dynamisk OpenSSL/glibc)
+  --disable-static-curl   länka libcurl dynamiskt [standard]
+  --enable-static-sqlite  länka sqlite3 statiskt
+  --disable-static-sqlite länka sqlite3 dynamiskt [standard]
   --enable-manual         kräv pdflatex och bygg manual/manual.pdf
   --disable-manual        hoppa över PDF-manualen även om pdflatex finns
   --enable-hamlib         kräv Hamlib (<hamlib/rig.h>) för CAT-radiostyrning
@@ -197,6 +211,27 @@ for opt in "$@"; do
             enable_static="yes" ;;
         --disable-static|--enable-static=no)
             enable_static="no" ;;
+        --enable-partial-static|--enable-partial-static=yes)
+            enable_static="no"
+            enable_static_ncurses="yes"
+            enable_static_curl="yes"
+            enable_static_sqlite="yes" ;;
+        --disable-partial-static|--enable-partial-static=no)
+            enable_static_ncurses="no"
+            enable_static_curl="no"
+            enable_static_sqlite="no" ;;
+        --enable-static-ncurses|--enable-static-ncurses=yes)
+            enable_static_ncurses="yes" ;;
+        --disable-static-ncurses|--enable-static-ncurses=no)
+            enable_static_ncurses="no" ;;
+        --enable-static-curl|--enable-static-curl=yes)
+            enable_static_curl="yes" ;;
+        --disable-static-curl|--enable-static-curl=no)
+            enable_static_curl="no" ;;
+        --enable-static-sqlite|--enable-static-sqlite=yes)
+            enable_static_sqlite="yes" ;;
+        --disable-static-sqlite|--enable-static-sqlite=no)
+            enable_static_sqlite="no" ;;
         --enable-manual|--enable-manual=yes)
             enable_manual="yes" ;;
         --disable-manual|--enable-manual=no)
@@ -447,13 +482,44 @@ FINAL_CFLAGS="-Wall -Wextra ${CFG_WERROR} -std=c11 ${CFG_OPT_CFLAGS} -D_DEFAULT_
 # Ta bort dubbla mellanslag snyggt
 FINAL_CFLAGS="$(printf '%s' "$FINAL_CFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"
 
+partial_static="no"
+partial_static_list=""
+
 if [ "$enable_static" = "yes" ]; then
     STATIC_CURL_LIBS="-Llib -Wl,--start-group -lcurl -lssl -lcrypto -lz -lbrotlidec -lbrotlicommon -Wl,--end-group"
     FINAL_LDFLAGS="-static ${NCURSES_LIBS} -ltinfo ${STATIC_CURL_LIBS} ${SQLITE_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
     FINAL_TOOL_LDFLAGS="-static ${STATIC_CURL_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
 else
-    FINAL_LDFLAGS="${NCURSES_LIBS} ${CURL_LIBS} ${SQLITE_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
-    FINAL_TOOL_LDFLAGS="${CURL_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
+    if [ "$enable_static_ncurses" = "yes" ]; then
+        partial_static="yes"
+        partial_static_list="${partial_static_list:+$partial_static_list, }ncursesw"
+        NCURSES_LINK_FLAGS="-Wl,-Bstatic -lncursesw -ltinfo -Wl,-Bdynamic"
+    else
+        NCURSES_LINK_FLAGS="${NCURSES_LIBS}"
+    fi
+
+    if [ "$enable_static_curl" = "yes" ]; then
+        partial_static="yes"
+        partial_static_list="${partial_static_list:+$partial_static_list, }libcurl"
+        if [ -f "$srcdir/lib/libcurl.a" ]; then
+            CURL_LINK_FLAGS="-Llib -Wl,-Bstatic -lcurl -lz -lbrotlidec -lbrotlicommon -Wl,-Bdynamic -lssl -lcrypto"
+        else
+            CURL_LINK_FLAGS="-Wl,-Bstatic -lcurl -Wl,-Bdynamic -lssl -lcrypto -lz -lbrotlidec -lbrotlicommon"
+        fi
+    else
+        CURL_LINK_FLAGS="${CURL_LIBS}"
+    fi
+
+    if [ "$enable_static_sqlite" = "yes" ]; then
+        partial_static="yes"
+        partial_static_list="${partial_static_list:+$partial_static_list, }sqlite3"
+        SQLITE_LINK_FLAGS="-Wl,-Bstatic -lsqlite3 -Wl,-Bdynamic"
+    else
+        SQLITE_LINK_FLAGS="${SQLITE_LIBS}"
+    fi
+
+    FINAL_LDFLAGS="${NCURSES_LINK_FLAGS} ${CURL_LINK_FLAGS} ${SQLITE_LINK_FLAGS} -lm -pthread -ldl ${LDFLAGS:-}"
+    FINAL_TOOL_LDFLAGS="${CURL_LINK_FLAGS} -lm -pthread -ldl ${LDFLAGS:-}"
 fi
 FINAL_LDFLAGS="$(printf '%s' "$FINAL_LDFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"
 FINAL_TOOL_LDFLAGS="$(printf '%s' "$FINAL_TOOL_LDFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"
@@ -512,7 +578,9 @@ else
     msg_res "no"
     rm -f "$_tmp_lc" "$_tmp_lb"
     if [ "$enable_static" = "yes" ]; then
-        die "statisk länkning (--enable-static) misslyckades. Saknas .a-bibliotek, använd dynamisk länkning istället (utan --enable-static)."
+        die "statisk länkning (--enable-static) misslyckades. Saknas .a-bibliotek, använd dynamisk eller delvis statisk länkning (--enable-partial-static)."
+    elif [ "$partial_static" = "yes" ]; then
+        die "delvis statisk länkning ($partial_static_list) misslyckades. Kontrollera att motsvarande .a-bibliotek finns eller inaktivera med --disable-static-*."
     else
         die "länkning mot ncursesw/libcurl/sqlite3 misslyckades. Kör ./install_dependencies.sh och se config.log."
     fi
@@ -567,8 +635,15 @@ if [ "$quiet" != "yes" ]; then
     echo "================================================================"
     echo "  $PACKAGE_NAME $PACKAGE_VERSION konfigurerad"
     echo "================================================================"
+    if [ "$enable_static" = "yes" ]; then
+        link_mode_str="statiskt (-static)"
+    elif [ "$partial_static" = "yes" ]; then
+        link_mode_str="delvis statiskt ($partial_static_list; glibc/dlopen dynamiskt)"
+    else
+        link_mode_str="dynamiskt (.so)"
+    fi
     echo "  Kompilator (CC)   : $CC"
-    echo "  Länkningsläge     : $( [ "$enable_static" = "yes" ] && echo "statiskt (-static)" || echo "dynamiskt (.so)" )"
+    echo "  Länkningsläge     : $link_mode_str"
     echo "  Debug-läge        : $enable_debug"
     echo "  Hamlib CAT-stöd   : $( [ "$have_hamlib" = "1" ] && echo "ja (dlopen, ${HAMLIB_VERSION:-hamlib/rig.h})" || echo "nej" )"
     echo "  Bygg PDF-manual   : $( [ "$build_manual" = "1" ] && echo "ja ($PDFLATEX)" || echo "nej" )"
