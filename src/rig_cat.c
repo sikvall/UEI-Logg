@@ -1,0 +1,1536 @@
+/**
+ * @file rig_cat.c
+ * @brief Radiostyrning (CAT) via dynamiskt laddad Hamlib (dlopen), bakgrundstråd och live-debugruta.
+ */
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
+#include "rig_cat.h"
+#include "util.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <grp.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifdef HAVE_HAMLIB
+#include <hamlib/rig.h>
+#endif
+
+/* Trådsäkert globalt tillstånd */
+static pthread_mutex_t g_rig_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_rig_cond  = PTHREAD_COND_INITIALIZER;
+static pthread_t       g_rig_thread;
+static int             g_rig_thread_started = 0;
+static int             g_rig_running = 0;
+static int             g_rig_reconfigure = 0;
+
+static RigConfig       g_rig_cfg;
+static RigSnapshot     g_rig_snap;
+
+static int             g_cmd_pending = 0;
+static double          g_cmd_freq_hz = 0.0;
+static char            g_cmd_mode[16] = "";
+
+/* Debugringbuffert (egen mutex så debug-callback aldrig deadlockar med g_rig_mutex) */
+static pthread_mutex_t g_dbg_mutex = PTHREAD_MUTEX_INITIALIZER;
+static RigDebugEntry   g_dbg_ring[RIG_DEBUG_RING_SIZE];
+static int             g_dbg_head = 0;
+static int             g_dbg_count = 0;
+static uint64_t        g_dbg_seq = 0;
+static int             g_trace_enabled = 0;
+
+/* Tillstånd för sammanslagning av Hamlibs flerradiga TX/RX hex-dumpar */
+static RigDebugDir     g_parse_dir = RIG_DIR_INFO;
+static unsigned char   g_parse_buf[256];
+static size_t          g_parse_len = 0;
+static size_t          g_parse_expected = 0;
+
+#ifdef HAVE_HAMLIB
+/* Dynamiskt laddade Hamlib-symboler via dlopen/dlsym */
+typedef RIG *(*fn_rig_init_t)(rig_model_t);
+typedef int (*fn_rig_open_t)(RIG *);
+typedef int (*fn_rig_close_t)(RIG *);
+typedef int (*fn_rig_cleanup_t)(RIG *);
+typedef hamlib_token_t (*fn_rig_token_lookup_t)(RIG *, const char *);
+typedef int (*fn_rig_set_conf_t)(RIG *, hamlib_token_t, const char *);
+typedef int (*fn_rig_get_freq_t)(RIG *, vfo_t, freq_t *);
+typedef int (*fn_rig_set_freq_t)(RIG *, vfo_t, freq_t);
+typedef int (*fn_rig_get_mode_t)(RIG *, vfo_t, rmode_t *, pbwidth_t *);
+typedef int (*fn_rig_set_mode_t)(RIG *, vfo_t, rmode_t, pbwidth_t);
+typedef rmode_t (*fn_rig_parse_mode_t)(const char *);
+typedef const char *(*fn_rig_strrmode_t)(rmode_t);
+typedef void (*fn_rig_set_debug_t)(enum rig_debug_level_e);
+typedef vprintf_cb_t (*fn_rig_set_debug_cb_t)(vprintf_cb_t, rig_ptr_t);
+typedef int (*fn_rig_load_all_backends_t)(void);
+typedef int (*fn_rig_list_foreach_t)(int (*)(const struct rig_caps *, rig_ptr_t), rig_ptr_t);
+typedef int (*fn_rig_vfo_op_t)(RIG *, vfo_t, vfo_op_t);
+typedef const char *(*fn_rigerror_t)(int);
+
+static struct {
+	void                      *dl;
+	int                        loaded;
+	int                        backends_loaded;
+	char                       version[32];
+	fn_rig_init_t              rig_init;
+	fn_rig_open_t              rig_open;
+	fn_rig_close_t             rig_close;
+	fn_rig_cleanup_t           rig_cleanup;
+	fn_rig_token_lookup_t      rig_token_lookup;
+	fn_rig_set_conf_t          rig_set_conf;
+	fn_rig_get_freq_t          rig_get_freq;
+	fn_rig_set_freq_t          rig_set_freq;
+	fn_rig_get_mode_t          rig_get_mode;
+	fn_rig_set_mode_t          rig_set_mode;
+	fn_rig_parse_mode_t        rig_parse_mode;
+	fn_rig_strrmode_t          rig_strrmode;
+	fn_rig_set_debug_t         rig_set_debug;
+	fn_rig_set_debug_cb_t      rig_set_debug_callback;
+	fn_rig_load_all_backends_t rig_load_all_backends;
+	fn_rig_list_foreach_t      rig_list_foreach;
+	fn_rig_vfo_op_t            rig_vfo_op;
+	fn_rigerror_t              rigerror;
+} g_hl;
+#endif
+
+static void format_now_hms_ms(char *out, size_t out_sz)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	struct tm tm_now;
+	localtime_r(&tv.tv_sec, &tm_now);
+	int ms = (int)((tv.tv_usec / 1000) % 1000);
+	if (ms < 0) ms = 0;
+	snprintf(out, out_sz, "%02d:%02d:%02d.%03d",
+		 tm_now.tm_hour % 100, tm_now.tm_min % 100, tm_now.tm_sec % 100, ms);
+}
+
+static void debug_push_locked(RigDebugDir dir, const char *text)
+{
+	if (!text || text[0] == '\0') return;
+	int idx = (g_dbg_head + g_dbg_count) % RIG_DEBUG_RING_SIZE;
+	if (g_dbg_count == RIG_DEBUG_RING_SIZE) {
+		idx = g_dbg_head;
+		g_dbg_head = (g_dbg_head + 1) % RIG_DEBUG_RING_SIZE;
+	} else {
+		g_dbg_count++;
+	}
+	format_now_hms_ms(g_dbg_ring[idx].time_str, sizeof(g_dbg_ring[idx].time_str));
+	g_dbg_ring[idx].dir = dir;
+	copy_str(g_dbg_ring[idx].line, sizeof(g_dbg_ring[idx].line), text);
+	g_dbg_seq++;
+}
+
+static void debug_log(RigDebugDir dir, const char *fmt, ...)
+{
+	char buf[160];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+
+	pthread_mutex_lock(&g_dbg_mutex);
+	debug_push_locked(dir, buf);
+	pthread_mutex_unlock(&g_dbg_mutex);
+}
+
+static void flush_parsed_packet_locked(void)
+{
+	if (g_parse_len == 0 || (g_parse_dir != RIG_DIR_TX && g_parse_dir != RIG_DIR_RX)) {
+		g_parse_len = 0;
+		g_parse_expected = 0;
+		g_parse_dir = RIG_DIR_INFO;
+		return;
+	}
+
+	int is_ascii = 1;
+	for (size_t i = 0; i < g_parse_len; ++i) {
+		unsigned char c = g_parse_buf[i];
+		if (!((c >= 0x20 && c <= 0x7E) || c == '\r' || c == '\n' || c == '\t')) {
+			is_ascii = 0;
+			break;
+		}
+	}
+
+	char line[160];
+	if (is_ascii) {
+		size_t pos = 0;
+		for (size_t i = 0; i < g_parse_len && pos + 1 < sizeof(line); ++i) {
+			unsigned char c = g_parse_buf[i];
+			if (c == '\r' || c == '\n') continue;
+			line[pos++] = (char)c;
+		}
+		line[pos] = '\0';
+		trim_str(line);
+		if (line[0] != '\0') {
+			debug_push_locked(g_parse_dir, line);
+		}
+	} else {
+		size_t pos = 0;
+		for (size_t i = 0; i < g_parse_len && pos + 4 < sizeof(line); ++i) {
+			int w = snprintf(line + pos, sizeof(line) - pos,
+					 (i == 0) ? "%02X" : " %02X",
+					 (unsigned int)g_parse_buf[i]);
+			if (w > 0) pos += (size_t)w;
+		}
+		line[pos] = '\0';
+		if (line[0] != '\0') {
+			debug_push_locked(g_parse_dir, line);
+		}
+	}
+
+	g_parse_len = 0;
+	g_parse_expected = 0;
+	g_parse_dir = RIG_DIR_INFO;
+}
+
+void rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, size_t len)
+{
+	if (!bytes || len == 0) return;
+	pthread_mutex_lock(&g_dbg_mutex);
+	flush_parsed_packet_locked();
+	g_parse_dir = dir;
+	g_parse_len = (len < sizeof(g_parse_buf)) ? len : sizeof(g_parse_buf);
+	memcpy(g_parse_buf, bytes, g_parse_len);
+	g_parse_expected = g_parse_len;
+	flush_parsed_packet_locked();
+	pthread_mutex_unlock(&g_dbg_mutex);
+}
+
+static int hex_val(char c)
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+void rig_cat_debug_feed_hamlib_line(const char *line)
+{
+	if (!line || line[0] == '\0') return;
+
+	pthread_mutex_lock(&g_dbg_mutex);
+
+	/* Detektera "TX N bytes/characters" eller "RX N bytes/characters" från Hamlibs iofunc.c */
+	const char *tx_pos = strstr(line, "TX ");
+	const char *rx_pos = strstr(line, "RX ");
+	if (tx_pos != NULL &&
+	    (strstr(tx_pos, "bytes") != NULL || strstr(tx_pos, "characters") != NULL)) {
+		flush_parsed_packet_locked();
+		g_parse_dir = RIG_DIR_TX;
+		g_parse_expected = (size_t)atoi(tx_pos + 3);
+		g_parse_len = 0;
+		pthread_mutex_unlock(&g_dbg_mutex);
+		return;
+	}
+	if (rx_pos != NULL &&
+	    (strstr(rx_pos, "bytes") != NULL || strstr(rx_pos, "characters") != NULL)) {
+		flush_parsed_packet_locked();
+		g_parse_dir = RIG_DIR_RX;
+		g_parse_expected = (size_t)atoi(rx_pos + 3);
+		g_parse_len = 0;
+		pthread_mutex_unlock(&g_dbg_mutex);
+		return;
+	}
+
+	/* Tolka Hamlib hex-dumprad: "0000    fe fe 94 e0 03 fd    ......" */
+	if ((g_parse_dir == RIG_DIR_TX || g_parse_dir == RIG_DIR_RX) &&
+	    strlen(line) >= 8 &&
+	    isxdigit((unsigned char)line[0]) && isxdigit((unsigned char)line[1]) &&
+	    isxdigit((unsigned char)line[2]) && isxdigit((unsigned char)line[3]) &&
+	    line[4] == ' ') {
+		const char *p = line + 4;
+		while (*p == ' ') p++;
+		/* Hamlib skriver upp till 16 hex-bytes med 1 mellanslag, sedan >= 2 mellanslag före ASCII */
+		int bytes_on_line = 0;
+		while (*p != '\0' && bytes_on_line < 16) {
+			if (p[0] == ' ' && p[1] == ' ') break;
+			if (*p == ' ') {
+				p++;
+				continue;
+			}
+			int hi = hex_val(p[0]);
+			int lo = hex_val(p[1]);
+			if (hi >= 0 && lo >= 0 && (p[2] == ' ' || p[2] == '\0' || p[2] == '\r' || p[2] == '\n')) {
+				if (g_parse_len < sizeof(g_parse_buf)) {
+					g_parse_buf[g_parse_len++] = (unsigned char)((hi << 4) | lo);
+				}
+				bytes_on_line++;
+				p += 2;
+				if (g_parse_expected > 0 && g_parse_len >= g_parse_expected) {
+					break;
+				}
+			} else {
+				break;
+			}
+		}
+		if (g_parse_expected == 0 || g_parse_len >= g_parse_expected) {
+			flush_parsed_packet_locked();
+		}
+		pthread_mutex_unlock(&g_dbg_mutex);
+		return;
+	}
+
+	/* Övriga rader: flusha ev. ofullständigt paket */
+	if (g_parse_len > 0) {
+		flush_parsed_packet_locked();
+	}
+
+	pthread_mutex_unlock(&g_dbg_mutex);
+}
+
+#ifdef HAVE_HAMLIB
+static int rig_hamlib_debug_cb(enum rig_debug_level_e debug_level,
+			       rig_ptr_t user_data,
+			       const char *fmt, va_list ap)
+{
+	(void)user_data;
+	char buf[512];
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+
+	/* Dela upp flerradiga utskrifter rad för rad */
+	char *p = buf;
+	while (*p != '\0') {
+		char *nl = strchr(p, '\n');
+		if (nl) *nl = '\0';
+		trim_newline(p);
+		if (p[0] != '\0') {
+			if (debug_level == RIG_DEBUG_ERR) {
+				if (strstr(p, "TX ") == NULL && strstr(p, "RX ") == NULL) {
+					debug_log(RIG_DIR_ERROR, "%s", p);
+				}
+			} else if (g_trace_enabled) {
+				rig_cat_debug_feed_hamlib_line(p);
+			}
+		}
+		if (!nl) break;
+		p = nl + 1;
+	}
+	return 0;
+}
+
+static void load_hamlib_runtime(void)
+{
+	if (g_hl.loaded || g_hl.dl != NULL) return;
+
+	void *dl = dlopen("libhamlib.so.4", RTLD_LAZY);
+	if (!dl) dl = dlopen("libhamlib.so", RTLD_LAZY);
+	if (!dl) return;
+
+	g_hl.rig_init               = (fn_rig_init_t)dlsym(dl, "rig_init");
+	g_hl.rig_open               = (fn_rig_open_t)dlsym(dl, "rig_open");
+	g_hl.rig_close              = (fn_rig_close_t)dlsym(dl, "rig_close");
+	g_hl.rig_cleanup            = (fn_rig_cleanup_t)dlsym(dl, "rig_cleanup");
+	g_hl.rig_token_lookup       = (fn_rig_token_lookup_t)dlsym(dl, "rig_token_lookup");
+	g_hl.rig_set_conf           = (fn_rig_set_conf_t)dlsym(dl, "rig_set_conf");
+	g_hl.rig_get_freq           = (fn_rig_get_freq_t)dlsym(dl, "rig_get_freq");
+	g_hl.rig_set_freq           = (fn_rig_set_freq_t)dlsym(dl, "rig_set_freq");
+	g_hl.rig_get_mode           = (fn_rig_get_mode_t)dlsym(dl, "rig_get_mode");
+	g_hl.rig_set_mode           = (fn_rig_set_mode_t)dlsym(dl, "rig_set_mode");
+	g_hl.rig_parse_mode         = (fn_rig_parse_mode_t)dlsym(dl, "rig_parse_mode");
+	g_hl.rig_strrmode           = (fn_rig_strrmode_t)dlsym(dl, "rig_strrmode");
+	g_hl.rig_set_debug          = (fn_rig_set_debug_t)dlsym(dl, "rig_set_debug");
+	g_hl.rig_set_debug_callback = (fn_rig_set_debug_cb_t)dlsym(dl, "rig_set_debug_callback");
+	g_hl.rig_load_all_backends  = (fn_rig_load_all_backends_t)dlsym(dl, "rig_load_all_backends");
+	g_hl.rig_list_foreach       = (fn_rig_list_foreach_t)dlsym(dl, "rig_list_foreach");
+	g_hl.rig_vfo_op             = (fn_rig_vfo_op_t)dlsym(dl, "rig_vfo_op");
+	g_hl.rigerror               = (fn_rigerror_t)dlsym(dl, "rigerror");
+
+	if (!g_hl.rig_init || !g_hl.rig_open || !g_hl.rig_close || !g_hl.rig_cleanup ||
+	    !g_hl.rig_token_lookup || !g_hl.rig_set_conf ||
+	    !g_hl.rig_get_freq || !g_hl.rig_set_freq ||
+	    !g_hl.rig_get_mode || !g_hl.rig_set_mode ||
+	    !g_hl.rig_parse_mode || !g_hl.rig_strrmode) {
+		dlclose(dl);
+		memset(&g_hl, 0, sizeof(g_hl));
+		return;
+	}
+
+	g_hl.dl = dl;
+	g_hl.loaded = 1;
+
+	const char **hl_ver = (const char **)dlsym(dl, "hamlib_version2");
+	if (hl_ver && *hl_ver) {
+		copy_str(g_hl.version, sizeof(g_hl.version), *hl_ver);
+	} else {
+		copy_str(g_hl.version, sizeof(g_hl.version), "4.x");
+	}
+
+	/* Koppla bort stderr-utskrifter så ncurses aldrig skrivs sönder */
+	if (g_hl.rig_set_debug_callback) {
+		g_hl.rig_set_debug_callback(rig_hamlib_debug_cb, NULL);
+	}
+	if (g_hl.rig_set_debug) {
+		g_hl.rig_set_debug(RIG_DEBUG_ERR);
+	}
+}
+#endif
+
+void rig_config_init_defaults(RigConfig *cfg)
+{
+	if (!cfg) return;
+	memset(cfg, 0, sizeof(*cfg));
+	cfg->enabled          = 0;
+	cfg->conn_type        = RIG_CONN_TYPE_SERIAL;
+	cfg->model_id         = RIG_MODEL_DEFAULT_IC7300;
+	copy_str(cfg->port, sizeof(cfg->port), "/dev/ttyUSB0");
+	cfg->baud_rate        = 0;
+	cfg->data_bits        = 0;
+	cfg->stop_bits        = 0;
+	cfg->parity           = RIG_CFG_PARITY_AUTO;
+	cfg->handshake        = RIG_CFG_HS_AUTO;
+	cfg->dtr_state        = RIG_LINE_OFF;
+	cfg->rts_state        = RIG_LINE_OFF;
+	cfg->civ_addr[0]      = '\0';
+	cfg->poll_ms          = 250;
+	cfg->timeout_ms       = 500;
+	cfg->extra_conf[0]    = '\0';
+	cfg->sync_mode        = RIG_SYNC_MODE_SMART;
+	cfg->qsy_on_spot         = 1;
+	cfg->spot_auto_mode      = 0;
+	cfg->qsy_on_form_edit    = 1;
+	cfg->tune_on_band_change = 0;
+}
+
+int rig_cat_has_hamlib(void)
+{
+#ifdef HAVE_HAMLIB
+	return g_hl.loaded ? 1 : 0;
+#else
+	return 0;
+#endif
+}
+
+const char *rig_cat_hamlib_version(void)
+{
+#ifdef HAVE_HAMLIB
+	return g_hl.loaded ? g_hl.version : "saknas";
+#else
+	return "ej inkompilerad";
+#endif
+}
+
+int rig_cat_user_in_dialout(void)
+{
+	struct group *gr = getgrnam("dialout");
+	if (!gr) {
+		/* Arch/vissa distros använder uucp istället */
+		gr = getgrnam("uucp");
+		if (!gr) return 1;
+	}
+	if (getegid() == gr->gr_gid) return 1;
+
+	int ngroups = getgroups(0, NULL);
+	if (ngroups <= 0) return 0;
+	gid_t *groups = malloc((size_t)ngroups * sizeof(gid_t));
+	if (!groups) return 0;
+
+	int found = 0;
+	if (getgroups(ngroups, groups) > 0) {
+		for (int i = 0; i < ngroups; ++i) {
+			if (groups[i] == gr->gr_gid) {
+				found = 1;
+				break;
+			}
+		}
+	}
+	free(groups);
+	return found;
+}
+
+void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	if (freq_hz <= 0.0) {
+		out[0] = '\0';
+		return;
+	}
+	long long khz = llround(freq_hz / 1000.0);
+	if (khz < 0) khz = 0;
+	snprintf(out, out_sz, "%lld.%03lld", khz / 1000, khz % 1000);
+}
+
+static int is_digital_log_mode(const char *m)
+{
+	if (!m || m[0] == '\0') return 0;
+	if (strcasecmp(m, "FT8") == 0 || strcasecmp(m, "FT4") == 0 ||
+	    strcasecmp(m, "JS8") == 0 || strcasecmp(m, "JT65") == 0 ||
+	    strcasecmp(m, "JT9") == 0 || strcasecmp(m, "MFSK") == 0 ||
+	    strcasecmp(m, "OLIVIA") == 0 || strcasecmp(m, "CONTESTI") == 0 ||
+	    strcasecmp(m, "DOMINO") == 0 || strcasecmp(m, "HELL") == 0 ||
+	    strcasecmp(m, "SSTV") == 0 || strcasecmp(m, "VARAC") == 0 ||
+	    strcasecmp(m, "DATA") == 0 || strcasecmp(m, "DIGI") == 0 ||
+	    strcasecmp(m, "PKTUSB") == 0 || strcasecmp(m, "PKTLSB") == 0 ||
+	    strncasecmp(m, "PSK", 3) == 0) {
+		return 1;
+	}
+	return 0;
+}
+
+void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
+				    int sync_mode_policy, char *out_mode, size_t out_sz)
+{
+	if (!out_mode || out_sz == 0) return;
+	if (!raw_mode || raw_mode[0] == '\0' || sync_mode_policy == RIG_SYNC_MODE_OFF) {
+		if (current_log_mode && current_log_mode != out_mode) {
+			copy_str(out_mode, out_sz, current_log_mode);
+		}
+		return;
+	}
+
+	if (strcasecmp(raw_mode, "USB") == 0 || strcasecmp(raw_mode, "LSB") == 0) {
+		copy_str(out_mode, out_sz, "SSB");
+	} else if (strcasecmp(raw_mode, "CW") == 0 || strcasecmp(raw_mode, "CWR") == 0) {
+		copy_str(out_mode, out_sz, "CW");
+	} else if (strcasecmp(raw_mode, "PKTUSB") == 0 || strcasecmp(raw_mode, "PKTLSB") == 0 ||
+		   strcasecmp(raw_mode, "DIGU") == 0 || strcasecmp(raw_mode, "DIGL") == 0) {
+		if (sync_mode_policy == RIG_SYNC_MODE_SMART && is_digital_log_mode(current_log_mode)) {
+			if (current_log_mode != out_mode) {
+				copy_str(out_mode, out_sz, current_log_mode);
+			}
+		} else {
+			copy_str(out_mode, out_sz, "DATA");
+		}
+	} else if (strcasecmp(raw_mode, "RTTY") == 0 || strcasecmp(raw_mode, "RTTYR") == 0) {
+		copy_str(out_mode, out_sz, "RTTY");
+	} else if (strcasecmp(raw_mode, "FM") == 0 || strcasecmp(raw_mode, "PKTFM") == 0 ||
+		   strcasecmp(raw_mode, "WFM") == 0 || strcasecmp(raw_mode, "FMN") == 0) {
+		copy_str(out_mode, out_sz, "FM");
+	} else if (strcasecmp(raw_mode, "AM") == 0 || strcasecmp(raw_mode, "SAM") == 0 ||
+		   strcasecmp(raw_mode, "AMN") == 0) {
+		copy_str(out_mode, out_sz, "AM");
+	} else {
+		copy_str(out_mode, out_sz, raw_mode);
+		to_upper_str(out_mode);
+	}
+}
+
+static int is_60m_band(double freq_mhz)
+{
+	return (freq_mhz >= 5.25 && freq_mhz <= 5.45);
+}
+
+static const char *default_ssb_sideband(double freq_mhz, int reversed)
+{
+	int normal_usb = (freq_mhz >= 9.0 || is_60m_band(freq_mhz)) ? 1 : 0;
+	if (reversed) normal_usb = !normal_usb;
+	return normal_usb ? "USB" : "LSB";
+}
+
+void rig_cat_map_log_mode_to_rig(const char *log_mode, double freq_mhz,
+				 char *out_rig_mode, size_t out_sz)
+{
+	if (!out_rig_mode || out_sz == 0) return;
+
+	char m[32] = "";
+	if (log_mode) {
+		copy_str(m, sizeof(m), log_mode);
+		trim_str(m);
+		to_upper_str(m);
+	}
+
+	/* Explicita overrides oavsett frekvens */
+	if (strcmp(m, "LSB") == 0) {
+		copy_str(out_rig_mode, out_sz, "LSB");
+		return;
+	}
+	if (strcmp(m, "USB") == 0) {
+		copy_str(out_rig_mode, out_sz, "USB");
+		return;
+	}
+	if (strcmp(m, "CW") == 0 || strcmp(m, "CWR") == 0) {
+		copy_str(out_rig_mode, out_sz, "CW");
+		return;
+	}
+	if (strcmp(m, "FM") == 0 || strcmp(m, "NFM") == 0 || strcmp(m, "WFM") == 0) {
+		copy_str(out_rig_mode, out_sz, "FM");
+		return;
+	}
+	if (strcmp(m, "AM") == 0 || strcmp(m, "SAM") == 0) {
+		copy_str(out_rig_mode, out_sz, "AM");
+		return;
+	}
+	if (strcmp(m, "RTTY") == 0 || strcmp(m, "RTTYR") == 0) {
+		copy_str(out_rig_mode, out_sz, "RTTY");
+		return;
+	}
+	if (is_digital_log_mode(m)) {
+		copy_str(out_rig_mode, out_sz, "PKTUSB");
+		return;
+	}
+	if (strcmp(m, "R-SSB") == 0 || strcmp(m, "RSSB") == 0) {
+		copy_str(out_rig_mode, out_sz, default_ssb_sideband(freq_mhz, 1));
+		return;
+	}
+
+	/* SSB, tomt eller okänd fritext -> säker amatörradiokutym kring 9 MHz (60 m = USB) */
+	copy_str(out_rig_mode, out_sz, default_ssb_sideband(freq_mhz, 0));
+}
+
+static int comment_has_word_ci(const char *comment, const char *word)
+{
+	if (!comment || !word || word[0] == '\0') return 0;
+	size_t wlen = strlen(word);
+	const char *p = comment;
+	while (*p != '\0') {
+		if (strncasecmp(p, word, wlen) == 0) {
+			int left_ok = (p == comment) || !isalnum((unsigned char)p[-1]);
+			int right_ok = (p[wlen] == '\0') || !isalnum((unsigned char)p[wlen]);
+			if (left_ok && right_ok) return 1;
+		}
+		p++;
+	}
+	return 0;
+}
+
+int rig_cat_infer_spot_rig_mode(double freq_mhz, const char *spot_comment,
+				int allow_bandplan_fallback,
+				char *out_rig_mode, size_t out_rig_sz,
+				char *out_log_mode, size_t out_log_sz)
+{
+	if (out_rig_mode && out_rig_sz > 0) out_rig_mode[0] = '\0';
+	if (out_log_mode && out_log_sz > 0) out_log_mode[0] = '\0';
+
+	/* Steg 1: Kontrollera explicit mode-information i spotkommentaren */
+	if (spot_comment && spot_comment[0] != '\0') {
+		const char *rig_m = NULL;
+		const char *log_m = NULL;
+
+		if (comment_has_word_ci(spot_comment, "R-SSB") || comment_has_word_ci(spot_comment, "RSSB")) {
+			rig_m = default_ssb_sideband(freq_mhz, 1);
+			log_m = "R-SSB";
+		} else if (comment_has_word_ci(spot_comment, "FT8")) {
+			rig_m = "PKTUSB"; log_m = "FT8";
+		} else if (comment_has_word_ci(spot_comment, "FT4")) {
+			rig_m = "PKTUSB"; log_m = "FT4";
+		} else if (comment_has_word_ci(spot_comment, "JS8")) {
+			rig_m = "PKTUSB"; log_m = "JS8";
+		} else if (comment_has_word_ci(spot_comment, "PSK31")) {
+			rig_m = "PKTUSB"; log_m = "PSK31";
+		} else if (comment_has_word_ci(spot_comment, "PSK")) {
+			rig_m = "PKTUSB"; log_m = "PSK";
+		} else if (comment_has_word_ci(spot_comment, "RTTY")) {
+			rig_m = "RTTY"; log_m = "RTTY";
+		} else if (comment_has_word_ci(spot_comment, "CW")) {
+			rig_m = "CW"; log_m = "CW";
+		} else if (comment_has_word_ci(spot_comment, "USB")) {
+			rig_m = "USB"; log_m = "USB";
+		} else if (comment_has_word_ci(spot_comment, "LSB")) {
+			rig_m = "LSB"; log_m = "LSB";
+		} else if (comment_has_word_ci(spot_comment, "SSB")) {
+			rig_m = default_ssb_sideband(freq_mhz, 0);
+			log_m = "SSB";
+		} else if (comment_has_word_ci(spot_comment, "FM")) {
+			rig_m = "FM"; log_m = "FM";
+		} else if (comment_has_word_ci(spot_comment, "AM")) {
+			rig_m = "AM"; log_m = "AM";
+		} else if (comment_has_word_ci(spot_comment, "DIGI") || comment_has_word_ci(spot_comment, "DATA")) {
+			rig_m = "PKTUSB"; log_m = "DATA";
+		}
+
+		if (rig_m != NULL) {
+			if (out_rig_mode && out_rig_sz > 0) copy_str(out_rig_mode, out_rig_sz, rig_m);
+			if (out_log_mode && out_log_sz > 0) copy_str(out_log_mode, out_log_sz, log_m);
+			return 1;
+		}
+	}
+
+	if (!allow_bandplan_fallback || freq_mhz <= 0.0) {
+		return 0;
+	}
+
+	/* Steg 2: Valfri IARU Region 1 bandplansfallback */
+	const char *rig_m = default_ssb_sideband(freq_mhz, 0);
+	const char *log_m = "SSB";
+
+	if (freq_mhz >= 1.800 && freq_mhz <= 2.000) {
+		if (freq_mhz <= 1.838) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 1.843) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "LSB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 3.500 && freq_mhz <= 3.800) {
+		if (freq_mhz <= 3.570) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 3.600) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "LSB"; log_m = "SSB"; }
+	} else if (is_60m_band(freq_mhz)) {
+		if (freq_mhz <= 5.354) { rig_m = "CW"; log_m = "CW"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 7.000 && freq_mhz <= 7.200) {
+		if (freq_mhz <= 7.040) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 7.080) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "LSB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 10.100 && freq_mhz <= 10.150) {
+		if (freq_mhz <= 10.130) { rig_m = "CW"; log_m = "CW"; }
+		else { rig_m = "PKTUSB"; log_m = "DATA"; }
+	} else if (freq_mhz >= 14.000 && freq_mhz <= 14.350) {
+		if (freq_mhz <= 14.070) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 14.100) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 18.068 && freq_mhz <= 18.168) {
+		if (freq_mhz <= 18.095) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 18.110) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 21.000 && freq_mhz <= 21.450) {
+		if (freq_mhz <= 21.070) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 21.149) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 24.890 && freq_mhz <= 24.990) {
+		if (freq_mhz <= 24.915) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 24.929) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 28.000 && freq_mhz <= 29.700) {
+		if (freq_mhz <= 28.070) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz <= 28.190) { rig_m = "PKTUSB"; log_m = "DATA"; }
+		else if (freq_mhz >= 29.510) { rig_m = "FM"; log_m = "FM"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 50.000 && freq_mhz <= 52.000) {
+		if (freq_mhz <= 50.100) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz >= 51.000) { rig_m = "FM"; log_m = "FM"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 144.000 && freq_mhz <= 146.000) {
+		if (freq_mhz <= 144.150) { rig_m = "CW"; log_m = "CW"; }
+		else if (freq_mhz >= 145.000) { rig_m = "FM"; log_m = "FM"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	} else if (freq_mhz >= 430.000 && freq_mhz <= 440.000) {
+		if (freq_mhz >= 433.000) { rig_m = "FM"; log_m = "FM"; }
+		else { rig_m = "USB"; log_m = "SSB"; }
+	}
+
+	if (out_rig_mode && out_rig_sz > 0) copy_str(out_rig_mode, out_rig_sz, rig_m);
+	if (out_log_mode && out_log_sz > 0) copy_str(out_log_mode, out_log_sz, log_m);
+	return 1;
+}
+
+#ifdef HAVE_HAMLIB
+typedef struct {
+	RigModelInfo *items;
+	int           count;
+	int           cap;
+} ModelCollector;
+
+static int collect_model_cb(const struct rig_caps *caps, rig_ptr_t data)
+{
+	if (!caps || !data) return 1;
+	ModelCollector *mc = (ModelCollector *)data;
+	if (mc->count >= mc->cap) {
+		int ncap = (mc->cap == 0) ? 512 : mc->cap * 2;
+		RigModelInfo *narr = realloc(mc->items, (size_t)ncap * sizeof(RigModelInfo));
+		if (!narr) return 0;
+		mc->items = narr;
+		mc->cap = ncap;
+	}
+	mc->items[mc->count].model_id = (int)caps->rig_model;
+	copy_str(mc->items[mc->count].mfg_name, sizeof(mc->items[0].mfg_name),
+		 caps->mfg_name ? caps->mfg_name : "");
+	copy_str(mc->items[mc->count].model_name, sizeof(mc->items[0].model_name),
+		 caps->model_name ? caps->model_name : "");
+	mc->count++;
+	return 1;
+}
+
+static int cmp_rig_models(const void *a, const void *b)
+{
+	const RigModelInfo *ma = (const RigModelInfo *)a;
+	const RigModelInfo *mb = (const RigModelInfo *)b;
+	/* Lägg IC-7300, rigctld och flrig högst upp som snabbval */
+	int pa = (ma->model_id == RIG_MODEL_DEFAULT_IC7300) ? 0 :
+		 (ma->model_id == RIG_MODEL_ID_NETRIGCTL) ? 1 :
+		 (ma->model_id == RIG_MODEL_ID_FLRIG) ? 2 : 3;
+	int pb = (mb->model_id == RIG_MODEL_DEFAULT_IC7300) ? 0 :
+		 (mb->model_id == RIG_MODEL_ID_NETRIGCTL) ? 1 :
+		 (mb->model_id == RIG_MODEL_ID_FLRIG) ? 2 : 3;
+	if (pa != pb) return pa - pb;
+	int c = strcasecmp(ma->mfg_name, mb->mfg_name);
+	if (c != 0) return c;
+	return strcasecmp(ma->model_name, mb->model_name);
+}
+#endif
+
+int rig_cat_list_models(RigModelInfo **out_list, int *out_count)
+{
+	if (!out_list || !out_count) return -1;
+	*out_list = NULL;
+	*out_count = 0;
+
+#ifdef HAVE_HAMLIB
+	if (!g_hl.loaded || !g_hl.rig_load_all_backends || !g_hl.rig_list_foreach) {
+		return -1;
+	}
+	if (!g_hl.backends_loaded) {
+		g_hl.rig_load_all_backends();
+		g_hl.backends_loaded = 1;
+	}
+	ModelCollector mc = { NULL, 0, 0 };
+	g_hl.rig_list_foreach(collect_model_cb, &mc);
+	if (mc.count > 1) {
+		qsort(mc.items, (size_t)mc.count, sizeof(RigModelInfo), cmp_rig_models);
+	}
+	*out_list = mc.items;
+	*out_count = mc.count;
+	return 0;
+#else
+	return -1;
+#endif
+}
+
+void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz)
+{
+	if (!out_buf || out_sz == 0) return;
+	if (model_id == RIG_MODEL_DEFAULT_IC7300) {
+		copy_str(out_buf, out_sz, "Icom IC-7300");
+		return;
+	}
+	if (model_id == RIG_MODEL_ID_NETRIGCTL) {
+		copy_str(out_buf, out_sz, "Hamlib rigctld (TCP)");
+		return;
+	}
+	if (model_id == RIG_MODEL_ID_FLRIG) {
+		copy_str(out_buf, out_sz, "flrig (TCP)");
+		return;
+	}
+	if (model_id == RIG_MODEL_ID_DUMMY) {
+		copy_str(out_buf, out_sz, "Hamlib Dummy");
+		return;
+	}
+
+	RigModelInfo *list = NULL;
+	int count = 0;
+	if (rig_cat_list_models(&list, &count) == 0 && list != NULL) {
+		for (int i = 0; i < count; ++i) {
+			if (list[i].model_id == model_id) {
+				snprintf(out_buf, out_sz, "%s %s", list[i].mfg_name, list[i].model_name);
+				free(list);
+				return;
+			}
+		}
+		free(list);
+	}
+	snprintf(out_buf, out_sz, "Modell #%d", model_id);
+}
+
+#ifdef HAVE_HAMLIB
+static void apply_conf_str(RIG *rig, const char *key, const char *val)
+{
+	if (!rig || !key || !val || val[0] == '\0') return;
+	hamlib_token_t tok = g_hl.rig_token_lookup(rig, key);
+	if (tok != RIG_CONF_END) {
+		g_hl.rig_set_conf(rig, tok, val);
+	}
+}
+
+static void apply_extra_conf(RIG *rig, const char *extra)
+{
+	if (!rig || !extra || extra[0] == '\0') return;
+	char copy[128];
+	copy_str(copy, sizeof(copy), extra);
+	char *saveptr = NULL;
+	char *tok = strtok_r(copy, ",", &saveptr);
+	while (tok) {
+		char *eq = strchr(tok, '=');
+		if (eq) {
+			*eq = '\0';
+			char *k = tok;
+			char *v = eq + 1;
+			trim_str(k);
+			trim_str(v);
+			if (k[0] != '\0' && v[0] != '\0') {
+				apply_conf_str(rig, k, v);
+			}
+		}
+		tok = strtok_r(NULL, ",", &saveptr);
+	}
+}
+
+static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err_sz, int *perm_denied_out)
+{
+	if (perm_denied_out) *perm_denied_out = 0;
+	if (!g_hl.loaded || !cfg) {
+		copy_str(err_buf, err_sz, "Hamlib saknas");
+		return NULL;
+	}
+
+	int eff_model = cfg->model_id;
+	if (cfg->conn_type == RIG_CONN_TYPE_RIGCTLD) {
+		eff_model = RIG_MODEL_ID_NETRIGCTL;
+	} else if (cfg->conn_type == RIG_CONN_TYPE_FLRIG) {
+		eff_model = RIG_MODEL_ID_FLRIG;
+	}
+	if (eff_model <= 0) eff_model = RIG_MODEL_DEFAULT_IC7300;
+
+	/* Kontrollera skriv/läsrättighet i förväg för tydligt dialout-felmeddelande */
+	if (cfg->conn_type == RIG_CONN_TYPE_SERIAL && cfg->port[0] == '/' &&
+	    eff_model != RIG_MODEL_ID_DUMMY) {
+		if (access(cfg->port, F_OK) == 0 && access(cfg->port, R_OK | W_OK) != 0 && errno == EACCES) {
+			if (perm_denied_out) *perm_denied_out = 1;
+			const char *usr = getenv("USER");
+			snprintf(err_buf, err_sz, "Åtkomst nekad (%.32s). Kör: sudo usermod -aG dialout %.24s && newgrp dialout",
+				 cfg->port, (usr && usr[0]) ? usr : "USERNAME");
+			return NULL;
+		}
+	}
+
+	RIG *rig = g_hl.rig_init((rig_model_t)eff_model);
+	if (!rig) {
+		snprintf(err_buf, err_sz, "rig_init misslyckades för modell %d", eff_model);
+		return NULL;
+	}
+
+	if (cfg->port[0] != '\0' && eff_model != RIG_MODEL_ID_DUMMY) {
+		apply_conf_str(rig, "rig_pathname", cfg->port);
+	}
+
+	char num_buf[32];
+	int tmo = (cfg->timeout_ms > 0) ? cfg->timeout_ms : 500;
+	snprintf(num_buf, sizeof(num_buf), "%d", tmo);
+	apply_conf_str(rig, "timeout", num_buf);
+	apply_conf_str(rig, "retry", "1");
+	/* Stäng av Hamlib-cache så bortkopplad USB-kabel märks direkt */
+	apply_conf_str(rig, "cache_timeout", "0");
+
+	if (cfg->conn_type == RIG_CONN_TYPE_SERIAL && eff_model != RIG_MODEL_ID_DUMMY) {
+		if (cfg->baud_rate > 0) {
+			snprintf(num_buf, sizeof(num_buf), "%d", cfg->baud_rate);
+			apply_conf_str(rig, "serial_speed", num_buf);
+		}
+		if (cfg->data_bits == 7 || cfg->data_bits == 8) {
+			snprintf(num_buf, sizeof(num_buf), "%d", cfg->data_bits);
+			apply_conf_str(rig, "data_bits", num_buf);
+		}
+		if (cfg->stop_bits == 1 || cfg->stop_bits == 2) {
+			snprintf(num_buf, sizeof(num_buf), "%d", cfg->stop_bits);
+			apply_conf_str(rig, "stop_bits", num_buf);
+		}
+		if (cfg->parity == RIG_CFG_PARITY_NONE) apply_conf_str(rig, "serial_parity", "None");
+		else if (cfg->parity == RIG_CFG_PARITY_EVEN) apply_conf_str(rig, "serial_parity", "Even");
+		else if (cfg->parity == RIG_CFG_PARITY_ODD) apply_conf_str(rig, "serial_parity", "Odd");
+
+		if (cfg->handshake == RIG_CFG_HS_NONE) apply_conf_str(rig, "serial_handshake", "None");
+		else if (cfg->handshake == RIG_CFG_HS_HARDWARE) apply_conf_str(rig, "serial_handshake", "Hardware");
+		else if (cfg->handshake == RIG_CFG_HS_XONXOFF) apply_conf_str(rig, "serial_handshake", "XONXOFF");
+
+		if (cfg->dtr_state == RIG_LINE_OFF) apply_conf_str(rig, "dtr_state", "OFF");
+		else if (cfg->dtr_state == RIG_LINE_ON) apply_conf_str(rig, "dtr_state", "ON");
+
+		if (cfg->handshake != RIG_CFG_HS_HARDWARE) {
+			if (cfg->rts_state == RIG_LINE_OFF) apply_conf_str(rig, "rts_state", "OFF");
+			else if (cfg->rts_state == RIG_LINE_ON) apply_conf_str(rig, "rts_state", "ON");
+		}
+
+		if (cfg->civ_addr[0] != '\0') {
+			/* Icom CI-V-adresser anges alltid i hex (t.ex. "94", "94h", "0x94", "A4") */
+			const char *p = cfg->civ_addr;
+			while (*p == ' ' || *p == '\t') p++;
+			if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+			char hexbuf[16];
+			size_t hi = 0;
+			while (*p != '\0' && hi + 1 < sizeof(hexbuf)) {
+				if (*p == 'h' || *p == 'H' || *p == ' ' || *p == '\t') break;
+				hexbuf[hi++] = *p++;
+			}
+			hexbuf[hi] = '\0';
+			char *endp = NULL;
+			unsigned long addr = strtoul(hexbuf, &endp, 16);
+			if (endp != hexbuf && addr > 0 && addr <= 0xFF) {
+				char civ_norm[16];
+				snprintf(civ_norm, sizeof(civ_norm), "0x%02lX", addr);
+				apply_conf_str(rig, "civaddr", civ_norm);
+			} else {
+				apply_conf_str(rig, "civaddr", cfg->civ_addr);
+			}
+		}
+	}
+
+	apply_extra_conf(rig, cfg->extra_conf);
+
+	int rc = g_hl.rig_open(rig);
+	if (rc != RIG_OK) {
+		const char *hl_err = g_hl.rigerror ? g_hl.rigerror(rc) : "rig_open fel";
+		if (rc == -RIG_EIO && errno == EACCES) {
+			if (perm_denied_out) *perm_denied_out = 1;
+		}
+		snprintf(err_buf, err_sz, "Kunde inte öppna radio (%.40s): %.56s",
+			 cfg->port[0] ? cfg->port : "-", hl_err);
+		trim_newline(err_buf);
+		g_hl.rig_cleanup(rig);
+		return NULL;
+	}
+
+	return rig;
+}
+
+static long long now_ms(void)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (long long)tv.tv_sec * 1000LL + (long long)(tv.tv_usec / 1000);
+}
+
+/**
+ * @brief Hitar motsvarande stabil /dev/serial/by-id/-länk för en öppen serieport
+ * (t.ex. /dev/ttyUSB0) så att återanslutning fungerar även om Linux tilldelar /dev/ttyUSB1.
+ */
+static void find_by_id_for_port(const char *port, char *out, size_t out_sz)
+{
+	if (!port || port[0] != '/' || !out || out_sz == 0) return;
+	if (strncmp(port, "/dev/serial/by-id/", 18) == 0) {
+		copy_str(out, out_sz, port);
+		return;
+	}
+	struct stat target_st;
+	if (stat(port, &target_st) != 0) return;
+
+	DIR *d = opendir("/dev/serial/by-id");
+	if (!d) return;
+	struct dirent *de;
+	while ((de = readdir(d)) != NULL) {
+		if (de->d_name[0] == '.') continue;
+		char cand[128];
+		snprintf(cand, sizeof(cand), "/dev/serial/by-id/%.100s", de->d_name);
+		struct stat cst;
+		if (stat(cand, &cst) == 0 && cst.st_rdev == target_st.st_rdev) {
+			copy_str(out, out_sz, cand);
+			break;
+		}
+	}
+	closedir(d);
+}
+
+static void *rig_cat_thread_fn(void *arg)
+{
+	(void)arg;
+	RIG *rig = NULL;
+	RigConfig local_cfg;
+	int consec_errors = 0;
+	long long suppress_poll_until_ms = 0;
+	long long last_khz = -1;
+	char last_raw_mode[16] = "";
+	char active_port[128] = "";
+	char fallback_by_id[128] = "";
+	dev_t active_rdev = 0;
+	int have_active_rdev = 0;
+	int logged_port_missing = 0;
+
+	while (1) {
+		int do_cmd = 0;
+		double cmd_freq = 0.0;
+		char cmd_mode[16] = "";
+		int need_reconf = 0;
+
+		pthread_mutex_lock(&g_rig_mutex);
+		if (!g_rig_running) {
+			pthread_mutex_unlock(&g_rig_mutex);
+			break;
+		}
+		if (g_rig_reconfigure) {
+			local_cfg = g_rig_cfg;
+			g_rig_reconfigure = 0;
+			need_reconf = 1;
+		}
+		if (g_cmd_pending) {
+			do_cmd = 1;
+			cmd_freq = g_cmd_freq_hz;
+			copy_str(cmd_mode, sizeof(cmd_mode), g_cmd_mode);
+			g_cmd_pending = 0;
+		}
+		pthread_mutex_unlock(&g_rig_mutex);
+
+		int eff_m = (local_cfg.conn_type == RIG_CONN_TYPE_RIGCTLD) ? RIG_MODEL_ID_NETRIGCTL :
+			    (local_cfg.conn_type == RIG_CONN_TYPE_FLRIG) ? RIG_MODEL_ID_FLRIG :
+			    local_cfg.model_id;
+		int is_serial_dev = (local_cfg.conn_type == RIG_CONN_TYPE_SERIAL &&
+				     local_cfg.port[0] == '/' &&
+				     eff_m != RIG_MODEL_ID_DUMMY);
+
+		if (need_reconf) {
+			if (rig) {
+				g_hl.rig_close(rig);
+				g_hl.rig_cleanup(rig);
+				rig = NULL;
+				debug_log(RIG_DIR_INFO, "Stängde tidigare radioanslutning");
+			}
+			consec_errors = 0;
+			last_khz = -1;
+			last_raw_mode[0] = '\0';
+			active_port[0] = '\0';
+			fallback_by_id[0] = '\0';
+			active_rdev = 0;
+			have_active_rdev = 0;
+			logged_port_missing = 0;
+
+			if (!local_cfg.enabled || !g_hl.loaded) {
+				pthread_mutex_lock(&g_rig_mutex);
+				g_rig_snap.state = RIG_CONN_DISABLED;
+				g_rig_snap.seq++;
+				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+					 g_hl.loaded ? "Avstängd" : "Hamlib saknas");
+				pthread_mutex_unlock(&g_rig_mutex);
+			}
+		}
+
+		/* Kontrollera omedelbart om USB/serieporten dragits ur så fd:n släpps direkt */
+		if (rig != NULL && is_serial_dev && active_port[0] == '/') {
+			struct stat st_cur;
+			if (stat(active_port, &st_cur) != 0 ||
+			    (have_active_rdev && st_cur.st_rdev != active_rdev)) {
+				debug_log(RIG_DIR_ERROR, "USB/serieport (%s) bortkopplad – stänger och väntar på återanslutning...",
+					  active_port);
+				g_hl.rig_close(rig);
+				g_hl.rig_cleanup(rig);
+				rig = NULL;
+				consec_errors = 0;
+				have_active_rdev = 0;
+				logged_port_missing = 1;
+				pthread_mutex_lock(&g_rig_mutex);
+				g_rig_snap.state = RIG_CONN_ERROR;
+				g_rig_snap.seq++;
+				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+					 "USB bortkopplad – väntar på radio...");
+				pthread_mutex_unlock(&g_rig_mutex);
+			}
+		}
+
+		/* Öppna anslutning om aktiverad men inte öppen */
+		if (local_cfg.enabled && g_hl.loaded && rig == NULL) {
+			const char *try_port = local_cfg.port;
+			int port_ready = 1;
+
+			if (is_serial_dev) {
+				if (access(local_cfg.port, F_OK) == 0) {
+					try_port = local_cfg.port;
+				} else if (fallback_by_id[0] != '\0' && access(fallback_by_id, F_OK) == 0) {
+					try_port = fallback_by_id;
+				} else {
+					port_ready = 0;
+					if (!logged_port_missing) {
+						debug_log(RIG_DIR_ERROR, "Väntar på USB/serieport (%s)...",
+							  local_cfg.port);
+						logged_port_missing = 1;
+					}
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.state = RIG_CONN_ERROR;
+					g_rig_snap.perm_denied = 0;
+					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+						 "Väntar på USB/serieport...");
+					pthread_mutex_unlock(&g_rig_mutex);
+				}
+			}
+
+			if (port_ready) {
+				if (is_serial_dev && logged_port_missing) {
+					/* Ge udev och USB-UART-chippet ett ögonblick efter återanslutning */
+					usleep(300000);
+				}
+
+				char model_name[64];
+				rig_cat_lookup_model_name(eff_m, model_name, sizeof(model_name));
+
+				pthread_mutex_lock(&g_rig_mutex);
+				g_rig_snap.state = RIG_CONN_CONNECTING;
+				snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+					 "Ansluter till %s...", model_name);
+				pthread_mutex_unlock(&g_rig_mutex);
+
+				RigConfig open_cfg = local_cfg;
+				if (try_port && try_port[0] != '\0') {
+					copy_str(open_cfg.port, sizeof(open_cfg.port), try_port);
+				}
+
+				char err_buf[128] = "";
+				int perm_denied = 0;
+				rig = open_rig_from_config(&open_cfg, err_buf, sizeof(err_buf), &perm_denied);
+				if (rig) {
+					consec_errors = 0;
+					logged_port_missing = 0;
+					copy_str(active_port, sizeof(active_port), open_cfg.port);
+					have_active_rdev = 0;
+					if (is_serial_dev) {
+						struct stat st_open;
+						if (stat(active_port, &st_open) == 0) {
+							active_rdev = st_open.st_rdev;
+							have_active_rdev = 1;
+						}
+						find_by_id_for_port(active_port, fallback_by_id,
+								    sizeof(fallback_by_id));
+					}
+					debug_log(RIG_DIR_INFO, "Ansluten till %s (%s)", model_name,
+						  active_port[0] ? active_port : "dummy");
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.state = RIG_CONN_CONNECTED;
+					g_rig_snap.perm_denied = 0;
+					g_rig_snap.seq++;
+					snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+						 "Ansluten (%s)", model_name);
+					pthread_mutex_unlock(&g_rig_mutex);
+				} else {
+					debug_log(RIG_DIR_ERROR, "%s", err_buf);
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.state = RIG_CONN_ERROR;
+					g_rig_snap.perm_denied = perm_denied;
+					g_rig_snap.seq++;
+					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), err_buf);
+					pthread_mutex_unlock(&g_rig_mutex);
+				}
+			}
+		}
+
+		/* Utför eventuellt väntande QSY-kommando omedelbart */
+		if (do_cmd && rig != NULL) {
+			char prev_band[16] = "";
+			int band_changed_by_qsy = 0;
+			char new_band_buf[16] = "";
+
+			pthread_mutex_lock(&g_rig_mutex);
+			copy_str(prev_band, sizeof(prev_band), g_rig_snap.band);
+			pthread_mutex_unlock(&g_rig_mutex);
+
+			if (cmd_freq > 0.0) {
+				int rc = g_hl.rig_set_freq(rig, RIG_VFO_CURR, (freq_t)cmd_freq);
+				if (rc == RIG_OK) {
+					char fstr[32];
+					rig_cat_format_freq_mmmm_kkk(cmd_freq, fstr, sizeof(fstr));
+					debug_log(RIG_DIR_INFO, "QSY -> %s MHz (%.1f kHz)",
+						  fstr, cmd_freq / 1000.0);
+					suppress_poll_until_ms = now_ms() + 300;
+					last_khz = llround(cmd_freq / 1000.0);
+					const char *band = guess_band_from_mhz(cmd_freq / 1000000.0);
+					if (band && band[0] != '\0') {
+						copy_str(new_band_buf, sizeof(new_band_buf), band);
+						if (prev_band[0] != '\0' && strcmp(prev_band, new_band_buf) != 0) {
+							band_changed_by_qsy = 1;
+						}
+					}
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.freq_hz = cmd_freq;
+					copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
+					if (band) copy_str(g_rig_snap.band, sizeof(g_rig_snap.band), band);
+					g_rig_snap.seq++;
+					pthread_mutex_unlock(&g_rig_mutex);
+				} else {
+					debug_log(RIG_DIR_ERROR, "rig_set_freq fel: %s",
+						  g_hl.rigerror ? g_hl.rigerror(rc) : "fel");
+				}
+			}
+			if (cmd_mode[0] != '\0') {
+				if (band_changed_by_qsy) {
+					/* Låt radion ladda färdigt nya bandregistret innan mode (och DATA=OFF) sätts */
+					usleep(30000);
+				}
+				rmode_t rmode = g_hl.rig_parse_mode(cmd_mode);
+				if (rmode != RIG_MODE_NONE) {
+					int mrc = g_hl.rig_set_mode(rig, RIG_VFO_CURR, rmode, RIG_PASSBAND_NOCHANGE);
+					if (mrc != RIG_OK && strcasecmp(cmd_mode, "PKTUSB") == 0) {
+						/* Fallback för äldre radio utan PKTUSB */
+						rmode = g_hl.rig_parse_mode("USB");
+						mrc = g_hl.rig_set_mode(rig, RIG_VFO_CURR, rmode, RIG_PASSBAND_NOCHANGE);
+					}
+					if (mrc == RIG_OK) {
+						const char *mstr = g_hl.rig_strrmode(rmode);
+						if (mstr && mstr[0]) {
+							copy_str(last_raw_mode, sizeof(last_raw_mode), mstr);
+							pthread_mutex_lock(&g_rig_mutex);
+							copy_str(g_rig_snap.raw_mode, sizeof(g_rig_snap.raw_mode), mstr);
+							rig_cat_map_hamlib_mode_to_log(mstr, g_rig_snap.log_mode,
+										       local_cfg.sync_mode,
+										       g_rig_snap.log_mode,
+										       sizeof(g_rig_snap.log_mode));
+							g_rig_snap.seq++;
+							pthread_mutex_unlock(&g_rig_mutex);
+						}
+					} else {
+						debug_log(RIG_DIR_ERROR, "rig_set_mode(%s) fel: %s",
+							  cmd_mode, g_hl.rigerror ? g_hl.rigerror(mrc) : "fel");
+					}
+				}
+			}
+			if (band_changed_by_qsy && local_cfg.tune_on_band_change &&
+			    g_hl.rig_vfo_op != NULL) {
+				/* Kort paus så radion hinner slå om bandrelä och mode innan ATU startar */
+				usleep(150000);
+				int trc = g_hl.rig_vfo_op(rig, RIG_VFO_CURR, RIG_OP_TUNE);
+				if (trc == RIG_OK) {
+					debug_log(RIG_DIR_INFO, "ATU Tune startad vid bandbyte (%s -> %s)",
+						  prev_band, new_band_buf);
+					suppress_poll_until_ms = now_ms() + 1500;
+				} else {
+					debug_log(RIG_DIR_ERROR, "ATU Tune (RIG_OP_TUNE) fel: %s",
+						  g_hl.rigerror ? g_hl.rigerror(trc) : "fel");
+				}
+			}
+		}
+
+		/* Polla frekvens och mode om ansluten och ej i debounce-fönster */
+		if (rig != NULL && now_ms() >= suppress_poll_until_ms) {
+			freq_t freq = 0.0;
+			rmode_t rmode = RIG_MODE_NONE;
+			pbwidth_t width = 0;
+			int frc = g_hl.rig_get_freq(rig, RIG_VFO_CURR, &freq);
+			if (frc == RIG_OK && freq > 0.0) {
+				consec_errors = 0;
+				int mrc = g_hl.rig_get_mode(rig, RIG_VFO_CURR, &rmode, &width);
+				const char *mstr = (mrc == RIG_OK && rmode != RIG_MODE_NONE) ?
+						   g_hl.rig_strrmode(rmode) : NULL;
+
+				long long khz = llround((double)freq / 1000.0);
+				int changed = (khz != last_khz) ||
+					      (mstr && mstr[0] && strcmp(mstr, last_raw_mode) != 0);
+
+				char fstr[32];
+				rig_cat_format_freq_mmmm_kkk((double)freq, fstr, sizeof(fstr));
+				const char *band = guess_band_from_mhz((double)freq / 1000000.0);
+
+				pthread_mutex_lock(&g_rig_mutex);
+				g_rig_snap.freq_hz = (double)freq;
+				copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
+				if (band) copy_str(g_rig_snap.band, sizeof(g_rig_snap.band), band);
+				if (mstr && mstr[0]) {
+					copy_str(g_rig_snap.raw_mode, sizeof(g_rig_snap.raw_mode), mstr);
+					rig_cat_map_hamlib_mode_to_log(mstr, g_rig_snap.log_mode,
+								       local_cfg.sync_mode,
+								       g_rig_snap.log_mode,
+								       sizeof(g_rig_snap.log_mode));
+					g_rig_snap.passband_hz = (int)width;
+				}
+				if (changed) {
+					last_khz = khz;
+					if (mstr && mstr[0]) {
+						copy_str(last_raw_mode, sizeof(last_raw_mode), mstr);
+					}
+					g_rig_snap.seq++;
+				}
+				pthread_mutex_unlock(&g_rig_mutex);
+			} else {
+				/* Hårt I/O-fel (urdragen USB/död fd) kopplar ned omedelbart;
+				 * vanliga timeouts (t.ex. under TX/PTT) tolereras upp till 3 gånger. */
+				if (frc == -RIG_EIO || frc == -RIG_EINTERNAL) {
+					consec_errors = 4;
+				} else {
+					consec_errors++;
+				}
+				if (consec_errors >= 3) {
+					debug_log(RIG_DIR_ERROR, "Tappade kontakt med radion (%s) – återansluter...",
+						  g_hl.rigerror ? g_hl.rigerror(frc) : "timeout");
+					g_hl.rig_close(rig);
+					g_hl.rig_cleanup(rig);
+					rig = NULL;
+					consec_errors = 0;
+					have_active_rdev = 0;
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.state = RIG_CONN_ERROR;
+					g_rig_snap.seq++;
+					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
+						 "Tappade kontakt – återansluter...");
+					pthread_mutex_unlock(&g_rig_mutex);
+				}
+			}
+		}
+
+		/* Vänta poll_ms (eller 1000 ms vid reconnect), väck direkt vid QSY/reconf/stop */
+		int wait_ms = (rig != NULL) ? ((local_cfg.poll_ms >= 20) ? local_cfg.poll_ms : 250) :
+			      1000;
+		struct timespec ts;
+		clock_gettime(CLOCK_REALTIME, &ts);
+		ts.tv_sec += wait_ms / 1000;
+		ts.tv_nsec += (long)(wait_ms % 1000) * 1000000L;
+		if (ts.tv_nsec >= 1000000000L) {
+			ts.tv_sec += 1;
+			ts.tv_nsec -= 1000000000L;
+		}
+
+		pthread_mutex_lock(&g_rig_mutex);
+		if (g_rig_running && !g_rig_reconfigure && !g_cmd_pending) {
+			pthread_cond_timedwait(&g_rig_cond, &g_rig_mutex, &ts);
+		}
+		pthread_mutex_unlock(&g_rig_mutex);
+	}
+
+	if (rig) {
+		g_hl.rig_close(rig);
+		g_hl.rig_cleanup(rig);
+	}
+	return NULL;
+}
+#endif
+
+void rig_cat_init(void)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	rig_config_init_defaults(&g_rig_cfg);
+	memset(&g_rig_snap, 0, sizeof(g_rig_snap));
+	g_rig_snap.state = RIG_CONN_DISABLED;
+	pthread_mutex_unlock(&g_rig_mutex);
+
+#ifdef HAVE_HAMLIB
+	load_hamlib_runtime();
+	if (!g_hl.loaded) {
+		pthread_mutex_lock(&g_rig_mutex);
+		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+		pthread_mutex_unlock(&g_rig_mutex);
+	}
+#else
+	pthread_mutex_lock(&g_rig_mutex);
+	copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+	pthread_mutex_unlock(&g_rig_mutex);
+#endif
+}
+
+void rig_cat_start(const RigConfig *cfg)
+{
+	if (!cfg) return;
+#ifdef HAVE_HAMLIB
+	if (!g_hl.loaded) {
+		load_hamlib_runtime();
+	}
+	if (!g_hl.loaded) {
+		pthread_mutex_lock(&g_rig_mutex);
+		g_rig_cfg = *cfg;
+		g_rig_cfg.enabled = 0;
+		g_rig_snap.state = RIG_CONN_DISABLED;
+		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+		pthread_mutex_unlock(&g_rig_mutex);
+		return;
+	}
+
+	pthread_mutex_lock(&g_rig_mutex);
+	g_rig_cfg = *cfg;
+	g_rig_reconfigure = 1;
+	if (!g_rig_thread_started && cfg->enabled) {
+		g_rig_running = 1;
+		if (pthread_create(&g_rig_thread, NULL, rig_cat_thread_fn, NULL) == 0) {
+			g_rig_thread_started = 1;
+		} else {
+			g_rig_running = 0;
+		}
+	}
+	pthread_cond_signal(&g_rig_cond);
+	pthread_mutex_unlock(&g_rig_mutex);
+#else
+	(void)cfg;
+#endif
+}
+
+void rig_cat_stop(void)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	int was_started = g_rig_thread_started;
+	g_rig_running = 0;
+	g_rig_cfg.enabled = 0;
+	g_cmd_pending = 0;
+	pthread_cond_signal(&g_rig_cond);
+	pthread_mutex_unlock(&g_rig_mutex);
+
+	if (was_started) {
+		pthread_join(g_rig_thread, NULL);
+		pthread_mutex_lock(&g_rig_mutex);
+		g_rig_thread_started = 0;
+		g_rig_snap.state = RIG_CONN_DISABLED;
+		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Avstängd");
+		pthread_mutex_unlock(&g_rig_mutex);
+	}
+}
+
+void rig_cat_cleanup(void)
+{
+	rig_cat_stop();
+#ifdef HAVE_HAMLIB
+	if (g_hl.dl) {
+		dlclose(g_hl.dl);
+		memset(&g_hl, 0, sizeof(g_hl));
+	}
+#endif
+}
+
+int rig_cat_is_connected(void)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	int ok = (g_rig_snap.state == RIG_CONN_CONNECTED);
+	pthread_mutex_unlock(&g_rig_mutex);
+	return ok;
+}
+
+void rig_cat_get_snapshot(RigSnapshot *out)
+{
+	if (!out) return;
+	pthread_mutex_lock(&g_rig_mutex);
+	*out = g_rig_snap;
+	pthread_mutex_unlock(&g_rig_mutex);
+}
+
+int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode)
+{
+	if (freq_hz <= 0.0) return -1;
+	pthread_mutex_lock(&g_rig_mutex);
+	if (!g_rig_thread_started || g_rig_snap.state != RIG_CONN_CONNECTED) {
+		pthread_mutex_unlock(&g_rig_mutex);
+		return -1;
+	}
+	g_cmd_freq_hz = freq_hz;
+	if (preferred_rig_mode && preferred_rig_mode[0] != '\0') {
+		copy_str(g_cmd_mode, sizeof(g_cmd_mode), preferred_rig_mode);
+	} else {
+		g_cmd_mode[0] = '\0';
+	}
+	g_cmd_pending = 1;
+	pthread_cond_signal(&g_rig_cond);
+	pthread_mutex_unlock(&g_rig_mutex);
+	return 0;
+}
+
+void rig_cat_set_trace_enabled(int enabled)
+{
+	pthread_mutex_lock(&g_dbg_mutex);
+	g_trace_enabled = enabled ? 1 : 0;
+	pthread_mutex_unlock(&g_dbg_mutex);
+
+#ifdef HAVE_HAMLIB
+	if (g_hl.loaded && g_hl.rig_set_debug) {
+		g_hl.rig_set_debug(enabled ? RIG_DEBUG_TRACE : RIG_DEBUG_ERR);
+	}
+#endif
+}
+
+uint64_t rig_cat_get_debug_seq(void)
+{
+	pthread_mutex_lock(&g_dbg_mutex);
+	uint64_t s = g_dbg_seq;
+	pthread_mutex_unlock(&g_dbg_mutex);
+	return s;
+}
+
+int rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries)
+{
+	if (!out || max_entries <= 0) return 0;
+	pthread_mutex_lock(&g_dbg_mutex);
+	int take = (g_dbg_count < max_entries) ? g_dbg_count : max_entries;
+	int start = g_dbg_count - take;
+	for (int i = 0; i < take; ++i) {
+		int idx = (g_dbg_head + start + i) % RIG_DEBUG_RING_SIZE;
+		out[i] = g_dbg_ring[idx];
+	}
+	pthread_mutex_unlock(&g_dbg_mutex);
+	return take;
+}
+
+void rig_cat_clear_debug_entries(void)
+{
+	pthread_mutex_lock(&g_dbg_mutex);
+	g_dbg_head = 0;
+	g_dbg_count = 0;
+	g_parse_len = 0;
+	g_parse_expected = 0;
+	g_parse_dir = RIG_DIR_INFO;
+	g_dbg_seq++;
+	pthread_mutex_unlock(&g_dbg_mutex);
+}

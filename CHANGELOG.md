@@ -7,34 +7,21 @@ Formatet baseras på [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/) oc
 
 ## [1.2.0] - 2026-12-07
 
-### Tillagt
-- **Radiostyrning (CAT) via Hamlib**:
-  - Bakgrundstråd (`src/rig_cat.c`/`h`) med mjuk dynamisk laddning av `libhamlib.so.4` via `dlopen()` så att `ueilogg` alltid startar och fungerar även utan Hamlib (gråas då ut som `"Hamlib saknas"` i `F12`), medan `.deb`-paketet inkluderar `libhamlib4t64 | libhamlib4` i `Depends`.
-  - Realtidssynk Radio $\rightarrow$ Logg med strikt frekvensavrundning till `MMMM.KKK` (exakt 3 decimaler), valbara pollningsintervall ända ned till `20 ms (Realtid)` och `50 ms (Jättesnabb)` med dynamisk UI-uppdateringstakt, skydd mot överskrivning vid redigering av befintliga QSO samt omedelbar återställning efter redigering.
-  - Asynkron frekvens-QSY från DX-klustret (enkelklick eller `Enter`, exakt Hz till radion, lämnar trafiksättet orört), manuell QSY från QSO-formuläret med `Enter`/`Tab`/pilar eller bandväljare (aldrig vid redigering av befintligt QSO, sprider aldrig `USB-D`/`DATA` automatiskt vid band-/frekvensbyte), valfri automatisk antennavstämning (`ATU vid bandbyte` via `RIG_OP_TUNE`, default avstängt) samt exakt 0,1 kHz vid spottning (`Ctrl+S`).
-  - Kompletta trafiksättsregler: `LSB`, `USB`, `CW`, `AM`, `FM`, `RTTY`, digitala moder (`FT8`/`FT4` $\rightarrow$ `PKTUSB` med `USB`-fallback), `SSB` (`< 9 MHz` $\rightarrow$ `LSB`, `>= 9 MHz` $\rightarrow$ `USB`, **60 m** alltid `USB` som standard) samt `R-SSB` (omvänt sidband).
-  - Robust USB-hotplug och återanslutning: stänger av Hamlib-cachen (`cache_timeout=0`), övervakar serieportens enhetsnod (`stat`/`st_rdev`) och hårda I/O-fel för omedelbar nedkoppling vid urdragen USB-kabel samt återansluter automatiskt varje sekund med `/dev/serial/by-id/`-fallback (hittar tillbaka även om Linux byter `/dev/ttyUSB0` $\rightarrow$ `/dev/ttyUSB1`).
-  - Dedikerad helskärmssida för Radioinställningar (`src/rig_settings.c`/`h`, nås via `F12` $\rightarrow$ `F4` eller klick på `● CAT`) med sökbar modellväljare (`F3`), enhetsskanner (`F3` på `Enhet/Adress`), IC-7300 som förvald referensmodell (`3073`), hexadecimalt tolkad CI-V-adress (`94`, `94h`, `0x94`), `rigctld`/`flrig`-stöd, `dialout`/`newgrp dialout`-kontroll och flimmerfri live-debugruta (`>` skickat, `<` mottaget, `F5`/`F6`/`F7`).
-  - Radioindikator (`● CAT`) i översta statusraden med grön plupp när radion är ansluten och grå plupp när den inte är ansluten, anpassad för alla 16 färgteman + eget tema.
-  - Ny `F9`-hjälpflik `[8] Radio`, uppdaterade `configure`, `install_dependencies.sh`, `packaging/deb/control.in`, `packaging/install.sh`, `README.md`, `man/ueilogg.1`, `manual/manual.tex` samt 8 nya enhets- och `RIG_MODEL_DUMMY`-integrationstester (totalt 136 tester i `bin/testing`).
-- **Fullständig musstyrning (kan slås av/på i `F12`, default på)**:
-  - Klick på valfritt fält i QSO-inmatningen, `● CAT` i statusraden (öppnar Radioinställningar), `[TID FRYST]`/`[LIVE UTC]` (startar klockan live) samt samtliga funktionstangenter i bottenraden.
-  - **DX-Klustret**: Enkelklick väljer direkt spot och QSY:ar radion; klick på titelraden togglar bandfiltret; mushjul skrollar.
-  - **Tidigare QSO**: Enkelklick markerar rad, dubbelklick plockar upp QSO:t i formuläret för redigering, **högerklick** togglar mellan Ny (`✗`) och Hanterad (`✓`), mushjul bläddrar loggen.
-  - Enhetligt musstöd även i bandväljaren, inställningar (`F12`), Radioinställningar (`F4`) inkl. modellväljare/portskanner, hjälpdialog (`F9`) och fildialog.
-  - Ny inställning `Musstyrning` (`MOUSE_ENABLED=1|0` i `~/.ueilogg/station.conf`) samt 4 nya hitbox-/mus-enhetstester (totalt 140 tester i `bin/testing`).
-- Portabelt POSIX-installationsskript (`packaging/install.sh`) inkluderat i `make release` och `make tarball` med automatisk system-/XDG-/FHS-/BSD-detektering, `--uninstall` och `ldd`-kontroll.
-- Arkitektur- och specifikationsdokument ([PROJECT.md](PROJECT.md)) för radiostyrning (CAT) via Hamlib.
+### Hamlibsupport för rigstyrning
+- Kan nu pratat CAT/CI-V med alla radioapparater som HamLib stöder.
+- Nya funktioner, enter på klusterrad ställer in radion till rätt frekvens
+- Ändra frekvens, mode mm på radion så ställer logprogrammet in sig efter det
+- Byter du band kan du också slå på en ATU tuningsignal så radion automatiskt tunar
+- Ny inställningssida för att prata med radion där du kan fylla i det som behövs för att få kontakt.
 
-### Ändrat
-- **Omedelbar applicering på inställningssidorna**: Ändrade val och reglage i både huvudinställningarna (`F12`) och Radioinställningarna (`F12` $\rightarrow$ `F4`) appliceras och sparas nu omedelbart till `~/.ueilogg/station.conf` utan att vänta på `F2` eller `F12`.
-- Omformaterat samtliga `.c`- och `.h`-filer enligt Linux Kernel Coding Style (tabbindrag, K&R-klammerparenteser, `switch`/`case`-justering).
-- Höjt versionsnummer till `1.2.0` inför ny minor-utgåva.
+### Support för mus
+- Enkel mussupport, klicka på loggrader, inmatningsfält eller i klusterlistan
+- Klicka på spot i klustret och data förs över till inmatningsfältet
+- Dubbelklicka på loggrad så förs den över för redigering
+- Högerklicka på loggrad för att växla mellan Ny/Hanterad
 
-### Rättat
-- Isolerat `bin/testing` (`make check`) till en temporär `HOME`-katalog så att automatiserade tester aldrig kan röra eller skriva över användarens `~/.ueilogg/station.conf` eller databaser.
-- Bandbyte i bandväljaren (`run_band_dropdown`) fryser inte längre UTC-klockan och räknas inte som ett påbörjat QSO; eliminerade även flimmer ("flappande") i bandväljaren.
-- Föregående DX-klusterspots fält rensas nu rent när man klickar på nästa spot så länge man inte börjat skriva i formuläret.
+### Buggfixar
+- Som vanligt ett helt gäng med olika buggfixar
 
 ---
 

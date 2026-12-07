@@ -1,0 +1,159 @@
+/**
+ * @file rig_cat.h
+ * @brief Radiostyrning (CAT) via Hamlib (dynamiskt laddad via dlopen) med bakgrundstråd och live-debugruta.
+ */
+
+#ifndef RIG_CAT_H
+#define RIG_CAT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RIG_MODEL_DEFAULT_IC7300 3073
+#define RIG_MODEL_ID_DUMMY       1
+#define RIG_MODEL_ID_NETRIGCTL   2
+#define RIG_MODEL_ID_FLRIG       4
+
+#define RIG_DEBUG_RING_SIZE      256
+
+enum {
+	RIG_CONN_TYPE_SERIAL  = 0, /* USB / RS-232 direkt mot radio */
+	RIG_CONN_TYPE_RIGCTLD = 1, /* Hamlib rigctld över TCP (127.0.0.1:4532) */
+	RIG_CONN_TYPE_FLRIG   = 2  /* flrig över TCP (127.0.0.1:12345) */
+};
+
+enum {
+	RIG_CFG_PARITY_AUTO = 0,
+	RIG_CFG_PARITY_NONE = 1,
+	RIG_CFG_PARITY_EVEN = 2,
+	RIG_CFG_PARITY_ODD  = 3
+};
+
+enum {
+	RIG_CFG_HS_AUTO     = 0,
+	RIG_CFG_HS_NONE     = 1,
+	RIG_CFG_HS_HARDWARE = 2, /* RTS/CTS */
+	RIG_CFG_HS_XONXOFF  = 3
+};
+
+enum {
+	RIG_LINE_OFF   = 0, /* Säkert förval: nycklar ej PTT/CW */
+	RIG_LINE_ON    = 1, /* Drivspänning för äldre CI-V-interface */
+	RIG_LINE_UNSET = 2  /* Lämna orörd / modellstandard */
+};
+
+enum {
+	RIG_SYNC_MODE_OFF    = 0, /* Synka endast Frekvens & Band */
+	RIG_SYNC_MODE_SMART  = 1, /* Bevarar FT8/FT4 när radion står i PKTUSB/USB-D */
+	RIG_SYNC_MODE_DIRECT = 2  /* Skriv alltid över Mode direkt från radion */
+};
+
+typedef enum {
+	RIG_CONN_DISABLED = 0,
+	RIG_CONN_CONNECTING,
+	RIG_CONN_CONNECTED,
+	RIG_CONN_ERROR
+} RigConnState;
+
+typedef struct {
+	int  enabled;          /* 0 = Av, 1 = På */
+	int  conn_type;        /* RIG_CONN_TYPE_SERIAL / RIGCTLD / FLRIG */
+	int  model_id;         /* Hamlib rig_model_t (default 3073 = IC-7300) */
+	char port[128];        /* "/dev/serial/by-id/...", "/dev/ttyUSB0", "127.0.0.1:4532" */
+	int  baud_rate;        /* 0 = Modellstandard, annars 1200..115200 */
+	int  data_bits;        /* 0 = Modellstandard, 7 eller 8 */
+	int  stop_bits;        /* 0 = Modellstandard, 1 eller 2 */
+	int  parity;           /* RIG_PARITY_* */
+	int  handshake;        /* RIG_HANDSHAKE_* */
+	int  dtr_state;        /* RIG_LINE_* (default RIG_LINE_OFF) */
+	int  rts_state;        /* RIG_LINE_* (default RIG_LINE_OFF) */
+	char civ_addr[16];     /* Tom = modellstandard, t.ex. "0x94" */
+	int  poll_ms;          /* Pollintervall i ms (default 250) */
+	int  timeout_ms;       /* Kommando-timeout i ms (default 500) */
+	char extra_conf[128];  /* Avancerade nyckel=värde-par (som rigctl -C) */
+	int  sync_mode;        /* RIG_SYNC_MODE_* (default RIG_SYNC_MODE_SMART) */
+	int  qsy_on_spot;      /* 1 = styr radion vid Enter i DX-klustret */
+	int  spot_auto_mode;      /* 1 = sätt även mode när info finns i spotten (2 = inkl. bandplan) */
+	int  qsy_on_form_edit;    /* 1 = manuell inmatning av frekvens/band/mode styr radion */
+	int  tune_on_band_change; /* 1 = kör antennavstämning (RIG_OP_TUNE) vid QSY till nytt band (default 0) */
+} RigConfig;
+
+typedef struct {
+	RigConnState state;
+	double       freq_hz;          /* Aktuell frekvens i Hz (t.ex. 14195000.0) */
+	char         freq_mhz_str[32]; /* Avrundad MHz-sträng i formatet MMMM.KKK (exakt 3 decimaler) */
+	char         band[16];         /* Härlett band (t.ex. "20 m") */
+	char         raw_mode[16];     /* Hamlib-mode ("USB", "LSB", "CW", "PKTUSB", ...) */
+	char         log_mode[16];     /* Mappat logg-mode ("SSB", "CW", "DATA", ...) */
+	int          passband_hz;      /* Filterbredd i Hz */
+	int          perm_denied;      /* 1 om senaste felet var EACCES (dialout saknas) */
+	uint64_t     seq;              /* Ökar vid varje faktisk ändring från radion */
+	char         status_msg[128];  /* Läsbart tillstånd för UI/F12 */
+} RigSnapshot;
+
+typedef enum {
+	RIG_DIR_INFO  = 0, /* * Statushändelse (ansluten, kopplade ned, timeout) */
+	RIG_DIR_TX    = 1, /* > Skickat till radion */
+	RIG_DIR_RX    = 2, /* < Mottaget från radion */
+	RIG_DIR_ERROR = 3  /* ! Felmeddelande / NAK / EACCES */
+} RigDebugDir;
+
+typedef struct {
+	char        time_str[16]; /* HH:MM:SS.mmm */
+	RigDebugDir dir;          /* RIG_DIR_TX ('>'), RIG_DIR_RX ('<'), INFO ('*'), ERROR ('!') */
+	char        line[160];    /* Rå hex (CI-V) eller ASCII (CAT/rigctld) */
+} RigDebugEntry;
+
+typedef struct {
+	int  model_id;
+	char mfg_name[32];
+	char model_name[48];
+} RigModelInfo;
+
+/* Livscykel */
+void rig_config_init_defaults(RigConfig *cfg);
+void rig_cat_init(void);
+void rig_cat_start(const RigConfig *cfg);
+void rig_cat_stop(void);
+void rig_cat_cleanup(void);
+
+/* Status & läsning */
+int         rig_cat_has_hamlib(void);
+const char *rig_cat_hamlib_version(void);
+int         rig_cat_is_connected(void);
+void        rig_cat_get_snapshot(RigSnapshot *out);
+
+/* Styrning (icke-blockerande) */
+int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode);
+
+/* Debug-spårning för inställningssidans live-debugruta */
+void     rig_cat_set_trace_enabled(int enabled);
+uint64_t rig_cat_get_debug_seq(void);
+int      rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries);
+void     rig_cat_clear_debug_entries(void);
+void     rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, size_t len);
+void     rig_cat_debug_feed_hamlib_line(const char *line);
+
+/* Katalog & hjälpverktyg (testbara utan hårdvara) */
+int  rig_cat_list_models(RigModelInfo **out_list, int *out_count);
+void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz);
+int  rig_cat_user_in_dialout(void);
+void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz);
+void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
+				    int sync_mode_policy, char *out_mode, size_t out_sz);
+void rig_cat_map_log_mode_to_rig(const char *log_mode, double freq_mhz,
+				 char *out_rig_mode, size_t out_sz);
+int  rig_cat_infer_spot_rig_mode(double freq_mhz, const char *spot_comment,
+				 int allow_bandplan_fallback,
+				 char *out_rig_mode, size_t out_rig_sz,
+				 char *out_log_mode, size_t out_log_sz);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* RIG_CAT_H */
