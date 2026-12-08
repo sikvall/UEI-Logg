@@ -26,6 +26,13 @@ APPDIR = $(DESTDIR)$(DATAROOTDIR)/applications
 # Inkludera genererad GNU configure-konfiguration om ./configure har körts
 -include config.mk
 
+# Autodetektera Hamlib-headers om ./configure inte har körts (config.mk saknas)
+ifeq ($(wildcard config.mk),)
+ifneq ($(wildcard /usr/include/hamlib/rig.h /usr/local/include/hamlib/rig.h),)
+CFLAGS += -DHAVE_HAMLIB=1
+endif
+endif
+
 ifeq ($(BUILD_MANUAL),1)
 ALL_MANUAL = manual
 INSTALL_MANUAL_DEP = $(MANUAL_PDF)
@@ -49,13 +56,13 @@ BIN_TARBALL = dist/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH).tar.gz
 RELEASE_DIR = release-$(APP_VERSION)
 RELEASE_TARBALL = release-$(APP_VERSION).tar.gz
 
-SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/callbook.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c
+SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c
 OBJS = $(SRCS:.c=.o)
 HEADERS = $(wildcard src/*.h)
 
 TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
-TEST_DEPS = src/db.o src/tui.o src/logg.o src/settings.o src/callbook.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o
+TEST_DEPS = src/db.o src/tui.o src/logg.o src/settings.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o
 
 # Standardmål: Bygg huvudprogrammet, hjälpbinären, testbinären (och manualen om aktiverad)
 all: $(TARGET) $(TOOL_TARGET) $(TEST_TARGET) $(ALL_MANUAL)

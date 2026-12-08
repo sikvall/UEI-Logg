@@ -38,7 +38,6 @@
 void load_station_settings(const char *filename, StationSettings *st)
 {
 	memset(st, 0, sizeof(*st));
-	st->smcb_enabled = 0;
 	st->qrz_enabled = QRZ_MODE_OFF;
 	st->qrz_log_enabled = QRZ_LOG_OFF;
 	st->show_stats = 1;
@@ -108,8 +107,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 			       &st->custom_theme.status_ok,
 			       &st->custom_theme.status_warn);
 		} else if (strcasecmp(key, "SMCB") == 0) {
-			/* SM Callbook hålls avslaget tills vidare */
-			st->smcb_enabled = 0;
+			/* Bakåtkompatibilitet: ignorera äldre SMCB-nyckel i station.conf */
 		} else if (strcasecmp(key, "QRZ_USER") == 0) {
 			copy_str(st->qrz_username, sizeof(st->qrz_username), val);
 		} else if (strcasecmp(key, "QRZ_PASS") == 0) {
@@ -266,7 +264,6 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		st->custom_theme.topbar_fg,
 		st->custom_theme.status_ok,
 		st->custom_theme.status_warn);
-	fprintf(fp, "SMCB=%d\n", st->smcb_enabled ? 1 : 0);
 	fprintf(fp, "QRZ_USER=%s\n", st->qrz_username);
 	fprintf(fp, "QRZ_PASS=%s\n", st->qrz_password);
 	fprintf(fp, "QRZ_API_KEY=%s\n", st->qrz_api_key);
@@ -814,11 +811,6 @@ static void build_default_export_filename_with_ext(char *out, size_t out_sz,
 	strftime(dt_buf, sizeof(dt_buf), "%y%m%d_%H%M%S", &exp_tm);
 
 	snprintf(out, out_sz, "%s_%s%s.%s", clean_call, dt_buf, only_new ? "_nya" : "", ext);
-}
-
-void build_default_export_filename(char *out, size_t out_sz, const StationSettings *st, int only_new)
-{
-	build_default_export_filename_with_ext(out, out_sz, st, only_new, "adi");
 }
 
 void build_default_export_csv_filename(char *out, size_t out_sz, const StationSettings *st, int only_new)

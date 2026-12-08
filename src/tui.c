@@ -51,17 +51,6 @@ void set_custom_theme(const CustomTheme *ct)
 	}
 }
 
-void get_custom_theme(CustomTheme *ct)
-{
-	if (ct != NULL) {
-		if (!g_custom_theme_init) {
-			custom_theme_init_defaults(&g_custom_theme);
-			g_custom_theme_init = 1;
-		}
-		*ct = g_custom_theme;
-	}
-}
-
 /**
  * @brief Initierar curses-läget, konfigurerar tangentbord och definierar specialtangenter.
  */
@@ -145,17 +134,49 @@ static void reset_main_hitboxes(void)
 void tui_set_mouse_enabled(int enabled)
 {
 	if (enabled) {
-		mmask_t mask = BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED |
-			       BUTTON3_CLICKED | BUTTON3_PRESSED |
-			       BUTTON4_PRESSED;
+		/* Använd mouseinterval(0) + *_PRESSED så att ncurses aldrig buffrar,
+		 * fördröjer eller tappar klick vid smårörelser eller långsamma klick. */
+		mmask_t mask = BUTTON1_PRESSED | BUTTON3_PRESSED | BUTTON4_PRESSED;
 #ifdef BUTTON5_PRESSED
 		mask |= BUTTON5_PRESSED;
 #endif
 		mousemask(mask, NULL);
-		mouseinterval(160);
+		mouseinterval(0);
 	} else {
 		mousemask(0, NULL);
 	}
+}
+
+int64_t tui_now_ms(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+		return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000LL);
+	}
+	return (int64_t)time(NULL) * 1000LL;
+}
+
+void tui_reset_double_click(UiDoubleClickState *state)
+{
+	if (!state) return;
+	state->last_id = -1;
+	state->last_ms = 0;
+}
+
+int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms)
+{
+	if (!state || item_id < 0) return 0;
+	if (state->last_id == item_id &&
+	    state->last_ms > 0 &&
+	    now_ms >= state->last_ms &&
+	    (now_ms - state->last_ms) <= UI_DOUBLE_CLICK_MS) {
+		state->last_id = -1;
+		state->last_ms = 0;
+		return 1;
+	}
+	state->last_id = item_id;
+	state->last_ms = now_ms;
+	return 0;
 }
 
 const MainScreenHitboxes *tui_get_main_hitboxes(void)
@@ -1705,8 +1726,7 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 		for (int i = offset; i < spot_count && (cur_r + 1) < (top_y + h - 1); ++i) {
 			int is_sel = (is_focused && i == selected_pos);
 			int in_log = is_call_in_log(log_list, spots[i].call);
-			double age_sec = difftime(now, spots[i].received_at);
-			int is_new = (!in_log && age_sec >= 0.0 && age_sec <= 180.0);
+			int is_new = dxcluster_spot_is_new(&spots[i], in_log, now);
 
 			int call_pair = CP_LOG_ROW;
 			int call_attr = A_BOLD;
@@ -1719,25 +1739,25 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 				call_attr = A_BOLD;
 				freq_pair = CP_LOG_SELECTED;
 				freq_attr = 0;
-				if (in_log) {
+				if (in_log && !is_new) {
 					call_attr |= A_DIM;
 					freq_attr |= A_DIM;
 				}
 			} else {
-				/* Omarkerad rad: tre tydliga nivåer (ny <3 min, normal >=3 min, redan körd) */
-				if (in_log) {
-					/* Stationer som redan finns i loggen tonas ned (grå/dim) */
-					call_pair = CP_FIELD_INACTIVE;
-					call_attr = A_DIM;
-					freq_pair = CP_FIELD_INACTIVE;
-					freq_attr = A_DIM;
-				} else if (is_new) {
-					/* Nya stationer (< 3 min i listan): kritvit i UEI-tema, annars ljus highlight */
+				/* Omarkerad rad: tre tydliga nivåer (ny/respottad <3 min, redan körd, normal >=3 min) */
+				if (is_new) {
+					/* Nya eller på nytt spottade stationer (< 3 min): kritvit i UEI-tema, annars ljus highlight */
 					int new_pair = (s_active_theme == 0) ? CP_TITLE : CP_SW_WARN;
 					call_pair = new_pair;
 					call_attr = A_BOLD;
 					freq_pair = new_pair;
 					freq_attr = A_BOLD;
+				} else if (in_log) {
+					/* Stationer som redan finns i loggen tonas ned (grå/dim) */
+					call_pair = CP_FIELD_INACTIVE;
+					call_attr = A_DIM;
+					freq_pair = CP_FIELD_INACTIVE;
+					freq_attr = A_DIM;
 				} else {
 					/* Stationer äldre än 3 minuter får normal (ej fet) färg */
 					call_pair = CP_LOG_ROW;
@@ -1786,15 +1806,28 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
  * @brief Ritar hela programmets huvudfönster inklusive inmatningssektion, loggtabell,
  * rymdvädersruta (vid LINES >= 25), statusrad och F-tangentrad.
  */
-void draw_main_screen(const StationSettings *st, const QSO *qso,
-		      FocusMode focus_mode, int active_field, int band_selecting,
-		      int field_cursor_pos, int time_frozen, int editing_index,
-		      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
-		      const char *search_filter, const char *status_msg,
-		      const char *qrb_str, const char *quj_str,
-		      int selected_cluster_pos, int *cluster_scroll_offset,
-		      int *cur_y, int *cur_x)
+void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 {
+	if (!view || !view->qso) return;
+
+	const StationSettings *st = view->st;
+	const QSO *qso = view->qso;
+	FocusMode focus_mode = view->focus_mode;
+	int active_field = view->active_field;
+	int band_selecting = view->band_selecting;
+	int field_cursor_pos = view->field_cursor_pos;
+	int time_frozen = view->time_frozen;
+	int editing_index = view->editing_index;
+	QSOList *log_list = view->log_list;
+	int selected_log_pos = view->selected_log_pos;
+	int *log_scroll_offset = view->log_scroll_offset;
+	const char *search_filter = view->search_filter;
+	const char *status_msg = view->status_msg;
+	const char *qrb_str = view->qrb_str;
+	const char *quj_str = view->quj_str;
+	int selected_cluster_pos = view->selected_cluster_pos;
+	int *cluster_scroll_offset = view->cluster_scroll_offset;
+
 	erase();
 	reset_main_hitboxes();
 
@@ -2401,12 +2434,26 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 
 		if (need_full_redraw) {
 			int cur_y = 0, cur_x = 0;
-			draw_main_screen(st, qso, focus_mode, active_field, 1,
-					 field_cursor_pos, *time_frozen, editing_index,
-					 log_list, selected_log_pos, log_scroll_offset,
-					 search_filter, status_msg, qrb_str, quj_str,
-					 0, NULL,
-					 &cur_y, &cur_x);
+			MainScreenView mv = {
+				.st = st,
+				.qso = qso,
+				.focus_mode = focus_mode,
+				.active_field = active_field,
+				.band_selecting = 1,
+				.field_cursor_pos = field_cursor_pos,
+				.time_frozen = *time_frozen,
+				.editing_index = editing_index,
+				.log_list = log_list,
+				.selected_log_pos = selected_log_pos,
+				.log_scroll_offset = log_scroll_offset,
+				.search_filter = search_filter,
+				.status_msg = status_msg,
+				.qrb_str = qrb_str,
+				.quj_str = quj_str,
+				.selected_cluster_pos = 0,
+				.cluster_scroll_offset = NULL
+			};
+			draw_main_screen(&mv, &cur_y, &cur_x);
 			need_full_redraw = 0;
 			need_popup_redraw = 1;
 		}
@@ -2642,7 +2689,7 @@ int step_field_vertical(int current_field, int dir, int pref_col)
  * Fyller i senast använda frekvens, band, mode och sätter klockan i live-läge.
  */
 void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *active_field,
-		    int *field_cursor_pos, int *editing_index, char *last_smcb_call,
+		    int *field_cursor_pos, int *editing_index, char *last_lookup_call,
 		    char *current_qrb, char *current_quj)
 {
 	memset(qso, 0, sizeof(*qso));
@@ -2660,7 +2707,7 @@ void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *
 	*active_field = FLD_CALL;
 	*field_cursor_pos = 0;
 	*editing_index = -1;
-	if (last_smcb_call) last_smcb_call[0] = '\0';
+	if (last_lookup_call) last_lookup_call[0] = '\0';
 	if (current_qrb) copy_str(current_qrb, 32, "-");
 	if (current_quj) copy_str(current_quj, 32, "-");
 

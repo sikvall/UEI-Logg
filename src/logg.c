@@ -5,7 +5,6 @@
 
 #include "logg.h"
 #include "db.h"
-#include "callbook.h"
 #include "dxcc.h"
 #include "qrb.h"
 #include "qrz.h"
@@ -724,19 +723,18 @@ int is_call_in_log(const QSOList *log_list, const char *call_in)
 /**
  * @brief Utför automatisk uppslagning av namn och QTH för en anropssignal:
  * 1. Kontrollerar först tidigare loggrader.
- * 2. Om inte i loggen, kontrolleras SMCB-cachen.
- * 3. Om SMCB är aktiverat, startas asynkron bakgrundsslagning mot SM Callbook.
+ * 2. Om inte i loggen och QRZ Auto är aktivt, kontrolleras QRZ-cachen och annars startas bakgrundsuppslag.
  * @param qso Aktuellt QSO.
  * @param log_list Logglistan.
  * @param st Stationsinställningar.
- * @param last_smcb_call Senast efterfrågade signal (undviker dubbla anrop).
- * @param last_smcb_sz Storlek på last_smcb_call.
+ * @param last_lookup_call Senast efterfrågade signal (undviker dubbla anrop).
+ * @param last_lookup_sz Storlek på last_lookup_call.
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbuffert.
  */
 void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			       const StationSettings *st,
-			       char *last_smcb_call, size_t last_smcb_sz,
+			       char *last_lookup_call, size_t last_lookup_sz,
 			       char *status_msg, size_t status_sz)
 {
 	if (qso->call[0] == '\0') return;
@@ -766,77 +764,10 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 		return;
 	}
 
-	char base_call[32];
-	int is_swedish = extract_swedish_base_call(qso->call, base_call, sizeof(base_call));
-
-	/* 2. Svensk signal: prova SM Callbook först */
-	if (is_swedish && st->smcb_enabled) {
-		if (strcasecmp(base_call, last_smcb_call) == 0) return;
-		copy_str(last_smcb_call, last_smcb_sz, base_call);
-
-		int was_cached = 0;
-		char cached_name[64] = "", cached_qth[64] = "";
-		if (lookup_smcb_cache(base_call, cached_name, sizeof(cached_name), cached_qth, sizeof(cached_qth), &was_cached)) {
-			if (strcmp(cached_name, "-SK-") == 0) {
-				copy_str(qso->name, sizeof(qso->name), "-SK-");
-				qso->qth[0] = '\0';
-				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-				copy_str(status_msg, status_sz, "SMCB: SILENT KEY (-SK-)");
-				return;
-			}
-			if (cached_name[0] != '\0' && qso->name[0] == '\0') copy_str(qso->name, sizeof(qso->name), cached_name);
-			if (cached_qth[0] != '\0' && qso->qth[0] == '\0')  copy_str(qso->qth, sizeof(qso->qth), cached_qth);
-			snprintf(status_msg, status_sz, "SMCB: %s, %s", cached_name, cached_qth);
-			return;
-		}
-		if (was_cached) {
-			int is_blocked = is_smcb_blocked();
-			/* SMCB har ingen träff: prova QRZ.COM om Auto är aktiverat */
-			if (st->qrz_enabled == QRZ_MODE_AUTO && st->qrz_username[0] != '\0') {
-				int qrz_cached = 0;
-				char q_name[64] = "", q_qth[64] = "", q_grid[16] = "";
-				if (lookup_qrz_cache(qso->call, q_name, sizeof(q_name), q_qth, sizeof(q_qth), q_grid, sizeof(q_grid), &qrz_cached)) {
-					if (strcmp(q_name, "-SK-") == 0) {
-						copy_str(qso->name, sizeof(qso->name), "-SK-");
-						qso->qth[0] = '\0';
-						qso->gridsquare[0] = '\0';
-						copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-						copy_str(status_msg, status_sz, "QRZ: SILENT KEY (-SK-)");
-						return;
-					}
-					if (q_name[0] != '\0' && qso->name[0] == '\0') copy_str(qso->name, sizeof(qso->name), q_name);
-					if (q_qth[0] != '\0' && qso->qth[0] == '\0')  copy_str(qso->qth, sizeof(qso->qth), q_qth);
-					if (q_grid[0] != '\0' && qso->gridsquare[0] == '\0') copy_str(qso->gridsquare, sizeof(qso->gridsquare), q_grid);
-					snprintf(status_msg, status_sz, "QRZ: %s, %s", q_name, q_qth);
-					return;
-				}
-				if (!qrz_cached) {
-					start_qrz_background_lookup(st->qrz_username, st->qrz_password, qso->call);
-					if (is_blocked) {
-						snprintf(status_msg, status_sz, "SMCB blockerat -> QRZ: Slår upp %s...", qso->call);
-					} else {
-						snprintf(status_msg, status_sz, "SMCB: Ingen träff -> QRZ: Slår upp %s...", qso->call);
-					}
-					return;
-				}
-			}
-			if (is_blocked) {
-				snprintf(status_msg, status_sz, "SMCB: Blockerat av SSA webbläsarkontroll (använd QRZ.COM)");
-			} else {
-				snprintf(status_msg, status_sz, "SMCB: Ingen träff för %s", base_call);
-			}
-			return;
-		}
-
-		start_smcb_background_lookup(base_call);
-		snprintf(status_msg, status_sz, "SMCB: Slår upp %s...", base_call);
-		return;
-	}
-
-	/* 3. Icke-svensk signal (eller svensk om SMCB avstängt): slå upp i QRZ.COM om Auto är aktiverat */
+	/* 2. Slå upp i QRZ.COM om Auto är aktiverat */
 	if (st->qrz_enabled == QRZ_MODE_AUTO && st->qrz_username[0] != '\0') {
-		if (strcasecmp(qso->call, last_smcb_call) == 0) return;
-		copy_str(last_smcb_call, last_smcb_sz, qso->call);
+		if (strcasecmp(qso->call, last_lookup_call) == 0) return;
+		copy_str(last_lookup_call, last_lookup_sz, qso->call);
 
 		int qrz_cached = 0;
 		char q_name[64] = "", q_qth[64] = "", q_grid[16] = "";
@@ -893,8 +824,8 @@ void persist_qso_radio_settings(const QSO *qso, StationSettings *st)
  * @param leaving_field Fältet som användaren lämnade.
  * @param log_list Logglistan.
  * @param st Stationsinställningar.
- * @param last_smcb_call Buffer för senast uppslagna signal.
- * @param last_smcb_sz Storlek på last_smcb_call.
+ * @param last_lookup_call Buffer för senast uppslagna signal.
+ * @param last_lookup_sz Storlek på last_lookup_call.
  * @param status_msg Statusmeddelandebuffer.
  * @param status_sz Storlek på statusbuffert.
  * @param current_qrb Buffer för QRB-avståndet.
@@ -905,7 +836,7 @@ void persist_qso_radio_settings(const QSO *qso, StationSettings *st)
 void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 				   const QSOList *log_list,
 				   StationSettings *st,
-				   char *last_smcb_call, size_t last_smcb_sz,
+				   char *last_lookup_call, size_t last_lookup_sz,
 				   char *status_msg, size_t status_sz,
 				   char *current_qrb, size_t qrb_sz,
 				   char *current_quj, size_t quj_sz)
@@ -914,7 +845,7 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 		if (qso->call[0] != '\0') {
 			lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		}
-		maybe_lookup_call_details(qso, log_list, st, last_smcb_call, last_smcb_sz, status_msg, status_sz);
+		maybe_lookup_call_details(qso, log_list, st, last_lookup_call, last_lookup_sz, status_msg, status_sz);
 		compute_qrb_quj_str(st, qso, current_qrb, qrb_sz, current_quj, quj_sz);
 	}
 	if (leaving_field == FLD_QTH || leaving_field == FLD_GRID) {
@@ -966,38 +897,6 @@ void set_band_choice(QSO *qso, StationSettings *st, int idx)
 }
 
 /**
- * @brief Stegar bandvalet i listan (+1 eller -1) och sätter motsvarande standardfrekvens i MHz.
- * @param qso Aktuellt QSO.
- * @param st Stationsinställningar.
- * @param delta +1 för nästa band, -1 för föregående band.
- */
-void step_band_choice(QSO *qso, StationSettings *st, int delta)
-{
-	int idx = find_band_index(qso->band);
-	if (idx < 0) {
-		double f = parse_and_normalize_freq(qso->freq, NULL, 0);
-		idx = 5;
-		if (f > 0.0) {
-			int best = (delta > 0) ? 0 : (BAND_OPTION_COUNT - 1);
-			for (int i = 0; i < BAND_OPTION_COUNT; ++i) {
-				double bf = atof(BAND_DEFAULT_FREQ[i]);
-				if (delta > 0 && bf > f) {
-					best = i;
-					break;
-				}
-				if (delta < 0 && bf < f) {
-					best = i;
-				}
-			}
-			idx = best;
-		}
-	} else {
-		idx = (idx + delta + BAND_OPTION_COUNT) % BAND_OPTION_COUNT;
-	}
-	set_band_choice(qso, st, idx);
-}
-
-/**
  * @brief Loggar eller uppdaterar aktuellt QSO, sparar till ADIF-filen och återställer formuläret.
  * @param qso Aktuellt QSO.
  * @param time_frozen Flagga för om tiden är fryst.
@@ -1006,7 +905,7 @@ void step_band_choice(QSO *qso, StationSettings *st, int delta)
  * @param editing_index Index för redigerat QSO (-1 vid nytt).
  * @param st Stationsinställningar.
  * @param log_list Logglistan.
- * @param last_smcb_call Senast uppslagna anropssignal.
+ * @param last_lookup_call Senast uppslagna anropssignal.
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbuffert.
  * @param current_qrb Buffer för QRB-avstånd.
@@ -1015,7 +914,7 @@ void step_band_choice(QSO *qso, StationSettings *st, int delta)
 void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			  int *field_cursor_pos, int *editing_index,
 			  StationSettings *st, QSOList *log_list,
-			  char *last_smcb_call,
+			  char *last_lookup_call,
 			  char *status_msg, size_t status_sz,
 			  char *current_qrb, char *current_quj)
 {
@@ -1093,7 +992,7 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		}
 		if (ok) {
 			snprintf(status_msg, status_sz, "Uppdaterade QSO #%d med %s", idx + 1, qso->call);
-			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_smcb_call, current_qrb, current_quj);
+			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
 		} else {
 			copy_str(status_msg, status_sz, "Fel: Kunde inte spara ändring!");
 		}
@@ -1108,7 +1007,7 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			qso_list_push(log_list, qso);
 			snprintf(status_msg, status_sz, "Loggade %s (%s %s)",
 				 qso->call, qso->band, qso->mode);
-			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_smcb_call, current_qrb, current_quj);
+			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
 		} else {
 			copy_str(status_msg, status_sz, "Fel: Kunde inte spara till loggen!");
 		}

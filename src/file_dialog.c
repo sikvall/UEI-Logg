@@ -250,6 +250,8 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		copy_str(fname_buf, sizeof(fname_buf), "");
 	}
 	int fname_cursor_pos = utf8_display_width(fname_buf);
+	UiDoubleClickState list_dbl;
+	tui_reset_double_click(&list_dbl);
 
 	while (1) {
 		erase();
@@ -435,6 +437,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
 					if (is_save_mode && mev.y == top_y + 2 &&
 					    mev.x >= left_x && mev.x < left_x + dialog_w) {
+						tui_reset_double_click(&list_dbl);
 						focus_area = 0;
 						continue;
 					} else if (mev.y >= list_top_y && mev.y < list_top_y + list_height &&
@@ -443,18 +446,22 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 						if (idx >= 0 && (size_t)idx < count) {
 							focus_area = 1;
 							selected_pos = idx;
-							if (mev.bstate & BUTTON1_DOUBLE_CLICKED) {
+							if ((mev.bstate & BUTTON1_DOUBLE_CLICKED) ||
+							    tui_check_double_click(&list_dbl, idx, tui_now_ms())) {
 								ch = '\n';
 							} else {
 								continue;
 							}
 						} else {
+							tui_reset_double_click(&list_dbl);
 							continue;
 						}
 					} else if (mev.y < top_y || mev.y >= top_y + dialog_h ||
 						   mev.x < left_x || mev.x >= left_x + dialog_w) {
+						tui_reset_double_click(&list_dbl);
 						ch = 27;
 					} else {
+						tui_reset_double_click(&list_dbl);
 						continue;
 					}
 				} else {

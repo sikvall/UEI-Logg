@@ -28,13 +28,6 @@ void custom_theme_init_defaults(CustomTheme *ct);
 void custom_theme_init_preset(CustomTheme *ct, int preset);
 
 /**
- * @brief Hämtar det svenska visningsnamnet för en färg i paletten.
- * @param color_idx Färgindex (0..CUSTOM_PALETTE_SIZE-1).
- * @return Sträng med färgnamn.
- */
-const char *custom_theme_get_color_name(int color_idx);
-
-/**
  * @brief Applicerar färginställningarna i en CustomTheme på ncurses färgpar (CP_*).
  * @param ct Pekare till CustomTheme vars färger ska sättas.
  */

@@ -299,7 +299,7 @@ UEI-Logg stöder valfri databasfil via kommandoraden:
 
 ## Hjälpprogrammet dxcc
 
-Projektet inkluderar det fristående verktyget `dxcc` för hantering av `~/.ueilogg/dxcc.txt` (kopieras vid behov från [dxcc.txt](file:///home/anders/Documents/UEI-Logg/dxcc.txt)):
+Projektet inkluderar det fristående verktyget `dxcc` för hantering av `~/.ueilogg/dxcc.txt` (kopieras vid behov från [dxcc.txt](dxcc.txt)):
 
 ```bash
 # Visa hjälp och tillgängliga kommandon

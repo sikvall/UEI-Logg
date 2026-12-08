@@ -30,6 +30,7 @@ typedef struct {
 	char comment[64];      /**< Kommentar / mode / rapport */
 	char time_str[16];     /**< Tid i UTC (t.ex. "1205Z") */
 	time_t received_at;    /**< Tidsstämpel för mottagning */
+	int respotted;         /**< 1 om stationen spottats på nytt (av annan eller av mig själv) */
 } DxSpot;
 
 /**
@@ -75,11 +76,6 @@ void dxcluster_stop(void);
 int dxcluster_is_connected(void);
 
 /**
- * @brief Hämtar aktuell statussträng för gränssnittet.
- */
-void dxcluster_get_status(char *buf, size_t sz);
-
-/**
  * @brief Skickar en spot till klustret via telnet: "dx <freq_khz> <call> <comment>".
  * @param freq_khz Frekvens i kHz.
  * @param call Anropssignal.
@@ -110,6 +106,13 @@ int dxcluster_parse_line(const char *line, DxSpot *spot);
  * @brief Lägger till eller uppdaterar en spot direkt i listan (för tester och lokal spegling).
  */
 void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter, const char *comment, const char *time_str);
+
+/**
+ * @brief Avgör om en spot ska markeras som ny i klusterlistan (<= 3 min).
+ * En station som spottats på nytt (av någon, inklusive egen spottning)
+ * markeras alltid omedelbart som ny i 3 minuter även om den finns i loggen.
+ */
+int dxcluster_spot_is_new(const DxSpot *spot, int in_log, time_t now);
 
 /**
  * @brief Rensar alla sparade spots i minnet.

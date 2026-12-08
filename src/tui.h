@@ -78,9 +78,35 @@ void tui_cleanup(void);
 
 /**
  * @brief Aktiverar eller stänger av musstyrning (ncurses mousemask).
+ * Använder mouseinterval(0) så att klick levereras omedelbart utan fördröjning
+ * eller borttappade händelser i ncurses klick-syntetisering.
  * @param enabled 1 = på, 0 = av.
  */
 void tui_set_mouse_enabled(int enabled);
+
+#define UI_DOUBLE_CLICK_MS 400
+
+typedef struct {
+	int     last_id;
+	int64_t last_ms;
+} UiDoubleClickState;
+
+/**
+ * @brief Returnerar monotonisk tid i millisekunder för dubbelklicksdetektering.
+ */
+int64_t tui_now_ms(void);
+
+/**
+ * @brief Nollställer dubbelklickstillståndet (t.ex. när användaren klickar på annat område).
+ */
+void tui_reset_double_click(UiDoubleClickState *state);
+
+/**
+ * @brief Kontrollerar om ett vänsterklick på item_id utgör ett dubbelklick
+ * (två klick på samma element inom UI_DOUBLE_CLICK_MS).
+ * @return 1 vid dubbelklick, 0 vid enkelklick.
+ */
+int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms);
 
 #define UI_MAX_HIT_ROWS 128
 #define UI_MAX_FKEY_HITS 16
@@ -158,12 +184,6 @@ void apply_color_theme(int theme_idx);
  * @param ct Pekare till CustomTheme-struktur.
  */
 void set_custom_theme(const CustomTheme *ct);
-
-/**
- * @brief Hämtar den aktiva egna färgprofilen.
- * @param ct Pekare till CustomTheme-struktur som fylls i.
- */
-void get_custom_theme(CustomTheme *ct);
 
 /**
  * @brief Beräknar hur många rader i terminalen som är tillgängliga för loggtabellen.
@@ -317,35 +337,35 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 		      int selected_pos, int *scroll_offset);
 
 /**
- * @brief Ritar hela huvudskärmen (inmatningsformulär, rymdväder och loggtabell).
- * @param st Min stations inställningar.
- * @param qso Det aktiva QSO:t i formuläret.
- * @param focus_mode Aktivt fokus (inmatning eller logglista).
- * @param active_field Det för tillfället aktiva inmatningsfältet.
- * @param band_selecting 1 om bandval är aktivt.
- * @param field_cursor_pos Markörens position i aktivt fält.
- * @param time_frozen 1 om tiden är fryst för QSO:t.
- * @param editing_index Index för rad som redigeras (-1 vid nytt QSO).
- * @param log_list Logglistan.
- * @param selected_log_pos Vald rad i logglistan.
- * @param log_scroll_offset Rullningsposition i loggen.
- * @param search_filter Aktivt sökfilter.
- * @param status_msg Meddelande att visa i statuslisten.
- * @param qrb_str Beräknat avstånd.
- * @param quj_str Beräknad bäring.
- * @param selected_cluster_pos Vald rad i DX-klustret.
- * @param cluster_scroll_offset Rullningsposition i DX-klustret.
+ * @brief Samlad vy-beskrivning för huvudskärmens utritning (draw_main_screen).
+ */
+typedef struct {
+	const StationSettings *st;
+	const QSO             *qso;
+	FocusMode              focus_mode;
+	int                    active_field;
+	int                    band_selecting;
+	int                    field_cursor_pos;
+	int                    time_frozen;
+	int                    editing_index;
+	QSOList               *log_list;
+	int                    selected_log_pos;
+	int                   *log_scroll_offset;
+	const char            *search_filter;
+	const char            *status_msg;
+	const char            *qrb_str;
+	const char            *quj_str;
+	int                    selected_cluster_pos;
+	int                   *cluster_scroll_offset;
+} MainScreenView;
+
+/**
+ * @brief Ritar hela huvudskärmen (inmatningsformulär, rymdväder, kluster och loggtabell).
+ * @param view Pekare till MainScreenView med aktuellt UI-tillstånd.
  * @param cur_y Utdatapekare för terminalmarkörens rad.
  * @param cur_x Utdatapekare för terminalmarkörens kolumn.
  */
-void draw_main_screen(const StationSettings *st, const QSO *qso,
-		      FocusMode focus_mode, int active_field, int band_selecting,
-		      int field_cursor_pos, int time_frozen, int editing_index,
-		      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
-		      const char *search_filter, const char *status_msg,
-		      const char *qrb_str, const char *quj_str,
-		      int selected_cluster_pos, int *cluster_scroll_offset,
-		      int *cur_y, int *cur_x);
+void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x);
 
 /**
  * @brief Visar och hanterar en sökdialog i fönstrets nederkant för att filtrera loggrader (F3).
@@ -433,12 +453,12 @@ int step_field_vertical(int current_field, int dir, int pref_col);
  * @param active_field Pekare till aktivt fält (sätts till FLD_CALL).
  * @param field_cursor_pos Pekare till markörpositionen (sätts till 0).
  * @param editing_index Pekare till redigeringsindex (sätts till -1).
- * @param last_smcb_call Buffer för senast uppslagna signal.
+ * @param last_lookup_call Buffer för senast uppslagna signal.
  * @param current_qrb Buffer för QRB.
  * @param current_quj Buffer för QUJ.
  */
 void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *active_field,
-		    int *field_cursor_pos, int *editing_index, char *last_smcb_call,
+		    int *field_cursor_pos, int *editing_index, char *last_lookup_call,
 		    char *current_qrb, char *current_quj);
 
 #ifdef __cplusplus

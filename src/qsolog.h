@@ -208,7 +208,6 @@ typedef struct {
 	int  qrz_log_enabled;  /**< QRZ-direktloggningsläge: QRZ_LOG_OFF (0), QRZ_LOG_AUTO (1), QRZ_LOG_MANUAL (2) */
 	int  theme;            /**< Index för aktivt färgschema (0..THEME_COUNT-1) */
 	CustomTheme custom_theme; /**< Egen anpassad färgprofil */
-	int  smcb_enabled;     /**< 1 om automatisk SM Callbook-uppslagning är aktiv */
 	int  auto_rst_59;      /**< 1 om RST förifylls automatiskt med 59/599 vid nytt QSO */
 	int  filter_log;       /**< 1 om loggrader filtreras automatiskt efter inmatad signal */
 	int  show_stats;       /**< 1 om statistikrutan ovanför QSO-inmatningen ska visas (default 1) */

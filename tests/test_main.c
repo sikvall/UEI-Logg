@@ -580,12 +580,19 @@ static void run_settings_tests(void)
 	load_station_settings(tmp_conf, &loaded);
 	int notes_ok = (loaded.show_notes == 1);
 
-	/* Validera att SM Callbook hålls avslaget i inställningarna */
-	st.smcb_enabled = 1;
-	save_station_settings(tmp_conf, &st);
-	memset(&loaded, 0, sizeof(loaded));
-	load_station_settings(tmp_conf, &loaded);
-	int smcb_disabled_ok = (loaded.smcb_enabled == 0);
+	/* Validera att äldre SMCB=1-nyckel i station.conf ignoreras säkert utan att påverka övriga fält */
+	int smcb_legacy_ok = 0;
+	{
+		FILE *leg_fp = fopen(tmp_conf, "w");
+		if (leg_fp) {
+			fprintf(leg_fp, "CALL=SM5UEI\nSMCB=1\nQRZ_ENABLED=2\n");
+			fclose(leg_fp);
+			memset(&loaded, 0, sizeof(loaded));
+			load_station_settings(tmp_conf, &loaded);
+			smcb_legacy_ok = (strcmp(loaded.call, "SM5UEI") == 0) &&
+				(loaded.qrz_enabled == QRZ_MODE_MANUAL);
+		}
+	}
 
 	/* Validera Auto QRZ.COM inställningar: Av (0), Auto (1) och Manuell (2) */
 	st.qrz_enabled = QRZ_MODE_OFF;
@@ -631,7 +638,7 @@ static void run_settings_tests(void)
 
 	unlink(tmp_conf);
 	record_result(ok && notes_ok, "save_station_settings och load_station_settings bevarar alla stationsparametrar (inkl. show_notes för F6)", NULL);
-	record_result(smcb_disabled_ok, "SM Callbook hålls dolt och avslaget i inställningarna (smcb_enabled == 0)", NULL);
+	record_result(smcb_legacy_ok, "Äldre SMCB-nyckel i station.conf ignoreras bakåtkompatibelt", NULL);
 	record_result(qrz_off_ok && qrz_auto_ok && qrz_manual_ok,
 		      "Auto QRZ.COM inställning stöder Av (0), Auto (1) och Manuell (2)", NULL);
 
@@ -3023,6 +3030,37 @@ static void run_dxcluster_tests(void)
 		record_result(transfer_ok,
 			      "Enter på klusterspot överför anrop och frekvens samt sätter fokus på RST T", NULL);
 	}
+
+	/* 15. Respottad station (även redan i loggen) markeras omedelbart som ny i 3 min */
+	{
+		dxcluster_clear_spots();
+		dxcluster_add_spot_direct("SM5RES", 14074.0, "OH2XX", "CQ", "1200Z");
+
+		DxSpot list1[8];
+		int cnt1 = 0;
+		dxcluster_get_spots(list1, 8, NULL, &cnt1);
+		time_t now = time(NULL);
+
+		int first_ok = (cnt1 == 1) && (list1[0].respotted == 0) &&
+			(dxcluster_spot_is_new(&list1[0], 0, now) == 1) &&
+			(dxcluster_spot_is_new(&list1[0], 1, now) == 0);
+
+		/* Stationen spottas igen -> ska omedelbart markeras som ny (även om in_log == 1) */
+		dxcluster_add_spot_direct("SM5RES", 14075.5, "SM5UEI", "CQ DX", "1205Z");
+		DxSpot list2[8];
+		int cnt2 = 0;
+		dxcluster_get_spots(list2, 8, NULL, &cnt2);
+		now = time(NULL);
+
+		int respot_ok = (cnt2 == 1) && (list2[0].respotted == 1) &&
+			(fabs(list2[0].freq_khz - 14075.5) < 0.01) &&
+			(dxcluster_spot_is_new(&list2[0], 0, now) == 1) &&
+			(dxcluster_spot_is_new(&list2[0], 1, now) == 1) &&
+			(dxcluster_spot_is_new(&list2[0], 1, now + 181) == 0);
+
+		record_result(first_ok && respot_ok,
+			      "Respottad station i klustret markeras omedelbart som ny (även om den finns i loggen)", NULL);
+	}
 }
 
 /* ========================================================================= */
@@ -3365,6 +3403,23 @@ static void run_mouse_hitbox_tests(void)
 			(h_r1.kind == HIT_LOG_ROW && h_r1.index == 1) &&
 			(h_lb.kind == HIT_LOG_BOX);
 		record_result(ok, "tui_hit_test_main mappar både huvudrad och noteringsrad till rätt loggrad", NULL);
+	}
+
+	/* 5. Mjukvarubaserad dubbelklicksdetektering (mouseinterval(0)) */
+	{
+		UiDoubleClickState st_dbl;
+		tui_reset_double_click(&st_dbl);
+
+		int c1 = tui_check_double_click(&st_dbl, 3, 1000);       /* 1:a klicket på rad 3 -> 0 */
+		int c2 = tui_check_double_click(&st_dbl, 3, 1250);       /* 2:a klicket inom 400 ms -> 1 */
+		int c3 = tui_check_double_click(&st_dbl, 3, 1300);       /* 3:e klicket direkt efter -> 0 */
+		int c4 = tui_check_double_click(&st_dbl, 4, 1400);       /* Byte till rad 4 -> 0 */
+		int c5 = tui_check_double_click(&st_dbl, 4, 1900);       /* > 400 ms på rad 4 -> 0 */
+		tui_reset_double_click(&st_dbl);
+		int c6 = tui_check_double_click(&st_dbl, 4, 1950);       /* Efter reset -> 0 */
+
+		int ok = (c1 == 0) && (c2 == 1) && (c3 == 0) && (c4 == 0) && (c5 == 0) && (c6 == 0);
+		record_result(ok, "tui_check_double_click detekterar dubbelklick utan ncurses mouseinterval-fördröjning", NULL);
 	}
 }
 
