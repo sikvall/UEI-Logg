@@ -40,6 +40,14 @@ uppdatera den.
 
 2.4 **Utökad statistikvy**: Separat statistikskärm med band-/mode-matris (antal QSO och körda DXCC per band och trafiksätt).
 
+2.5 **Contest Mode (Tävlingsläge)**: Datadrivet tävlingsläge med en egen regelfil per tävling (`~/.ueilogg/contests/*.contest`), förenklad inmatningsruta/loggtabell, DUPE-kontroll, Auto-fill och Check Partial – se fullständig detaljplan i avsnitt 4 nedan.
+
+2.6 **Export i Cabrillo 3.0-format (`.cbr` / `.log`)**:
+    - Endast **Cabrillo 3.0** (`START-OF-LOG: 3.0`) behövs – standard hos alla tävlingsrobotar sedan 2007 (CQ WW, SAC, SSA, ARRL, IARU m.fl.).
+    - Öppnar en egen exportdialog som automatiskt förifylls från `station.conf` och aktiv tävling (`CALLSIGN`, `NAME`, `GRID-LOCATOR`, `ADDRESS-CITY`, `CONTEST`, `OPERATORS`, `CLAIMED-SCORE`, `CREATED-BY`).
+    - Användaren väljer/fyller i resterande Cabrillo-parametrar (`CATEGORY-OPERATOR`, `CATEGORY-BAND`, `CATEGORY-POWER`, `CATEGORY-MODE`, `CATEGORY-ASSISTED`, `CATEGORY-STATION`, `CATEGORY-TRANSMITTER`, samt valfritt `CLUB`, `EMAIL`, `SOAPBOX`).
+    - Valda värden sparas i `contest_meta` (så de finns kvar vid omexport) innan fildialogen öppnas och skriver ut den färdiga Cabrillo 3.0-filen.
+
 ## 3. Övriga förbättringar
 
 - **Ökad portabilitet (macOS, FreeBSD/OpenBSD/NetBSD, Alpine/musl & ARM64)**:
@@ -50,3 +58,207 @@ uppdatera den.
 - **Minnes- och sanitizertestning**: Lägg till ett byggmål (t.ex. `make sanitize`) med AddressSanitizer och UndefinedBehaviorSanitizer (`-fsanitize=address,undefined`) mot testsviten.
 - **Uppdatera PDF-manualen (`manual/manual.tex`)**: Komplettera manualen med nyheterna i v1.2.1–v1.2.2 (delvis statisk länkning, `F8`-bekräftelse med QRZ-radering samt backup-rotation och checksumma för `station.conf`).
 - **Miljövariabler (`NO_COLOR`)**: Respektera standarden `NO_COLOR` vid start genom att automatiskt välja monokromt tema om variabeln är satt.
+
+---
+
+## 4. Plan för Contest Mode (Tävlingsläge)
+
+*(Arbetsdokument inför beslut – inget är kodat ännu.)*
+
+### 4.1 Grundidé & avgränsning (v1)
+Ett snabbt, avskalat och datadrivet tävlingsläge som är knutet till respektive SQLite-databas (`.sq3`). När en tävlingsdatabas öppnas aktiveras Contest Mode automatiskt med rätt tävlingsprofil och löpnummer, medan den vanliga loggboken (`qsolog.sq3`) alltid förblir i normalläge.
+
+- **Ingår i v1**: En egen regelfil per tävling (`~/.ueilogg/contests/*.contest` inkl. AM-testen, CQ WW, NAC, SAC och SSA Portabeltest), utökad databasmodell, kompakt inmatningsruta (2 inmatningsrader + integrerad Check-remsa), förenklad 1-raders loggtabell, DUPE-kontroll, Auto-fill, Check Partial, snabbkorrigering med `Upp`-pil samt "Starta ny tävling"-guide.
+- **Avvaktar till v2**: Export till Cabrillo 3.0 och EDI (REG1TEST) samt ev. CW-nyckling (`cwdaemon`/Winkeyer). Vanlig ADIF 3.1.8-export med alla nya tävlingsfält fungerar direkt i v1.
+
+### 4.2 En egen regelfil per tävling (`~/.ueilogg/contests/*.contest`)
+Istället för en enda stor fil får **varje tävling sin egen självdokumenterande regelfil** i katalogen `~/.ueilogg/contests/`:
+- `am-testen.contest`
+- `cq-ww-ssb.contest`
+- `cq-ww-cw.contest`
+- `nac.contest`
+- `sac-ssb.contest`
+- `sac-cw.contest`
+- `ssa-portabel.contest`
+- `TEMPLATE.contest` *(kommenterad mall & fusklapp för egna tävlingar)*
+
+**Varför 1 fil per tävling i enkelt `NYCKEL=VÄRDE`-format?**
+- Samma bekanta syntax som `station.conf` (inga JSON/YAML-fällor, fritt med `#`-kommentarer).
+- Lätt att dela mellan radioamatörer – bara lägg en `.contest`-fil i `~/.ueilogg/contests/`.
+- Standardfiler kopieras från `contests/` (eller `/usr/share/ueilogg/contests/`) endast om filen saknas, så användarens egna ändringar skrivs aldrig över.
+
+**Exempel på komplett regelfil (`~/.ueilogg/contests/ssa-portabel.contest`)**:
+
+```ini
+# =========================================================
+# SSA Portabeltest (SMP)
+# Tid: 3:e hela helgen i maj & aug, söndag 07:00-11:00 UTC
+# Band: 80 m (CW 3525-3575, SSB 3600-3670)
+#       40 m (CW 7010-7040, SSB 7060-7130)
+# Effektklass (MY_EXCH):
+#   01 = >20 W, 02 = 5-20 W, 03 = 1-5 W, 04 = <1 W
+# =========================================================
+
+ID=SSA-PORTABEL
+NAME=SSA Portabeltest (SMP)
+BANDS=80m,40m
+MODES=CW,SSB
+DEFAULT_BAND=80m
+DEFAULT_MODE=SSB
+
+# Nyckelord: RST, NR, GRID/LOC, QTH, NAME, CQZ, ITUZ, EXCH, NOTE
+SENT=RST EXCH GRID
+RCVD=RST EXCH GRID
+MY_EXCH=02
+
+# Dubblettregel: BAND_MODE | BAND | ONCE
+DUPE=BAND_MODE
+
+# Multiplikator: NONE | DXCC_BAND | GRID4 | EXCH_BAND | CQZ_BAND
+MULT=NONE
+
+# Poängmodell: NONE | QSO_ONLY | QSO_X_MULT | AM_TEST | CQWW | NAC_KM_GRID4 | SAC_SCAND | SMP_10KM_PWR
+SCORE=SMP_10KM_PWR
+```
+
+**Färdiga standardfiler som ingår i projektet (`contests/`)**:
+
+| Filnamn | `DEFAULT_BAND` / `MODE` | `SENT` / `RCVD` | `DUPE` | `MULT` | `SCORE` |
+|---|---|---|---|---|---|
+| `am-testen.contest` | `80m` / `AM` | `RST NAME QTH` | `BAND` | `NONE` | `AM_TEST` *(1 p fast, 2 p `/P`, ×2 vid egen `/P`)* |
+| `cq-ww-ssb.contest` | `20m` / `SSB` | `RST CQZ` (`MY_EXCH=14`) | `BAND` | `DXCC_BAND+CQZ_BAND` | `CQWW` *(3 p annan kontinent, 1 p samma kontinent/annat land, 0 p eget land × DXCC+Zon/band)* |
+| `cq-ww-cw.contest` | `20m` / `CW` | `RST CQZ` (`MY_EXCH=14`) | `BAND` | `DXCC_BAND+CQZ_BAND` | `CQWW` *(3 p annan kontinent, 1 p samma kontinent/annat land, 0 p eget land × DXCC+Zon/band)* |
+| `nac.contest` | `2m` / `SSB` | `RST GRID` | `BAND` | `GRID4` | `NAC_KM_GRID4` *(1 p/km × bandmult + 500 p/ny storlokator)* |
+| `sac-ssb.contest` | `20m` / `SSB` | `RST NR` | `BAND` | `DXCC_BAND` | `SAC_SCAND` *(2 p EU ej Norden, 3 p DX × DXCC/band)* |
+| `sac-cw.contest` | `20m` / `CW` | `RST NR` | `BAND` | `DXCC_BAND` | `SAC_SCAND` *(2 p EU ej Norden, 3 p DX × DXCC/band)* |
+| `ssa-portabel.contest` | `80m` / `SSB` | `RST EXCH GRID` | `BAND_MODE` | `NONE` | `SMP_10KM_PWR` *(1 p/påbörjad 10 km × effektklass 1–4)* |
+
+**Hur man enklast redigerar och dokumenterar regelfilerna**:
+1. **Redigering direkt i UEI-Logg eller valfri editor**:
+   - Redigera direkt med t.ex. `nano ~/.ueilogg/contests/nac.contest`.
+   - I tävlingsmenyn (`F12` $\rightarrow$ Tävling) finns **`[E] Redigera regelfil`** (pausar TUI:t, öppnar filen i `$EDITOR` / `nano` / `vi` och laddar automatiskt om reglerna när editorn stängs) samt **`[N] Ny regelfil`** (kopierar `TEMPLATE.contest` till ett nytt namn och öppnar den direkt).
+   - Vid inläsning valideras filen med tydlig varning (filnamn + radnummer) om något värde är felstavat, utan att programmet kraschar.
+2. **Dokumentation i tre lager**:
+   - **`TEMPLATE.contest`** i `~/.ueilogg/contests/` fungerar som både mall och alltid tillgänglig fusklapp med alla nycklar och nyckelord.
+   - **Inbyggd hjälp (`F9`)**: Egen flik `[9] Contest` som listar alla nyckelord, kortkommandon och sökvägen till regelfilerna.
+   - **Manualen (`manual/manual.tex`) & `man ueilogg`**: Kort referensavsnitt för `.contest`-formatet.
+
+**Fördefinierade nyckelord** *(skiftlägesokänsliga)*:
+
+| Nyckelord | Förifylls automatiskt i `Sänt` | Mappas till i loggboken från `Mottaget` |
+|---|---|---|
+| **`RST`** | `59` (SSB/AM/FM) eller `599` (CW/RTTY/DIGI) | `rst_rcvd` *(valfritt att skriva – fylls i automatiskt om utelämnat)* |
+| **`NR`** | Nästa löpnummer (`001`, `002`, ...) | `srx` (`stx` från `Sänt`) |
+| **`GRID`** / **`LOC`** | Egen lokator från `station.conf` | `gridsquare` (versaler) + automatisk **QRB (km) & QUJ (°)** samt `srx` |
+| **`QTH`** | Eget QTH från `station.conf` (eller `MY_EXCH`) | `qth` samt `srx` |
+| **`NAME`** | Eget namn från `station.conf` | `name` samt `srx` |
+| **`CQZ`** | Egen CQ-zon från `MY_EXCH` (1–40) | `cqz` samt `srx` |
+| **`ITUZ`** | Egen ITU-zon från `MY_EXCH` (1–90) | `ituz` samt `srx` |
+| **`EXCH`** | Fast eget utbyte från `MY_EXCH` (t.ex. `AB`, `1E`, `SE-0012`) | `srx` |
+| **`NOTE`** | Fast text / tomt | `comment` |
+
+**Tolkningsregler (förlustfritt – inget tappas bort)**:
+- Ord i `SENT`-mallen som inte är kända nyckelord (t.ex. `SENT=RST NR SM5`) står kvar ordagrant som fast text (`59 001 SM5`).
+- Allt i `Mottaget` som inte hör till ett nyckelord (eller extra ord som skrivs efter mallen) står kvar oförändrat i meddelandefältet (`srx`).
+- Om mallen slutar med `QTH`, `NAME`, `EXCH` eller `NOTE` får det fältet hela resten av raden (så att t.ex. `59 014 Västra Götaland` inte klipps vid mellanslag).
+- **Automatisk split/merge**: I UI:t skriver och ser man ett enda fält (`Sänt`/`Mott`, och om man hoppar över `59`/`599` fylls standard-RST i automatiskt); vid sparning delas det upp i standardkolumnerna (`rst_sent`/`rst_rcvd`, `stx`/`srx`, `gridsquare`, `qth`, `name`, `cqz`, `ituz`, `comment`) och slås ihop igen vid redigering.
+- **Profilinställningar**: `DEFAULT_BAND` och `DEFAULT_MODE` sätter startband/mode när ny tävling startas; `SCORE=` styr live-poängräkningen i statistikrutan (`AM_TEST`, `CQWW`, `NAC_KM_GRID4`, `SAC_SCAND`, `SMP_10KM_PWR`, `QSO_X_MULT` m.fl.).
+
+### 4.3 Databasändringar (SQLite3 & ADIF 3.1.8)
+Befintliga kolumner (`rst_sent`, `rst_rcvd`, `gridsquare`, `qth`, `name`, `comment`, `distance`) återanvänds direkt. Utöver dem läggs **5 nya kolumner** till i `qsos` (med automatisk och bakåtkompatibel `ALTER TABLE`-migrering):
+- `stx` – sänt tävlingsutbyte / meddelande (`ADIF: STX` / `STX_STRING`)
+- `srx` – mottaget tävlingsutbyte / meddelande (`ADIF: SRX` / `SRX_STRING`)
+- `cqz` – mottagen CQ-zon (`ADIF: CQZ`)
+- `ituz` – mottagen ITU-zon (`ADIF: ITUZ`)
+- `contest_id` – tävlings-ID (`ADIF: CONTEST_ID`)
+
+**ADIF 3.1.8-export & import**:
+- Vanliga QSO:n utan tävlingsdata påverkas inte alls (tomma fält skrivs inte ut).
+- `<RST_SENT>` / `<RST_RCVD>` innehåller alltid enbart den rena rapporten (`59`/`599`), så QRZ.COM, LoTW och Club Log accepterar filen utan varningar.
+- Tolkade standardfält skrivs i sina rätta ADIF-taggar (`<GRIDSQUARE>`, `<DISTANCE>`, `<QTH>`, `<NAME>`, `<COMMENT>`, `<CQZ>`, `<ITUZ>`).
+- För `stx`/`srx` används `<STX>`/`<SRX>` när värdet är rent numeriskt (t.ex. `001`) och `<STX_STRING>`/`<SRX_STRING>` när det innehåller text eller flera delar (t.ex. `02 JO89VJ`).
+- En tävlingslogg kan exporteras till ADIF och importeras förlustfritt in i huvudloggen (`qsolog.sq3`) eller laddas upp till QRZ.COM/LoTW.
+
+Exempel på exporterade ADIF-rader:
+```text
+# SAC-SSB
+<CALL:6>OH2XYZ ... <RST_SENT:2>59 <RST_RCVD:2>59 <CONTEST_ID:7>SAC-SSB <STX:3>143 <SRX:3>088 <EOR>
+
+# CQ WW SSB
+<CALL:4>K1LZ ... <RST_SENT:2>59 <RST_RCVD:2>59 <CONTEST_ID:9>CQ-WW-SSB <STX_STRING:2>14 <SRX_STRING:2>05 <CQZ:2>05 <EOR>
+
+# SSA Portabeltest
+<CALL:6>SM7ABC ... <RST_SENT:2>59 <RST_RCVD:2>59 <GRIDSQUARE:6>JO65FR <DISTANCE:3>312 <CONTEST_ID:12>SSA-PORTABEL <STX_STRING:9>02 JO89VJ <SRX_STRING:9>03 JO65FR <EOR>
+
+# AM-testen
+<CALL:6>SM5XYZ ... <MODE:2>AM <RST_SENT:2>59 <RST_RCVD:2>58 <NAME:5>Kalle <QTH:6>Arboga <CONTEST_ID:9>AM-TESTEN <STX_STRING:16>Anders Stockholm <SRX_STRING:12>Kalle Arboga <EOR>
+```
+
+Dessutom skapas en liten metadata-tabell `contest_meta (key TEXT PRIMARY KEY, value TEXT)` per `.sq3`-databas som lagrar databasens egna tävlingsinställningar (`enabled`, vald profil, `my_exch`, `work_mode`, samt sparade Cabrillo-parametrar).
+
+### 4.4 Skärmlayout i Contest Mode (helhetsskiss)
+Inspirerad av etablerade tävlingsprogram (**TLF**, **N1MM+**, **DXLog**, **YFKtest**) hålls allt beslutsunderlag i samma blickfång – med **Sänt** och **Mott** som ersätter `RST S`/`RST R`, färgkodning direkt på `Signal`, integrerad Check Partial-rad, bandfördelning i statistikrutan och nyaste QSO överst i loggtabellen:
+
+```text
+┌─ Contest-statistik (SAC-SSB) ─────────────────────────────────────────┐
+│ QSO: 142   Mults: 38   Poäng: 12 464   Rate: 72/54/h          [RUN]  │
+│ Band: 80m(18)  40m(44)  [20m(62)]  15m(14)  10m(4)                    │
+└───────────────────────────────────────────────────────────────────────┘
+┌─ Contest: SAC-SSB [RUN] ─────────────────────────────── [NY MULT!] ───┐
+│ Signal: [OH2XYZ   ]  Sänt: [59 143       ]  Mott: [59 088        ]    │
+│ Band: [20 m ]  Frekv: [14.215  ]  Mode: [SSB]  Finland         21:42  │
+│ Match: OH2XYZ (40m)  OH2XYA (80m)             Körd på: 40m            │
+└───────────────────────────────────────────────────────────────────────┘
+┌─ Logg (sac-ssb_2026-10.sq3) ──────────────────────────────────────────┐
+│ #   Datum   Tid   Signal    Band Mode  Sänt            Mottaget       │
+│ 142 261010  2141  LA1K      20m  SSB   59 142          59 005         │
+│ 141 261010  2140  SM7ABC    20m  SSB   59 141          59 014         │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+- **Contest-statistikrutan (2 rader)**: Rad 1 visar `QSO`, `Mults`, live-`Poäng` (enligt `SCORE=`), `Rate 10m`, `Rate 60m` och `RUN`/`S&P`. Rad 2 visar antal QSO per band med aktivt band markerat.
+- **Inmatningsrutan**:
+  - **Rad 1**: `Signal`, `Sänt` (förifylls automatiskt enligt mallen), `Mott`. Själva `Signal`-fältet färgkodas i realtid (**Röd** = `DUPE!`, **Grön/Gul** = `NY MULT!`, **Normal** = nytt giltigt QSO) utöver ram-badgen.
+  - **Rad 2**: `Band`, `Frekvens`, `Mode`, **live QRB & bäring** (t.ex. `312 km 215°` när `GRID`/`LOC` används) eller **DXCC** (i HF-tävlingar), samt kompakt `Tid UTC`.
+  - **Rad 3 (Check-remsa)**: Visar partiella träffar (`Match:`) vid 3+ tecken i `Signal` samt vilka band stationen redan körts på (`Körd på:`).
+
+### 4.5 Förenklad loggtabell (1 rad per QSO, nyaste överst)
+I Contest Mode döljs noteringsrader, QRZ-flaggor och överflödiga kolumner så att varje QSO alltid tar exakt 1 rad och visar enbart det viktigaste – med **senast loggade QSO överst** direkt intill inmatningsrutan:
+
+```text
+#   Datum   Tid   Signal    Band Mode  Sänt            Mottaget          QRB
+ 2  261208  2141  OH2XYZ    2m   SSB   59 JO89VJ       59 KP20LE       398 km
+ 1  261208  2140  SM7ABC    2m   SSB   59 JO89VJ       59 JO65FR       312 km
+```
+
+*(Kolumnen `QRB` visas automatiskt när tävlingsprofilen innehåller `GRID`/`LOC`; annars visas `#`, `Datum`, `Tid`, `Signal`, `Band`, `Mode`, `Sänt`, `Mottaget`.)*
+
+### 4.6 Arbetsflöde & smarta tävlingshjälpmedel
+- **`Space`-hopp**: Mellanslag hoppar direkt mellan `Signal` $\leftrightarrow$ `Mott` (förbi auto-fyllda `Sänt`). `Tab` stegar genom alla redigerbara fält (`Signal`, `Sänt`, `Mott`, `Band`, `Frekv`, `Mode`).
+- **DUPE-varning i realtid**: Kontrolleras direkt när signalen skrivs in (enligt `DUPE=BAND_MODE`, `BAND` eller `ONCE`); `Enter` på en DUPE kräver bekräftelse.
+- **Auto-fill från tidigare band**: Om stationen redan körts på ett annat band i samma tävling förifylls dess fasta utbytesfält (`GRID`, `QTH`, `NAME`, `CQZ`, `ITUZ`, `EXCH`) automatiskt i `Mott`, medan `NR` lämnas tomt.
+- **Check Partial & "Körd på"-band**: Visas direkt på Rad 3 i inmatningsrutan (vid 3+ tecken i `Signal`) så ögonen aldrig behöver lämna inmatningsområdet.
+- **Snabbkorrigering av senaste QSO**: När `Signal`-fältet är tomt öppnar **`Upp`-pil** direkt det senast loggade QSO:t (raden precis under inmatningsrutan) för snabb rättning, och `Enter` tar dig tillbaka till nästa nya QSO.
+- **`RUN` / `S&P` (`Ctrl+R`) & VFO-wipe**: I `S&P`-läge töms `Signal` automatiskt om radions VFO (via CAT) flyttas mer än ~500 Hz.
+- **Lugn bakgrund**: QRZ auto-uppslag och QRZ auto-direktloggning pausas automatiskt i Contest Mode.
+- **Snabbt frekvens-/bandbyte direkt i `Signal`-fältet**: Skriv en frekvens i kHz eller MHz (t.ex. `3650` eller `14.215`) i `Signal` och tryck `Enter` för att direkt byta frekvens/band (och QSY:a radion om CAT är på) utan att lämna Rad 1.
+- **DX-kluster i Contest Mode**: Klick/`Enter` på en spot QSY:ar och fyller i signalen som vanligt; DUPE-spots tonas ned och nya multiplikatorer framhävs tydligt.
+- **Rekommenderad genomförandeordning**: `2.1` (databasbackup) $\rightarrow$ `2.2` (städad 2-kolumns `F12`) $\rightarrow$ `2.5`/`4` (Contest Mode) $\rightarrow$ `2.6` (Cabrillo 3.0-export).
+
+### 4.7 "Starta ny tävling"-guide
+I inställningsmenyn (`F12`) läggs ett enkelt tävlingsval in:
+- Välj regelfil ur `~/.ueilogg/contests/*.contest` (med `[E]` för att redigera vald fil och `[N]` för att skapa ny från `TEMPLATE.contest`).
+- Programmet föreslår ett färdigt databasnamn (t.ex. `nac_2026-12.sq3`), skapar databasen, sparar `contest_meta` och växlar direkt in i Contest Mode.
+- När tävlingen är över byter man bara tillbaka till `qsolog.sq3` för att återgå till normalläge.
+
+### 4.8 Planerade källkodsfiler & tester
+- **Nya filer**: `src/contest.h`, `src/contest.c` (ren, `ncurses`-fri tävlingsmotor) samt katalogen `contests/` med `am-testen.contest`, `cq-ww-ssb.contest`, `cq-ww-cw.contest`, `nac.contest`, `sac-ssb.contest`, `sac-cw.contest`, `ssa-portabel.contest` och `TEMPLATE.contest`.
+- **Ändringar**: `src/qsolog.h`, `src/db.c`/`db.h`, `src/logg.c`, `src/tui.c`/`tui.h`, `src/main.c`, `src/settings.c`, `src/help.c`, `Makefile`.
+- **Tester (`bin/testing`)**: Nytt avsnitt `[22] Contest Mode` som täcker inläsning & validering av `.contest`-filer, SQLite-migrering, `contest_meta`, mallmotor (`SENT`/`RCVD`, mellanslag i sista fält, icke-nyckelord, utelämnad RST), `NR`-uppräkning, DUPE, Auto-fill, Check Partial, QRB från `GRID`/`LOC`, live-poäng samt ADIF-rundtur.
+
+### 4.9 Framtida utbyggnad (v2 – avvaktar)
+- **Cabrillo 3.0-export (`.cbr`/`.log`)**: Se egen punkt `2.6` ovan.
+- **EDI (REG1TEST)-export (`.edi`)**: För nordiska och europeiska VHF/UHF-tester (som NAC).
+- **CW-nyckling (`cwdaemon` / Winkeyer)**: Enkla F-knappsmakron (`CQ`, `599 TU` osv.) för CW-operatörer.
+- **Efterinmatningsläge (Post-contest)**: Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
+- **Fler standardregelfiler i `contests/`**: T.ex. `cq-wpx.contest`, `iaru-hf.contest`, `ssa-mt.contest`, `pota.contest` och `field-day.contest`.
