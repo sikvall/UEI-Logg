@@ -900,12 +900,85 @@ int qrz_parse_logbook_response(const char *resp, char *err_out, size_t err_sz)
 	return 0;
 }
 
-/**
- * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT).
- */
-int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
-		       char *err_out, size_t err_sz)
+int qrz_is_valid_logid(const char *s)
 {
+	if (!s || s[0] == '\0') return 0;
+	size_t len = 0;
+	for (const char *p = s; *p != '\0'; ++p) {
+		if (*p < '0' || *p > '9') return 0;
+		len++;
+		if (len >= 32) return 0;
+	}
+	return 1;
+}
+
+int qrz_extract_logid(const char *resp, char *logid_out, size_t logid_sz)
+{
+	if (logid_out && logid_sz > 0) logid_out[0] = '\0';
+	if (!resp || resp[0] == '\0') return 0;
+
+	char buf[32] = "";
+	if (!extract_kv_param(resp, "LOGID", buf, sizeof(buf))) {
+		return 0;
+	}
+	if (!qrz_is_valid_logid(buf)) {
+		return 0;
+	}
+	if (logid_out && logid_sz > 0) {
+		copy_str(logid_out, logid_sz, buf);
+	}
+	return 1;
+}
+
+int qrz_parse_delete_response(const char *resp, int *deleted_count_out,
+			      char *err_out, size_t err_sz)
+{
+	if (deleted_count_out) *deleted_count_out = 0;
+	if (err_out && err_sz > 0) err_out[0] = '\0';
+	if (!resp || resp[0] == '\0') {
+		if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Tomt svar från QRZ.COM");
+		return 0;
+	}
+
+	char result[64] = "";
+	char status[64] = "";
+	char count_str[32] = "";
+	char reason[256] = "";
+	extract_kv_param(resp, "RESULT", result, sizeof(result));
+	extract_kv_param(resp, "STATUS", status, sizeof(status));
+	extract_kv_param(resp, "COUNT", count_str, sizeof(count_str));
+	extract_kv_param(resp, "REASON", reason, sizeof(reason));
+
+	if (strcasecmp(result, "OK") == 0 || strcasecmp(result, "PARTIAL") == 0 ||
+	    (result[0] == '\0' && strcasecmp(status, "OK") == 0)) {
+		if (deleted_count_out && count_str[0] != '\0') {
+			int c = atoi(count_str);
+			if (c > 0) *deleted_count_out = c;
+		}
+		return 1;
+	}
+
+	if (err_out && err_sz > 0) {
+		if (reason[0] != '\0') {
+			copy_str(err_out, err_sz, reason);
+		} else if (strcasecmp(result, "AUTH") == 0 || strcasecmp(status, "AUTH") == 0) {
+			copy_str(err_out, err_sz, "Ogiltig API-nyckel eller behörighet saknas");
+		} else {
+			copy_str(err_out, err_sz, "Radering misslyckades hos QRZ.COM");
+		}
+	}
+	return 0;
+}
+
+/**
+ * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT)
+ * och extraherar valfritt tilldelat LOGID.
+ */
+int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSettings *st,
+			  char *logid_out, size_t logid_sz,
+			  char *err_out, size_t err_sz)
+{
+	if (logid_out && logid_sz > 0) logid_out[0] = '\0';
 	if (err_out && err_sz > 0) err_out[0] = '\0';
 
 	if (!api_key || api_key[0] == '\0') {
@@ -972,8 +1045,151 @@ int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSetting
 	}
 
 	int ok = qrz_parse_logbook_response(resp.data, err_out, err_sz);
+	if (ok && logid_out && logid_sz > 0) {
+		qrz_extract_logid(resp.data, logid_out, logid_sz);
+	}
 	free(resp.data);
 	return ok;
+}
+
+/**
+ * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT).
+ */
+int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
+		       char *err_out, size_t err_sz)
+{
+	return qrz_logbook_insert_ex(api_key, qso, st, NULL, 0, err_out, err_sz);
+}
+
+/**
+ * @brief Raderar ett eller flera QSO:n på QRZ.COM via ACTION=DELETE&LOGIDS=...
+ */
+int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
+		       int *deleted_count_out, char *err_out, size_t err_sz)
+{
+	if (deleted_count_out) *deleted_count_out = 0;
+	if (err_out && err_sz > 0) err_out[0] = '\0';
+
+	if (!api_key || api_key[0] == '\0') {
+		if (err_out && err_sz > 0) {
+			copy_str(err_out, err_sz, "QRZ Logbook API-nyckel saknas i inställningar (F12)");
+		}
+		return 0;
+	}
+	if (!logids || count == 0) {
+		if (err_out && err_sz > 0) {
+			copy_str(err_out, err_sz, "Inga QRZ LOGID att radera");
+		}
+		return 0;
+	}
+
+	/* Filtrera fram giltiga och unika numeriska LOGID:n */
+	const char **valid_ids = malloc(count * sizeof(const char *));
+	if (!valid_ids) {
+		if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Minnesfel");
+		return 0;
+	}
+	size_t valid_cnt = 0;
+	for (size_t i = 0; i < count; ++i) {
+		if (!qrz_is_valid_logid(logids[i])) continue;
+		int dup = 0;
+		for (size_t j = 0; j < valid_cnt; ++j) {
+			if (strcmp(valid_ids[j], logids[i]) == 0) {
+				dup = 1;
+				break;
+			}
+		}
+		if (!dup) {
+			valid_ids[valid_cnt++] = logids[i];
+		}
+	}
+
+	if (valid_cnt == 0) {
+		free(valid_ids);
+		if (err_out && err_sz > 0) {
+			copy_str(err_out, err_sz, "Inga giltiga QRZ LOGID att radera");
+		}
+		return 0;
+	}
+
+	char clean_key[64];
+	copy_str(clean_key, sizeof(clean_key), api_key);
+	trim_str(clean_key);
+
+	int total_deleted = 0;
+	const size_t chunk_max = 50;
+
+	for (size_t start = 0; start < valid_cnt; start += chunk_max) {
+		size_t end = start + chunk_max;
+		if (end > valid_cnt) end = valid_cnt;
+
+		char csv[2048];
+		size_t off = 0;
+		csv[0] = '\0';
+		for (size_t i = start; i < end; ++i) {
+			size_t ilen = strlen(valid_ids[i]);
+			size_t need = ilen + (i > start ? 1 : 0);
+			if (off + need + 1 >= sizeof(csv)) break;
+			if (i > start) csv[off++] = ',';
+			memcpy(csv + off, valid_ids[i], ilen);
+			off += ilen;
+			csv[off] = '\0';
+		}
+
+		CURL *curl = curl_easy_init();
+		if (!curl) {
+			free(valid_ids);
+			if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Kunde inte initiera cURL");
+			return 0;
+		}
+
+		char *enc_key = curl_easy_escape(curl, clean_key, 0);
+		char post_fields[2560];
+		snprintf(post_fields, sizeof(post_fields),
+			 "KEY=%s&ACTION=DELETE&LOGIDS=%s",
+			 enc_key ? enc_key : clean_key,
+			 csv);
+		if (enc_key) curl_free(enc_key);
+
+		CurlBuf resp = {malloc(1), 0};
+		if (resp.data) resp.data[0] = '\0';
+
+		curl_easy_setopt(curl, CURLOPT_URL, QRZ_LOGBOOK_URL);
+		curl_easy_setopt(curl, CURLOPT_POST, 1L);
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_fields);
+		curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&resp);
+		curl_easy_setopt(curl, CURLOPT_USERAGENT, QRZ_AGENT);
+		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
+		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+
+		CURLcode res = curl_easy_perform(curl);
+		curl_easy_cleanup(curl);
+
+		if (res != CURLE_OK || resp.data == NULL) {
+			if (resp.data) free(resp.data);
+			free(valid_ids);
+			if (err_out && err_sz > 0) {
+				copy_str(err_out, err_sz, "Nätverksfel vid kontakt med QRZ.COM");
+			}
+			return 0;
+		}
+
+		int chunk_del = 0;
+		int ok = qrz_parse_delete_response(resp.data, &chunk_del, err_out, err_sz);
+		free(resp.data);
+		if (!ok) {
+			free(valid_ids);
+			return 0;
+		}
+		total_deleted += (chunk_del > 0) ? chunk_del : (int)(end - start);
+	}
+
+	free(valid_ids);
+	if (deleted_count_out) *deleted_count_out = total_deleted;
+	return 1;
 }
 
 /**

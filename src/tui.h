@@ -260,6 +260,25 @@ void draw_box_with_title(int y, int x, int h, int w, const char *title, int has_
 void draw_progress_modal(const char *title, const char *message);
 
 /**
+ * @brief Val i raderingsbekräftelsedialogen (F8).
+ */
+typedef enum {
+	CONFIRM_CANCEL     = 0, /**< Avbryt (N / Esc) */
+	CONFIRM_YES        = 1, /**< Ja, radera (lokalt + QRZ.COM om aktivt) */
+	CONFIRM_LOCAL_ONLY = 2  /**< Endast lokalt (behåll på QRZ.COM) */
+} ConfirmChoice;
+
+/**
+ * @brief Visar en centrerad bekräftelsedialog inför radering av QSO (F8).
+ * Kräver uttryckligt [J] (eller [L] när allow_local_only == 1); [N]/[Esc] avbryter.
+ * Enter och Space ignoreras medvetet för att förhindra oavsiktlig radering.
+ */
+ConfirmChoice run_delete_confirm_modal(const char *title,
+				       const char *line1,
+				       const char *line2,
+				       int allow_local_only);
+
+/**
  * @brief Ritar den översta listen med programnamn, min stations signal/lokator, datum, lokal tid och UTC.
  * @param st Min stations inställningar.
  */

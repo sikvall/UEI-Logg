@@ -107,6 +107,45 @@ void qrz_build_adif_record(const QSO *qso, const StationSettings *st, char *out,
 int qrz_parse_logbook_response(const char *resp, char *err_out, size_t err_sz);
 
 /**
+ * @brief Validerar att en sträng är ett giltigt numeriskt QRZ LOGID (enbart siffror 0-9).
+ * @return 1 om giltigt, annars 0.
+ */
+int qrz_is_valid_logid(const char *s);
+
+/**
+ * @brief Extraherar och validerar LOGID ur ett svar från QRZ.COM Logbook API.
+ * @return 1 om giltigt LOGID hittades, annars 0.
+ */
+int qrz_extract_logid(const char *resp, char *logid_out, size_t logid_sz);
+
+/**
+ * @brief Tolkar svaret från QRZ.COM Logbook API (ACTION=DELETE).
+ * @param resp Rå svarssträng från API:et.
+ * @param deleted_count_out Valfritt: antal raderade poster enligt COUNT=.
+ * @param err_out Buffer för felmeddelande vid misslyckande.
+ * @param err_sz Storlek på felmeddelandebuffert.
+ * @return 1 vid framgång (RESULT=OK eller RESULT=PARTIAL), 0 vid fel.
+ */
+int qrz_parse_delete_response(const char *resp, int *deleted_count_out,
+			      char *err_out, size_t err_sz);
+
+/**
+ * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT)
+ * och returnerar valfritt tilldelat LOGID.
+ * @param api_key QRZ Logbook API-nyckel.
+ * @param qso QSO som ska loggas.
+ * @param st Stationsinställningar.
+ * @param logid_out Valfritt: buffer för returnerat QRZ LOGID.
+ * @param logid_sz Storlek på logid_out.
+ * @param err_out Buffer för felmeddelande vid misslyckande.
+ * @param err_sz Storlek på felmeddelandebuffert.
+ * @return 1 vid framgång, 0 vid fel.
+ */
+int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSettings *st,
+			  char *logid_out, size_t logid_sz,
+			  char *err_out, size_t err_sz);
+
+/**
  * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT).
  * @param api_key QRZ Logbook API-nyckel.
  * @param qso QSO som ska loggas.
@@ -117,6 +156,19 @@ int qrz_parse_logbook_response(const char *resp, char *err_out, size_t err_sz);
  */
 int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
 		       char *err_out, size_t err_sz);
+
+/**
+ * @brief Raderar ett eller flera QSO:n på QRZ.COM via ACTION=DELETE&LOGIDS=...
+ * @param api_key QRZ Logbook API-nyckel.
+ * @param logids Array av numeriska QRZ LOGID-strängar.
+ * @param count Antal element i logids.
+ * @param deleted_count_out Valfritt: totalt antal raderade poster enligt QRZ.
+ * @param err_out Buffer för felmeddelande vid misslyckande.
+ * @param err_sz Storlek på felmeddelandebuffert.
+ * @return 1 vid framgång, 0 vid fel.
+ */
+int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
+		       int *deleted_count_out, char *err_out, size_t err_sz);
 
 /**
  * @brief Hämtar loggade QSO:n från QRZ.COM Logbook API (ACTION=FETCH).

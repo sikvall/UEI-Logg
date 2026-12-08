@@ -2339,6 +2339,122 @@ static void run_qrz_sync_tests(void)
 
 		if (list.items) free(list.items);
 	}
+
+	/* 9. QRZ LOGID validering & extraktion ur INSERT-svar */
+	{
+		char lid1[32] = "", lid2[32] = "", lid_bad[32] = "";
+		int ok_valid = qrz_is_valid_logid("1296111613") &&
+			!qrz_is_valid_logid("") &&
+			!qrz_is_valid_logid("123abc") &&
+			!qrz_is_valid_logid("123,456") &&
+			!qrz_is_valid_logid(" 123");
+		int ok_ext1 = qrz_extract_logid("RESULT=OK&LOGID=1296111613&COUNT=1", lid1, sizeof(lid1)) &&
+			(strcmp(lid1, "1296111613") == 0);
+		int ok_ext2 = qrz_extract_logid("RESULT=REPLACE&LOGID=987654\n", lid2, sizeof(lid2)) &&
+			(strcmp(lid2, "987654") == 0);
+		int ok_ext_bad = !qrz_extract_logid("RESULT=OK&LOGID=abc123", lid_bad, sizeof(lid_bad)) &&
+			(lid_bad[0] == '\0');
+		record_result(ok_valid && ok_ext1 && ok_ext2 && ok_ext_bad,
+			      "qrz_is_valid_logid och qrz_extract_logid validerar och extraherar numeriska LOGID", NULL);
+	}
+
+	/* 10. QRZ ACTION=DELETE svarstolkning och indatavalidering */
+	{
+		int cnt = 0;
+		char err[128] = "";
+		int ok1 = qrz_parse_delete_response("RESULT=OK&COUNT=2", &cnt, err, sizeof(err)) && (cnt == 2);
+		int ok2 = qrz_parse_delete_response("RESULT=PARTIAL&COUNT=1", &cnt, err, sizeof(err)) && (cnt == 1);
+		int ok3 = !qrz_parse_delete_response("RESULT=FAIL&REASON=Record not found", &cnt, err, sizeof(err)) &&
+			(strstr(err, "Record not found") != NULL);
+		int ok4 = !qrz_parse_delete_response("RESULT=AUTH", &cnt, err, sizeof(err)) && (err[0] != '\0');
+
+		const char *bad_ids[1] = { "not_numeric" };
+		const char *good_ids[1] = { "123456" };
+		int rej_key = !qrz_logbook_delete("", good_ids, 1, &cnt, err, sizeof(err));
+		int rej_empty = !qrz_logbook_delete("TEST-KEY", good_ids, 0, &cnt, err, sizeof(err));
+		int rej_bad = !qrz_logbook_delete("TEST-KEY", bad_ids, 1, &cnt, err, sizeof(err));
+
+		record_result(ok1 && ok2 && ok3 && ok4 && rej_key && rej_empty && rej_bad,
+			      "qrz_parse_delete_response och qrz_logbook_delete validerar svar, API-nyckel och LOGID", NULL);
+	}
+
+	/* 11. SQLite3 lagring och migrering av qrz_logid */
+	{
+		const char *tmp_db = "/tmp/test_qrz_logid.sq3";
+		unlink(tmp_db);
+		/* Skapa äldre databas utan qrz_logid-kolumn för att verifiera ALTER TABLE-migrering */
+		sqlite3 *raw = NULL;
+		int mig_setup = (sqlite3_open(tmp_db, &raw) == SQLITE_OK);
+		if (raw) {
+			sqlite3_exec(raw,
+				     "CREATE TABLE qsos (id INTEGER PRIMARY KEY AUTOINCREMENT, call TEXT NOT NULL, "
+				     "name TEXT, qso_date TEXT NOT NULL, time_utc TEXT NOT NULL, gridsquare TEXT, "
+				     "freq TEXT, band TEXT, mode TEXT, rst_sent TEXT, rst_rcvd TEXT, qth TEXT, "
+				     "dxcc TEXT, comment TEXT, distance TEXT, handled INTEGER DEFAULT 0, color INTEGER DEFAULT 0);",
+				     NULL, NULL, NULL);
+			sqlite3_close(raw);
+		}
+
+		int open_ok = (db_open(tmp_db) == 0);
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5DEL");
+		copy_str(q.date, sizeof(q.date), "2026-12-08");
+		copy_str(q.time_utc, sizeof(q.time_utc), "21:15");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.qrz_logid, sizeof(q.qrz_logid), "55512345");
+		int ins_ok = (db_insert_qso(&q) == 0 && q.id > 0);
+
+		int set_ok = (db_set_qrz_logid(q.id, "99988877") == 0);
+		QSOList loaded;
+		memset(&loaded, 0, sizeof(loaded));
+		int load_ok = (db_load_all_qsos(&loaded) == 1) &&
+			(strcmp(loaded.items[0].qrz_logid, "99988877") == 0);
+
+		free(loaded.items);
+		db_close();
+		unlink(tmp_db);
+
+		record_result(mig_setup && open_ok && ins_ok && set_ok && load_ok,
+			      "SQLite3 lagrar qrz_logid och migrerar äldre databaser automatiskt (ALTER TABLE)", NULL);
+	}
+
+	/* 12. ADIF APP_QRZLOG_LOGID rundtur samt komplettering (backfill) vid QRZ-synk */
+	{
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+
+		QSOList list;
+		memset(&list, 0, sizeof(list));
+		QSO existing;
+		memset(&existing, 0, sizeof(existing));
+		copy_str(existing.call, sizeof(existing.call), "OH2ZZZ");
+		copy_str(existing.date, sizeof(existing.date), "2026-12-08");
+		copy_str(existing.time_utc, sizeof(existing.time_utc), "21:20");
+		copy_str(existing.band, sizeof(existing.band), "40 m");
+		copy_str(existing.mode, sizeof(existing.mode), "SSB");
+		qso_list_push(&list, &existing);
+
+		const char *qrz_adif =
+			"<CALL:6>OH2ZZZ<QSO_DATE:8>20261208<TIME_ON:4>2120<BAND:3>40m<MODE:3>SSB<APP_QRZLOG_LOGID:9>777666555<EOR>\n";
+		int imp = import_qsos_from_memory(qrz_adif, strlen(qrz_adif), &list, &st, 1, NULL);
+		int backfill_ok = (imp == 0 && list.count == 1 && strcmp(list.items[0].qrz_logid, "777666555") == 0);
+
+		const char *tmp_adi = "/tmp/test_qrz_logid_rt.adi";
+		save_all_qsos_adif(tmp_adi, &list, &st);
+		QSOList rt;
+		memset(&rt, 0, sizeof(rt));
+		load_qsos_from_adif(tmp_adi, &rt);
+		int rt_ok = (rt.count == 1 && strcmp(rt.items[0].qrz_logid, "777666555") == 0);
+		unlink(tmp_adi);
+
+		free(list.items);
+		free(rt.items);
+		record_result(backfill_ok && rt_ok,
+			      "ADIF APP_QRZLOG_LOGID bevaras vid rundtur och kompletteras på befintliga QSO vid QRZ-synk", NULL);
+	}
 }
 
 /* ========================================================================= */

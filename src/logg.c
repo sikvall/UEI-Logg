@@ -312,6 +312,9 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 		snprintf(col_str, sizeof(col_str), "%d", qso->color);
 		write_adif_field(fp, "APP_QSOLOG_COLOR", col_str);
 	}
+	if (qso->qrz_logid[0] != '\0') {
+		write_adif_field(fp, "APP_QRZLOG_LOGID", qso->qrz_logid);
+	}
 	if (st != NULL) {
 		write_adif_field(fp, "STATION_CALLSIGN", st->call);
 		write_adif_field(fp, "OPERATOR", st->call);
@@ -434,6 +437,13 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 	} else if (strcasecmp(tag, "APP_QSOLOG_COLOR") == 0) {
 		qso->color = atoi(val);
 		if (qso->color < 0 || qso->color >= LOG_COLOR_COUNT) qso->color = 0;
+	} else if (strcasecmp(tag, "APP_QRZLOG_LOGID") == 0) {
+		char lid[32];
+		copy_str(lid, sizeof(lid), val);
+		trim_str(lid);
+		if (qrz_is_valid_logid(lid)) {
+			copy_str(qso->qrz_logid, sizeof(qso->qrz_logid), lid);
+		}
 	}
 }
 

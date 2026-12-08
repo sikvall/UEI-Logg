@@ -91,6 +91,14 @@ int db_set_handled(int64_t id, int handled);
 int db_set_color(int64_t id, int color);
 
 /**
+ * @brief Sätter QRZ.COM Logbook LOGID (qrz_logid) för ett enskilt QSO i databasen.
+ * @param id Databasens primärnyckel.
+ * @param logid Numerisk QRZ LOGID-sträng (eller tom sträng).
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_set_qrz_logid(int64_t id, const char *logid);
+
+/**
  * @brief Sätter hanteringsstatus (handled) för ALLA QSO:n i databasen (F7).
  * @param handled 1 för hanterad (✓), 0 för ny (✗).
  * @return Antal uppdaterade rader, eller -1 vid fel.

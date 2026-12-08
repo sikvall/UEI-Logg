@@ -5,6 +5,23 @@ Formatet baseras på [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/) oc
 
 ---
 
+## [1.2.2] - 2026-12-08
+
+### Tillagt
+- **Säker radering (`F8`) med bekräftelsedialog & QRZ.COM `ACTION=DELETE`**: `F8` i loggraderna (enskild rad eller flera rader markerade med `INS`) visar nu alltid en tydlig bekräftelsedialog (`[J]` radera, `[L]` endast lokalt vid QRZ-radering, `[N/Esc]` avbryt). När `Direktlogg QRZ.COM = Automatisk` är aktivt raderas motsvarande poster även på QRZ.COM via lagrat `qrz_logid` (`APP_QRZLOG_LOGID`). Vid nätverks-/API-fel avbryts även den lokala raderingen så inget `LOGID` går förlorat.
+
+### Åtgärdat
+- **Tillförlitligare musklick i DX-klustret och hela gränssnittet**: Ersatte `ncurses` `mouseinterval(160)` med `mouseinterval(0)` och mjukvarubaserad dubbelklicksdetektering (`UiDoubleClickState` / `tui_check_double_click()`) så att enkelklick aldrig fördröjs eller tappas vid smårörelser eller långsamma klick.
+- **Klusterbuffert för upp till 256 spots**: Ökade klusterbufferten i `src/main.c` från 64 till `MAX_CLUSTER_SPOTS` (256) för både mushjulsskrollning och spotval.
+- **Autodetektering av Hamlib i `Makefile`**: Byggen utan `./configure` (`config.mk`) detekterar nu automatiskt `/usr/include/hamlib/rig.h` och aktiverar `-DHAVE_HAMLIB=1`.
+
+### Ändrat
+- **Respottade stationer markeras omedelbart som nya**: När en station som redan finns i klustret spottas på nytt (inkl. egna spots via `Ctrl+S`) markeras den omedelbart som ny i 3 minuter även om signalen finns i loggen.
+- **Kodrensning & struktur**: Införde `MainScreenView` för `draw_main_screen()`, tog bort oanvänd SM Callbook-kod (`callbook.c/h`, `smcb_enabled`) samt 9 oanvända hjälpfunktioner och kompilatorvarningar (`-Werror`-rent).
+- Utökade testsviten till **142/142** godkända tester och höjde versionsnumret till `1.2.2`.
+
+---
+
 ## [1.2.1] - 2026-12-07
 
 ### Tillagt

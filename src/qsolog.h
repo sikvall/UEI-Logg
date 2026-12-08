@@ -247,6 +247,7 @@ typedef struct {
 	int  handled;        /**< Hanteringsstatus: 0 = ny (✗), 1 = hanterad (✓) */
 	int  marked;         /**< 1 om raden är tillfälligt markerad med INS */
 	int  color;          /**< Radfärg: 0=Standard/Normal, 1=Grön, 2=Gul, 3=Röd */
+	char qrz_logid[32];  /**< QRZ.COM Logbook LOGID (ADIF: APP_QRZLOG_LOGID), tomt om ej känt */
 } QSO;
 
 /**

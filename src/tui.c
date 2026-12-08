@@ -1025,6 +1025,93 @@ void draw_progress_modal(const char *title, const char *message)
 	refresh();
 }
 
+ConfirmChoice run_delete_confirm_modal(const char *title,
+				       const char *line1,
+				       const char *line2,
+				       int allow_local_only)
+{
+	if (stdscr == NULL || isendwin()) return CONFIRM_CANCEL;
+
+	const char *prompt = allow_local_only
+		? "[J] Radera (+QRZ)   [L] Endast lokalt   [N/Esc] Avbryt"
+		: "[J] Ja, radera      [N/Esc] Avbryt";
+
+	int need_w = utf8_display_width(prompt) + 6;
+	if (line1) {
+		int w1 = utf8_display_width(line1) + 6;
+		if (w1 > need_w) need_w = w1;
+	}
+	if (line2) {
+		int w2 = utf8_display_width(line2) + 6;
+		if (w2 > need_w) need_w = w2;
+	}
+	if (need_w < 50) need_w = 50;
+	if (need_w > 70) need_w = 70;
+	int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
+	if (box_w < 30) box_w = 30;
+	int box_h = (line2 && line2[0] != '\0') ? 8 : 7;
+	int by = (LINES - box_h) / 2;
+	int bx = (COLS - box_w) / 2;
+	if (by < 0) by = 0;
+	if (bx < 0) bx = 0;
+
+	curs_set(0);
+	while (1) {
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = 0; r < box_h; ++r) {
+			mvhline(by + r, bx, ' ', box_w);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
+
+		draw_box_with_title(by, bx, box_h, box_w,
+				    (title && title[0]) ? title : "Bekräfta radering", 1);
+
+		if (line1 && line1[0] != '\0') {
+			char c1[128];
+			utf8_pad_or_clip(c1, sizeof(c1), line1, box_w - 4, 0);
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(by + 2, bx + 2, "%s", c1);
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		}
+
+		if (line2 && line2[0] != '\0') {
+			char c2[128];
+			utf8_pad_or_clip(c2, sizeof(c2), line2, box_w - 4, 0);
+			attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+			mvprintw(by + 3, bx + 2, "%s", c2);
+			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+		}
+
+		int p_row = by + box_h - 3;
+		char cp[128];
+		utf8_pad_or_clip(cp, sizeof(cp), prompt, box_w - 4, 0);
+		size_t clen = strlen(cp);
+		while (clen > 0 && cp[clen - 1] == ' ') cp[--clen] = '\0';
+		int pw = utf8_display_width(cp);
+		int px = bx + (box_w - pw) / 2;
+		if (px < bx + 2) px = bx + 2;
+		attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+		mvhline(p_row, bx + 1, ' ', box_w - 2);
+		mvprintw(p_row, px, "%s", cp);
+		attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+
+		refresh();
+
+		wint_t wch = 0;
+		int res = get_wch(&wch);
+		if (res == ERR) continue;
+		if (wch == 'j' || wch == 'J') {
+			return CONFIRM_YES;
+		}
+		if (allow_local_only && (wch == 'l' || wch == 'L')) {
+			return CONFIRM_LOCAL_ONLY;
+		}
+		if (wch == 'n' || wch == 'N' || wch == 27) {
+			return CONFIRM_CANCEL;
+		}
+	}
+}
+
 /**
  * @brief Ritar översta statuslisten med programnamn, egen anropssignal, QTH och UTC-klocka.
  * @param st Min stations inställningar.

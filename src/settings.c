@@ -416,6 +416,25 @@ void finalize_imported_qso(QSO *current, const StationSettings *st)
  * @param progress_title Titel för förloppsrutan (eller NULL för tyst läge utan UI-uppritning).
  * @return Antal importerade poster, eller -1 vid fel.
  */
+static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming)
+{
+	if (!list || !incoming || incoming->qrz_logid[0] == '\0') return;
+	for (size_t i = 0; i < list->count; ++i) {
+		QSO *ex = &list->items[i];
+		if (ex->qrz_logid[0] != '\0') continue;
+		if (strcasecmp(ex->call, incoming->call) == 0 &&
+		    strcmp(ex->date, incoming->date) == 0 &&
+		    strcmp(ex->time_utc, incoming->time_utc) == 0 &&
+		    strcasecmp(ex->band, incoming->band) == 0) {
+			copy_str(ex->qrz_logid, sizeof(ex->qrz_logid), incoming->qrz_logid);
+			if (db_is_open() && ex->id > 0) {
+				db_set_qrz_logid(ex->id, ex->qrz_logid);
+			}
+			break;
+		}
+	}
+}
+
 int import_qsos_from_memory(const char *content, size_t content_len, QSOList *list,
 			    const StationSettings *st, int mark_as_handled,
 			    const char *progress_title)
@@ -486,6 +505,8 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 				if (!qso_is_duplicate(list, &current)) {
 					qso_list_push(list, &current);
 					imported_count++;
+				} else {
+					backfill_qrz_logid_if_missing(list, &current);
 				}
 			}
 			memset(&current, 0, sizeof(current));
@@ -518,6 +539,8 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		if (!qso_is_duplicate(list, &current)) {
 			qso_list_push(list, &current);
 			imported_count++;
+		} else {
+			backfill_qrz_logid_if_missing(list, &current);
 		}
 	}
 
@@ -873,12 +896,20 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 		draw_progress_modal("QRZ.COM Synk", stat_str);
 
 		char err_buf[192] = "";
-		int ok = qrz_logbook_insert(st->qrz_api_key, &log_list->items[i], st,
-					    err_buf, sizeof(err_buf));
+		char logid_buf[32] = "";
+		int ok = qrz_logbook_insert_ex(st->qrz_api_key, &log_list->items[i], st,
+					       logid_buf, sizeof(logid_buf),
+					       err_buf, sizeof(err_buf));
 		if (ok) {
 			log_list->items[i].handled = 1;
+			if (logid_buf[0] != '\0') {
+				copy_str(log_list->items[i].qrz_logid, sizeof(log_list->items[i].qrz_logid), logid_buf);
+			}
 			if (db_is_open() && log_list->items[i].id > 0) {
 				db_set_handled(log_list->items[i].id, 1);
+				if (logid_buf[0] != '\0') {
+					db_set_qrz_logid(log_list->items[i].id, logid_buf);
+				}
 			}
 			ok_cnt++;
 		} else {

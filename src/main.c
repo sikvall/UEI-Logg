@@ -50,11 +50,20 @@ static int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 	refresh();
 
 	char err_buf[192] = "";
-	int ok = qrz_logbook_insert(station->qrz_api_key, target, station, err_buf, sizeof(err_buf));
+	char logid_buf[32] = "";
+	int ok = qrz_logbook_insert_ex(station->qrz_api_key, target, station,
+				       logid_buf, sizeof(logid_buf),
+				       err_buf, sizeof(err_buf));
 	if (ok) {
 		target->handled = 1;
+		if (logid_buf[0] != '\0') {
+			copy_str(target->qrz_logid, sizeof(target->qrz_logid), logid_buf);
+		}
 		if (db_is_open() && target->id > 0) {
 			db_set_handled(target->id, 1);
+			if (logid_buf[0] != '\0') {
+				db_set_qrz_logid(target->id, logid_buf);
+			}
 		} else if (!db_is_open()) {
 			save_all_qsos_adif(LOG_FILE, log_list, station);
 		}
@@ -1156,12 +1165,67 @@ int main(int argc, char *argv[])
 					copy_str(status_msg, sizeof(status_msg), "Loggen är tom.");
 				}
 			} else if (ch == KEY_F(8)) {
-				/* F8: Radera markerade rader eller aktuell rad */
+				/* F8: Radera markerade rader eller aktuell rad (alltid med bekräftelse,
+				 * och även på QRZ.COM om QRZ_LOG_AUTO är aktiverat och LOGID finns) */
 				int m_cnt = 0;
 				for (size_t mi = 0; mi < log_list.count; ++mi) {
 					if (log_list.items[mi].marked) m_cnt++;
 				}
+				int qrz_auto = (station.qrz_log_enabled == QRZ_LOG_AUTO &&
+						station.qrz_api_key[0] != '\0');
+
 				if (m_cnt > 0) {
+					const char **qrz_ids = malloc((size_t)m_cnt * sizeof(const char *));
+					size_t qrz_id_cnt = 0;
+					if (qrz_ids) {
+						for (size_t mi = 0; mi < log_list.count; ++mi) {
+							if (log_list.items[mi].marked &&
+							    qrz_is_valid_logid(log_list.items[mi].qrz_logid)) {
+								qrz_ids[qrz_id_cnt++] = log_list.items[mi].qrz_logid;
+							}
+						}
+					}
+
+					int will_del_qrz = (qrz_auto && qrz_id_cnt > 0);
+					char line1[128], line2[128] = "";
+					snprintf(line1, sizeof(line1), "Radera %d markerade QSO:n?", m_cnt);
+					if (will_del_qrz) {
+						snprintf(line2, sizeof(line2),
+							 "OBS! %zu av %d raderas ÄVEN permanent på QRZ.COM!",
+							 qrz_id_cnt, m_cnt);
+					} else if (qrz_auto) {
+						copy_str(line2, sizeof(line2),
+							 "Saknar QRZ LOGID (äldre QSO) – raderas endast lokalt.");
+					}
+
+					ConfirmChoice choice = run_delete_confirm_modal(
+						will_del_qrz ? "Bekräfta radering (+ QRZ.COM)" : "Bekräfta radering",
+						line1, line2, will_del_qrz);
+					if (choice == CONFIRM_CANCEL) {
+						free(qrz_ids);
+						copy_str(status_msg, sizeof(status_msg), "Radering avbruten.");
+						free(f_idx);
+						continue;
+					}
+
+					int did_qrz_del = 0;
+					int qrz_del_cnt = 0;
+					if (choice == CONFIRM_YES && will_del_qrz) {
+						draw_progress_modal("QRZ.COM", "Raderar markerade QSO på QRZ.COM...");
+						char qrz_err[192] = "";
+						if (!qrz_logbook_delete(station.qrz_api_key, qrz_ids, qrz_id_cnt,
+									&qrz_del_cnt, qrz_err, sizeof(qrz_err))) {
+							free(qrz_ids);
+							snprintf(status_msg, sizeof(status_msg),
+								 "QRZ.COM radering misslyckades (%s) – inget raderades (F8 -> [L] för endast lokalt).",
+								 qrz_err[0] ? qrz_err : "fel");
+							free(f_idx);
+							continue;
+						}
+						did_qrz_del = 1;
+					}
+					free(qrz_ids);
+
 					int edit_was_marked = 0;
 					int marked_before_edit = 0;
 					if (editing_index >= 0 && (size_t)editing_index < log_list.count) {
@@ -1184,13 +1248,62 @@ int main(int argc, char *argv[])
 							editing_index -= marked_before_edit;
 						}
 					}
-					snprintf(status_msg, sizeof(status_msg), "Raderade %d markerade QSO:n.", del_cnt);
+					if (did_qrz_del) {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Raderade %d markerade QSO:n (även %d på QRZ.COM).",
+							 del_cnt, qrz_del_cnt);
+					} else {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Raderade %d markerade QSO:n lokalt.", del_cnt);
+					}
 				} else if (f_cnt > 0 && selected_log_pos >= 0 && selected_log_pos < f_cnt) {
 					int orig_idx = f_idx[selected_log_pos];
+					QSO *target = &log_list.items[orig_idx];
 					char del_call[32];
-					copy_str(del_call, sizeof(del_call), log_list.items[orig_idx].call);
-					if (db_is_open() && log_list.items[orig_idx].id > 0) {
-						db_delete_qso(log_list.items[orig_idx].id);
+					copy_str(del_call, sizeof(del_call), target->call);
+					int has_logid = qrz_is_valid_logid(target->qrz_logid);
+					int will_del_qrz = (qrz_auto && has_logid);
+
+					char line1[128], line2[128] = "";
+					snprintf(line1, sizeof(line1), "Radera QSO med %s (%s %s, %s %s)?",
+						 target->call, target->date, target->time_utc,
+						 target->band, target->mode);
+					if (will_del_qrz) {
+						snprintf(line2, sizeof(line2),
+							 "OBS! Raderas ÄVEN permanent på QRZ.COM (LOGID: %s)!",
+							 target->qrz_logid);
+					} else if (qrz_auto) {
+						copy_str(line2, sizeof(line2),
+							 "Saknar QRZ LOGID (äldre QSO) – raderas endast lokalt.");
+					}
+
+					ConfirmChoice choice = run_delete_confirm_modal(
+						will_del_qrz ? "Bekräfta radering (+ QRZ.COM)" : "Bekräfta radering",
+						line1, line2, will_del_qrz);
+					if (choice == CONFIRM_CANCEL) {
+						copy_str(status_msg, sizeof(status_msg), "Radering avbruten.");
+						free(f_idx);
+						continue;
+					}
+
+					int did_qrz_del = 0;
+					if (choice == CONFIRM_YES && will_del_qrz) {
+						draw_progress_modal("QRZ.COM", "Raderar QSO på QRZ.COM...");
+						const char *one_id[1] = { target->qrz_logid };
+						char qrz_err[192] = "";
+						if (!qrz_logbook_delete(station.qrz_api_key, one_id, 1,
+									NULL, qrz_err, sizeof(qrz_err))) {
+							snprintf(status_msg, sizeof(status_msg),
+								 "QRZ.COM radering misslyckades (%s) – inget raderades (F8 -> [L] för endast lokalt).",
+								 qrz_err[0] ? qrz_err : "fel");
+							free(f_idx);
+							continue;
+						}
+						did_qrz_del = 1;
+					}
+
+					if (db_is_open() && target->id > 0) {
+						db_delete_qso(target->id);
 					}
 					qso_list_delete_at(&log_list, (size_t)orig_idx);
 					if (!db_is_open()) {
@@ -1201,7 +1314,13 @@ int main(int argc, char *argv[])
 					} else if (editing_index > orig_idx) {
 						editing_index--;
 					}
-					snprintf(status_msg, sizeof(status_msg), "Raderade QSO med %s.", del_call);
+					if (did_qrz_del) {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Raderade QSO med %s (även på QRZ.COM).", del_call);
+					} else {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Raderade QSO med %s lokalt.", del_call);
+					}
 				}
 				if (log_list.count == 0) {
 					selected_log_pos = 0;
@@ -1270,12 +1389,20 @@ int main(int argc, char *argv[])
 							refresh();
 
 							char err_buf[192] = "";
-							int ok = qrz_logbook_insert(station.qrz_api_key, &log_list.items[mi], &station,
-										    err_buf, sizeof(err_buf));
+							char logid_buf[32] = "";
+							int ok = qrz_logbook_insert_ex(station.qrz_api_key, &log_list.items[mi], &station,
+										       logid_buf, sizeof(logid_buf),
+										       err_buf, sizeof(err_buf));
 							if (ok) {
 								log_list.items[mi].handled = 1;
+								if (logid_buf[0] != '\0') {
+									copy_str(log_list.items[mi].qrz_logid, sizeof(log_list.items[mi].qrz_logid), logid_buf);
+								}
 								if (db_is_open() && log_list.items[mi].id > 0) {
 									db_set_handled(log_list.items[mi].id, 1);
+									if (logid_buf[0] != '\0') {
+										db_set_qrz_logid(log_list.items[mi].id, logid_buf);
+									}
 								}
 								ok_cnt++;
 							} else {
