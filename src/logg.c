@@ -25,6 +25,9 @@ static const QSOList *s_cached_ptr = NULL;
 
 char g_log_filename[PATH_MAX] = "";
 
+/**
+ * @brief Ogiltigförklarar den cachade loggstatistiken så att den räknas om vid nästa anrop.
+ */
 void invalidate_log_stats_cache(void)
 {
 	s_cached_count = (size_t)-1;
@@ -32,6 +35,9 @@ void invalidate_log_stats_cache(void)
 	s_cached_ptr = NULL;
 }
 
+/**
+ * @brief Jämförelsefunktion för qsort() på arrayer av C-strängpekare.
+ */
 static int cmp_str_ptrs(const void *a, const void *b)
 {
 	const char * const *sa = (const char * const *)a;
@@ -39,6 +45,12 @@ static int cmp_str_ptrs(const void *a, const void *b)
 	return strcmp(*sa, *sb);
 }
 
+/**
+ * @brief Tolkar QSO-datum och UTC-tid till Unix-tidsstämpel (UTC).
+ * @param date_str Datum i formatet YYYY-MM-DD eller YYYYMMDD.
+ * @param time_str Tid i formatet HH:MM(:SS) eller HHMM.
+ * @return Unix-tid i sekunder, eller 0 vid ogiltig indata.
+ */
 static time_t parse_qso_time_utc(const char *date_str, const char *time_str)
 {
 	if (!date_str || !time_str || date_str[0] == '\0' || time_str[0] == '\0') return 0;
@@ -71,6 +83,11 @@ static time_t parse_qso_time_utc(const char *date_str, const char *time_str)
 	return timegm(&tm_utc);
 }
 
+/**
+ * @brief Beräknar sammanfattande loggstatistik (antal QSO, unika stationer, DXCC, lokatorer, bandland och QSO-takt).
+ * @param list QSO-lista att analysera.
+ * @param stats Målstruktur för beräknad statistik.
+ */
 void compute_log_stats(const QSOList *list, LogStats *stats)
 {
 	if (!stats) return;
@@ -411,7 +428,11 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 	} else if (strcasecmp(tag, "BAND") == 0) {
 		format_band_display(val, qso->band, sizeof(qso->band));
 	} else if (strcasecmp(tag, "MODE") == 0) {
-		copy_str(qso->mode, sizeof(qso->mode), val);
+		/* Bevara mer specifik SUBMODE (t.ex. FT4) om MODE=MFSK/DATA kommer efter SUBMODE */
+		if (qso->mode[0] == '\0' ||
+		    (strcasecmp(val, "MFSK") != 0 && strcasecmp(val, "DATA") != 0)) {
+			copy_str(qso->mode, sizeof(qso->mode), val);
+		}
 	} else if (strcasecmp(tag, "SUBMODE") == 0) {
 		if (val[0] != '\0' && (qso->mode[0] == '\0' || strcasecmp(qso->mode, "MFSK") == 0 || strcasecmp(qso->mode, "DATA") == 0)) {
 			copy_str(qso->mode, sizeof(qso->mode), val);
@@ -504,6 +525,9 @@ int qso_list_delete_marked(QSOList *list)
 	return deleted;
 }
 
+/**
+ * @brief Slutför normalisering av ett inläst ADIF-QSO (frekvens, band, DXCC, RST) och lägger till det i listan.
+ */
 static void finalize_adif_loaded_qso(QSOList *list, QSO *current)
 {
 	if (current->freq[0] != '\0') {
@@ -550,9 +574,13 @@ void load_qsos_from_adif(const char *filename, QSOList *list)
 	content[read_bytes] = '\0';
 	fclose(fp);
 
+	/* Hoppa bara över <EOH> om den uppträder före första <EOR> (headerlösa ADIF kan ha "<EOH>" i kommentarer) */
 	const char *p = content;
 	const char *cursor = content;
 	while ((cursor = strchr(cursor, '<')) != NULL) {
+		if (strncasecmp(cursor, "<EOR>", 5) == 0) {
+			break;
+		}
 		if (strncasecmp(cursor, "<EOH>", 5) == 0) {
 			p = cursor + 5;
 			break;
@@ -721,6 +749,12 @@ int find_call_in_log(const QSOList *log_list, const char *call_in,
 	return 0;
 }
 
+/**
+ * @brief Kontrollerar skiftlägesokänsligt om en anropssignal redan förekommer i logglistan.
+ * @param log_list QSO-lista att söka i.
+ * @param call_in Anropssignal att leta efter.
+ * @return 1 om signalen finns i loggen, annars 0.
+ */
 int is_call_in_log(const QSOList *log_list, const char *call_in)
 {
 	if (log_list == NULL || call_in == NULL || call_in[0] == '\0') return 0;

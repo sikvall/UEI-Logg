@@ -41,7 +41,7 @@ ALL_MANUAL =
 INSTALL_MANUAL_DEP =
 endif
 
-APP_VERSION := $(shell sed -n 's/^#define[[:space:]]\+APP_VERSION[[:space:]]\+"\([^"]*\)"/\1/p' src/version.h)
+APP_VERSION := $(shell sed -n 's/^#define[[:space:]]\{1,\}APP_VERSION[[:space:]]\{1,\}"\([^"]*\)"/\1/p' src/version.h)
 HOST_ARCH := $(shell uname -m)
 DEB_ARCH := $(shell dpkg --print-architecture 2>/dev/null || uname -m)
 DEB_STAGE = build/deb
@@ -110,10 +110,8 @@ tests/%.o: tests/%.c $(HEADERS)
 install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -d "$(BINDIR)" "$(DATADIR)" "$(DOCDIR)" "$(MANDIR)/man1" "$(APPDIR)"
 	install -m 755 $(TARGET) "$(BINDIR)/ueilogg"
-	$(STRIP) "$(BINDIR)/ueilogg"
 	install -m 755 $(TOOL_TARGET) "$(BINDIR)/dxcc"
-	$(STRIP) "$(BINDIR)/dxcc"
-	install -m 644 dxcc.txt "$(DATADIR)/dxcc.txt"
+	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(DATADIR)/dxcc.txt"; fi
 	install -m 644 man/ueilogg.1 "$(MANDIR)/man1/ueilogg.1"
 	install -m 644 man/dxcc.1 "$(MANDIR)/man1/dxcc.1"
 	install -m 644 packaging/ueilogg.desktop "$(APPDIR)/ueilogg.desktop"
@@ -123,6 +121,8 @@ install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -m 644 LICENSE "$(DOCDIR)/copyright"
 
 install-strip: install
+	$(STRIP) "$(BINDIR)/ueilogg"
+	$(STRIP) "$(BINDIR)/dxcc"
 
 uninstall:
 	rm -f "$(BINDIR)/ueilogg" "$(BINDIR)/dxcc"
@@ -162,12 +162,12 @@ dist:
 # RPM-paket för RHEL / Fedora / Rocky Linux / AlmaLinux / CentOS / openSUSE
 rpm: dist
 	@command -v rpmbuild >/dev/null 2>&1 || { echo "Fel: rpmbuild saknas (installera 'rpm-build' på RHEL/Fedora/openSUSE)."; exit 1; }
-	rm -rf $(RPM_TOPDIR)
-	mkdir -p $(RPM_TOPDIR)/BUILD $(RPM_TOPDIR)/BUILDROOT $(RPM_TOPDIR)/RPMS $(RPM_TOPDIR)/SOURCES $(RPM_TOPDIR)/SPECS $(RPM_TOPDIR)/SRPMS dist
-	cp -a $(DIST_TARBALL) $(RPM_TOPDIR)/SOURCES/
-	sed -e "s/@VERSION@/$(APP_VERSION)/g" packaging/rpm/ueilogg.spec.in > $(RPM_TOPDIR)/SPECS/ueilogg.spec
-	rpmbuild -ba --define "_topdir $(RPM_TOPDIR)" $(RPM_TOPDIR)/SPECS/ueilogg.spec
-	find $(RPM_TOPDIR)/RPMS $(RPM_TOPDIR)/SRPMS -type f -name "*.rpm" -exec cp -f {} dist/ \;
+	rm -rf "$(RPM_TOPDIR)"
+	mkdir -p "$(RPM_TOPDIR)/BUILD" "$(RPM_TOPDIR)/BUILDROOT" "$(RPM_TOPDIR)/RPMS" "$(RPM_TOPDIR)/SOURCES" "$(RPM_TOPDIR)/SPECS" "$(RPM_TOPDIR)/SRPMS" dist
+	cp -a "$(DIST_TARBALL)" "$(RPM_TOPDIR)/SOURCES/"
+	sed -e "s/@VERSION@/$(APP_VERSION)/g" packaging/rpm/ueilogg.spec.in > "$(RPM_TOPDIR)/SPECS/ueilogg.spec"
+	rpmbuild -ba --define "_topdir $(RPM_TOPDIR)" "$(RPM_TOPDIR)/SPECS/ueilogg.spec"
+	find "$(RPM_TOPDIR)/RPMS" "$(RPM_TOPDIR)/SRPMS" -type f -name "*.rpm" -exec cp -f {} dist/ \;
 	@echo "Skapade RPM-paket i dist/"
 
 # Arch Linux / Manjaro / EndeavourOS-paket (.pkg.tar.*)

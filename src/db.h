@@ -121,6 +121,15 @@ int db_clear_all_qsos(void);
 int db_batch_insert(QSO *qsos, size_t count);
 
 /**
+ * @brief Ersätter samtliga QSO-poster i databasen atomiskt i en enda transaktion
+ * (DELETE + INSERT med ROLLBACK vid fel).
+ * @param qsos Array med QSO-poster.
+ * @param count Antal poster.
+ * @return Antal infogade poster, eller -1 vid fel (databasen förblir oförändrad).
+ */
+int db_replace_all_qsos(QSO *qsos, size_t count);
+
+/**
  * @brief Räknar totalt antal QSO:n i databasen.
  * @return Antal rader, eller -1 vid fel.
  */

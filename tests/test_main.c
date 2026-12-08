@@ -3540,6 +3540,229 @@ static void run_mouse_hitbox_tests(void)
 }
 
 /* ========================================================================= */
+/* 21. Regressionstester från PLAN.md (locale, säkerhet, QRB, UTF-8, ADIF)   */
+/* ========================================================================= */
+static void run_plan_regression_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [21] Regressionstester (PLAN.md Fas 1–5) ===" ANSI_RESET "\n");
+
+	/* 1. Locale-oberoende parse_double_c / format_double_c */
+	{
+		char *ep = NULL;
+		double d1 = parse_double_c("14025.1", &ep);
+		double d2 = parse_double_c("-58.41086", NULL);
+		char fmt[32] = "";
+		format_double_c(fmt, sizeof(fmt), 14025.1, 1);
+		int ok = (fabs(d1 - 14025.1) < 1e-6) && (ep && *ep == '\0') &&
+			(fabs(d2 - (-58.41086)) < 1e-6) && (strcmp(fmt, "14025.1") == 0);
+		record_result(ok, "parse_double_c och format_double_c hanterar decimalpunkt oberoende av LC_NUMERIC", NULL);
+	}
+
+	/* 2. Filrättigheter 0600 på station.conf + klampning av ogiltiga CUSTOM_THEME-index */
+	{
+		const char *tmp_sec = "/tmp/test_sec_station.conf";
+		unlink(tmp_sec);
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5SEC");
+		save_station_settings(tmp_sec, &st);
+
+		struct stat stbuf;
+		int perm_ok = (stat(tmp_sec, &stbuf) == 0) && ((stbuf.st_mode & 0777) == 0600);
+
+		FILE *fp = fopen(tmp_sec, "w");
+		if (fp) {
+			fprintf(fp, "CUSTOM_THEME=-5,99,0,1,2,3,4,5,6,7,8,9,10,11\n");
+			fclose(fp);
+		}
+		StationSettings loaded;
+		load_station_settings(tmp_sec, &loaded);
+		unlink(tmp_sec);
+		int clamp_ok = (loaded.custom_theme.bg_main >= 0 && loaded.custom_theme.bg_main < CUSTOM_PALETTE_SIZE) &&
+			(loaded.custom_theme.fg_text >= 0 && loaded.custom_theme.fg_text < CUSTOM_PALETTE_SIZE);
+		record_result(perm_ok && clamp_ok,
+			      "station.conf sparas atomiskt med 0600 och klampning skyddar CUSTOM_THEME mot OOB", NULL);
+	}
+
+	/* 3. QRB antipoder (ingen NaN), 0 km bäring ("-") och 8-teckens lokator */
+	{
+		double anti = calculate_distance_km(0.0, 0.0, 0.0, 180.0);
+		int anti_ok = (!isnan(anti) && anti > 19900.0 && anti < 20100.0);
+
+		int loc8_ok = (is_valid_locator("JO89we44") == 8);
+		double lat8 = 0.0, lon8 = 0.0;
+		int ll8_ok = locator_to_latlon("JO89we44", &lat8, &lon8) && (lat8 > 58.0 && lat8 < 60.0);
+
+		StationSettings my_st;
+		memset(&my_st, 0, sizeof(my_st));
+		copy_str(my_st.gridsquare, sizeof(my_st.gridsquare), "JO89we");
+		QSO same_q;
+		memset(&same_q, 0, sizeof(same_q));
+		copy_str(same_q.gridsquare, sizeof(same_q.gridsquare), "JO89we");
+		char qrb[32] = "", quj[32] = "";
+		compute_qrb_quj_str(&my_st, &same_q, qrb, sizeof(qrb), quj, sizeof(quj));
+		int same_ok = (strcmp(qrb, "0 km") == 0) && (strcmp(quj, "-") == 0);
+
+		record_result(anti_ok && loc8_ok && ll8_ok && same_ok,
+			      "QRB/QUJ hanterar antipoder utan NaN, 0 km-bäring som '-' och 8-teckens lokatorer", NULL);
+	}
+
+	/* 4. parse_tz_offset_seconds("UTC"), utf8_pad_or_clip liten buffer, ADIF SUBMODE före MODE, space_weather felsida */
+	{
+		long tz_off = 999;
+		int tz_ok = (parse_tz_offset_seconds("UTC", &tz_off) == 1 && tz_off == 0) &&
+			(parse_tz_offset_seconds("UTC", NULL) == 0);
+
+		char small_dst[6] = "";
+		utf8_pad_or_clip(small_dst, sizeof(small_dst), "Västerås", 10, 0);
+		int utf8_ok = (small_dst[0] != '\0') && (strlen(small_dst) < sizeof(small_dst));
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		assign_adif_field(&q, "SUBMODE", "FT4");
+		assign_adif_field(&q, "MODE", "MFSK");
+		int submode_ok = (strcmp(q.mode, "FT4") == 0);
+
+		SpaceWeatherData sw;
+		int sw_err_ok = (parse_space_weather_html("<html><body>503 Service Unavailable</body></html>", &sw) == 0);
+
+		record_result(tz_ok && utf8_ok && submode_ok && sw_err_ok,
+			      "UTC-tidszon, UTF-8 liten buffer, ADIF SUBMODE före MODE samt rymdväders-felsida hanteras korrekt", NULL);
+	}
+
+	/* 5. Automatisk backup-rotation (.1..5) av station.conf enbart vid faktisk ändring */
+	{
+		char cfg_path[256];
+		snprintf(cfg_path, sizeof(cfg_path), "/tmp/test_cfg_bak_%ld.conf", (long)getpid());
+		unlink(cfg_path);
+		for (int i = 1; i <= 6; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", cfg_path, i);
+			unlink(bp);
+		}
+
+		StationSettings s;
+		memset(&s, 0, sizeof(s));
+		copy_str(s.call, sizeof(s.call), "SM5V0");
+		int ok = (save_station_settings(cfg_path, &s) == 0);
+
+		/* Första sparningen ska inte skapa .1 */
+		char bak1[280];
+		snprintf(bak1, sizeof(bak1), "%s.1", cfg_path);
+		ok = ok && (access(bak1, F_OK) != 0);
+
+		/* Identisk sparning ska inte heller skapa .1 */
+		ok = ok && (save_station_settings(cfg_path, &s) == 0);
+		ok = ok && (access(bak1, F_OK) != 0);
+
+		/* 6 ändringar: SM5V1..SM5V6 -> aktiv=SM5V6, .1=SM5V5, .2=SM5V4, .3=SM5V3, .4=SM5V2, .5=SM5V1, .6 saknas */
+		for (int v = 1; v <= 6; ++v) {
+			snprintf(s.call, sizeof(s.call), "SM5V%d", v);
+			ok = ok && (save_station_settings(cfg_path, &s) == 0);
+		}
+
+		StationSettings chk;
+		load_station_settings(cfg_path, &chk);
+		ok = ok && (strcmp(chk.call, "SM5V6") == 0);
+
+		for (int b = 1; b <= 5; ++b) {
+			char bp[280];
+			char expected[16];
+			snprintf(bp, sizeof(bp), "%s.%d", cfg_path, b);
+			snprintf(expected, sizeof(expected), "SM5V%d", 6 - b);
+			struct stat st_b;
+			ok = ok && (stat(bp, &st_b) == 0 && (st_b.st_mode & 0777) == 0600);
+			memset(&chk, 0, sizeof(chk));
+			load_station_settings(bp, &chk);
+			ok = ok && (strcmp(chk.call, expected) == 0);
+		}
+
+		char bak6[280];
+		snprintf(bak6, sizeof(bak6), "%s.6", cfg_path);
+		ok = ok && (access(bak6, F_OK) != 0);
+
+		/* Ytterligare identisk sparning får inte förskjuta .1..5 */
+		ok = ok && (save_station_settings(cfg_path, &s) == 0);
+		memset(&chk, 0, sizeof(chk));
+		load_station_settings(bak1, &chk);
+		ok = ok && (strcmp(chk.call, "SM5V5") == 0);
+
+		unlink(cfg_path);
+		for (int i = 1; i <= 6; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", cfg_path, i);
+			unlink(bp);
+		}
+		record_result(ok, "Konfigurationsfilen roterar 5 backuper (.1-.5 med 0600) endast vid ändring", NULL);
+	}
+
+	/* 6. Checksumma i station.conf: detektering av extern ändring, godkännande & rollback */
+	{
+		char cfg_path[256];
+		snprintf(cfg_path, sizeof(cfg_path), "/tmp/test_cfg_chk_%ld.conf", (long)getpid());
+		unlink(cfg_path);
+		for (int i = 1; i <= 5; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", cfg_path, i);
+			unlink(bp);
+		}
+
+		int ok = (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_NOFILE);
+
+		StationSettings s;
+		memset(&s, 0, sizeof(s));
+		copy_str(s.call, sizeof(s.call), "SM5ORG");
+		ok = ok && (save_station_settings(cfg_path, &s) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_OK);
+
+		/* Ändra en gång via programmet så .1 = SM5ORG skapas */
+		copy_str(s.call, sizeof(s.call), "SM5NEW");
+		ok = ok && (save_station_settings(cfg_path, &s) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_OK);
+		ok = ok && (has_station_config_backup(cfg_path) == 1);
+
+		/* Simulera extern redigering av filen */
+		FILE *fp = fopen(cfg_path, "a");
+		if (fp) {
+			fprintf(fp, "QTH=ExterntÄndrad\n");
+			fclose(fp);
+		}
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_MISMATCH);
+
+		/* Godkänn extern ändring -> ny giltig checksumma skrivs */
+		ok = ok && (update_station_config_checksum(cfg_path) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_OK);
+		StationSettings loaded;
+		load_station_settings(cfg_path, &loaded);
+		ok = ok && (strcmp(loaded.qth, "ExterntÄndrad") == 0);
+
+		/* Simulera fil utan CHECKSUM-rad -> CONFIG_CHECKSUM_MISSING */
+		fp = fopen(cfg_path, "w");
+		if (fp) {
+			fprintf(fp, "CALL=SM5NOCSUM\n");
+			fclose(fp);
+		}
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_MISSING);
+
+		/* Rollback till .1 (SM5ORG) -> återställd fil har giltig checksumma */
+		ok = ok && (rollback_station_config(cfg_path) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_OK);
+		memset(&loaded, 0, sizeof(loaded));
+		load_station_settings(cfg_path, &loaded);
+		ok = ok && (strcmp(loaded.call, "SM5ORG") == 0);
+		ok = ok && (has_station_config_backup(cfg_path) == 0);
+
+		unlink(cfg_path);
+		for (int i = 1; i <= 5; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", cfg_path, i);
+			unlink(bp);
+		}
+		record_result(ok, "Config-checksumma detekterar extern ändring, stöder godkännande och rollback", NULL);
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -3579,6 +3802,7 @@ int main(int argc, char *argv[])
 	run_dxcluster_tests();
 	run_rig_cat_tests();
 	run_mouse_hitbox_tests();
+	run_plan_regression_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

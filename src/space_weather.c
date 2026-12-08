@@ -9,6 +9,7 @@
 #include <curl/curl.h>
 #include <errno.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +23,23 @@ static SpaceWeatherData g_sw_data;
 static pthread_mutex_t g_sw_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_sw_cond   = PTHREAD_COND_INITIALIZER;
 static pthread_t g_sw_thread;
-static volatile int g_sw_running  = 0;
-static volatile int g_sw_trigger  = 0;
+static int g_sw_thread_started = 0;
+static _Atomic int g_sw_running = 0;
+static int g_sw_trigger = 0;
+
+/**
+ * @brief libcurl-progresscallback som avbryter pågående rymdvädershämtning vid nedstängning.
+ */
+static int sw_xferinfo_cb(void *clientp, curl_off_t dltotal, curl_off_t dlnow,
+			  curl_off_t ultotal, curl_off_t ulnow)
+{
+	(void)clientp;
+	(void)dltotal;
+	(void)dlnow;
+	(void)ultotal;
+	(void)ulnow;
+	return !atomic_load(&g_sw_running) ? 1 : 0;
+}
 
 /**
  * @brief Hjälpfunktion för att extrahera ett flyttalsvärde från en sträng (hanterar både komma och punkt).
@@ -45,7 +61,7 @@ static double parse_first_double(const char *str)
 		str++;
 	}
 	buf[bj] = '\0';
-	return atof(buf);
+	return parse_double_c(buf, NULL);
 }
 
 /**
@@ -152,9 +168,11 @@ static int extract_best_band_section(const char *html, const char *section_title
 	const char *sec = strstr(base, h3_target);
 	if (sec == NULL) return 0;
 
+	size_t sec_rem = strlen(sec);
+	const char *sec_limit = sec + ((sec_rem < 800) ? sec_rem : 800);
 	const char *p_end = strstr(sec, "</p>");
-	if (p_end == NULL || p_end > sec + 800) {
-		p_end = sec + 800;
+	if (p_end == NULL || p_end > sec_limit) {
+		p_end = sec_limit;
 	}
 
 	const char *span_open = strstr(sec, "<span");
@@ -305,7 +323,7 @@ int parse_space_weather_html(const char *html, SpaceWeatherData *out)
 
 	if (has_dx && has_nvis) {
 		snprintf(temp.dx_nvis, sizeof(temp.dx_nvis), "%s/%s", dx_band, nvis_band);
-		temp.dx_nvis_tone = (dx_tone == SW_TONE_BAD || nvis_tone == SW_TONE_BAD) ? SW_TONE_WARN :
+		temp.dx_nvis_tone = (dx_tone == SW_TONE_BAD || nvis_tone == SW_TONE_BAD) ? SW_TONE_BAD :
 		(dx_tone == SW_TONE_WARN || nvis_tone == SW_TONE_WARN) ? SW_TONE_WARN : SW_TONE_OK;
 	} else if (has_dx) {
 		snprintf(temp.dx_nvis, sizeof(temp.dx_nvis), "%s/-", dx_band);
@@ -316,6 +334,13 @@ int parse_space_weather_html(const char *html, SpaceWeatherData *out)
 	} else {
 		copy_str(temp.dx_nvis, sizeof(temp.dx_nvis), "-");
 		temp.dx_nvis_tone = SW_TONE_NORMAL;
+	}
+
+	/* Verifiera att minst ett verkligt mätvärde tolkades (skriv ej över bra data med felsida) */
+	if (strcmp(temp.k_kiruna, "-") == 0 && strcmp(temp.muf, "-") == 0 &&
+	    strcmp(temp.luf, "-") == 0 && strcmp(temp.solvind, "-") == 0 &&
+	    strcmp(temp.dx_nvis, "-") == 0) {
+		return 0;
 	}
 
 	time_t now = time(NULL);
@@ -348,14 +373,19 @@ static int fetch_space_weather_online(SpaceWeatherData *out)
 	curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 12L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
+	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, sw_xferinfo_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
 
 	CURLcode res = curl_easy_perform(curl);
+	long http_code = 0;
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
 	curl_easy_cleanup(curl);
 
 	int ok = 0;
-	if (res == CURLE_OK && buf.data != NULL) {
+	if (res == CURLE_OK && http_code == 200 && buf.data != NULL) {
 		ok = parse_space_weather_html(buf.data, out);
 	}
 	free(buf.data);
@@ -379,15 +409,15 @@ static void *space_weather_worker_thread(void *arg)
 		pthread_mutex_unlock(&g_sw_mutex);
 	}
 
-	while (g_sw_running) {
+	while (atomic_load(&g_sw_running)) {
 		/* Sov i 10 minuter (eller 30 sekunder om ingen data erhållits än) eller tills vi väcks via konditionsvariabel */
 		pthread_mutex_lock(&g_sw_mutex);
-		if (!g_sw_trigger && g_sw_running) {
+		if (!g_sw_trigger && atomic_load(&g_sw_running)) {
 			struct timespec ts;
 			clock_gettime(CLOCK_REALTIME, &ts);
 			int sleep_sec = (g_sw_data.has_data) ? SW_REFRESH_INTERVAL_SEC : 30;
 			ts.tv_sec += sleep_sec;
-			while (!g_sw_trigger && g_sw_running) {
+			while (!g_sw_trigger && atomic_load(&g_sw_running)) {
 				int rc = pthread_cond_timedwait(&g_sw_cond, &g_sw_mutex, &ts);
 				if (rc == ETIMEDOUT) break;
 			}
@@ -395,7 +425,7 @@ static void *space_weather_worker_thread(void *arg)
 		g_sw_trigger = 0;
 		pthread_mutex_unlock(&g_sw_mutex);
 
-		if (!g_sw_running) break;
+		if (!atomic_load(&g_sw_running)) break;
 
 		if (fetch_space_weather_online(&fresh)) {
 			pthread_mutex_lock(&g_sw_mutex);
@@ -413,7 +443,7 @@ static void *space_weather_worker_thread(void *arg)
 void space_weather_init(void)
 {
 	pthread_mutex_lock(&g_sw_mutex);
-	if (g_sw_running) {
+	if (g_sw_thread_started) {
 		pthread_mutex_unlock(&g_sw_mutex);
 		return;
 	}
@@ -426,11 +456,14 @@ void space_weather_init(void)
 	copy_str(g_sw_data.solvind, sizeof(g_sw_data.solvind), "-");
 	copy_str(g_sw_data.norrsken, sizeof(g_sw_data.norrsken), "-");
 	copy_str(g_sw_data.dx_nvis, sizeof(g_sw_data.dx_nvis), "-");
-	g_sw_running = 1;
+	atomic_store(&g_sw_running, 1);
 	g_sw_trigger = 0;
+	if (pthread_create(&g_sw_thread, NULL, space_weather_worker_thread, NULL) == 0) {
+		g_sw_thread_started = 1;
+	} else {
+		atomic_store(&g_sw_running, 0);
+	}
 	pthread_mutex_unlock(&g_sw_mutex);
-
-	pthread_create(&g_sw_thread, NULL, space_weather_worker_thread, NULL);
 }
 
 /**
@@ -439,15 +472,19 @@ void space_weather_init(void)
 void space_weather_cleanup(void)
 {
 	pthread_mutex_lock(&g_sw_mutex);
-	if (!g_sw_running) {
+	if (!g_sw_thread_started) {
 		pthread_mutex_unlock(&g_sw_mutex);
 		return;
 	}
-	g_sw_running = 0;
+	atomic_store(&g_sw_running, 0);
 	pthread_cond_broadcast(&g_sw_cond);
 	pthread_mutex_unlock(&g_sw_mutex);
 
 	pthread_join(g_sw_thread, NULL);
+
+	pthread_mutex_lock(&g_sw_mutex);
+	g_sw_thread_started = 0;
+	pthread_mutex_unlock(&g_sw_mutex);
 }
 
 /**

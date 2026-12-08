@@ -43,6 +43,9 @@ const char * const THEME_NAMES[] = {
 static CustomTheme g_custom_theme;
 static int g_custom_theme_init = 0;
 
+/**
+ * @brief Kopierar och lagrar aktiv egen färgprofil (CustomTheme) för användning vid temabyte.
+ */
 void set_custom_theme(const CustomTheme *ct)
 {
 	if (ct != NULL) {
@@ -116,6 +119,9 @@ static FKeyHit g_fkey_hits[UI_MAX_FKEY_HITS];
 static int g_fkey_hit_count = 0;
 static int g_fkey_hit_y = -1;
 
+/**
+ * @brief Nollställer huvudskärmens klickbara hitbox-tabell inför ny utritning.
+ */
 static void reset_main_hitboxes(void)
 {
 	memset(&g_main_hb, 0, sizeof(g_main_hb));
@@ -131,6 +137,9 @@ static void reset_main_hitboxes(void)
 	}
 }
 
+/**
+ * @brief Slår på eller av ncurses-musstöd (med mouseinterval(0) för omedelbara klick).
+ */
 void tui_set_mouse_enabled(int enabled)
 {
 	if (enabled) {
@@ -147,6 +156,9 @@ void tui_set_mouse_enabled(int enabled)
 	}
 }
 
+/**
+ * @brief Returnerar monoton tidsstämpel i millisekunder (används bl.a. för dubbelklick).
+ */
 int64_t tui_now_ms(void)
 {
 	struct timespec ts;
@@ -156,6 +168,9 @@ int64_t tui_now_ms(void)
 	return (int64_t)time(NULL) * 1000LL;
 }
 
+/**
+ * @brief Nollställer tillståndet för mjukvarubaserad dubbelklicksdetektering.
+ */
 void tui_reset_double_click(UiDoubleClickState *state)
 {
 	if (!state) return;
@@ -163,6 +178,9 @@ void tui_reset_double_click(UiDoubleClickState *state)
 	state->last_ms = 0;
 }
 
+/**
+ * @brief Registrerar ett musklick på item_id och returnerar 1 om det är ett dubbelklick.
+ */
 int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms)
 {
 	if (!state || item_id < 0) return 0;
@@ -179,11 +197,18 @@ int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_m
 	return 0;
 }
 
+/**
+ * @brief Returnerar skrivskyddad pekare till huvudskärmens aktuella hitbox-tabell.
+ */
 const MainScreenHitboxes *tui_get_main_hitboxes(void)
 {
 	return &g_main_hb;
 }
 
+/**
+ * @brief Kontrollerar om musklick på (y, x) träffar en knapp i bottenradens F-tangentlist.
+ * @return Motsvarande tangentkod (t.ex. KEY_F(12)) eller ERR vid miss.
+ */
 int tui_hit_test_fkey_bar(int y, int x)
 {
 	if (y != g_fkey_hit_y) return ERR;
@@ -195,16 +220,25 @@ int tui_hit_test_fkey_bar(int y, int x)
 	return ERR;
 }
 
+/**
+ * @brief Hjälpfunktion som testar om koordinaten (y, x) ligger inom ett 1-radsintervall.
+ */
 static int in_rect1d(const UiRect1D *r, int y, int x)
 {
 	return (r && r->y >= 0 && y == r->y && x >= r->x1 && x <= r->x2);
 }
 
+/**
+ * @brief Hjälpfunktion som testar om koordinaten (y, x) ligger inom en 2D-rektangel.
+ */
 static int in_box(const UiBoxRect *b, int y, int x)
 {
 	return (b && y >= b->y1 && y <= b->y2 && x >= b->x1 && x <= b->x2);
 }
 
+/**
+ * @brief Avgör vilket gränssnittselement på huvudskärmen som träffats av ett musklick på (y, x).
+ */
 UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
 {
 	UiHitResult res = { HIT_NONE, -1 };
@@ -278,14 +312,14 @@ void tui_cleanup(void)
 	endwin();
 }
 
-/**
- * @brief Aktiverar och konfigurerar ett av de 14 tillgängliga färgschemana i ncurses.
- * Inkluderar modern gråskala, retro ambra, arktisk natt, field day, crimson mörkerläge,
- * solarized dark, dracula och militärradio.
- * @param theme_idx Index på schemat (0..THEME_COUNT-1).
- */
 static int s_active_theme = THEME_DEFAULT;
 
+/**
+ * @brief Aktiverar och konfigurerar ett av de tillgängliga färgschemana i ncurses.
+ * Inkluderar UEI-tema, modern gråskala, retro ambra, arktisk natt, field day,
+ * crimson mörkerläge, solarized dark, dracula, militärradio och egen färgprofil.
+ * @param theme_idx Index på schemat (0..THEME_COUNT-1).
+ */
 void apply_color_theme(int theme_idx)
 {
 	if (!has_colors()) return;
@@ -996,6 +1030,9 @@ void draw_box_with_title(int y, int x, int h, int w, const char *title, int has_
 	}
 }
 
+/**
+ * @brief Ritar en centrerad förlopps-/statusruta mitt på skärmen under längre operationer.
+ */
 void draw_progress_modal(const char *title, const char *message)
 {
 	if (stdscr == NULL || isendwin()) return;
@@ -1012,7 +1049,7 @@ void draw_progress_modal(const char *title, const char *message)
 	}
 	draw_box_with_title(box_y, box_x, box_h, box_w, title, 1);
 	if (message != NULL && message[0] != '\0') {
-		char clipped[64];
+		char clipped[256];
 		utf8_pad_or_clip(clipped, sizeof(clipped), message, box_w - 4, 0);
 		size_t clen = strlen(clipped);
 		while (clen > 0 && clipped[clen - 1] == ' ') clipped[--clen] = '\0';
@@ -1025,6 +1062,11 @@ void draw_progress_modal(const char *title, const char *message)
 	refresh();
 }
 
+/**
+ * @brief Visar en modal bekräftelsedialog inför radering av QSO (lokalt och/eller på QRZ.COM).
+ * @param allow_local_only 1 för att erbjuda valet [L] Endast lokalt utöver [J] och [N/Esc].
+ * @return Användarens val (CONFIRM_CANCEL, CONFIRM_YES_ALL eller CONFIRM_LOCAL_ONLY).
+ */
 ConfirmChoice run_delete_confirm_modal(const char *title,
 				       const char *line1,
 				       const char *line2,
@@ -1108,6 +1150,110 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 		}
 		if (wch == 'n' || wch == 'N' || wch == 27) {
 			return CONFIRM_CANCEL;
+		}
+	}
+}
+
+/**
+ * @brief Visar en modal varningsdialog när station.conf har ändrats utanför programmet.
+ * @param is_missing 1 om CHECKSUM-rad saknas, 0 om checksumman inte stämmer.
+ * @param can_rollback 1 om tidigare backup (.1) finns för rollback.
+ * @param note_line Valfri extra statusrad (t.ex. vid upprepad rollback), eller NULL.
+ * @return Användarens val (CONFIG_CHOICE_YES, CONFIG_CHOICE_NO eller CONFIG_CHOICE_ROLLBACK).
+ */
+ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
+					    const char *note_line)
+{
+	if (stdscr == NULL || isendwin()) return CONFIG_CHOICE_NO;
+
+	const char *line1 = is_missing
+		? "station.conf saknar giltig checksumma (ev. ändrad externt)."
+		: "station.conf har ändrats utanför programmet (fel checksumma).";
+	const char *line2 = "Vill du använda den här konfigurationsfilen ändå?";
+	const char *prompt = can_rollback
+		? "[J] Ja, använd   [N] Nej, avsluta   [R] Rollback"
+		: "[J] Ja, använd   [N] Nej, avsluta";
+
+	int has_note = (note_line != NULL && note_line[0] != '\0');
+	int need_w = utf8_display_width(prompt) + 6;
+	int w1 = utf8_display_width(line1) + 6;
+	int w2 = utf8_display_width(line2) + 6;
+	if (w1 > need_w) need_w = w1;
+	if (w2 > need_w) need_w = w2;
+	if (has_note) {
+		int wn = utf8_display_width(note_line) + 6;
+		if (wn > need_w) need_w = wn;
+	}
+	if (need_w < 54) need_w = 54;
+	if (need_w > 76) need_w = 76;
+
+	int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
+	if (box_w < 34) box_w = 34;
+	int box_h = has_note ? 9 : 8;
+	int by = (LINES - box_h) / 2;
+	int bx = (COLS - box_w) / 2;
+	if (by < 0) by = 0;
+	if (bx < 0) bx = 0;
+
+	curs_set(0);
+	while (1) {
+		erase();
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = 0; r < box_h; ++r) {
+			mvhline(by + r, bx, ' ', box_w);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
+
+		draw_box_with_title(by, bx, box_h, box_w,
+				    "Varning: Konfigurationsfilen har ändrats", 1);
+
+		char c1[256];
+		utf8_pad_or_clip(c1, sizeof(c1), line1, box_w - 4, 0);
+		attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+		mvprintw(by + 2, bx + 2, "%s", c1);
+		attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+
+		char c2[256];
+		utf8_pad_or_clip(c2, sizeof(c2), line2, box_w - 4, 0);
+		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		mvprintw(by + 3, bx + 2, "%s", c2);
+		attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+
+		if (has_note) {
+			char cn[256];
+			utf8_pad_or_clip(cn, sizeof(cn), note_line, box_w - 4, 0);
+			attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
+			mvprintw(by + 4, bx + 2, "%s", cn);
+			attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
+		}
+
+		int p_row = by + box_h - 3;
+		char cp[256];
+		utf8_pad_or_clip(cp, sizeof(cp), prompt, box_w - 4, 0);
+		size_t clen = strlen(cp);
+		while (clen > 0 && cp[clen - 1] == ' ') cp[--clen] = '\0';
+		int pw = utf8_display_width(cp);
+		int px = bx + (box_w - pw) / 2;
+		if (px < bx + 2) px = bx + 2;
+		attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+		mvhline(p_row, bx + 1, ' ', box_w - 2);
+		mvprintw(p_row, px, "%s", cp);
+		attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+
+		refresh();
+
+		wint_t wch = 0;
+		int res = get_wch(&wch);
+		if (res == ERR) continue;
+		if (res == KEY_CODE_YES) continue;
+		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y') {
+			return CONFIG_CHOICE_YES;
+		}
+		if (can_rollback && (wch == 'r' || wch == 'R')) {
+			return CONFIG_CHOICE_ROLLBACK;
+		}
+		if (wch == 'n' || wch == 'N' || wch == 27 || wch == 'q' || wch == 'Q') {
+			return CONFIG_CHOICE_NO;
 		}
 	}
 }
@@ -1981,7 +2127,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	g_main_hb.input_box.x1 = main_x;
 	g_main_hb.input_box.x2 = main_x + main_w - 1;
 	g_main_hb.clock_badge.y = input_top;
-	g_main_hb.clock_badge.x1 = main_x + main_w - badge_w + 2;
+	g_main_hb.clock_badge.x1 = main_x + main_w - badge_w;
 	g_main_hb.clock_badge.x2 = main_x + main_w - 2;
 
 	/* Statusmeddelande i fönsterlisten: tre tecken till höger om "QSO-inmatning" */
@@ -2179,29 +2325,35 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int log_avail_rows = log_h - 2;
 	if (log_avail_rows < 1) log_avail_rows = 1;
 
-	if (focus_mode == FOCUS_LOG && filtered_count > 0) {
-		if (selected_log_pos < *log_scroll_offset) {
-			*log_scroll_offset = selected_log_pos;
-		}
-		/* Kontrollera att selected_log_pos ryms på skärmen från log_scroll_offset */
-		while (*log_scroll_offset < selected_log_pos) {
-			int lines = 0;
-			for (int idx = *log_scroll_offset; idx <= selected_log_pos; ++idx) {
-				lines++;
-				int orig = filtered_indices[idx];
-				if (show_notes && log_list->items[orig].comment[0] != '\0') {
+	if (filtered_count <= 0) {
+		*log_scroll_offset = 0;
+		selected_log_pos = 0;
+	} else {
+		if (selected_log_pos < 0) selected_log_pos = 0;
+		if (selected_log_pos >= filtered_count) selected_log_pos = filtered_count - 1;
+		if (*log_scroll_offset < 0) *log_scroll_offset = 0;
+		if (*log_scroll_offset >= filtered_count) *log_scroll_offset = filtered_count - 1;
+
+		if (focus_mode == FOCUS_LOG) {
+			if (selected_log_pos < *log_scroll_offset) {
+				*log_scroll_offset = selected_log_pos;
+			}
+			/* Kontrollera att selected_log_pos ryms på skärmen från log_scroll_offset */
+			while (*log_scroll_offset < selected_log_pos) {
+				int lines = 0;
+				for (int idx = *log_scroll_offset; idx <= selected_log_pos; ++idx) {
 					lines++;
+					int orig = filtered_indices[idx];
+					if (show_notes && log_list->items[orig].comment[0] != '\0') {
+						lines++;
+					}
 				}
+				if (lines <= log_avail_rows) {
+					break;
+				}
+				(*log_scroll_offset)++;
 			}
-			if (lines <= log_avail_rows) {
-				break;
-			}
-			(*log_scroll_offset)++;
 		}
-	}
-	if (*log_scroll_offset < 0) *log_scroll_offset = 0;
-	if (filtered_count > 0 && *log_scroll_offset >= filtered_count) {
-		*log_scroll_offset = filtered_count - 1;
 	}
 
 	int cur_screen_row = 0;
@@ -2432,7 +2584,8 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR :
+			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 
 		if (ch == 27 || ch == KEY_F(3)) {

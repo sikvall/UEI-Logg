@@ -77,6 +77,9 @@ static const TimingPreset TIMING_PRESETS[] = {
 };
 #define TIMING_PRESET_COUNT 6
 
+/**
+ * @brief Söker upp index i BAUD_OPTIONS för angiven baudrate (fallback 0 = Auto).
+ */
 static int find_baud_idx(int baud)
 {
 	for (int i = 0; i < BAUD_OPTION_COUNT; ++i) {
@@ -85,6 +88,9 @@ static int find_baud_idx(int baud)
 	return 0;
 }
 
+/**
+ * @brief Söker upp index i FRAME_PRESETS för angivna databitar/paritet/stoppbitar.
+ */
 static int find_frame_idx(const RigConfig *cfg)
 {
 	for (int i = 0; i < FRAME_PRESET_COUNT; ++i) {
@@ -97,6 +103,9 @@ static int find_frame_idx(const RigConfig *cfg)
 	return 0;
 }
 
+/**
+ * @brief Söker upp index i LINE_PRESETS för angiven DTR/RTS-kombination.
+ */
 static int find_line_idx(const RigConfig *cfg)
 {
 	for (int i = 0; i < LINE_PRESET_COUNT; ++i) {
@@ -108,6 +117,9 @@ static int find_line_idx(const RigConfig *cfg)
 	return 0;
 }
 
+/**
+ * @brief Söker upp index i TIMING_PRESETS för angivet pollningsintervall (standard: 250 ms).
+ */
 static int find_timing_idx(const RigConfig *cfg)
 {
 	for (int i = 0; i < TIMING_PRESET_COUNT; ++i) {
@@ -115,9 +127,12 @@ static int find_timing_idx(const RigConfig *cfg)
 			return i;
 		}
 	}
-	return 1;
+	return 3; /* Standard: 250 ms */
 }
 
+/**
+ * @brief Ritar live-debugrutan med hexdump (> TX / < RX) och aktuell anslutningsstatus.
+ */
 static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 			       int paused, const RigSnapshot *snap)
 {
@@ -292,6 +307,9 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 	}
 }
 
+/**
+ * @brief Öppnar en sökbar modal lista över samtliga Hamlib-radiomodeller och uppdaterar cfg.
+ */
 static void run_model_picker_modal(RigConfig *cfg)
 {
 	RigModelInfo *models = NULL;
@@ -471,19 +489,25 @@ static void run_model_picker_modal(RigConfig *cfg)
 	free(models);
 }
 
-static void add_port_candidate(char ports[][128], int *cnt, int max_cnt, const char *path)
+/**
+ * @brief Lägger till en unik port-/adresskandidat i listan för portskannern.
+ */
+static void add_port_candidate(char ports[][256], int *cnt, int max_cnt, const char *path)
 {
 	if (*cnt >= max_cnt || !path || path[0] == '\0') return;
 	for (int i = 0; i < *cnt; ++i) {
 		if (strcmp(ports[i], path) == 0) return;
 	}
-	copy_str(ports[*cnt], 128, path);
+	copy_str(ports[*cnt], 256, path);
 	(*cnt)++;
 }
 
+/**
+ * @brief Skannar tillgängliga USB-/serieportar eller TCP-adresser och låter användaren välja en.
+ */
 static void run_port_scanner_modal(RigConfig *cfg)
 {
-	char ports[48][128];
+	char ports[48][256];
 	int cnt = 0;
 
 	if (cfg->conn_type == RIG_CONN_TYPE_RIGCTLD) {
@@ -499,8 +523,8 @@ static void run_port_scanner_modal(RigConfig *cfg)
 			struct dirent *de;
 			while ((de = readdir(d)) != NULL) {
 				if (de->d_name[0] == '.') continue;
-				char full[128];
-				snprintf(full, sizeof(full), "/dev/serial/by-id/%.100s", de->d_name);
+				char full[PATH_MAX];
+				snprintf(full, sizeof(full), "/dev/serial/by-id/%s", de->d_name);
 				add_port_candidate(ports, &cnt, 48, full);
 			}
 			closedir(d);
@@ -512,7 +536,7 @@ static void run_port_scanner_modal(RigConfig *cfg)
 			while ((de = readdir(d)) != NULL) {
 				if (strncmp(de->d_name, "ttyUSB", 6) == 0 ||
 				    strncmp(de->d_name, "ttyACM", 6) == 0) {
-					char full[128];
+					char full[256];
 					snprintf(full, sizeof(full), "/dev/%.100s", de->d_name);
 					add_port_candidate(ports, &cnt, 48, full);
 				}
@@ -611,6 +635,9 @@ static void run_port_scanner_modal(RigConfig *cfg)
 	curs_set(1);
 }
 
+/**
+ * @brief Ritar en valrad ([ värde ]) i radioinställningssidan.
+ */
 static void draw_rig_toggle_row(int row, int colon_col, int fcol, int val_w,
 				const char *label, const char *val, int is_active,
 				int *cur_y, int *cur_x)
@@ -634,6 +661,9 @@ static void draw_rig_toggle_row(int row, int colon_col, int fcol, int val_w,
 	}
 }
 
+/**
+ * @brief Returnerar pekare till textfältet i RigConfig för angivet fältindex (port, CI-V eller extra_conf).
+ */
 static char *get_rig_text_field_ptr(RigConfig *cfg, int idx, size_t *max_len)
 {
 	if (idx == 3) {
@@ -651,6 +681,9 @@ static char *get_rig_text_field_ptr(RigConfig *cfg, int idx, size_t *max_len)
 	return NULL;
 }
 
+/**
+ * @brief Startar om eller stoppar CAT-tråden enligt aktuella radioinställningar och sparar station.conf.
+ */
 static void apply_and_save_rig_settings(const StationSettings *st)
 {
 	if (!st) return;
@@ -662,6 +695,10 @@ static void apply_and_save_rig_settings(const StationSettings *st)
 	save_station_settings(CONFIG_FILE, st);
 }
 
+/**
+ * @brief Kör helskärmseditorn för Radiostyrning / CAT (F12 -> F4) med live-debugruta.
+ * @return 1 om inställningar redigerades, annars 0.
+ */
 int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t status_sz)
 {
 	if (!edit) return 0;

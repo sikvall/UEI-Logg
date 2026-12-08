@@ -41,8 +41,11 @@ static int cmp_file_dialog_item(const void *a_ptr, const void *b_ptr)
 {
 	const FileDialogItem *a = (const FileDialogItem *)a_ptr;
 	const FileDialogItem *b = (const FileDialogItem *)b_ptr;
-	if (strcmp(a->name, "..") == 0) return -1;
-	if (strcmp(b->name, "..") == 0) return 1;
+	int a_up = (strcmp(a->name, "..") == 0);
+	int b_up = (strcmp(b->name, "..") == 0);
+	if (a_up && b_up) return 0;
+	if (a_up) return -1;
+	if (b_up) return 1;
 	if (a->is_dir != b->is_dir) {
 		return a->is_dir ? -1 : 1;
 	}
@@ -192,17 +195,30 @@ static int load_dir_items(const char *dir_path, int filter_active, const char *e
  * @param filename Filnamn som kontrolleras och eventuellt kompletteras.
  * @param max_len Maximal storlek på bufferten.
  */
-static void ensure_adif_extension(char *filename, size_t max_len)
+static void ensure_default_extension(char *filename, size_t max_len, const char *ext_filter)
 {
 	if (filename == NULL || filename[0] == '\0') return;
 	const char *base = get_path_basename(filename);
 	const char *dot = strrchr(base, '.');
-	if (dot == NULL || dot[1] == '\0') {
-		if (dot != NULL && dot[1] == '\0') {
-			strncat(filename, "adi", max_len - strlen(filename) - 1);
-		} else {
-			strncat(filename, ".adi", max_len - strlen(filename) - 1);
+	if (dot != NULL && dot[1] != '\0') return;
+
+	char def_ext[32] = ".adi";
+	if (ext_filter != NULL && ext_filter[0] != '\0') {
+		char fbuf[128];
+		copy_str(fbuf, sizeof(fbuf), ext_filter);
+		char *tok = strtok(fbuf, ";, ");
+		if (tok != NULL) {
+			while (*tok == '*' || *tok == ' ') tok++;
+			if (*tok == '.' && tok[1] != '\0') {
+				copy_str(def_ext, sizeof(def_ext), tok);
+			}
 		}
+	}
+
+	const char *to_add = (dot != NULL && dot[1] == '\0') ? (def_ext + 1) : def_ext;
+	size_t cur_len = strlen(filename);
+	if (cur_len + 1 < max_len) {
+		strncat(filename, to_add, max_len - cur_len - 1);
 	}
 }
 
@@ -419,7 +435,8 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR :
+			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
@@ -488,8 +505,9 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		if (focus_area == 0 && is_save_mode) {
 			if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 				trim_str(fname_buf);
+				fname_cursor_pos = utf8_display_width(fname_buf);
 				if (fname_buf[0] != '\0') {
-					ensure_adif_extension(fname_buf, sizeof(fname_buf));
+					ensure_default_extension(fname_buf, sizeof(fname_buf), ext_filter);
 					if (fname_buf[0] == '/') {
 						copy_str(selected_path, max_path_len, fname_buf);
 					} else if (strcmp(current_dir, "/") == 0) {
@@ -546,13 +564,16 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 					snprintf(parent_dir, sizeof(parent_dir), "%s/..", current_dir);
 					char resolved[PATH_MAX];
 					if (realpath(parent_dir, resolved) != NULL) {
-						copy_str(current_dir, sizeof(current_dir), resolved);
-						if (items) free(items);
-						items = NULL;
-						count = 0;
-						load_dir_items(current_dir, filter_active, ext_filter, &items, &count);
-						selected_pos = 0;
-						scroll_offset = 0;
+						FileDialogItem *new_items = NULL;
+						size_t new_count = 0;
+						if (load_dir_items(resolved, filter_active, ext_filter, &new_items, &new_count) == 0) {
+							copy_str(current_dir, sizeof(current_dir), resolved);
+							if (items) free(items);
+							items = new_items;
+							count = new_count;
+							selected_pos = 0;
+							scroll_offset = 0;
+						}
 					}
 				}
 			} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
@@ -569,13 +590,16 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 						}
 						char resolved[PATH_MAX];
 						if (realpath(next_dir, resolved) != NULL) {
-							copy_str(current_dir, sizeof(current_dir), resolved);
-							if (items) free(items);
-							items = NULL;
-							count = 0;
-							load_dir_items(current_dir, filter_active, ext_filter, &items, &count);
-							selected_pos = 0;
-							scroll_offset = 0;
+							FileDialogItem *new_items = NULL;
+							size_t new_count = 0;
+							if (load_dir_items(resolved, filter_active, ext_filter, &new_items, &new_count) == 0) {
+								copy_str(current_dir, sizeof(current_dir), resolved);
+								if (items) free(items);
+								items = new_items;
+								count = new_count;
+								selected_pos = 0;
+								scroll_offset = 0;
+							}
 						}
 					} else if (is_save_mode) {
 						copy_str(fname_buf, sizeof(fname_buf), sel->name);

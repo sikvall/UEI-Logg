@@ -337,8 +337,10 @@ msg_res "$CC"
 
 # Kontrollera att C-kompilatorn fungerar och klarar C11
 msg_check "whether the C compiler works and supports C11"
-_tmp_c="$(mktemp /tmp/ueilogg_cfg_XXXXXX.c)"
-_tmp_out="$(mktemp /tmp/ueilogg_cfg_XXXXXX)"
+_cfg_tmpdir="$(mktemp -d /tmp/ueilogg_cfg_XXXXXX)"
+trap 'rm -rf "$_cfg_tmpdir"' EXIT INT TERM
+_tmp_c="$_cfg_tmpdir/test_c11.c"
+_tmp_out="$_cfg_tmpdir/test_c11"
 cat >"$_tmp_c" <<'EOF'
 #include <stdio.h>
 int main(void) {
@@ -451,7 +453,11 @@ fi
 # Sätt ihop kompilator- och länkarflaggor
 # ------------------------------------------------------------------------------
 if [ -n "${CFLAGS:-}" ]; then
-    CFG_OPT_CFLAGS="$CFLAGS"
+    if [ "$enable_debug" = "yes" ]; then
+        CFG_OPT_CFLAGS="$CFLAGS -g -O0 -DDEBUG"
+    else
+        CFG_OPT_CFLAGS="$CFLAGS"
+    fi
 else
     if [ "$enable_debug" = "yes" ]; then
         CFG_OPT_CFLAGS="-g -O0 -DDEBUG"
@@ -530,8 +536,8 @@ FINAL_TOOL_LDFLAGS="$(printf '%s' "$FINAL_TOOL_LDFLAGS" | tr -s ' ' | sed 's/^ /
 check_header() {
     _hdr="$1"
     msg_check "for <$_hdr>"
-    _tmp_hc="$(mktemp /tmp/ueilogg_hdr_XXXXXX.c)"
-    _tmp_ho="$(mktemp /tmp/ueilogg_hdr_XXXXXX.o)"
+    _tmp_hc="$_cfg_tmpdir/hdr_check.c"
+    _tmp_ho="$_cfg_tmpdir/hdr_check.o"
     printf '#include <%s>\nint main(void){return 0;}\n' "$_hdr" >"$_tmp_hc"
     if $CC $FINAL_CFLAGS -c "$_tmp_hc" -o "$_tmp_ho" >>"$LOG_FILE" 2>&1; then
         msg_res "yes"
@@ -559,8 +565,8 @@ if [ "$enable_hamlib" != "no" ]; then
 fi
 
 msg_check "whether linking against ncursesw, libcurl and sqlite3 succeeds"
-_tmp_lc="$(mktemp /tmp/ueilogg_lnk_XXXXXX.c)"
-_tmp_lb="$(mktemp /tmp/ueilogg_lnk_XXXXXX)"
+_tmp_lc="$_cfg_tmpdir/lnk_check.c"
+_tmp_lb="$_cfg_tmpdir/lnk_check"
 cat >"$_tmp_lc" <<'EOF'
 #include <ncurses.h>
 #include <curl/curl.h>

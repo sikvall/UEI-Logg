@@ -41,7 +41,7 @@ int is_valid_locator(const char *loc)
 	while (*loc == ' ' || *loc == '\t') loc++;
 	size_t len = strlen(loc);
 	while (len > 0 && (loc[len - 1] == ' ' || loc[len - 1] == '\t' || loc[len - 1] == '\r' || loc[len - 1] == '\n')) len--;
-	if (len != 4 && len != 6) return 0;
+	if (len != 4 && len != 6 && len != 8) return 0;
 
 	char l0 = (char)toupper((unsigned char)loc[0]);
 	char l1 = (char)toupper((unsigned char)loc[1]);
@@ -51,10 +51,13 @@ int is_valid_locator(const char *loc)
 	if (l0 < 'A' || l0 > 'R' || l1 < 'A' || l1 > 'R') return 0;
 	if (!isdigit((unsigned char)l2) || !isdigit((unsigned char)l3)) return 0;
 
-	if (len == 6) {
+	if (len >= 6) {
 		char l4 = (char)toupper((unsigned char)loc[4]);
 		char l5 = (char)toupper((unsigned char)loc[5]);
 		if (l4 < 'A' || l4 > 'X' || l5 < 'A' || l5 > 'X') return 0;
+	}
+	if (len == 8) {
+		if (!isdigit((unsigned char)loc[6]) || !isdigit((unsigned char)loc[7])) return 0;
 	}
 	return (int)len;
 }
@@ -81,7 +84,12 @@ int locator_to_latlon(const char *loc, double *lat_out, double *lon_out)
 	double lon = (l0 - 'A') * 20.0 - 180.0 + (l2 - '0') * 2.0;
 	double lat = (l1 - 'A') * 10.0 - 90.0 + (l3 - '0') * 1.0;
 
-	if (vlen == 6) {
+	if (vlen == 8) {
+		char l4 = (char)toupper((unsigned char)loc[4]);
+		char l5 = (char)toupper((unsigned char)loc[5]);
+		lon += (l4 - 'A') * (5.0 / 60.0) + (loc[6] - '0') * (0.5 / 60.0) + (0.25 / 60.0);
+		lat += (l5 - 'A') * (2.5 / 60.0) + (loc[7] - '0') * (0.25 / 60.0) + (0.125 / 60.0);
+	} else if (vlen == 6) {
 		char l4 = (char)toupper((unsigned char)loc[4]);
 		char l5 = (char)toupper((unsigned char)loc[5]);
 		lon += (l4 - 'A') * (5.0 / 60.0) + (2.5 / 60.0);
@@ -114,6 +122,8 @@ double calculate_distance_km(double lat1, double lon1, double lat2, double lon2)
 
 	double a = sin(dlat / 2.0) * sin(dlat / 2.0) +
 		cos(rlat1) * cos(rlat2) * sin(dlon / 2.0) * sin(dlon / 2.0);
+	if (a < 0.0) a = 0.0;
+	if (a > 1.0) a = 1.0;
 	double c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a));
 	return 6371.0 * c;
 }
@@ -188,6 +198,10 @@ static void store_qth_cache(const char *qth, double lat, double lon, int valid)
 	}
 }
 
+/**
+ * @brief Ogiltigförklarar geokodningscachen för angivet QTH (eller hela cachen om qth är NULL/tom).
+ * @param qth Ortsnamn att rensa, eller NULL/"" för att tömma hela cachen.
+ */
 void invalidate_qth_cache(const char *qth)
 {
 	if (qth == NULL || qth[0] == '\0') {
@@ -239,7 +253,7 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 		return 0;
 	}
 
-	char url[256];
+	char url[512];
 	snprintf(url, sizeof(url), "https://nominatim.openstreetmap.org/search?q=%s&format=json&limit=1", escaped);
 	curl_free(escaped);
 
@@ -254,15 +268,18 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
 
 	CURLcode res = curl_easy_perform(curl);
+	long http_code = 0;
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
 	curl_easy_cleanup(curl);
 
 	int found = 0;
-	if (res == CURLE_OK && buf.data != NULL) {
+	int net_ok = (res == CURLE_OK && http_code == 200 && buf.data != NULL);
+	if (net_ok) {
 		char *lat_str = strstr(buf.data, "\"lat\":\"");
 		char *lon_str = strstr(buf.data, "\"lon\":\"");
 		if (lat_str && lon_str) {
-			double lat_val = atof(lat_str + 7);
-			double lon_val = atof(lon_str + 7);
+			double lat_val = parse_double_c(lat_str + 7, NULL);
+			double lon_val = parse_double_c(lon_str + 7, NULL);
 			if (lat_val != 0.0 || lon_val != 0.0) {
 				*lat_out = lat_val;
 				*lon_out = lon_val;
@@ -272,7 +289,10 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 	}
 	free(buf.data);
 
-	store_qth_cache(qth, found ? *lat_out : 0.0, found ? *lon_out : 0.0, found);
+	/* Cacha aldrig tillfälliga nätverksfel/timeout som permanent ogiltig ort */
+	if (net_ok) {
+		store_qth_cache(qth, found ? *lat_out : 0.0, found ? *lon_out : 0.0, found);
+	}
 	return found;
 }
 
@@ -318,26 +338,36 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 	}
 	if (!have_tg_pos) return;
 
+	double dist_km = calculate_distance_km(my_lat, my_lon, tg_lat, tg_lon);
 	if (qrb_out && qrb_sz > 0) {
-		double dist_km = calculate_distance_km(my_lat, my_lon, tg_lat, tg_lon);
 		long rounded_km = (long)(dist_km + 0.5);
 		if (rounded_km < 0) rounded_km = 0;
 		snprintf(qrb_out, qrb_sz, "%ld km", rounded_km);
 	}
 
 	if (quj_out && quj_sz > 0) {
-		double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
-		long deg = ((long)(b + 0.5)) % 360;
-		if (deg < 0) deg += 360;
-		snprintf(quj_out, quj_sz, "%ld°", deg);
+		if (dist_km < 0.05) {
+			copy_str(quj_out, quj_sz, "-");
+		} else {
+			double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
+			long deg = ((long)(b + 0.5)) % 360;
+			if (deg < 0) deg += 360;
+			snprintf(quj_out, quj_sz, "%ld°", deg);
+		}
 	}
 }
 
+/**
+ * @brief Beräknar enbart formaterat avstånd (QRB) mellan egen station och motstation.
+ */
 void compute_qrb_str(const StationSettings *my_st, const QSO *target_qso, char *out, size_t out_sz)
 {
 	compute_qrb_quj_str(my_st, target_qso, out, out_sz, NULL, 0);
 }
 
+/**
+ * @brief Beräknar enbart formaterad bäring (QUJ) mellan egen station och motstation.
+ */
 void compute_quj_str(const StationSettings *my_st, const QSO *target_qso, char *out, size_t out_sz)
 {
 	compute_qrb_quj_str(my_st, target_qso, NULL, 0, out, out_sz);

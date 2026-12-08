@@ -17,6 +17,7 @@
 #include <grp.h>
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,7 +56,8 @@ static RigDebugEntry   g_dbg_ring[RIG_DEBUG_RING_SIZE];
 static int             g_dbg_head = 0;
 static int             g_dbg_count = 0;
 static uint64_t        g_dbg_seq = 0;
-static int             g_trace_enabled = 0;
+static _Atomic int     g_trace_enabled = 0;
+static pthread_mutex_t g_hl_models_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Tillstånd för sammanslagning av Hamlibs flerradiga TX/RX hex-dumpar */
 static RigDebugDir     g_parse_dir = RIG_DIR_INFO;
@@ -110,6 +112,9 @@ static struct {
 } g_hl;
 #endif
 
+/**
+ * @brief Formaterar aktuell lokal tid som HH:MM:SS.mmm för debugloggen.
+ */
 static void format_now_hms_ms(char *out, size_t out_sz)
 {
 	struct timeval tv;
@@ -122,6 +127,9 @@ static void format_now_hms_ms(char *out, size_t out_sz)
 		 tm_now.tm_hour % 100, tm_now.tm_min % 100, tm_now.tm_sec % 100, ms);
 }
 
+/**
+ * @brief Formaterar en rå byte-buffer som en klassisk hexdump-rad ("XX XX ... |ASCII|").
+ */
 void rig_cat_format_hexdump_line(const unsigned char *bytes, size_t len,
 				 size_t width_bytes, int mid_gap, int ascii_gap,
 				 char *out, size_t out_sz)
@@ -166,6 +174,9 @@ void rig_cat_format_hexdump_line(const unsigned char *bytes, size_t len,
 	out[pos] = '\0';
 }
 
+/**
+ * @brief Lägger in en ny post i debug-ringbufferten (anroparen måste hålla g_dbg_mutex).
+ */
 static void debug_push_entry_locked(RigDebugDir dir, const char *text,
 				    const unsigned char *raw, size_t raw_len)
 {
@@ -192,11 +203,17 @@ static void debug_push_entry_locked(RigDebugDir dir, const char *text,
 }
 
 #ifdef HAVE_HAMLIB
+/**
+ * @brief Lägger in en ren textrad i debug-ringbufferten (anroparen håller g_dbg_mutex).
+ */
 static void debug_push_locked(RigDebugDir dir, const char *text)
 {
 	debug_push_entry_locked(dir, text, NULL, 0);
 }
 
+/**
+ * @brief Formaterar och loggar en textrad till debug-ringbufferten (trådsäkert).
+ */
 static void debug_log(RigDebugDir dir, const char *fmt, ...)
 {
 	char buf[160];
@@ -211,6 +228,9 @@ static void debug_log(RigDebugDir dir, const char *fmt, ...)
 }
 #endif
 
+/**
+ * @brief Skriver ut ackumulerat TX/RX-paket från Hamlibs spårning till ringbufferten.
+ */
 static void flush_parsed_packet_locked(void)
 {
 	if (g_parse_len == 0 || (g_parse_dir != RIG_DIR_TX && g_parse_dir != RIG_DIR_RX)) {
@@ -232,6 +252,9 @@ static void flush_parsed_packet_locked(void)
 	g_parse_dir = RIG_DIR_INFO;
 }
 
+/**
+ * @brief Matar in ett komplett råpaket (TX/RX) direkt i debug-ringbufferten.
+ */
 void rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, size_t len)
 {
 	if (!bytes || len == 0) return;
@@ -245,6 +268,9 @@ void rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, 
 	pthread_mutex_unlock(&g_dbg_mutex);
 }
 
+/**
+ * @brief Konverterar ett hexadecimalt ASCII-tecken till värdet 0..15, eller -1 vid ogiltigt tecken.
+ */
 static int hex_val(char c)
 {
 	if (c >= '0' && c <= '9') return c - '0';
@@ -253,6 +279,9 @@ static int hex_val(char c)
 	return -1;
 }
 
+/**
+ * @brief Tolkar en rad från Hamlibs debugström och extraherar TX/RX-paket till ringbufferten.
+ */
 void rig_cat_debug_feed_hamlib_line(const char *line)
 {
 	if (!line || line[0] == '\0') return;
@@ -265,8 +294,9 @@ void rig_cat_debug_feed_hamlib_line(const char *line)
 	if (tx_pos != NULL &&
 	    (strstr(tx_pos, "bytes") != NULL || strstr(tx_pos, "characters") != NULL)) {
 		flush_parsed_packet_locked();
+		int exp = atoi(tx_pos + 3);
 		g_parse_dir = RIG_DIR_TX;
-		g_parse_expected = (size_t)atoi(tx_pos + 3);
+		g_parse_expected = (exp > 0 && exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : 0;
 		g_parse_len = 0;
 		pthread_mutex_unlock(&g_dbg_mutex);
 		return;
@@ -274,8 +304,9 @@ void rig_cat_debug_feed_hamlib_line(const char *line)
 	if (rx_pos != NULL &&
 	    (strstr(rx_pos, "bytes") != NULL || strstr(rx_pos, "characters") != NULL)) {
 		flush_parsed_packet_locked();
+		int exp = atoi(rx_pos + 3);
 		g_parse_dir = RIG_DIR_RX;
-		g_parse_expected = (size_t)atoi(rx_pos + 3);
+		g_parse_expected = (exp > 0 && exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : 0;
 		g_parse_len = 0;
 		pthread_mutex_unlock(&g_dbg_mutex);
 		return;
@@ -328,6 +359,9 @@ void rig_cat_debug_feed_hamlib_line(const char *line)
 }
 
 #ifdef HAVE_HAMLIB
+/**
+ * @brief Hamlib-callback som fångar upp bibliotekets logg- och spårningsrader utan att störa ncurses.
+ */
 static int rig_hamlib_debug_cb(enum rig_debug_level_e debug_level,
 			       rig_ptr_t user_data,
 			       const char *fmt, va_list ap)
@@ -347,7 +381,7 @@ static int rig_hamlib_debug_cb(enum rig_debug_level_e debug_level,
 				if (strstr(p, "TX ") == NULL && strstr(p, "RX ") == NULL) {
 					debug_log(RIG_DIR_ERROR, "%s", p);
 				}
-			} else if (g_trace_enabled) {
+			} else if (atomic_load(&g_trace_enabled)) {
 				rig_cat_debug_feed_hamlib_line(p);
 			}
 		}
@@ -357,12 +391,15 @@ static int rig_hamlib_debug_cb(enum rig_debug_level_e debug_level,
 	return 0;
 }
 
+/**
+ * @brief Laddar libhamlib.so.4 dynamiskt via dlopen() och slår upp nödvändiga funktionspekare.
+ */
 static void load_hamlib_runtime(void)
 {
 	if (g_hl.loaded || g_hl.dl != NULL) return;
 
+	/* Ladda enbart ABI-kompatibel Hamlib 4 (aldrig oversionerad libhamlib.so som kan vara Hamlib 3/5) */
 	void *dl = dlopen("libhamlib.so.4", RTLD_LAZY);
-	if (!dl) dl = dlopen("libhamlib.so", RTLD_LAZY);
 	if (!dl) return;
 
 	g_hl.rig_init               = (fn_rig_init_t)dlsym(dl, "rig_init");
@@ -414,6 +451,9 @@ static void load_hamlib_runtime(void)
 }
 #endif
 
+/**
+ * @brief Initierar RigConfig med säkra standardvärden (Icom IC-7300, DTR/RTS Av, 250 ms poll).
+ */
 void rig_config_init_defaults(RigConfig *cfg)
 {
 	if (!cfg) return;
@@ -440,6 +480,9 @@ void rig_config_init_defaults(RigConfig *cfg)
 	cfg->tune_on_band_change = 0;
 }
 
+/**
+ * @brief Returnerar 1 om Hamlib 4 finns inkompilerat och laddat vid körning, annars 0.
+ */
 int rig_cat_has_hamlib(void)
 {
 #ifdef HAVE_HAMLIB
@@ -449,6 +492,9 @@ int rig_cat_has_hamlib(void)
 #endif
 }
 
+/**
+ * @brief Returnerar versionssträng för laddad Hamlib, eller statusbeskrivning om det saknas.
+ */
 const char *rig_cat_hamlib_version(void)
 {
 #ifdef HAVE_HAMLIB
@@ -458,6 +504,9 @@ const char *rig_cat_hamlib_version(void)
 #endif
 }
 
+/**
+ * @brief Kontrollerar om aktuell användare tillhör gruppen dialout (eller uucp) för serieportsåtkomst.
+ */
 int rig_cat_user_in_dialout(void)
 {
 	struct group *gr = getgrnam("dialout");
@@ -486,6 +535,9 @@ int rig_cat_user_in_dialout(void)
 	return found;
 }
 
+/**
+ * @brief Formaterar en frekvens i Hz avrundad till närmaste kHz i formatet MMMM.KKK.
+ */
 void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz)
 {
 	if (!out || out_sz == 0) return;
@@ -498,6 +550,9 @@ void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz)
 	snprintf(out, out_sz, "%lld.%03lld", khz / 1000, khz % 1000);
 }
 
+/**
+ * @brief Returnerar 1 om ett logg-mode är ett digitalt trafiksätt (FT8, FT4, JS8, PSK, DATA m.fl.).
+ */
 static int is_digital_log_mode(const char *m)
 {
 	if (!m || m[0] == '\0') return 0;
@@ -515,6 +570,9 @@ static int is_digital_log_mode(const char *m)
 	return 0;
 }
 
+/**
+ * @brief Översätter Hamlibs rå-mode (t.ex. USB/PKTUSB) till loggbokens trafiksätt enligt synkpolicy.
+ */
 void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
 				    int sync_mode_policy, char *out_mode, size_t out_sz)
 {
@@ -553,11 +611,17 @@ void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_lo
 	}
 }
 
+/**
+ * @brief Returnerar 1 om frekvensen ligger inom 60-metersbandet (5.25–5.45 MHz).
+ */
 static int is_60m_band(double freq_mhz)
 {
 	return (freq_mhz >= 5.25 && freq_mhz <= 5.45);
 }
 
+/**
+ * @brief Returnerar standardiserat sidband (USB >= 9 MHz eller 60 m, annars LSB; omvänt vid reversed).
+ */
 static const char *default_ssb_sideband(double freq_mhz, int reversed)
 {
 	int normal_usb = (freq_mhz >= 9.0 || is_60m_band(freq_mhz)) ? 1 : 0;
@@ -565,6 +629,9 @@ static const char *default_ssb_sideband(double freq_mhz, int reversed)
 	return normal_usb ? "USB" : "LSB";
 }
 
+/**
+ * @brief Översätter loggbokens trafiksätt och frekvens till motsvarande Hamlib-mode för QSY.
+ */
 void rig_cat_map_log_mode_to_rig(const char *log_mode, double freq_mhz,
 				 char *out_rig_mode, size_t out_sz)
 {
@@ -615,6 +682,9 @@ void rig_cat_map_log_mode_to_rig(const char *log_mode, double freq_mhz,
 	copy_str(out_rig_mode, out_sz, default_ssb_sideband(freq_mhz, 0));
 }
 
+/**
+ * @brief Kontrollerar skiftlägesokänsligt om word förekommer som helt ord i spotkommentaren.
+ */
 static int comment_has_word_ci(const char *comment, const char *word)
 {
 	if (!comment || !word || word[0] == '\0') return 0;
@@ -631,6 +701,9 @@ static int comment_has_word_ci(const char *comment, const char *word)
 	return 0;
 }
 
+/**
+ * @brief Härleder lämpligt radio- och logg-mode utifrån en DX-spots kommentar och/eller bandplan.
+ */
 int rig_cat_infer_spot_rig_mode(double freq_mhz, const char *spot_comment,
 				int allow_bandplan_fallback,
 				char *out_rig_mode, size_t out_rig_sz,
@@ -755,6 +828,9 @@ typedef struct {
 	int           cap;
 } ModelCollector;
 
+/**
+ * @brief Callback till rig_list_foreach() som samlar in alla stödda Hamlib-radiomodeller.
+ */
 static int collect_model_cb(const struct rig_caps *caps, rig_ptr_t data)
 {
 	if (!caps || !data) return 1;
@@ -775,6 +851,9 @@ static int collect_model_cb(const struct rig_caps *caps, rig_ptr_t data)
 	return 1;
 }
 
+/**
+ * @brief Sorteringsfunktion för qsort() på modellistan (IC-7300, rigctld och flrig högst upp).
+ */
 static int cmp_rig_models(const void *a, const void *b)
 {
 	const RigModelInfo *ma = (const RigModelInfo *)a;
@@ -793,6 +872,9 @@ static int cmp_rig_models(const void *a, const void *b)
 }
 #endif
 
+/**
+ * @brief Returnerar en nyallokerad, sorterad lista med alla tillgängliga Hamlib-radiomodeller.
+ */
 int rig_cat_list_models(RigModelInfo **out_list, int *out_count)
 {
 	if (!out_list || !out_count) return -1;
@@ -803,12 +885,14 @@ int rig_cat_list_models(RigModelInfo **out_list, int *out_count)
 	if (!g_hl.loaded || !g_hl.rig_load_all_backends || !g_hl.rig_list_foreach) {
 		return -1;
 	}
+	pthread_mutex_lock(&g_hl_models_mutex);
 	if (!g_hl.backends_loaded) {
 		g_hl.rig_load_all_backends();
 		g_hl.backends_loaded = 1;
 	}
 	ModelCollector mc = { NULL, 0, 0 };
 	g_hl.rig_list_foreach(collect_model_cb, &mc);
+	pthread_mutex_unlock(&g_hl_models_mutex);
 	if (mc.count > 1) {
 		qsort(mc.items, (size_t)mc.count, sizeof(RigModelInfo), cmp_rig_models);
 	}
@@ -820,6 +904,9 @@ int rig_cat_list_models(RigModelInfo **out_list, int *out_count)
 #endif
 }
 
+/**
+ * @brief Slår upp läsbart tillverkar- och modellnamn för angivet Hamlib-modell-ID.
+ */
 void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz)
 {
 	if (!out_buf || out_sz == 0) return;
@@ -856,6 +943,9 @@ void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz)
 }
 
 #ifdef HAVE_HAMLIB
+/**
+ * @brief Sätter en enskild nyckel/värde-parameter i Hamlib via rig_token_lookup/rig_set_conf.
+ */
 static void apply_conf_str(RIG *rig, const char *key, const char *val)
 {
 	if (!rig || !key || !val || val[0] == '\0') return;
@@ -865,6 +955,9 @@ static void apply_conf_str(RIG *rig, const char *key, const char *val)
 	}
 }
 
+/**
+ * @brief Tolkar och applicerar kommaseparerade nyckel=värde-par ur cfg->extra_conf.
+ */
 static void apply_extra_conf(RIG *rig, const char *extra)
 {
 	if (!rig || !extra || extra[0] == '\0') return;
@@ -888,6 +981,9 @@ static void apply_extra_conf(RIG *rig, const char *extra)
 	}
 }
 
+/**
+ * @brief Initierar, konfigurerar (serieport, baudrate, CI-V, DTR/RTS) och öppnar en Hamlib-radio.
+ */
 static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err_sz, int *perm_denied_out)
 {
 	if (perm_denied_out) *perm_denied_out = 0;
@@ -1005,8 +1101,15 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
 	return rig;
 }
 
+/**
+ * @brief Returnerar monoton tid i millisekunder för debounce- och pollningsfönster.
+ */
 static long long now_ms(void)
 {
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+		return (long long)ts.tv_sec * 1000LL + (long long)(ts.tv_nsec / 1000000LL);
+	}
 	struct timeval tv;
 	gettimeofday(&tv, NULL);
 	return (long long)tv.tv_sec * 1000LL + (long long)(tv.tv_usec / 1000);
@@ -1031,8 +1134,8 @@ static void find_by_id_for_port(const char *port, char *out, size_t out_sz)
 	struct dirent *de;
 	while ((de = readdir(d)) != NULL) {
 		if (de->d_name[0] == '.') continue;
-		char cand[128];
-		snprintf(cand, sizeof(cand), "/dev/serial/by-id/%.100s", de->d_name);
+		char cand[PATH_MAX];
+		snprintf(cand, sizeof(cand), "/dev/serial/by-id/%s", de->d_name);
 		struct stat cst;
 		if (stat(cand, &cst) == 0 && cst.st_rdev == target_st.st_rdev) {
 			copy_str(out, out_sz, cand);
@@ -1042,6 +1145,9 @@ static void find_by_id_for_port(const char *port, char *out, size_t out_sz)
 	closedir(d);
 }
 
+/**
+ * @brief Skickar ATU Tune (RIG_OP_TUNE) till radion efter stabiliseringstid med upp till 3 försök.
+ */
 static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
 {
 	if (!rig || !g_hl.rig_vfo_op) return -1;
@@ -1069,6 +1175,9 @@ static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
 	return trc;
 }
 
+/**
+ * @brief Bakgrundstråd som sköter CAT-anslutning, USB-hotplug, pollning, QSY och ATU-tuning.
+ */
 static void *rig_cat_thread_fn(void *arg)
 {
 	(void)arg;
@@ -1445,6 +1554,9 @@ static void *rig_cat_thread_fn(void *arg)
 }
 #endif
 
+/**
+ * @brief Initierar CAT-modulen och laddar libhamlib.so.4 vid körning om det finns tillgängligt.
+ */
 void rig_cat_init(void)
 {
 	pthread_mutex_lock(&g_rig_mutex);
@@ -1467,6 +1579,9 @@ void rig_cat_init(void)
 #endif
 }
 
+/**
+ * @brief Startar eller omkonfigurerar CAT-bakgrundstråden med ny RigConfig.
+ */
 void rig_cat_start(const RigConfig *cfg)
 {
 	if (!cfg) return;
@@ -1502,6 +1617,9 @@ void rig_cat_start(const RigConfig *cfg)
 #endif
 }
 
+/**
+ * @brief Stoppar CAT-bakgrundstråden och väntar in avslut med pthread_join().
+ */
 void rig_cat_stop(void)
 {
 	pthread_mutex_lock(&g_rig_mutex);
@@ -1523,6 +1641,9 @@ void rig_cat_stop(void)
 	}
 }
 
+/**
+ * @brief Stoppar CAT-tråden och stänger laddat Hamlib-bibliotek (dlclose).
+ */
 void rig_cat_cleanup(void)
 {
 	rig_cat_stop();
@@ -1534,6 +1655,9 @@ void rig_cat_cleanup(void)
 #endif
 }
 
+/**
+ * @brief Returnerar 1 om radion är ansluten via CAT, annars 0.
+ */
 int rig_cat_is_connected(void)
 {
 	pthread_mutex_lock(&g_rig_mutex);
@@ -1542,6 +1666,9 @@ int rig_cat_is_connected(void)
 	return ok;
 }
 
+/**
+ * @brief Kopierar ut aktuell trådsäker ögonblicksbild (frekvens, band, mode, status) från CAT-tråden.
+ */
 void rig_cat_get_snapshot(RigSnapshot *out)
 {
 	if (!out) return;
@@ -1550,6 +1677,9 @@ void rig_cat_get_snapshot(RigSnapshot *out)
 	pthread_mutex_unlock(&g_rig_mutex);
 }
 
+/**
+ * @brief Köar ett asynkront QSY-kommando (frekvens i Hz och valfritt mode) till CAT-tråden.
+ */
 int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode)
 {
 	if (freq_hz <= 0.0) return -1;
@@ -1570,6 +1700,9 @@ int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode)
 	return 0;
 }
 
+/**
+ * @brief Köar ett asynkront manuellt ATU Tune-kommando (Ctrl+T) till CAT-tråden.
+ */
 int rig_cat_tune_async(void)
 {
 #ifdef HAVE_HAMLIB
@@ -1588,11 +1721,12 @@ int rig_cat_tune_async(void)
 #endif
 }
 
+/**
+ * @brief Slår på eller av detaljerad Hamlib-protokollspårning (RIG_DEBUG_TRACE) för debugrutan.
+ */
 void rig_cat_set_trace_enabled(int enabled)
 {
-	pthread_mutex_lock(&g_dbg_mutex);
-	g_trace_enabled = enabled ? 1 : 0;
-	pthread_mutex_unlock(&g_dbg_mutex);
+	atomic_store(&g_trace_enabled, enabled ? 1 : 0);
 
 #ifdef HAVE_HAMLIB
 	if (g_hl.loaded && g_hl.rig_set_debug) {
@@ -1601,6 +1735,9 @@ void rig_cat_set_trace_enabled(int enabled)
 #endif
 }
 
+/**
+ * @brief Returnerar löpnumret för senaste tillagda posten i debug-ringbufferten.
+ */
 uint64_t rig_cat_get_debug_seq(void)
 {
 	pthread_mutex_lock(&g_dbg_mutex);
@@ -1609,6 +1746,9 @@ uint64_t rig_cat_get_debug_seq(void)
 	return s;
 }
 
+/**
+ * @brief Kopierar ut de senaste posterna ur debug-ringbufferten i kronologisk ordning.
+ */
 int rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries)
 {
 	if (!out || max_entries <= 0) return 0;
@@ -1623,6 +1763,9 @@ int rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries)
 	return take;
 }
 
+/**
+ * @brief Tömmer debug-ringbufferten (F7 i radioinställningarna).
+ */
 void rig_cat_clear_debug_entries(void)
 {
 	pthread_mutex_lock(&g_dbg_mutex);

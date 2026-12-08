@@ -205,6 +205,9 @@ typedef struct {
 	size_t cap;
 } RuleList;
 
+/**
+ * @brief Initierar en tom RuleList.
+ */
 static void rule_list_init(RuleList *rl)
 {
 	rl->items = NULL;
@@ -212,6 +215,9 @@ static void rule_list_init(RuleList *rl)
 	rl->cap = 0;
 }
 
+/**
+ * @brief Lägger till en DXCC-regel i listan (utökar bufferten automatiskt vid behov).
+ */
 static void rule_list_push(RuleList *rl, const char *key, const char *country, int is_exact)
 {
 	if (rl->count >= rl->cap) {
@@ -227,6 +233,9 @@ static void rule_list_push(RuleList *rl, const char *key, const char *country, i
 	rl->count++;
 }
 
+/**
+ * @brief Frigör minne allokerat av en RuleList.
+ */
 static void rule_list_free(RuleList *rl)
 {
 	if (rl->items) free(rl->items);
@@ -294,6 +303,9 @@ static void load_existing_swedish_names(const char *path, RuleList *dict)
 	fclose(fp);
 }
 
+/**
+ * @brief Söker upp befintligt svenskt landsnamn för en prefixnyckel i ordlistan.
+ */
 static const char *find_existing_swedish_name(const RuleList *dict, const char *key)
 {
 	if (!dict || !dict->items) return NULL;
@@ -305,6 +317,12 @@ static const char *find_existing_swedish_name(const RuleList *dict, const char *
 	return NULL;
 }
 
+/**
+ * @brief Hämtar rådata från antingen HTTP/HTTPS-URL (via libcurl) eller lokal fil.
+ * @param source URL eller lokal filsökväg.
+ * @param out_size Målpekare för antal lästa byte (kan vara NULL).
+ * @return Nollterminerad heap-allokerad buffer (frigörs med free), eller NULL vid fel.
+ */
 static char *fetch_content(const char *source, size_t *out_size)
 {
 	if (strncmp(source, "http://", 7) == 0 || strncmp(source, "https://", 8) == 0) {
@@ -379,6 +397,7 @@ static void clean_token(char *token)
 			while (*src && *src != '}') src++;
 			if (*src == '}') src++;
 		} else if (*src == '~') {
+			src++;
 			while (*src && *src != '~') src++;
 			if (*src == '~') src++;
 		} else {
@@ -444,21 +463,23 @@ static int cmd_update(const char *source_url)
 		 * 8: utc-offset
 		 * 9: lista av alias/prefix separerade med mellanslag och avslutas med ';'
 		 */
-		char *f[10];
+		char *f[10] = {0};
 		char *p = line;
+		int fields_ok = 1;
 		for (int i = 0; i < 9; ++i) {
 			f[i] = p;
 			char *comma = strchr(p, ',');
 			if (!comma) {
 				f[i] = NULL;
+				fields_ok = 0;
 				break;
 			}
 			*comma = '\0';
 			p = comma + 1;
 		}
-		f[9] = p;
+		f[9] = fields_ok ? p : NULL;
 
-		if (f[0] && f[1] && f[2] && f[3] && f[9] && entity_count < 512) {
+		if (fields_ok && f[0] && f[1] && f[2] && f[3] && f[9] && entity_count < 512) {
 			char prim[32];
 			copy_str(prim, sizeof(prim), f[0]);
 			/* Ta bort eventuell inledande asterisk */
@@ -470,9 +491,9 @@ static int cmd_update(const char *source_url)
 			const char *cont = f[3];
 			int cq = atoi(f[4] ? f[4] : "0");
 			int itu = atoi(f[5] ? f[5] : "0");
-			double lat = f[6] ? atof(f[6]) : 0.0;
-			double lon = f[7] ? atof(f[7]) : 0.0;
-			double tz  = f[8] ? atof(f[8]) : 0.0;
+			double lat = f[6] ? parse_double_c(f[6], NULL) : 0.0;
+			double lon = f[7] ? parse_double_c(f[7], NULL) : 0.0;
+			double tz  = f[8] ? parse_double_c(f[8], NULL) : 0.0;
 
 			/* Bestäm svenskt namn:
 			 * 1. Kolla om primärprefix finns i befintlig dxcc.txt
@@ -481,8 +502,11 @@ static int cmd_update(const char *source_url)
 			 * 4. Använd engelskt namn
 			 */
 			const char *swe_name = find_existing_swedish_name(&existing_dict, prim_clean);
-			char aliases_buf[4096];
-			copy_str(aliases_buf, sizeof(aliases_buf), f[9]);
+			char *aliases_buf = strdup(f[9]);
+			if (!aliases_buf) {
+				line = strtok_r(NULL, "\r\n", &saveptr);
+				continue;
+			}
 			/* Ta bort avslutande semikolon */
 			char *sc = strrchr(aliases_buf, ';');
 			if (sc) *sc = '\0';
@@ -550,6 +574,7 @@ static int cmd_update(const char *source_url)
 				}
 				tok = strtok_r(NULL, " \t", &asave);
 			}
+			free(aliases_buf);
 		}
 
 		line = strtok_r(NULL, "\r\n", &saveptr);
@@ -561,6 +586,13 @@ static int cmd_update(const char *source_url)
 	printf("Hittade %d DXCC-entiteter.\n", entity_count);
 	printf("Extraherade %zu prefixregler och %zu signalundantag.\n", prefixes.count, exacts.count);
 
+	if (entity_count <= 0 || prefixes.count == 0) {
+		fprintf(stderr, "Fel: Inga giltiga DXCC-entiteter kunde tolkas från källan. Avbryter utan att röra %s.\n", dxcc_file);
+		rule_list_free(&prefixes);
+		rule_list_free(&exacts);
+		return 1;
+	}
+
 	/* Sortera regler */
 	if (prefixes.count > 1) {
 		qsort(prefixes.items, prefixes.count, sizeof(RuleItem), cmp_rule_prefix_desc);
@@ -569,21 +601,12 @@ static int cmd_update(const char *source_url)
 		qsort(exacts.items, exacts.count, sizeof(RuleItem), cmp_rule_exact_asc);
 	}
 
-	/* 4. Skapa backup av befintlig dxcc.txt */
-	struct stat st;
-	if (stat(dxcc_file, &st) == 0) {
-		char bak_name[PATH_MAX];
-		snprintf(bak_name, sizeof(bak_name), "%s.bak", dxcc_file);
-		unlink(bak_name);
-		if (rename(dxcc_file, bak_name) == 0) {
-			printf("Skapade backup: %s -> %s\n", dxcc_file, bak_name);
-		}
-	}
-
-	/* 5. Skriv ny dxcc.txt */
-	FILE *fp = fopen(dxcc_file, "w");
+	/* 4. Skriv atomiskt till temporär fil först */
+	char tmp_name[PATH_MAX];
+	snprintf(tmp_name, sizeof(tmp_name), "%s.tmp.%ld", dxcc_file, (long)getpid());
+	FILE *fp = fopen(tmp_name, "w");
 	if (!fp) {
-		fprintf(stderr, "Fel: Kunde inte öppna '%s' för skrivning: %s\n", dxcc_file, strerror(errno));
+		fprintf(stderr, "Fel: Kunde inte öppna '%s' för skrivning: %s\n", tmp_name, strerror(errno));
 		rule_list_free(&prefixes);
 		rule_list_free(&exacts);
 		return 1;
@@ -644,7 +667,33 @@ static int cmd_update(const char *source_url)
 		written_exact++;
 	}
 
-	fclose(fp);
+	int write_err = ferror(fp);
+	if (fclose(fp) != 0 || write_err) {
+		unlink(tmp_name);
+		fprintf(stderr, "Fel: Skrivfel till '%s'. Befintlig %s är orörd.\n", tmp_name, dxcc_file);
+		rule_list_free(&prefixes);
+		rule_list_free(&exacts);
+		return 1;
+	}
+
+	/* 5. Skapa backup av befintlig dxcc.txt och byt atomiskt in nya filen */
+	struct stat st;
+	if (stat(dxcc_file, &st) == 0) {
+		char bak_name[PATH_MAX];
+		snprintf(bak_name, sizeof(bak_name), "%s.bak", dxcc_file);
+		unlink(bak_name);
+		if (rename(dxcc_file, bak_name) == 0) {
+			printf("Skapade backup: %s -> %s\n", dxcc_file, bak_name);
+		}
+	}
+	if (rename(tmp_name, dxcc_file) != 0) {
+		unlink(tmp_name);
+		fprintf(stderr, "Fel: Kunde inte aktivera ny '%s': %s\n", dxcc_file, strerror(errno));
+		rule_list_free(&prefixes);
+		rule_list_free(&exacts);
+		return 1;
+	}
+
 	rule_list_free(&prefixes);
 	rule_list_free(&exacts);
 
@@ -755,26 +804,30 @@ static int cmd_stat(const char *target_file)
 			trim_str(update_time);
 			continue;
 		}
-		if (strncmp(p, "# Källa:", 8) == 0) {
-			copy_str(source_info, sizeof(source_info), p + 8);
+		if (strncmp(p, "# Källa:", 9) == 0) {
+			copy_str(source_info, sizeof(source_info), p + 9);
 			trim_str(source_info);
 			continue;
 		}
 		if (strncmp(p, "# @E:", 5) == 0) {
 			/* @E:adif:cont:cq:itu:lat:lon:tz:prim:eng:sv */
-			char *tokens[10];
+			char *tokens[10] = {0};
 			char *cur = p + 5;
+			int toks_ok = 1;
 			for (int i = 0; i < 9; ++i) {
 				tokens[i] = cur;
 				char *col = strchr(cur, ':');
-				if (!col) break;
+				if (!col) {
+					toks_ok = 0;
+					break;
+				}
 				*col = '\0';
 				cur = col + 1;
 			}
-			tokens[9] = cur;
+			tokens[9] = toks_ok ? cur : NULL;
 			const char *cont = tokens[1];
-			const char *swe  = tokens[9] ? tokens[9] : tokens[8];
-			if (cont && swe) {
+			const char *swe  = (tokens[9] && tokens[9][0]) ? tokens[9] : tokens[8];
+			if (toks_ok && cont && swe) {
 				for (int c = 0; continents[c].code != NULL; ++c) {
 					if (strcasecmp(continents[c].code, cont) == 0) {
 						continents[c].entities++;
@@ -1075,13 +1128,46 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 	}
 	fclose(fp);
 
-	/* 1. Sök exakt */
+	/* Hantera versaler och snedstreck/portabelanrop (t.ex. SM5UEI/OH0 -> OH0, SM5UEI/P -> SM5UEI) */
+	(void)clen;
+	char lookup_call[64];
+	copy_str(lookup_call, sizeof(lookup_call), call);
+	to_upper_str(lookup_call);
+
+	char lookup_cand[64];
+	copy_str(lookup_cand, sizeof(lookup_cand), lookup_call);
+	char *sl = strchr(lookup_cand, '/');
+	if (sl != NULL) {
+		char p1[32], p2[32];
+		size_t l1 = (size_t)(sl - lookup_cand);
+		if (l1 >= sizeof(p1)) l1 = sizeof(p1) - 1;
+		memcpy(p1, lookup_cand, l1);
+		p1[l1] = '\0';
+		copy_str(p2, sizeof(p2), sl + 1);
+		char *sl2 = strchr(p2, '/');
+		if (sl2) *sl2 = '\0';
+		int is_mod = (strcasecmp(p2, "P") == 0 || strcasecmp(p2, "M") == 0 ||
+			      strcasecmp(p2, "MM") == 0 || strcasecmp(p2, "AM") == 0 ||
+			      strcasecmp(p2, "QRP") == 0 || strcasecmp(p2, "LH") == 0 ||
+			      strcasecmp(p2, "A") == 0 || strcasecmp(p2, "B") == 0);
+		if (is_mod) {
+			copy_str(lookup_cand, sizeof(lookup_cand), p1);
+		} else {
+			copy_str(lookup_cand, sizeof(lookup_cand),
+				 (strlen(p1) <= strlen(p2) && strlen(p1) >= 1) ? p1 : p2);
+		}
+	}
+	size_t cand_len = strlen(lookup_cand);
+
+	/* 1. Sök exakt (först hela signalen, sedan snedstreckskandidat) */
 	const char *hit_country = NULL;
 	const char *hit_rule = NULL;
 	int hit_exact = 0;
 
 	for (size_t i = 0; i < rules.count; ++i) {
-		if (rules.items[i].is_exact && strcasecmp(rules.items[i].key, call) == 0) {
+		if (rules.items[i].is_exact &&
+		    (strcasecmp(rules.items[i].key, lookup_call) == 0 ||
+		     strcasecmp(rules.items[i].key, lookup_cand) == 0)) {
 			hit_country = rules.items[i].country;
 			hit_rule = rules.items[i].key;
 			hit_exact = 1;
@@ -1095,7 +1181,7 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 		for (size_t i = 0; i < rules.count; ++i) {
 			if (!rules.items[i].is_exact) {
 				size_t plen = strlen(rules.items[i].key);
-				if (plen <= clen && strncmp(call, rules.items[i].key, plen) == 0) {
+				if (plen <= cand_len && strncasecmp(lookup_cand, rules.items[i].key, plen) == 0) {
 					if (plen > best_len) {
 						best_len = plen;
 						hit_country = rules.items[i].country;
@@ -1174,6 +1260,9 @@ static void show_help(const char *prog_name)
 	printf("  %s\n", DEFAULT_CTY_URL);
 }
 
+/**
+ * @brief Huvudfunktion för CLI-verktyget dxcc (update, stat, lookup, version, help).
+ */
 int main(int argc, char **argv)
 {
 	setlocale(LC_ALL, "");

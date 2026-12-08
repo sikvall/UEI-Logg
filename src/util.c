@@ -38,8 +38,13 @@ const char * const BAND_DEFAULT_FREQ[] = {
  */
 size_t curl_write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
 {
+	if (ptr == NULL || userdata == NULL) return 0;
+	if (size != 0 && nmemb > ((size_t)8 * 1024 * 1024) / size) return 0;
 	size_t total = size * nmemb;
 	CurlBuf *buf = (CurlBuf *)userdata;
+	if (buf->len > ((size_t)8 * 1024 * 1024) || total > ((size_t)8 * 1024 * 1024) - buf->len) {
+		return 0;
+	}
 	char *grown = realloc(buf->data, buf->len + total + 1);
 	if (grown == NULL) return 0;
 	buf->data = grown;
@@ -125,6 +130,95 @@ const char *get_path_basename(const char *path)
 	if (path == NULL) return "";
 	const char *slash = strrchr(path, '/');
 	return slash ? slash + 1 : path;
+}
+
+/**
+ * @brief Locale-oberoende flyttalsparser som alltid använder punkt '.' som decimaltecken.
+ * @param str Indatasträng.
+ * @param endptr Valfri pekare till första tecknet efter parsat tal.
+ * @return Parsat flyttal, eller 0.0 om inget tal hittades.
+ */
+double parse_double_c(const char *str, char **endptr)
+{
+	if (endptr) *endptr = (char *)str;
+	if (!str) return 0.0;
+
+	const char *p = str;
+	while (*p && isspace((unsigned char)*p)) p++;
+
+	int neg = 0;
+	if (*p == '-') {
+		neg = 1;
+		p++;
+	} else if (*p == '+') {
+		p++;
+	}
+
+	double val = 0.0;
+	int any_digit = 0;
+	while (*p >= '0' && *p <= '9') {
+		val = val * 10.0 + (double)(*p - '0');
+		any_digit = 1;
+		p++;
+	}
+
+	if (*p == '.') {
+		p++;
+		double scale = 0.1;
+		while (*p >= '0' && *p <= '9') {
+			val += (double)(*p - '0') * scale;
+			scale *= 0.1;
+			any_digit = 1;
+			p++;
+		}
+	}
+
+	if (!any_digit) {
+		if (endptr) *endptr = (char *)str;
+		return 0.0;
+	}
+
+	if (*p == 'e' || *p == 'E') {
+		const char *exp_start = p;
+		p++;
+		int exp_neg = 0;
+		if (*p == '-') {
+			exp_neg = 1;
+			p++;
+		} else if (*p == '+') {
+			p++;
+		}
+		int exp_val = 0;
+		int exp_digits = 0;
+		while (*p >= '0' && *p <= '9') {
+			if (exp_val < 1000) exp_val = exp_val * 10 + (*p - '0');
+			exp_digits = 1;
+			p++;
+		}
+		if (exp_digits) {
+			double factor = pow(10.0, exp_neg ? -exp_val : exp_val);
+			val *= factor;
+		} else {
+			p = exp_start;
+		}
+	}
+
+	if (endptr) *endptr = (char *)p;
+	return neg ? -val : val;
+}
+
+/**
+ * @brief Locale-oberoende flyttalsformatering med garanterad punkt '.' som decimaltecken.
+ */
+void format_double_c(char *out, size_t out_sz, double val, int decimals)
+{
+	if (!out || out_sz == 0) return;
+	if (decimals < 0) decimals = 0;
+	if (decimals > 6) decimals = 6;
+	snprintf(out, out_sz, "%.*f", decimals, val);
+	for (char *p = out; *p != '\0'; ++p) {
+		if (*p == ',') *p = '.';
+	}
 }
 
 /**
@@ -219,6 +313,10 @@ void utf8_insert_char_at(char *str, size_t max_size, int *char_pos, const char *
 	(*char_pos)++;
 }
 
+/**
+ * @brief Kodar ett bredtecken (wchar_t) till en nollterminerad UTF-8-sekvens.
+ * @return Antal skrivna bytes (exkl. nollbyte), eller 0 vid fel.
+ */
 size_t utf8_encode_wchar(wchar_t wch, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz < 2) return 0;
@@ -236,6 +334,9 @@ size_t utf8_encode_wchar(wchar_t wch, char *out, size_t out_sz)
 	return 1;
 }
 
+/**
+ * @brief Avkodar vanliga XML/HTML-entiteter (&amp;, &lt;, &gt;, &quot;, &apos;, &#39;) på plats.
+ */
 void xml_unescape_str(char *str)
 {
 	if (str == NULL) return;
@@ -347,6 +448,9 @@ typedef enum {
 	FREQ_UNIT_GHZ
 } FreqUnit;
 
+/**
+ * @brief Identifierar eventuell frekvensenhet (Hz, kHz, MHz, GHz) i en inmatad frekvenssträng.
+ */
 static FreqUnit detect_freq_unit(const char *str)
 {
 	if (!str) return FREQ_UNIT_NONE;
@@ -943,14 +1047,22 @@ void format_time_hh_mm(const char *raw, char *out, size_t out_sz)
  */
 int parse_tz_offset_seconds(const char *tz_str, long *offset_sec_out)
 {
-	if (tz_str == NULL) return 0;
+	if (tz_str == NULL || offset_sec_out == NULL) return 0;
 	const char *p = tz_str;
 	while (*p == ' ' || *p == '\t') p++;
+	int had_utc = 0;
 	if (strncasecmp(p, "UTC", 3) == 0 || strncasecmp(p, "GMT", 3) == 0) {
+		had_utc = 1;
 		p += 3;
 		while (*p == ' ' || *p == '\t') p++;
 	}
-	if (*p == '\0') return 0;
+	if (*p == '\0') {
+		if (had_utc) {
+			*offset_sec_out = 0;
+			return 1;
+		}
+		return 0;
+	}
 
 	int sign = 1;
 	if (*p == '+') {
@@ -1014,6 +1126,9 @@ void get_utc_strings(char *date_buf, size_t date_sz,
 	}
 }
 
+/**
+ * @brief Sanerar en sträng till giltig UTF-8 och lagar dubbelkodad UTF-8 samt Latin-1-bytes.
+ */
 void sanitize_to_utf8(const char *src, char *dest, size_t dest_sz)
 {
 	if (dest == NULL || dest_sz == 0) return;
@@ -1113,6 +1228,9 @@ void sanitize_to_utf8(const char *src, char *dest, size_t dest_sz)
 	dest[d_idx] = '\0';
 }
 
+/**
+ * @brief Kontrollerar om enbart blanksteg/tabbar återstår före nästa ADIF-tagg eller radslut.
+ */
 static int only_ws_before_next_tag(const char *s)
 {
 	while (*s != '\0' && *s != '<' && *s != '\r' && *s != '\n') {
@@ -1124,6 +1242,9 @@ static int only_ws_before_next_tag(const char *s)
 	return 1;
 }
 
+/**
+ * @brief Returnerar antalet bytes (1..4) för UTF-8-tecknet som börjar på s.
+ */
 static size_t utf8_char_byte_len(const char *s)
 {
 	unsigned char b0 = (unsigned char)s[0];
@@ -1139,6 +1260,9 @@ static size_t utf8_char_byte_len(const char *s)
 	return 1;
 }
 
+/**
+ * @brief Beräknar verklig byte-längd för ett ADIF-fält när fältlängden angetts i tecken (UTF-8/mojibake).
+ */
 static size_t scan_adif_char_len(const char *val_start, int declared_len, size_t byte_len, int merge_mojibake)
 {
 	size_t pos = 0;
@@ -1162,6 +1286,10 @@ static size_t scan_adif_char_len(const char *val_start, int declared_len, size_t
 	return pos;
 }
 
+/**
+ * @brief Extraherar ett ADIF-fältvärde med tolerans för både byte- och UTF-8-teckenräknade fältlängder.
+ * @return Antal konsumerade bytes i val_start.
+ */
 size_t adif_extract_field_value(const char *val_start, int declared_len, char *out_buf, size_t out_buf_sz)
 {
 	if (out_buf != NULL && out_buf_sz > 0) {
@@ -1201,6 +1329,9 @@ size_t adif_extract_field_value(const char *val_start, int declared_len, char *o
 	return actual_len;
 }
 
+/**
+ * @brief Klipper eller paddar en UTF-8-sträng till exakt kolumnbredd (wcwidth) utan att klyva multibyte-tecken.
+ */
 void utf8_pad_or_clip(char *dest, size_t dest_sz, const char *src, int target_width, int align_right)
 {
 	if (dest == NULL || dest_sz == 0) return;
@@ -1250,7 +1381,16 @@ void utf8_pad_or_clip(char *dest, size_t dest_sz, const char *src, int target_wi
 	}
 
 	size_t clip_len = strlen(clipped);
-	if (d_idx + clip_len < dest_sz) {
+	if (d_idx + 1 < dest_sz) {
+		size_t avail = dest_sz - 1 - d_idx;
+		if (clip_len > avail) {
+			/* Klipp på hel UTF-8-teckengräns så vi aldrig lämnar trasig sekvens */
+			size_t safe_len = avail;
+			while (safe_len > 0 && ((unsigned char)clipped[safe_len] & 0xC0) == 0x80) {
+				safe_len--;
+			}
+			clip_len = safe_len;
+		}
 		memcpy(dest + d_idx, clipped, clip_len);
 		d_idx += clip_len;
 	}
@@ -1263,6 +1403,9 @@ void utf8_pad_or_clip(char *dest, size_t dest_sz, const char *src, int target_wi
 	dest[d_idx] = '\0';
 }
 
+/**
+ * @brief Formaterar ett datum (YYYY-MM-DD eller YYYYMMDD) till kompakt YYMMDD-format.
+ */
 void format_date_yymmdd(const char *date_in, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1283,6 +1426,9 @@ void format_date_yymmdd(const char *date_in, char *out, size_t out_sz)
 	if (strlen(out) > 6) out[6] = '\0';
 }
 
+/**
+ * @brief Formaterar en tidssträng till kompakt 4-teckens HHMM-format.
+ */
 void format_time_hhmm(const char *time_in, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1299,6 +1445,9 @@ void format_time_hhmm(const char *time_in, char *out, size_t out_sz)
 	if (strlen(out) > 4) out[4] = '\0';
 }
 
+/**
+ * @brief Kombinerar sänd och mottagen RST-rapport till "sänd/mottagen" (med '-' vid tomt värde).
+ */
 void format_rst_combined(const char *rst_sent, const char *rst_rcvd, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1307,6 +1456,9 @@ void format_rst_combined(const char *rst_sent, const char *rst_rcvd, char *out, 
 	snprintf(out, out_sz, "%s/%s", s, r);
 }
 
+/**
+ * @brief Hämtar användarens hemkatalog via $HOME med fallback till getpwuid_r() och ".".
+ */
 static const char *resolve_home_dir(void)
 {
 	static char s_home_buf[PATH_MAX];
@@ -1328,6 +1480,9 @@ static const char *resolve_home_dir(void)
 	return s_home_buf;
 }
 
+/**
+ * @brief Skapar en katalog och eventuella saknade föräldrakataloger (motsvarande mkdir -p).
+ */
 static int mkdir_p(const char *path, mode_t mode)
 {
 	if (path == NULL || path[0] == '\0') return -1;
@@ -1356,6 +1511,9 @@ static int mkdir_p(const char *path, mode_t mode)
 	return 0;
 }
 
+/**
+ * @brief Returnerar sökvägen till användarens applikationskatalog (~/.ueilogg).
+ */
 const char *get_app_data_dir(void)
 {
 	static char s_dir[PATH_MAX];
@@ -1373,11 +1531,20 @@ const char *get_app_data_dir(void)
 	return s_dir;
 }
 
+/**
+ * @brief Säkerställer att ~/.ueilogg finns och har restriktiva rättigheter (0700).
+ */
 int ensure_app_data_dir(void)
 {
-	return mkdir_p(get_app_data_dir(), 0755);
+	const char *dir = get_app_data_dir();
+	int rc = mkdir_p(dir, 0700);
+	chmod(dir, 0700);
+	return rc;
 }
 
+/**
+ * @brief Bygger fullständig sökväg till en fil i ~/.ueilogg/.
+ */
 void build_app_data_path(const char *filename, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1388,6 +1555,9 @@ void build_app_data_path(const char *filename, char *out, size_t out_sz)
 	snprintf(out, out_sz, "%s/%s", get_app_data_dir(), filename);
 }
 
+/**
+ * @brief Returnerar standardsökvägen till primär SQLite3-databas (~/.ueilogg/qsolog.sq3).
+ */
 const char *get_default_log_file_path(void)
 {
 	static char s_path[PATH_MAX];
@@ -1395,6 +1565,9 @@ const char *get_default_log_file_path(void)
 	return s_path;
 }
 
+/**
+ * @brief Returnerar standardsökvägen till äldre ADIF-loggfil (~/.ueilogg/qsolog.adi).
+ */
 const char *get_default_adif_file_path(void)
 {
 	static char s_path[PATH_MAX];
@@ -1402,6 +1575,9 @@ const char *get_default_adif_file_path(void)
 	return s_path;
 }
 
+/**
+ * @brief Returnerar standardsökvägen till konfigurationsfilen (~/.ueilogg/station.conf).
+ */
 const char *get_config_file_path(void)
 {
 	static char s_path[PATH_MAX];
@@ -1409,6 +1585,9 @@ const char *get_config_file_path(void)
 	return s_path;
 }
 
+/**
+ * @brief Returnerar standardsökvägen till användarens DXCC-databas (~/.ueilogg/dxcc.txt).
+ */
 const char *get_dxcc_file_path(void)
 {
 	static char s_path[PATH_MAX];
@@ -1416,6 +1595,9 @@ const char *get_dxcc_file_path(void)
 	return s_path;
 }
 
+/**
+ * @brief Normaliserar ett angivet databasnamn (rensar sökvägar och lägger till .sq3 vid behov).
+ */
 void normalize_db_name(const char *input, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1437,6 +1619,9 @@ void normalize_db_name(const char *input, char *out, size_t out_sz)
 	copy_str(out, out_sz, clean);
 }
 
+/**
+ * @brief Översätter ett databasnamn eller en sökväg (inkl. ~/) till fullständig filsökväg.
+ */
 void resolve_db_path(const char *name_or_path, char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz == 0) return;
@@ -1457,6 +1642,9 @@ void resolve_db_path(const char *name_or_path, char *out, size_t out_sz)
 	build_app_data_path(norm, out, out_sz);
 }
 
+/**
+ * @brief Kopierar en fil atomärt via en temporär .tmp-fil och rename().
+ */
 static int copy_file_contents(const char *src, const char *dst)
 {
 	FILE *in = fopen(src, "rb");
@@ -1491,6 +1679,10 @@ static int copy_file_contents(const char *src, const char *dst)
 	return 0;
 }
 
+/**
+ * @brief Säkerställer att ~/.ueilogg/dxcc.txt finns genom att vid behov kopiera från system- eller byggkatalog.
+ * @return 1 om filen finns eller kopierades, annars 0.
+ */
 int ensure_dxcc_file_seeded(void)
 {
 	ensure_app_data_dir();

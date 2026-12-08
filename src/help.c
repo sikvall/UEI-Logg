@@ -354,6 +354,11 @@ void run_help_modal(const StationSettings *st)
 	run_help_modal_topic(st, 0);
 }
 
+/**
+ * @brief Öppnar hjälpdialogen direkt på angiven ämnesflik.
+ * @param st Min stations inställningar.
+ * @param initial_topic Flikindex att öppna (0..NUM_HELP_TOPICS-1).
+ */
 void run_help_modal_topic(const StationSettings *st, int initial_topic)
 {
 	(void)st;
@@ -366,10 +371,12 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		int dialog_w = COLS - 4;
 		if (dialog_w > 86) dialog_w = 86;
 		if (dialog_w < 56) dialog_w = 56;
+		if (dialog_w > COLS) dialog_w = COLS;
 
 		int dialog_h = LINES - 2;
 		if (dialog_h > 26) dialog_h = 26;
 		if (dialog_h < 16) dialog_h = 16;
+		if (dialog_h > LINES) dialog_h = LINES;
 
 		int top_y = (LINES - dialog_h) / 2;
 		int left_x = (COLS - dialog_w) / 2;
@@ -393,42 +400,61 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		}
 		draw_box_with_title(top_y, left_x, dialog_h, dialog_w, help_title, 1);
 
-		/* Flikrad högst upp */
-		int tab_y = top_y + 1;
-		int tab_x = left_x + 2;
+		/* Tvåradig flikrad så att alla 8 flikar alltid är synliga och klickbara */
+		int tab_y1 = top_y + 1;
+		int tab_y2 = top_y + 2;
+		int tab_row[NUM_HELP_TOPICS];
+		int tab_x1[NUM_HELP_TOPICS];
+		int tab_x2[NUM_HELP_TOPICS];
+		int cur_ty = tab_y1;
+		int cur_tx = left_x + 2;
+		int max_tx = left_x + dialog_w - 2;
 		for (int t = 0; t < NUM_HELP_TOPICS; ++t) {
 			const char *tname = HELP_TOPICS[t].tab_name;
-			int tlen = (int)strlen(tname);
-			if (tab_x + tlen + 2 > left_x + dialog_w - 2) break;
-
-			if (t == current_topic) {
-				attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-				mvprintw(tab_y, tab_x, " %s ", tname);
-				attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-			} else {
-				attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-				mvprintw(tab_y, tab_x, " %s ", tname);
-				attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+			int tlen = utf8_display_width(tname);
+			if (cur_tx + tlen + 2 > max_tx && cur_ty == tab_y1) {
+				cur_ty = tab_y2;
+				cur_tx = left_x + 2;
 			}
-			tab_x += tlen + 3;
+			tab_row[t] = cur_ty;
+			tab_x1[t] = cur_tx;
+			tab_x2[t] = cur_tx + tlen + 1;
+			if (cur_tx + tlen + 2 <= max_tx) {
+				if (t == current_topic) {
+					attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+					mvprintw(cur_ty, cur_tx, " %s ", tname);
+					attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+				} else {
+					attron(COLOR_PAIR(CP_FIELD_INACTIVE));
+					mvprintw(cur_ty, cur_tx, " %s ", tname);
+					attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+				}
+			}
+			cur_tx += tlen + 3;
 		}
 
 		/* Avgränsningslinje under flikarna */
+		int sep_y = top_y + 3;
 		attron(COLOR_PAIR(CP_BORDER));
-		mvhline(top_y + 2, left_x + 1, ACS_HLINE, dialog_w - 2);
+		mvhline(sep_y, left_x + 1, ACS_HLINE, dialog_w - 2);
 		attroff(COLOR_PAIR(CP_BORDER));
 
 		/* Avsnittets underrubrik */
+		char title_clip[128];
+		utf8_pad_or_clip(title_clip, sizeof(title_clip), HELP_TOPICS[current_topic].title, dialog_w - 6, 0);
 		attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
-		mvprintw(top_y + 3, left_x + 3, "%s", HELP_TOPICS[current_topic].title);
+		mvprintw(sep_y + 1, left_x + 3, "%s", title_clip);
 		attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 
-		/* Textinnehåll */
-		int avail_text_rows = dialog_h - 7;
+		/* Textinnehåll (räkna rader dynamiskt till NULL-sentinel) */
+		int avail_text_rows = dialog_h - 8;
 		if (avail_text_rows < 1) avail_text_rows = 1;
 
 		const HelpTopic *topic = &HELP_TOPICS[current_topic];
-		int total_lines = topic->line_count;
+		int total_lines = 0;
+		while (topic->lines[total_lines] != NULL) {
+			total_lines++;
+		}
 
 		if (scroll_offset + avail_text_rows > total_lines) {
 			scroll_offset = total_lines - avail_text_rows;
@@ -437,20 +463,18 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 
 		for (int i = 0; i < avail_text_rows; ++i) {
 			int line_idx = scroll_offset + i;
-			int row_y = top_y + 4 + i;
+			int row_y = sep_y + 2 + i;
 			if (line_idx < total_lines && topic->lines[line_idx] != NULL) {
 				const char *line = topic->lines[line_idx];
+				char line_clip[256];
+				utf8_pad_or_clip(line_clip, sizeof(line_clip), line, dialog_w - 6, 0);
 				if (line[0] != '\0' && (line[0] != ' ' && line[0] != '*')) {
 					attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
+					mvprintw(row_y, left_x + 3, "%s", line_clip);
 					attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
-				} else if (line[0] == ' ' && line[2] == '*') {
-					attron(COLOR_PAIR(CP_LOG_ROW));
-					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
-					attroff(COLOR_PAIR(CP_LOG_ROW));
 				} else {
 					attron(COLOR_PAIR(CP_LOG_ROW));
-					mvprintw(row_y, left_x + 3, "%-.*s", dialog_w - 6, line);
+					mvprintw(row_y, left_x + 3, "%s", line_clip);
 					attroff(COLOR_PAIR(CP_LOG_ROW));
 				}
 			}
@@ -462,9 +486,15 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		mvhline(bot_line_y, left_x + 1, ACS_HLINE, dialog_w - 2);
 		attroff(COLOR_PAIR(CP_BORDER));
 
-		/* Navigeringsinstruktioner längst ned */
+		/* Navigeringsinstruktioner längst ned (UTF-8-klippt så den ej krockar med [100%]) */
+		int footer_w = dialog_w - 16;
+		if (footer_w < 10) footer_w = 10;
+		char footer_clip[128];
+		utf8_pad_or_clip(footer_clip, sizeof(footer_clip),
+				 "1-8 / Pilar V-H: Byt flik   U-N / PgUp-Dn: Rulla   Esc: Stäng",
+				 footer_w, 0);
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		mvprintw(bot_line_y + 1, left_x + 3, "1-8 / Pilar V-H: Byt flik   Pilar U-N / PgUp-Dn: Rulla   Esc / Enter: Stäng");
+		mvprintw(bot_line_y + 1, left_x + 3, "%s", footer_clip);
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 		/* Rullningsindikator om innehållet är längre än fönstret */
@@ -499,17 +529,13 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 				}
 #endif
 				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
-					if (mev.y == tab_y) {
-						int tx = left_x + 2;
+					if (mev.y == tab_y1 || mev.y == tab_y2) {
 						for (int t = 0; t < NUM_HELP_TOPICS; ++t) {
-							int tlen = (int)strlen(HELP_TOPICS[t].tab_name);
-							if (tx + tlen + 2 > left_x + dialog_w - 2) break;
-							if (mev.x >= tx && mev.x < tx + tlen + 2) {
+							if (mev.y == tab_row[t] && mev.x >= tab_x1[t] && mev.x <= tab_x2[t]) {
 								current_topic = t;
 								scroll_offset = 0;
 								break;
 							}
-							tx += tlen + 3;
 						}
 						continue;
 					} else if (mev.y < top_y || mev.y >= top_y + dialog_h ||

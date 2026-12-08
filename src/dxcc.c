@@ -241,9 +241,13 @@ void lookup_dxcc(const char *call_in, char *out, size_t out_sz)
 	if (slash != NULL) {
 		for (size_t i = 0; i < g_dxcc_db.prefix_count; ++i) {
 			const char *pfx = g_dxcc_db.prefixes[i].key;
-			if (strchr(pfx, '/') != NULL && strncmp(call, pfx, strlen(pfx)) == 0) {
-				copy_str(out, out_sz, g_dxcc_db.prefixes[i].country);
-				return;
+			if (strchr(pfx, '/') != NULL) {
+				size_t plen = strlen(pfx);
+				if (strncmp(call, pfx, plen) == 0 &&
+				    (call[plen] == '\0' || call[plen] == '/')) {
+					copy_str(out, out_sz, g_dxcc_db.prefixes[i].country);
+					return;
+				}
 			}
 		}
 
@@ -266,7 +270,8 @@ void lookup_dxcc(const char *call_in, char *out, size_t out_sz)
 		}
 
 		const char *cand = (strlen(part1) <= strlen(part2) && strlen(part1) >= 1) ? part1 : part2;
-		const char *cc = match_prefix_dxcc(cand);
+		const char *cc = match_exact_dxcc(cand);
+		if (!cc) cc = match_prefix_dxcc(cand);
 		if (cc != NULL) {
 			copy_str(out, out_sz, cc);
 			return;

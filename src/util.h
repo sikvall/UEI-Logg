@@ -67,6 +67,18 @@ void to_upper_str(char *str);
 const char *get_path_basename(const char *path);
 
 /**
+ * @brief Locale-oberoende tolkning av flyttal med punkt ('.') eller valfritt komma (',').
+ * Påverkas aldrig av LC_NUMERIC (t.ex. sv_SE.UTF-8).
+ */
+double parse_double_c(const char *str, char **endptr);
+
+/**
+ * @brief Formaterar ett flyttal med exakt 'decimals' decimaler och alltid punkt ('.')
+ * oavsett aktiv LC_NUMERIC-locale.
+ */
+void format_double_c(char *out, size_t out_sz, double val, int decimals);
+
+/**
  * @brief Beräknar den synliga kolumnbredden för en UTF-8-sträng i terminalen (wcwidth).
  * @param str UTF-8-sträng.
  * @return Antal synliga teckenkolumner.

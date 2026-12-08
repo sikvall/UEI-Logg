@@ -26,8 +26,8 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
   - Bygger på en uppdaterad hitbox-tabell (`MainScreenHitboxes` i `src/tui.h` / `src/tui.c`) för klick på inmatningsfält, funktionstangenter i bottenraden, `● CAT`-indikator, DX-klusterspots (enkelklick väljer och QSY:ar), loggrader (enkelklick markerar, dubbelklick redigerar, högerklick växlar Ny `✗` / Hanterad `✓`) samt mushjulsskrollning i logg, kluster, fildialog och hjälp.
 - **Lagring & datamodell**:
   - Användardata lagras samlat i `~/.ueilogg/`:
-    - `qsolog.sq3` (standarddatabas, valbar/bytbar i `F12` eller via `-l` / `--logfile`) – SQLite3 i **WAL-läge** (`PRAGMA journal_mode=WAL`) med tabellen `qsos` (17 kolumner inkl. `handled` och `color`) och index på `call`, `(qso_date, time_utc)`, `band` och `handled`. Automatisk engångsmigrering från `qsolog.adi` och Latin-1-till-UTF-8-sanering.
-    - `station.conf` – nyckel=värde-konfiguration för egen station, QRZ.COM, 16 färgteman + egen färgprofil (`CustomTheme`), DX-kluster, gränssnittsreglage, aktiv databas och samtliga 20 `RIG_*`-nycklar.
+    - `qsolog.sq3` (standarddatabas, valbar/bytbar i `F12` eller via `-l` / `--logfile`) – SQLite3 i **WAL-läge** (`PRAGMA journal_mode=WAL`) med `busy_timeout=5000 ms`, tabellen `qsos` (18 kolumner inkl. `handled`, `color` och `qrz_logid`) och index på `call`, `(qso_date, time_utc)`, `band` och `handled`. Automatisk engångsmigrering från `qsolog.adi` och Latin-1-till-UTF-8-sanering.
+    - `station.conf` – nyckel=värde-konfiguration (sparas atomärt med rättighet `0600` i katalog `~/.ueilogg/` med `0700`) för egen station, QRZ.COM, 16 färgteman + egen färgprofil (`CustomTheme`), DX-kluster, gränssnittsreglage, aktiv databas och samtliga 20 `RIG_*`-nycklar.
     - `dxcc.txt` – lokal DXCC-prefixdatabas som seedas automatiskt från `/usr/share/ueilogg/dxcc.txt` eller `/usr/local/share/ueilogg/dxcc.txt`.
   - Import/export: ADIF 3.1.8 (import och export av alla, markerade eller nya QSO) samt CSV-export med UTF-8 BOM och RFC 4180-citering.
 - **Bygg-, konfigurations-, test- & releasesystem**:
@@ -38,7 +38,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static`.
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-manual`/`--disable-manual`, `--enable-hamlib`/`--disable-hamlib`, samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **146 enhets- och regressionstester** fördelade på 20 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf`, UTF-8/ÅÄÖ, SQLite3, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY` samt mus-hitboxes och dubbelklick).
+  - **Automatiserad testsvit (`bin/testing`)**: **152 enhets- och regressionstester** fördelade på 21 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick samt locale-oberoende talparsning, atomära databastransaktioner och ADIF `SUBMODE`).
 
 ---
 
@@ -76,7 +76,7 @@ UEI-Logg/
 │   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (140 tester i 20 avsnitt -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (152 tester i 21 avsnitt -> bin/testing)
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
 │   ├── rpm/ueilogg.spec.in   # Mall för RPM-paket (make rpm)
@@ -108,13 +108,14 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 3. Planerade förbättringar
 
+- **Ökad portabilitet (Linux/musl, macOS, FreeBSD/OpenBSD/NetBSD, ARM64)**: Detaljerad analys och genomförandeplan finns i [PLAN.md](PLAN.md) (borttagning av GNU-specifika anrop som `strcasestr`/`timegm`/`usleep`, plattformsoberoende Hamlib-`dlopen` och serieportsskanning, `ncursesw`-inkludering, `MSG_NOSIGNAL`/`SIGPIPE`-hantering, `readlink("/proc/self/exe")` samt portabla bygg-/konfigurationsskript).
 - **Uppdatera användardokumentation med nya byggflaggor**: Komplettera `README.md` och `manual/manual.tex` med exempel på delvis statisk länkning (`./configure --enable-partial-static` samt `--enable-static-ncurses`, `--enable-static-curl`, `--enable-static-sqlite`).
 
 ---
 
 ## 4. Kända buggar
 
-Inga kända kritiska eller öppna programbuggar i **v1.2.2** (samtliga **146/146** automatiserade tester i `bin/testing` passerar).
+Inga kända kritiska eller öppna programbuggar i **v1.2.2** (samtliga **152/152** automatiserade tester i `bin/testing` passerar).
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:

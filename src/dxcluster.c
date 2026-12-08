@@ -16,6 +16,7 @@
 #include <ctype.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -33,7 +34,7 @@
 static pthread_mutex_t g_cluster_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t       g_cluster_thread;
 static int             g_cluster_thread_started = 0;
-static volatile int    g_cluster_running = 0;
+static _Atomic int     g_cluster_running = 0;
 
 static ClusterState    g_cluster_state = CLUSTER_DISCONNECTED;
 static char            g_cluster_host[64] = DEFAULT_CLUSTER_HOST;
@@ -48,6 +49,9 @@ static int             g_spot_count = 0;
 static char            g_outgoing_cmd[256] = "";
 static int             g_has_outgoing_cmd = 0;
 
+/**
+ * @brief Formaterar inloggningskommandon (signal, set/qra, set/dxcc, sh/dx 30) för DXSpider.
+ */
 int dxcluster_format_login_commands(const char *call, const char *grid, const char *dxcc, char *out_buf, size_t out_sz)
 {
 	if (!out_buf || out_sz == 0) return 0;
@@ -100,6 +104,9 @@ static int compare_spots_freq_asc(const void *a, const void *b)
 	return strcmp(sa->call, sb->call);
 }
 
+/**
+ * @brief Initierar DX-klustermodulen och ignorerar SIGPIPE.
+ */
 void dxcluster_init(void)
 {
 	signal(SIGPIPE, SIG_IGN);
@@ -110,6 +117,9 @@ void dxcluster_init(void)
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
+/**
+ * @brief Tömmer samtliga lagrade DX-spots i minnet.
+ */
 void dxcluster_clear_spots(void)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
@@ -117,6 +127,9 @@ void dxcluster_clear_spots(void)
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
+/**
+ * @brief Returnerar 1 om klusterklienten är ansluten och inloggad, annars 0.
+ */
 int dxcluster_is_connected(void)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
@@ -125,6 +138,10 @@ int dxcluster_is_connected(void)
 	return conn;
 }
 
+/**
+ * @brief Lägger till eller uppdaterar en DX-spot i ringbufferten (trådsäkert).
+ * @param force_respotted 1 för att markera spotten som respottad (ny även om i loggen).
+ */
 static void add_spot_internal(const char *call, double freq_khz, const char *spotter,
 			      const char *comment, const char *time_str, int force_respotted)
 {
@@ -188,12 +205,18 @@ static void add_spot_internal(const char *call, double freq_khz, const char *spo
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
+/**
+ * @brief Lägger till en DX-spot direkt i bufferten (används bl.a. i testsviten).
+ */
 void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter,
 			       const char *comment, const char *time_str)
 {
 	add_spot_internal(call, freq_khz, spotter, comment, time_str, 0);
 }
 
+/**
+ * @brief Avgör om en spot ska visas som ny/highlightad (inom 3 min och ej loggad eller respottad).
+ */
 int dxcluster_spot_is_new(const DxSpot *spot, int in_log, time_t now)
 {
 	if (!spot) return 0;
@@ -202,6 +225,9 @@ int dxcluster_spot_is_new(const DxSpot *spot, int in_log, time_t now)
 	return (!in_log || spot->respotted) ? 1 : 0;
 }
 
+/**
+ * @brief Kopierar ut aktuella spots (ev. filtrerade på band), sorterade i stigande frekvensordning.
+ */
 int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter, int *out_count)
 {
 	if (!out_spots || max_out <= 0 || !out_count) return -1;
@@ -235,6 +261,9 @@ int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter,
 	return 0;
 }
 
+/**
+ * @brief Köar ett DX-spotkommando för asynkron sändning till klustret och speglar lokalt.
+ */
 int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 {
 	if (!call || call[0] == '\0' || freq_khz <= 0.0) return -1;
@@ -267,7 +296,9 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 		return -1;
 	}
 
-	snprintf(g_outgoing_cmd, sizeof(g_outgoing_cmd), "dx %.1f %s %s\r\n", freq_khz, clean_call, clean_comm);
+	char freq_str[32];
+	format_double_c(freq_str, sizeof(freq_str), freq_khz, 1);
+	snprintf(g_outgoing_cmd, sizeof(g_outgoing_cmd), "dx %s %s %s\r\n", freq_str, clean_call, clean_comm);
 	g_has_outgoing_cmd = 1;
 	pthread_mutex_unlock(&g_cluster_mutex);
 
@@ -283,6 +314,10 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 	return 0;
 }
 
+/**
+ * @brief Tolkar en inkommande textrad från DXSpider/AR-Cluster till en DxSpot-struktur.
+ * @return 1 om en giltig spot tolkades, annars 0.
+ */
 int dxcluster_parse_line(const char *line, DxSpot *spot)
 {
 	if (!line || !spot) return 0;
@@ -312,7 +347,7 @@ int dxcluster_parse_line(const char *line, DxSpot *spot)
 		while (*p && isspace((unsigned char)*p)) p++;
 
 		char *end_freq = NULL;
-		double freq_val = strtod(p, &end_freq);
+		double freq_val = parse_double_c(p, &end_freq);
 		if (freq_val <= 0.0 || !end_freq || end_freq == p) return 0;
 		p = end_freq;
 
@@ -373,7 +408,7 @@ int dxcluster_parse_line(const char *line, DxSpot *spot)
 	/* Typ 2: sh/dx output (t.ex. "  14025.1  OH2BU        25-Nov-2026 2145Z CW CQ <W3LPL>") */
 	if (isdigit((unsigned char)*p)) {
 		char *end_freq = NULL;
-		double freq_val = strtod(p, &end_freq);
+		double freq_val = parse_double_c(p, &end_freq);
 		if (freq_val > 100.0 && end_freq && end_freq != p) {
 			p = end_freq;
 			while (*p && isspace((unsigned char)*p)) p++;
@@ -455,11 +490,11 @@ static int handle_telnet_iac(int sock, unsigned char *buf, int len, char *clean_
 						if (cmd == 253) {      /* DO -> WONT */
 							resp[1] = 252;
 							resp[2] = opt;
-							send(sock, resp, 3, 0);
+							(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
 						} else if (cmd == 251) { /* WILL -> DONT */
 							resp[1] = 254;
 							resp[2] = opt;
-							send(sock, resp, 3, 0);
+							(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
 						}
 						i += 3;
 						continue;
@@ -486,86 +521,83 @@ static void *dxcluster_worker_thread(void *arg)
 {
 	(void)arg;
 
-	while (g_cluster_running) {
+	while (atomic_load(&g_cluster_running)) {
 		pthread_mutex_lock(&g_cluster_mutex);
 		g_cluster_state = CLUSTER_CONNECTING;
 		char host[64];
 		copy_str(host, sizeof(host), g_cluster_host[0] ? g_cluster_host : DEFAULT_CLUSTER_HOST);
 		int port = (g_cluster_port > 0) ? g_cluster_port : DEFAULT_CLUSTER_PORT;
-		char call[32];
+		char call[32], grid[16], dxcc[64];
 		copy_str(call, sizeof(call), g_my_call[0] ? g_my_call : "SM5UEI");
+		copy_str(grid, sizeof(grid), g_my_grid);
+		copy_str(dxcc, sizeof(dxcc), g_my_dxcc);
 		pthread_mutex_unlock(&g_cluster_mutex);
 
-		struct addrinfo hints, *res = NULL;
-		memset(&hints, 0, sizeof(hints));
-		hints.ai_family = AF_UNSPEC;
-		hints.ai_socktype = SOCK_STREAM;
-
-		char port_str[16];
-		snprintf(port_str, sizeof(port_str), "%d", port);
-
-		int rc = getaddrinfo(host, port_str, &hints, &res);
-		if (rc != 0 && port != FALLBACK_CLUSTER_PORT) {
-			/* Försök fallback-port */
-			snprintf(port_str, sizeof(port_str), "%d", FALLBACK_CLUSTER_PORT);
-			rc = getaddrinfo(host, port_str, &hints, &res);
-		}
-
-		if (rc != 0 || !res) {
-			pthread_mutex_lock(&g_cluster_mutex);
-			g_cluster_state = CLUSTER_ERROR;
-			pthread_mutex_unlock(&g_cluster_mutex);
-
-			/* Vänta 10 sekunder före nytt försök om tråden fortfarande körs */
-			for (int w = 0; w < 20 && g_cluster_running; ++w) {
-				usleep(500000);
-			}
-			continue;
-		}
-
+		int ports_to_try[2] = { port, FALLBACK_CLUSTER_PORT };
+		int port_attempts = (port != FALLBACK_CLUSTER_PORT) ? 2 : 1;
 		int sock = -1;
-		for (struct addrinfo *rp = res; rp != NULL; rp = rp->ai_next) {
-			sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-			if (sock < 0) continue;
 
-			/* Sätt icke-blockerande med timeout för anslutning */
-			int flags = fcntl(sock, F_GETFL, 0);
-			fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+		for (int pa = 0; pa < port_attempts && sock < 0 && atomic_load(&g_cluster_running); ++pa) {
+			struct addrinfo hints, *res = NULL;
+			memset(&hints, 0, sizeof(hints));
+			hints.ai_family = AF_UNSPEC;
+			hints.ai_socktype = SOCK_STREAM;
 
-			int cres = connect(sock, rp->ai_addr, rp->ai_addrlen);
-			if (cres < 0 && errno == EINPROGRESS) {
-				struct pollfd pfd;
-				pfd.fd = sock;
-				pfd.events = POLLOUT;
-				int pr = poll(&pfd, 1, 5000);
-				if (pr > 0 && (pfd.revents & POLLOUT)) {
-					int err = 0;
-					socklen_t elen = sizeof(err);
-					getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &elen);
-					if (err == 0) {
-						/* Framgångsrik anslutning */
-						fcntl(sock, F_SETFL, flags);
+			char port_str[16];
+			snprintf(port_str, sizeof(port_str), "%d", ports_to_try[pa]);
+			if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) {
+				continue;
+			}
+
+			for (struct addrinfo *rp = res; rp != NULL && atomic_load(&g_cluster_running); rp = rp->ai_next) {
+				sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+				if (sock < 0) continue;
+
+				/* Sätt icke-blockerande med korta poll-intervall för snabb avslutning */
+				int flags = fcntl(sock, F_GETFL, 0);
+				if (flags >= 0) fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+
+				int cres = connect(sock, rp->ai_addr, rp->ai_addrlen);
+				if (cres < 0 && errno == EINPROGRESS) {
+					int connected = 0;
+					for (int slice = 0; slice < 25 && atomic_load(&g_cluster_running); ++slice) {
+						struct pollfd pfd;
+						pfd.fd = sock;
+						pfd.events = POLLOUT;
+						int pr = poll(&pfd, 1, 200);
+						if (pr > 0 && (pfd.revents & (POLLOUT | POLLERR | POLLHUP))) {
+							int err = 0;
+							socklen_t elen = sizeof(err);
+							getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &elen);
+							if (err == 0) {
+								connected = 1;
+							}
+							break;
+						}
+					}
+					if (connected) {
+						if (flags >= 0) fcntl(sock, F_SETFL, flags);
 						break;
 					}
+					close(sock);
+					sock = -1;
+				} else if (cres == 0) {
+					if (flags >= 0) fcntl(sock, F_SETFL, flags);
+					break;
+				} else {
+					close(sock);
+					sock = -1;
 				}
-				close(sock);
-				sock = -1;
-			} else if (cres == 0) {
-				fcntl(sock, F_SETFL, flags);
-				break;
-			} else {
-				close(sock);
-				sock = -1;
 			}
+			freeaddrinfo(res);
 		}
-		freeaddrinfo(res);
 
 		if (sock < 0) {
 			pthread_mutex_lock(&g_cluster_mutex);
 			g_cluster_state = CLUSTER_ERROR;
 			pthread_mutex_unlock(&g_cluster_mutex);
 
-			for (int w = 0; w < 50 && g_cluster_running; ++w) {
+			for (int w = 0; w < 50 && atomic_load(&g_cluster_running); ++w) {
 				usleep(100000);
 			}
 			continue;
@@ -586,7 +618,7 @@ static void *dxcluster_worker_thread(void *arg)
 		time_t connect_time = time(NULL);
 		time_t last_recv_time = time(NULL);
 
-		while (g_cluster_running) {
+		while (atomic_load(&g_cluster_running)) {
 			/* Skicka utgående spot om en sådan köats (utanför mutex) */
 			char cmd_to_send[256] = "";
 			int has_cmd = 0;
@@ -599,7 +631,10 @@ static void *dxcluster_worker_thread(void *arg)
 			pthread_mutex_unlock(&g_cluster_mutex);
 
 			if (has_cmd && sock >= 0) {
-				send(sock, cmd_to_send, strlen(cmd_to_send), MSG_DONTWAIT | MSG_NOSIGNAL);
+				if (send(sock, cmd_to_send, strlen(cmd_to_send), MSG_DONTWAIT | MSG_NOSIGNAL) < 0 &&
+				    errno != EAGAIN && errno != EWOULDBLOCK) {
+					break;
+				}
 			}
 
 			struct pollfd pfd;
@@ -607,13 +642,13 @@ static void *dxcluster_worker_thread(void *arg)
 			pfd.events = POLLIN;
 			int pr = poll(&pfd, 1, 250);
 
-			if (!g_cluster_running) break;
+			if (!atomic_load(&g_cluster_running)) break;
 
 			/* Om inloggningsprompt inte upptäckts inom 2 sekunder: skicka inloggningssekvensen */
 			if (!logged_in && (time(NULL) - connect_time >= 2)) {
 				char cmds[512];
-				dxcluster_format_login_commands(call, g_my_grid, g_my_dxcc, cmds, sizeof(cmds));
-				send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
+				dxcluster_format_login_commands(call, grid, dxcc, cmds, sizeof(cmds));
+				(void)send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
 				logged_in = 1;
 				pthread_mutex_lock(&g_cluster_mutex);
 				g_cluster_state = CLUSTER_CONNECTED;
@@ -639,8 +674,8 @@ static void *dxcluster_worker_thread(void *arg)
 					    strcasestr(clean_buf, "callsign:") ||
 					    strcasestr(clean_buf, "enter your call")) {
 						char cmds[512];
-						dxcluster_format_login_commands(call, g_my_grid, g_my_dxcc, cmds, sizeof(cmds));
-						send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
+						dxcluster_format_login_commands(call, grid, dxcc, cmds, sizeof(cmds));
+						(void)send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
 						logged_in = 1;
 						pthread_mutex_lock(&g_cluster_mutex);
 						g_cluster_state = CLUSTER_CONNECTED;
@@ -668,6 +703,8 @@ static void *dxcluster_worker_thread(void *arg)
 						}
 					}
 				}
+			} else if (pr > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+				break;
 			} else if (pr < 0 && errno != EINTR) {
 				break;
 			}
@@ -678,15 +715,15 @@ static void *dxcluster_worker_thread(void *arg)
 			}
 		}
 
-		send(sock, "bye\r\n", 5, 0);
+		(void)send(sock, "bye\r\n", 5, MSG_DONTWAIT | MSG_NOSIGNAL);
 		close(sock);
 
 		pthread_mutex_lock(&g_cluster_mutex);
 		g_cluster_state = CLUSTER_DISCONNECTED;
 		pthread_mutex_unlock(&g_cluster_mutex);
 
-		if (g_cluster_running) {
-			for (int w = 0; w < 50 && g_cluster_running; ++w) {
+		if (atomic_load(&g_cluster_running)) {
+			for (int w = 0; w < 50 && atomic_load(&g_cluster_running); ++w) {
 				usleep(100000);
 			}
 		}
@@ -695,6 +732,9 @@ static void *dxcluster_worker_thread(void *arg)
 	return NULL;
 }
 
+/**
+ * @brief Startar bakgrundstråden som ansluter till DX-klustret.
+ */
 void dxcluster_start(const char *host, int port, const char *my_call, const char *my_grid, const char *my_dxcc)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
@@ -723,13 +763,18 @@ void dxcluster_start(const char *host, int port, const char *my_call, const char
 		return;
 	}
 
-	g_cluster_running = 1;
-	g_cluster_thread_started = 1;
+	atomic_store(&g_cluster_running, 1);
+	if (pthread_create(&g_cluster_thread, NULL, dxcluster_worker_thread, NULL) == 0) {
+		g_cluster_thread_started = 1;
+	} else {
+		atomic_store(&g_cluster_running, 0);
+	}
 	pthread_mutex_unlock(&g_cluster_mutex);
-
-	pthread_create(&g_cluster_thread, NULL, dxcluster_worker_thread, NULL);
 }
 
+/**
+ * @brief Stoppar DX-klustrets bakgrundstråd och väntar in avslut med pthread_join().
+ */
 void dxcluster_stop(void)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
@@ -737,7 +782,7 @@ void dxcluster_stop(void)
 		pthread_mutex_unlock(&g_cluster_mutex);
 		return;
 	}
-	g_cluster_running = 0;
+	atomic_store(&g_cluster_running, 0);
 	pthread_mutex_unlock(&g_cluster_mutex);
 
 	pthread_join(g_cluster_thread, NULL);

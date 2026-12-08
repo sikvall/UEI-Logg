@@ -282,8 +282,9 @@ int main(int argc, char *argv[])
 		}
 	}
 
-	/* Sätt UTF-8 locale för korrekt teckenbredd och teckenuppsättning */
+	/* Sätt UTF-8 locale för korrekt teckenbredd, men håll LC_NUMERIC på "C" (alltid '.' i flyttal) */
 	setlocale(LC_ALL, "");
+	setlocale(LC_NUMERIC, "C");
 
 	/* Säkerställ att ~/.ueilogg finns och seed:a dxcc.txt vid första start */
 	ensure_app_data_dir();
@@ -294,6 +295,54 @@ int main(int argc, char *argv[])
 
 	/* Läs in DXCC-tabellen från ~/.ueilogg/dxcc.txt vid programstart */
 	load_dxcc_file(DXCC_FILE);
+
+	/* Verifiera checksumma på ~/.ueilogg/station.conf före inläsning */
+	int tui_started = 0;
+	char startup_status[160] = "";
+	char rollback_note[160] = "";
+	int did_rollback = 0;
+
+	while (1) {
+		ConfigChecksumStatus cstat = verify_station_config_checksum(CONFIG_FILE);
+		if (cstat == CONFIG_CHECKSUM_OK || cstat == CONFIG_CHECKSUM_NOFILE) {
+			if (did_rollback) {
+				copy_str(startup_status, sizeof(startup_status),
+					 "Konfiguration återställd från tidigare backup.");
+			}
+			break;
+		}
+		if (!tui_started) {
+			tui_init();
+			apply_color_theme(THEME_DEFAULT);
+			tui_started = 1;
+		}
+		int can_rb = has_station_config_backup(CONFIG_FILE);
+		ConfigCheckChoice choice = run_config_checksum_modal(
+			cstat == CONFIG_CHECKSUM_MISSING, can_rb,
+			rollback_note[0] ? rollback_note : NULL);
+		if (choice == CONFIG_CHOICE_YES) {
+			if (update_station_config_checksum(CONFIG_FILE) == 0) {
+				copy_str(startup_status, sizeof(startup_status),
+					 "Konfigurationsfil accepterad – ny checksumma sparad.");
+			}
+			break;
+		} else if (choice == CONFIG_CHOICE_ROLLBACK && can_rb) {
+			if (rollback_station_config(CONFIG_FILE) == 0) {
+				did_rollback = 1;
+				copy_str(rollback_note, sizeof(rollback_note),
+					 "Rollback utförd, men återställd fil har också ogiltig checksumma.");
+			} else {
+				copy_str(rollback_note, sizeof(rollback_note),
+					 "Kunde inte utföra rollback till tidigare version.");
+			}
+			continue;
+		} else {
+			tui_cleanup();
+			free_dxcc_db();
+			curl_global_cleanup();
+			return 1;
+		}
+	}
 
 	/* Läs in min stations inställningar från ~/.ueilogg/station.conf */
 	StationSettings station;
@@ -306,20 +355,30 @@ int main(int argc, char *argv[])
 		resolve_db_path(station.db_name, g_log_filename, sizeof(g_log_filename));
 	}
 
-	/* Öppna eller skapa SQLite3-databasen för lokal lagring */
-	db_open(g_log_filename);
+	/* Öppna eller skapa SQLite3-databasen för lokal lagring (skriv aldrig ADIF över .sq3 vid fel!) */
+	if (db_open(g_log_filename) != 0) {
+		if (tui_started) tui_cleanup();
+		fprintf(stderr, "Fel: Kunde inte öppna SQLite3-databasen '%s'. Avbryter för att skydda databasfilen.\n",
+			g_log_filename);
+		free_dxcc_db();
+		curl_global_cleanup();
+		return 1;
+	}
 
 	/* Om standarddatabasen är tom och ~/.ueilogg/qsolog.adi finns, migrera automatiskt */
 	if (strcmp(g_log_filename, DEFAULT_LOG_FILE) == 0) {
 		db_migrate_from_adif(get_default_adif_file_path(), &station);
 	}
 
-	/* Läs in loggboken från databasen (eller ADIF som fallback om DB inte öppnades) */
+	/* Läs in loggboken från databasen */
 	QSOList log_list = {NULL, 0, 0};
-	if (db_is_open()) {
-		db_load_all_qsos(&log_list);
-	} else {
-		load_qsos_from_adif(LOG_FILE, &log_list);
+	if (db_load_all_qsos(&log_list) < 0) {
+		if (tui_started) tui_cleanup();
+		fprintf(stderr, "Fel: Kunde inte läsa in QSO från SQLite3-databasen '%s'.\n", g_log_filename);
+		db_close();
+		free_dxcc_db();
+		curl_global_cleanup();
+		return 1;
 	}
 
 	/* Beräkna och spara QRB för eventuella poster som saknar detta */
@@ -341,7 +400,9 @@ int main(int argc, char *argv[])
 	}
 
 	/* Initiera terminalgränssnittet (ncurses) och aktivera valt tema & mus */
-	tui_init();
+	if (!tui_started) {
+		tui_init();
+	}
 	apply_color_theme(station.theme);
 	tui_set_mouse_enabled(station.mouse_enabled);
 
@@ -378,7 +439,9 @@ int main(int argc, char *argv[])
 	char search_filter[32] = "";
 	char last_lookup_call[32] = "";
 	char status_msg[256] = "";
-	if (strcmp(g_log_filename, DEFAULT_LOG_FILE) != 0) {
+	if (startup_status[0] != '\0') {
+		copy_str(status_msg, sizeof(status_msg), startup_status);
+	} else if (strcmp(g_log_filename, DEFAULT_LOG_FILE) != 0) {
 		snprintf(status_msg, sizeof(status_msg), "Databas: %.*s (%zu QSO inlästa).",
 			 120, get_path_basename(g_log_filename), log_list.count);
 	}
@@ -415,6 +478,9 @@ int main(int argc, char *argv[])
 		int cur_y = 2, cur_x = 16;
 		const char *active_filter = (search_filter[0] != '\0') ? search_filter :
 		(station.filter_log && current_qso.call[0] != '\0') ? current_qso.call : NULL;
+		if (focus_mode == FOCUS_CLUSTER && (!station.show_cluster || COLS < 74)) {
+			focus_mode = FOCUS_INPUT;
+		}
 		if (focus_mode == FOCUS_LOG) {
 			int max_f = (int)log_list.count > 0 ? (int)log_list.count : 1;
 			int *tmp_f = malloc((size_t)max_f * sizeof(int));
@@ -452,10 +518,11 @@ int main(int argc, char *argv[])
 		}
 		timeout(ui_tmo);
 
-		/* Läs in användartangent med timeout */
+		/* Läs in användartangent med timeout (skilj på KEY_CODE_YES och Unicode >= 256) */
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR :
+			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) {
 			int call_idle_target = (500 + ui_tmo - 1) / ui_tmo;
 			int geo_idle_target  = (750 + ui_tmo - 1) / ui_tmo;
@@ -1627,8 +1694,10 @@ int main(int argc, char *argv[])
 				}
 			}
 			int stat_h = (station.show_stats && LINES >= 30) ? 4 : 0;
+			int cluster_w = (station.show_cluster && COLS >= 74) ? 14 : 0;
+			int main_w = COLS - cluster_w;
 			int band_row = 1 + stat_h + 3;
-			int band_col = (COLS >= 95) ? 33 : (COLS >= 85 ? 31 : 29);
+			int band_col = cluster_w + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : 29));
 			int ret = run_band_dropdown(&station, &current_qso, focus_mode, active_field,
 						    field_cursor_pos, &time_frozen, editing_index,
 						    &log_list, selected_log_pos, &log_scroll_offset,

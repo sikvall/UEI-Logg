@@ -15,6 +15,42 @@ extern "C" {
 #endif
 
 /**
+ * @brief Resultat från kontroll av konfigurationsfilens checksumma.
+ */
+typedef enum {
+	CONFIG_CHECKSUM_NOFILE = 0,   /* Filen finns inte ännu (ny installation) */
+	CONFIG_CHECKSUM_OK = 1,       /* Checksumman stämmer */
+	CONFIG_CHECKSUM_MISSING = 2,  /* Filen saknar CHECKSUM-rad */
+	CONFIG_CHECKSUM_MISMATCH = 3  /* Filen har ändrats utanför programmet */
+} ConfigChecksumStatus;
+
+/**
+ * @brief Kontrollerar om konfigurationsfilens CHECKSUM-rad stämmer med filinnehållet.
+ * @param filename Sökväg till konfigurationsfilen (station.conf).
+ * @return Statuskod (CONFIG_CHECKSUM_*).
+ */
+ConfigChecksumStatus verify_station_config_checksum(const char *filename);
+
+/**
+ * @brief Skriver uppdaterad giltig CHECKSUM-rad till en accepterad konfigurationsfil.
+ * @param filename Sökväg till konfigurationsfilen (station.conf).
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int update_station_config_checksum(const char *filename);
+
+/**
+ * @brief Returnerar 1 om minst en backupfil (.1) finns för konfigurationsfilen, annars 0.
+ */
+int has_station_config_backup(const char *filename);
+
+/**
+ * @brief Återställer konfigurationsfilen från närmaste backup (.1) och skiftar .2..5 ett steg framåt.
+ * @param filename Sökväg till konfigurationsfilen (station.conf).
+ * @return 0 vid framgång, -1 om ingen backup finns eller vid fel.
+ */
+int rollback_station_config(const char *filename);
+
+/**
  * @brief Läser in stationsinställningar från konfigurationsfil (station.conf).
  * @param filename Sökväg till konfigurationsfilen.
  * @param st Struktur som fylls med inställningar.

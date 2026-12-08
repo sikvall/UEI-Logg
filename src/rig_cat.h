@@ -63,7 +63,7 @@ typedef struct {
 	int  enabled;          /* 0 = Av, 1 = På */
 	int  conn_type;        /* RIG_CONN_TYPE_SERIAL / RIGCTLD / FLRIG */
 	int  model_id;         /* Hamlib rig_model_t (default 3073 = IC-7300) */
-	char port[128];        /* "/dev/serial/by-id/...", "/dev/ttyUSB0", "127.0.0.1:4532" */
+	char port[256];        /* "/dev/serial/by-id/...", "/dev/ttyUSB0", "127.0.0.1:4532" */
 	int  baud_rate;        /* 0 = Modellstandard, annars 1200..115200 */
 	int  data_bits;        /* 0 = Modellstandard, 7 eller 8 */
 	int  stop_bits;        /* 0 = Modellstandard, 1 eller 2 */

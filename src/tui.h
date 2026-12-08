@@ -279,6 +279,25 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 				       int allow_local_only);
 
 /**
+ * @brief Val från varningsdialogen vid felaktig eller saknad checksumma i station.conf.
+ */
+typedef enum {
+	CONFIG_CHOICE_NO = 0,       /* Avsluta utan att använda konfigurationsfilen */
+	CONFIG_CHOICE_YES = 1,      /* Acceptera filen och skriv ny checksumma */
+	CONFIG_CHOICE_ROLLBACK = 2  /* Återställ från tidigare backup (.1) och kontrollera igen */
+} ConfigCheckChoice;
+
+/**
+ * @brief Visar varningsdialog om station.conf har ändrats utanför programmet.
+ * @param is_missing 1 om CHECKSUM-rad saknas, 0 om checksumman inte stämmer.
+ * @param can_rollback 1 om tidigare backup (.1) finns att rulla tillbaka till.
+ * @param note_line Valfri extra informationsrad (t.ex. efter rollback), eller NULL.
+ * @return Användarens val (CONFIG_CHOICE_YES, CONFIG_CHOICE_NO eller CONFIG_CHOICE_ROLLBACK).
+ */
+ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
+					    const char *note_line);
+
+/**
  * @brief Ritar den översta listen med programnamn, min stations signal/lokator, datum, lokal tid och UTC.
  * @param st Min stations inställningar.
  */

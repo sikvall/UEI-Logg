@@ -40,6 +40,11 @@ static const char *SCHEMA_SQL =
 	"CREATE INDEX IF NOT EXISTS idx_qsos_band ON qsos(band);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_handled ON qsos(handled);\n";
 
+/**
+ * @brief Öppnar eller skapar en SQLite3-databas i WAL-läge, kör schemamigrering och UTF-8-sanering.
+ * @param path Sökväg till .sq3-filen (eller NULL för standarddatabas).
+ * @return 0 vid framgång, -1 vid fel.
+ */
 int db_open(const char *path)
 {
 	if (s_db != NULL) {
@@ -64,6 +69,8 @@ int db_open(const char *path)
 		return -1;
 	}
 
+	sqlite3_busy_timeout(s_db, 5000);
+
 	char *errmsg = NULL;
 	rc = sqlite3_exec(s_db, SCHEMA_SQL, NULL, NULL, &errmsg);
 	if (rc != SQLITE_OK) {
@@ -85,6 +92,9 @@ int db_open(const char *path)
 	return 0;
 }
 
+/**
+ * @brief Stänger aktiv SQLite3-databasanslutning.
+ */
 void db_close(void)
 {
 	if (s_db != NULL) {
@@ -93,16 +103,25 @@ void db_close(void)
 	}
 }
 
+/**
+ * @brief Returnerar 1 om en SQLite3-databas för närvarande är öppen, annars 0.
+ */
 int db_is_open(void)
 {
 	return (s_db != NULL);
 }
 
+/**
+ * @brief Returnerar råpekare till aktivt sqlite3-handtag (eller NULL om stängd).
+ */
 sqlite3 *db_get_handle(void)
 {
 	return s_db;
 }
 
+/**
+ * @brief Läser en textkolumn från ett sqlite3_stmt och sanerar den till giltig UTF-8.
+ */
 static void read_column_text(sqlite3_stmt *stmt, int col, char *dest, size_t dest_sz)
 {
 	const unsigned char *text = sqlite3_column_text(stmt, col);
@@ -113,6 +132,10 @@ static void read_column_text(sqlite3_stmt *stmt, int col, char *dest, size_t des
 	}
 }
 
+/**
+ * @brief Laddar samtliga QSO-poster från databasen i kronologisk ordning till listan.
+ * @return Antal inlästa poster, eller -1 vid fel.
+ */
 int db_load_all_qsos(QSOList *list)
 {
 	if (s_db == NULL || list == NULL) return -1;
@@ -131,7 +154,8 @@ int db_load_all_qsos(QSOList *list)
 		return -1;
 	}
 
-	while (sqlite3_step(stmt) == SQLITE_ROW) {
+	int step_rc;
+	while ((step_rc = sqlite3_step(stmt)) == SQLITE_ROW) {
 		QSO q;
 		memset(&q, 0, sizeof(q));
 		q.id = sqlite3_column_int64(stmt, 0);
@@ -160,6 +184,9 @@ int db_load_all_qsos(QSOList *list)
 	}
 
 	sqlite3_finalize(stmt);
+	if (step_rc != SQLITE_DONE) {
+		return -1;
+	}
 	return (int)list->count;
 }
 
@@ -168,6 +195,9 @@ static const char *INSERT_SQL =
 	"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid) "
 	"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
+/**
+ * @brief Binder alla 17 QSO-fält till ett förberett INSERT/UPDATE-uttryck med UTF-8-sanering.
+ */
 static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 {
 	char s_call[64], s_name[128], s_qth[128], s_comm[512], s_dxcc[128], s_grid[32];
@@ -201,6 +231,10 @@ static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 	return SQLITE_OK;
 }
 
+/**
+ * @brief Infogar ett nytt QSO i databasen och skriver tillbaka tilldelat id i qso->id.
+ * @return 0 vid framgång, -1 vid fel.
+ */
 int db_insert_qso(QSO *qso)
 {
 	if (s_db == NULL || qso == NULL) return -1;
@@ -226,6 +260,10 @@ int db_insert_qso(QSO *qso)
 	return 0;
 }
 
+/**
+ * @brief Uppdaterar ett befintligt QSO i databasen utifrån qso->id.
+ * @return 0 vid framgång, -1 vid fel.
+ */
 int db_update_qso(const QSO *qso)
 {
 	if (s_db == NULL || qso == NULL || qso->id <= 0) return -1;
@@ -251,6 +289,10 @@ int db_update_qso(const QSO *qso)
 	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
+/**
+ * @brief Raderar ett enskilt QSO utifrån primärnyckeln id.
+ * @return 0 vid framgång, -1 vid fel.
+ */
 int db_delete_qso(int64_t id)
 {
 	if (s_db == NULL || id <= 0) return -1;
@@ -267,17 +309,23 @@ int db_delete_qso(int64_t id)
 	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
+/**
+ * @brief Raderar samtliga markerade QSO-poster atomärt i en transaktion.
+ * @return Antal raderade poster, eller -1 vid fel (med ROLLBACK).
+ */
 int db_delete_marked(const QSOList *list)
 {
-	if (s_db == NULL || list == NULL) return 0;
+	if (s_db == NULL || list == NULL) return -1;
 
-	sqlite3_exec(s_db, "BEGIN TRANSACTION;", NULL, NULL, NULL);
+	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
+		return -1;
+	}
 
 	const char *sql = "DELETE FROM qsos WHERE id = ?;";
 	sqlite3_stmt *stmt = NULL;
 	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) {
 		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
-		return 0;
+		return -1;
 	}
 
 	int del_cnt = 0;
@@ -285,17 +333,26 @@ int db_delete_marked(const QSOList *list)
 		if (list->items[i].marked && list->items[i].id > 0) {
 			sqlite3_reset(stmt);
 			sqlite3_bind_int64(stmt, 1, list->items[i].id);
-			if (sqlite3_step(stmt) == SQLITE_DONE) {
-				del_cnt++;
+			if (sqlite3_step(stmt) != SQLITE_DONE) {
+				sqlite3_finalize(stmt);
+				sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+				return -1;
 			}
+			del_cnt++;
 		}
 	}
 
 	sqlite3_finalize(stmt);
-	sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL);
+	if (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
 	return del_cnt;
 }
 
+/**
+ * @brief Sätter hanterad-flaggan (handled) för ett enskilt QSO.
+ */
 int db_set_handled(int64_t id, int handled)
 {
 	if (s_db == NULL || id <= 0) return -1;
@@ -312,6 +369,9 @@ int db_set_handled(int64_t id, int handled)
 	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
+/**
+ * @brief Sätter radfärgskoden (0..3) för ett enskilt QSO.
+ */
 int db_set_color(int64_t id, int color)
 {
 	if (s_db == NULL || id <= 0) return -1;
@@ -328,6 +388,9 @@ int db_set_color(int64_t id, int color)
 	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
+/**
+ * @brief Sparar eller rensar QRZ.COM-logg-ID (qrz_logid) för ett enskilt QSO.
+ */
 int db_set_qrz_logid(int64_t id, const char *logid)
 {
 	if (s_db == NULL || id <= 0) return -1;
@@ -344,6 +407,10 @@ int db_set_qrz_logid(int64_t id, const char *logid)
 	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
+/**
+ * @brief Sätter hanterad-flaggan på samtliga QSO-poster i databasen.
+ * @return Antal påverkade rader, eller -1 vid fel.
+ */
 int db_set_all_handled(int handled)
 {
 	if (s_db == NULL) return -1;
@@ -363,6 +430,9 @@ int db_set_all_handled(int handled)
 	return -1;
 }
 
+/**
+ * @brief Raderar samtliga QSO-poster i databasen och kör VACUUM.
+ */
 int db_clear_all_qsos(void)
 {
 	if (s_db == NULL) return -1;
@@ -377,11 +447,17 @@ int db_clear_all_qsos(void)
 	return 0;
 }
 
+/**
+ * @brief Infogar en hel array av QSO-poster atomärt i en enda transaktion.
+ * @return Antal infogade poster, eller -1 vid fel (med ROLLBACK).
+ */
 int db_batch_insert(QSO *qsos, size_t count)
 {
 	if (s_db == NULL || qsos == NULL || count == 0) return 0;
 
-	sqlite3_exec(s_db, "BEGIN TRANSACTION;", NULL, NULL, NULL);
+	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
+		return -1;
+	}
 
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, INSERT_SQL, -1, &stmt, NULL);
@@ -394,17 +470,71 @@ int db_batch_insert(QSO *qsos, size_t count)
 	for (size_t i = 0; i < count; ++i) {
 		sqlite3_reset(stmt);
 		bind_qso_params(stmt, &qsos[i]);
-		if (sqlite3_step(stmt) == SQLITE_DONE) {
-			qsos[i].id = sqlite3_last_insert_rowid(s_db);
-			inserted++;
+		if (sqlite3_step(stmt) != SQLITE_DONE) {
+			sqlite3_finalize(stmt);
+			sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+			return -1;
 		}
+		qsos[i].id = sqlite3_last_insert_rowid(s_db);
+		inserted++;
 	}
 
 	sqlite3_finalize(stmt);
-	sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL);
+	if (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
 	return inserted;
 }
 
+/**
+ * @brief Ersätter samtliga poster i qsos-tabellen atomärt inom en enda transaktion.
+ * @return Antal infogade poster, eller -1 vid fel (med ROLLBACK).
+ */
+int db_replace_all_qsos(QSO *qsos, size_t count)
+{
+	if (s_db == NULL) return -1;
+	if (count > 0 && qsos == NULL) return -1;
+
+	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
+		return -1;
+	}
+	if (sqlite3_exec(s_db, "DELETE FROM qsos;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
+
+	int inserted = 0;
+	if (count > 0) {
+		sqlite3_stmt *stmt = NULL;
+		if (sqlite3_prepare_v2(s_db, INSERT_SQL, -1, &stmt, NULL) != SQLITE_OK) {
+			sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+			return -1;
+		}
+		for (size_t i = 0; i < count; ++i) {
+			sqlite3_reset(stmt);
+			bind_qso_params(stmt, &qsos[i]);
+			if (sqlite3_step(stmt) != SQLITE_DONE) {
+				sqlite3_finalize(stmt);
+				sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+				return -1;
+			}
+			qsos[i].id = sqlite3_last_insert_rowid(s_db);
+			inserted++;
+		}
+		sqlite3_finalize(stmt);
+	}
+
+	if (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
+	return inserted;
+}
+
+/**
+ * @brief Returnerar totalt antal QSO-poster i aktiv databas, eller -1 vid fel.
+ */
 int db_count_qsos(void)
 {
 	if (s_db == NULL) return -1;
@@ -413,7 +543,7 @@ int db_count_qsos(void)
 	sqlite3_stmt *stmt = NULL;
 	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
 
-	int count = 0;
+	int count = -1;
 	if (sqlite3_step(stmt) == SQLITE_ROW) {
 		count = sqlite3_column_int(stmt, 0);
 	}
@@ -421,6 +551,10 @@ int db_count_qsos(void)
 	return count;
 }
 
+/**
+ * @brief Utför engångsmigrering från en äldre ADIF-fil till en tom SQLite3-databas.
+ * @return Antal migrerade poster, 0 om inget behövde migreras, eller -1 vid fel.
+ */
 int db_migrate_from_adif(const char *adif_path, const StationSettings *st)
 {
 	if (s_db == NULL || adif_path == NULL || adif_path[0] == '\0') return 0;
@@ -432,9 +566,10 @@ int db_migrate_from_adif(const char *adif_path, const StationSettings *st)
 	}
 	fclose(fp);
 
-	/* Kontrollera om databasen redan innehåller poster */
-	if (db_count_qsos() > 0) {
-		return 0; /* Databasen har redan data; migrera inte över */
+	/* Kontrollera om databasen redan innehåller poster (eller vid databasfel) */
+	int existing_cnt = db_count_qsos();
+	if (existing_cnt != 0) {
+		return (existing_cnt < 0) ? -1 : 0;
 	}
 
 	/* Läs in alla poster från ADIF-filen */
@@ -456,6 +591,10 @@ int db_migrate_from_adif(const char *adif_path, const StationSettings *st)
 	return migrated;
 }
 
+/**
+ * @brief Skannar alla textfält i databasen och reparerar eventuella Latin-1/ogiltiga UTF-8-sekvenser.
+ * @return Antal uppdaterade rader, eller -1 vid fel.
+ */
 int db_sanitize_all_utf8(void)
 {
 	if (s_db == NULL) return -1;
@@ -474,10 +613,15 @@ int db_sanitize_all_utf8(void)
 		return -1;
 	}
 
-	sqlite3_exec(s_db, "BEGIN TRANSACTION;", NULL, NULL, NULL);
+	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_finalize(upd_stmt);
+		sqlite3_finalize(stmt);
+		return -1;
+	}
 
 	int updated_rows = 0;
-	while (sqlite3_step(stmt) == SQLITE_ROW) {
+	int step_rc;
+	while ((step_rc = sqlite3_step(stmt)) == SQLITE_ROW) {
 		int64_t id = sqlite3_column_int64(stmt, 0);
 		const char *c_call = (const char *)sqlite3_column_text(stmt, 1);
 		const char *c_name = (const char *)sqlite3_column_text(stmt, 2);
@@ -508,14 +652,22 @@ int db_sanitize_all_utf8(void)
 			sqlite3_bind_text(upd_stmt, 5, s_dxcc, -1, SQLITE_TRANSIENT);
 			sqlite3_bind_text(upd_stmt, 6, s_grid, -1, SQLITE_TRANSIENT);
 			sqlite3_bind_int64(upd_stmt, 7, id);
-			sqlite3_step(upd_stmt);
+			if (sqlite3_step(upd_stmt) != SQLITE_DONE) {
+				sqlite3_finalize(upd_stmt);
+				sqlite3_finalize(stmt);
+				sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+				return -1;
+			}
 			updated_rows++;
 		}
 	}
 
 	sqlite3_finalize(upd_stmt);
 	sqlite3_finalize(stmt);
-	sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL);
+	if (step_rc != SQLITE_DONE || sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
 
 	return updated_rows;
 }

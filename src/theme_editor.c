@@ -58,6 +58,9 @@ static const char * const SLOT_NAMES[14] = {
 	"Varning / Felmarkör"
 };
 
+/**
+ * @brief Översätter ett palettindex (0..CUSTOM_PALETTE_SIZE-1) till aktiv 256- eller 8-färgskod.
+ */
 static short get_palette_color(int idx)
 {
 	if (idx < 0) idx = 0;
@@ -65,6 +68,9 @@ static short get_palette_color(int idx)
 	return (COLORS >= 256) ? PALETTE[idx].color_256 : PALETTE[idx].color_8;
 }
 
+/**
+ * @brief Returnerar en något ljusare bakgrundsfärg för ohanterade/nya loggrader.
+ */
 static short get_lighter_bg_color(int idx)
 {
 	if (idx < 0) idx = 0;
@@ -98,27 +104,36 @@ static short get_lighter_bg_color(int idx)
 	return LIGHTER_256[idx];
 }
 
+/**
+ * @brief Läser palettindexet för angiven färgzon (slot 0..13) med säker gränskontroll.
+ */
 static int get_slot_val(const CustomTheme *ct, int slot)
 {
+	int v = 0;
 	switch (slot) {
-	case 0: return ct->bg_main;
-	case 1: return ct->fg_text;
-	case 2: return ct->border;
-	case 3: return ct->border_active;
-	case 4: return ct->title;
-	case 5: return ct->label;
-	case 6: return ct->field_act_bg;
-	case 7: return ct->field_act_fg;
-	case 8: return ct->sel_bg;
-	case 9: return ct->sel_fg;
-	case 10: return ct->topbar_bg;
-	case 11: return ct->topbar_fg;
-	case 12: return ct->status_ok;
-	case 13: return ct->status_warn;
-	default: return 0;
+	case 0: v = ct->bg_main; break;
+	case 1: v = ct->fg_text; break;
+	case 2: v = ct->border; break;
+	case 3: v = ct->border_active; break;
+	case 4: v = ct->title; break;
+	case 5: v = ct->label; break;
+	case 6: v = ct->field_act_bg; break;
+	case 7: v = ct->field_act_fg; break;
+	case 8: v = ct->sel_bg; break;
+	case 9: v = ct->sel_fg; break;
+	case 10: v = ct->topbar_bg; break;
+	case 11: v = ct->topbar_fg; break;
+	case 12: v = ct->status_ok; break;
+	case 13: v = ct->status_warn; break;
+	default: v = 0; break;
 	}
+	if (v < 0 || v >= CUSTOM_PALETTE_SIZE) v = 0;
+	return v;
 }
 
+/**
+ * @brief Sätter palettindexet för angiven färgzon (slot 0..13) med säker gränskontroll.
+ */
 static void set_slot_val(CustomTheme *ct, int slot, int val)
 {
 	if (val < 0) val = 0;
@@ -142,6 +157,9 @@ static void set_slot_val(CustomTheme *ct, int slot, int val)
 	}
 }
 
+/**
+ * @brief Initierar CustomTheme med UEI-standardfärger.
+ */
 void custom_theme_init_defaults(CustomTheme *ct)
 {
 	if (ct == NULL) return;
@@ -161,6 +179,9 @@ void custom_theme_init_defaults(CustomTheme *ct)
 	ct->status_warn   = 17; /* Klar röd */
 }
 
+/**
+ * @brief Laddar en av de fördefinierade basmallarna (0..7) in i CustomTheme.
+ */
 void custom_theme_init_preset(CustomTheme *ct, int preset)
 {
 	if (ct == NULL) return;
@@ -216,6 +237,9 @@ void custom_theme_init_preset(CustomTheme *ct, int preset)
 	}
 }
 
+/**
+ * @brief Applicerar samtliga ncurses-färgpar utifrån en CustomTheme-profil.
+ */
 void apply_custom_theme_pairs(const CustomTheme *ct)
 {
 	if (!has_colors() || ct == NULL) return;
@@ -272,10 +296,15 @@ void apply_custom_theme_pairs(const CustomTheme *ct)
 	init_pair(CP_SW_WARN,          accent_yel,      c_bg_main);
 	init_pair(CP_SW_BAD,           c_status_warn,   c_bg_main);
 	init_pair(CP_SW_SEVERE,        accent_mag,      c_bg_main);
+	init_pair(CP_TOPBAR_CAT_ON,    c_status_ok,     c_topbar_bg);
+	init_pair(CP_TOPBAR_CAT_OFF,   (c_topbar_bg == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE, c_topbar_bg);
 
 	bkgd(COLOR_PAIR(CP_MAIN_BG));
 }
 
+/**
+ * @brief Ritar live-förhandsgranskningen i högerpanelen av färgprofilseditorn.
+ */
 static void draw_editor_preview(int py, int px, int pw)
 {
 	if (pw < 32) return;
@@ -347,6 +376,11 @@ static void draw_editor_preview(int py, int px, int pw)
 	attroff(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
 }
 
+/**
+ * @brief Kör den interaktiva färgprofilseditorn (F7 i Inställningar).
+ * @param edit Redigerbar stationskonfiguration vars custom_theme uppdateras vid sparning.
+ * @return 1 om användaren sparade ändringar, annars 0.
+ */
 int run_color_theme_editor(StationSettings *edit)
 {
 	if (edit == NULL) return 0;
@@ -417,7 +451,8 @@ int run_color_theme_editor(StationSettings *edit)
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR :
+			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 
 		if (ch == 27) { /* Esc - avbryt */

@@ -19,6 +19,7 @@
 #include "version.h"
 #include <ctype.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,21 +92,35 @@ void load_station_settings(const char *filename, StationSettings *st)
 				st->theme = t;
 			}
 		} else if (strcasecmp(key, "CUSTOM_THEME") == 0) {
-			sscanf(val, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-			       &st->custom_theme.bg_main,
-			       &st->custom_theme.fg_text,
-			       &st->custom_theme.border,
-			       &st->custom_theme.border_active,
-			       &st->custom_theme.title,
-			       &st->custom_theme.label,
-			       &st->custom_theme.field_act_bg,
-			       &st->custom_theme.field_act_fg,
-			       &st->custom_theme.sel_bg,
-			       &st->custom_theme.sel_fg,
-			       &st->custom_theme.topbar_bg,
-			       &st->custom_theme.topbar_fg,
-			       &st->custom_theme.status_ok,
-			       &st->custom_theme.status_warn);
+			CustomTheme ct_tmp;
+			if (sscanf(val, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+				   &ct_tmp.bg_main,
+				   &ct_tmp.fg_text,
+				   &ct_tmp.border,
+				   &ct_tmp.border_active,
+				   &ct_tmp.title,
+				   &ct_tmp.label,
+				   &ct_tmp.field_act_bg,
+				   &ct_tmp.field_act_fg,
+				   &ct_tmp.sel_bg,
+				   &ct_tmp.sel_fg,
+				   &ct_tmp.topbar_bg,
+				   &ct_tmp.topbar_fg,
+				   &ct_tmp.status_ok,
+				   &ct_tmp.status_warn) == 14) {
+				int *fields[14] = {
+					&ct_tmp.bg_main, &ct_tmp.fg_text, &ct_tmp.border, &ct_tmp.border_active,
+					&ct_tmp.title, &ct_tmp.label, &ct_tmp.field_act_bg, &ct_tmp.field_act_fg,
+					&ct_tmp.sel_bg, &ct_tmp.sel_fg, &ct_tmp.topbar_bg, &ct_tmp.topbar_fg,
+					&ct_tmp.status_ok, &ct_tmp.status_warn
+				};
+				for (int ci = 0; ci < 14; ++ci) {
+					if (*fields[ci] < 0 || *fields[ci] >= CUSTOM_PALETTE_SIZE) {
+						*fields[ci] = 0;
+					}
+				}
+				st->custom_theme = ct_tmp;
+			}
 		} else if (strcasecmp(key, "SMCB") == 0) {
 			/* Bakåtkompatibilitet: ignorera äldre SMCB-nyckel i station.conf */
 		} else if (strcasecmp(key, "QRZ_USER") == 0) {
@@ -229,20 +244,326 @@ void load_station_settings(const char *filename, StationSettings *st)
 	set_custom_theme(&st->custom_theme);
 }
 
+#define CONFIG_BACKUP_COUNT 5
+
 /**
- * @brief Sparar stationsinställningar till station.conf på disk.
+ * @brief Uppdaterar en 64-bitars FNV-1a-hash med angivna bytes.
+ */
+static uint64_t fnv1a64_update(uint64_t hash, const unsigned char *data, size_t len)
+{
+	for (size_t i = 0; i < len; ++i) {
+		hash ^= (uint64_t)data[i];
+		hash *= 1099511628211ULL;
+	}
+	return hash;
+}
+
+/**
+ * @brief Beräknar 64-bitars checksumma över alla rader utom CHECKSUM= i en öppen konfigurationsfil.
+ */
+static int compute_config_checksum_fp(FILE *fp, uint64_t *out_hash,
+				      char *found_checksum, size_t found_sz,
+				      int *out_has_checksum)
+{
+	if (fp == NULL || out_hash == NULL) return -1;
+	if (found_checksum && found_sz > 0) found_checksum[0] = '\0';
+	if (out_has_checksum) *out_has_checksum = 0;
+
+	uint64_t hash = 14695981039346656037ULL;
+	char line[1024];
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		trim_newline(line);
+		char *p = line;
+		while (*p == ' ' || *p == '\t') p++;
+		if (strncasecmp(p, "CHECKSUM=", 9) == 0) {
+			if (out_has_checksum) *out_has_checksum = 1;
+			if (found_checksum && found_sz > 0) {
+				copy_str(found_checksum, found_sz, p + 9);
+				trim_str(found_checksum);
+			}
+			continue;
+		}
+		hash = fnv1a64_update(hash, (const unsigned char *)line, strlen(line));
+		unsigned char nl = '\n';
+		hash = fnv1a64_update(hash, &nl, 1);
+	}
+	if (ferror(fp)) return -1;
+	*out_hash = hash;
+	return 0;
+}
+
+/**
+ * @brief Kontrollerar om konfigurationsfilens CHECKSUM-rad stämmer med filinnehållet.
+ */
+ConfigChecksumStatus verify_station_config_checksum(const char *filename)
+{
+	if (filename == NULL || filename[0] == '\0') return CONFIG_CHECKSUM_NOFILE;
+	if (access(filename, F_OK) != 0) return CONFIG_CHECKSUM_NOFILE;
+
+	FILE *fp = fopen(filename, "r");
+	if (fp == NULL) return CONFIG_CHECKSUM_MISMATCH;
+
+	uint64_t hash = 0;
+	char found[64] = "";
+	int has_checksum = 0;
+	int rc = compute_config_checksum_fp(fp, &hash, found, sizeof(found), &has_checksum);
+	fclose(fp);
+	if (rc != 0) return CONFIG_CHECKSUM_MISMATCH;
+	if (!has_checksum || found[0] == '\0') return CONFIG_CHECKSUM_MISSING;
+
+	char expected[32];
+	snprintf(expected, sizeof(expected), "%016llX", (unsigned long long)hash);
+	return (strcasecmp(expected, found) == 0) ? CONFIG_CHECKSUM_OK : CONFIG_CHECKSUM_MISMATCH;
+}
+
+/**
+ * @brief Skriver uppdaterad giltig CHECKSUM-rad till en accepterad konfigurationsfil (atomärt med 0600).
+ */
+int update_station_config_checksum(const char *filename)
+{
+	if (filename == NULL || filename[0] == '\0') return -1;
+	FILE *in = fopen(filename, "r");
+	if (in == NULL) return -1;
+
+	char tmp_path[PATH_MAX];
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.chk.%ld", filename, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) {
+		fclose(in);
+		return -1;
+	}
+	unlink(tmp_path);
+	int fd = open(tmp_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+	if (fd < 0) {
+		fclose(in);
+		return -1;
+	}
+	(void)fchmod(fd, 0600);
+	FILE *out = fdopen(fd, "w");
+	if (out == NULL) {
+		close(fd);
+		unlink(tmp_path);
+		fclose(in);
+		return -1;
+	}
+
+	uint64_t hash = 14695981039346656037ULL;
+	char line[1024];
+	while (fgets(line, sizeof(line), in) != NULL) {
+		trim_newline(line);
+		char *p = line;
+		while (*p == ' ' || *p == '\t') p++;
+		if (strncasecmp(p, "CHECKSUM=", 9) == 0) {
+			continue;
+		}
+		hash = fnv1a64_update(hash, (const unsigned char *)line, strlen(line));
+		unsigned char nl = '\n';
+		hash = fnv1a64_update(hash, &nl, 1);
+		fprintf(out, "%s\n", line);
+	}
+	int read_err = ferror(in);
+	fclose(in);
+
+	fprintf(out, "CHECKSUM=%016llX\n", (unsigned long long)hash);
+	int write_err = ferror(out);
+	if (fclose(out) != 0 || read_err || write_err) {
+		unlink(tmp_path);
+		return -1;
+	}
+	if (rename(tmp_path, filename) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(filename, 0600);
+	return 0;
+}
+
+/**
+ * @brief Returnerar 1 om minst en backupfil (.1) finns för konfigurationsfilen, annars 0.
+ */
+int has_station_config_backup(const char *filename)
+{
+	if (filename == NULL || filename[0] == '\0') return 0;
+	char bak1[PATH_MAX];
+	int n = snprintf(bak1, sizeof(bak1), "%s.1", filename);
+	if (n < 0 || n >= (int)sizeof(bak1)) return 0;
+	return (access(bak1, F_OK) == 0) ? 1 : 0;
+}
+
+/**
+ * @brief Jämför två filer byte för byte och returnerar 1 om de är identiska, annars 0.
+ */
+static int config_files_identical(const char *path_a, const char *path_b)
+{
+	FILE *fa = fopen(path_a, "rb");
+	if (fa == NULL) return 0;
+	FILE *fb = fopen(path_b, "rb");
+	if (fb == NULL) {
+		fclose(fa);
+		return 0;
+	}
+
+	unsigned char ba[4096];
+	unsigned char bb[4096];
+	int same = 1;
+	while (1) {
+		size_t na = fread(ba, 1, sizeof(ba), fa);
+		size_t nb = fread(bb, 1, sizeof(bb), fb);
+		if (na != nb || (na > 0 && memcmp(ba, bb, na) != 0)) {
+			same = 0;
+			break;
+		}
+		if (na == 0) {
+			if (ferror(fa) || ferror(fb)) same = 0;
+			break;
+		}
+	}
+
+	fclose(fa);
+	fclose(fb);
+	return same;
+}
+
+/**
+ * @brief Kopierar en konfigurationsfil med restriktiva rättigheter (0600).
+ */
+static int copy_config_backup_file(const char *src_path, const char *dst_path)
+{
+	FILE *in = fopen(src_path, "rb");
+	if (in == NULL) return -1;
+
+	unlink(dst_path);
+	int fd = open(dst_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+	if (fd < 0) {
+		fclose(in);
+		return -1;
+	}
+	(void)fchmod(fd, 0600);
+
+	FILE *out = fdopen(fd, "wb");
+	if (out == NULL) {
+		close(fd);
+		unlink(dst_path);
+		fclose(in);
+		return -1;
+	}
+
+	unsigned char buf[4096];
+	size_t n;
+	int err = 0;
+	while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+		if (fwrite(buf, 1, n, out) != n) {
+			err = 1;
+			break;
+		}
+	}
+	if (ferror(in)) err = 1;
+	fclose(in);
+	if (fclose(out) != 0) err = 1;
+	if (err) {
+		unlink(dst_path);
+		return -1;
+	}
+	(void)chmod(dst_path, 0600);
+	return 0;
+}
+
+/**
+ * @brief Roterar befintliga backupfiler (.1 .. .5) och säkerhetskopierar aktuell konfigurationsfil till .1.
+ */
+static void rotate_config_backups(const char *filename)
+{
+	char src_path[PATH_MAX];
+	char dst_path[PATH_MAX];
+
+	for (int i = CONFIG_BACKUP_COUNT - 1; i >= 1; --i) {
+		int n1 = snprintf(src_path, sizeof(src_path), "%s.%d", filename, i);
+		int n2 = snprintf(dst_path, sizeof(dst_path), "%s.%d", filename, i + 1);
+		if (n1 < 0 || n1 >= (int)sizeof(src_path) ||
+		    n2 < 0 || n2 >= (int)sizeof(dst_path)) {
+			continue;
+		}
+		if (access(src_path, F_OK) == 0) {
+			(void)rename(src_path, dst_path);
+		}
+	}
+
+	int n1 = snprintf(dst_path, sizeof(dst_path), "%s.1", filename);
+	if (n1 > 0 && n1 < (int)sizeof(dst_path)) {
+		(void)copy_config_backup_file(filename, dst_path);
+	}
+}
+
+/**
+ * @brief Återställer konfigurationsfilen från närmaste backup (.1) och skiftar .2..5 ett steg framåt.
+ */
+int rollback_station_config(const char *filename)
+{
+	if (filename == NULL || filename[0] == '\0') return -1;
+
+	char bak1[PATH_MAX];
+	int n1 = snprintf(bak1, sizeof(bak1), "%s.1", filename);
+	if (n1 < 0 || n1 >= (int)sizeof(bak1) || access(bak1, F_OK) != 0) {
+		return -1;
+	}
+
+	char tmp_path[PATH_MAX];
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.rb.%ld", filename, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) return -1;
+
+	if (copy_config_backup_file(bak1, tmp_path) != 0) {
+		return -1;
+	}
+	if (rename(tmp_path, filename) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(filename, 0600);
+
+	/* Skifta .2 -> .1, .3 -> .2, ... så att upprepad rollback kan stega vidare bakåt */
+	unlink(bak1);
+	char src_path[PATH_MAX];
+	char dst_path[PATH_MAX];
+	for (int i = 2; i <= CONFIG_BACKUP_COUNT; ++i) {
+		int a = snprintf(src_path, sizeof(src_path), "%s.%d", filename, i);
+		int b = snprintf(dst_path, sizeof(dst_path), "%s.%d", filename, i - 1);
+		if (a < 0 || a >= (int)sizeof(src_path) ||
+		    b < 0 || b >= (int)sizeof(dst_path)) {
+			continue;
+		}
+		if (access(src_path, F_OK) == 0) {
+			(void)rename(src_path, dst_path);
+		}
+	}
+	return 0;
+}
+
+/**
+ * @brief Sparar stationsinställningar till station.conf på disk och roterar upp till 5 backuper (.1-.5) vid ändring.
  * @param filename Sökväg till konfigurationsfilen (station.conf).
  * @param st Struktur med aktuella inställningar.
  * @return 0 vid framgång, -1 vid fel.
  */
 int save_station_settings(const char *filename, const StationSettings *st)
 {
+	if (filename == NULL || filename[0] == '\0' || st == NULL) return -1;
 	const char *app_dir = get_app_data_dir();
-	if (filename != NULL && strncmp(filename, app_dir, strlen(app_dir)) == 0) {
+	if (strncmp(filename, app_dir, strlen(app_dir)) == 0) {
 		ensure_app_data_dir();
 	}
-	FILE *fp = fopen(filename, "w");
-	if (fp == NULL) return -1;
+
+	char tmp_path[PATH_MAX];
+	snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", filename, (long)getpid());
+	unlink(tmp_path);
+	int fd = open(tmp_path, O_RDWR | O_CREAT | O_EXCL, 0600);
+	if (fd < 0) return -1;
+	(void)fchmod(fd, 0600);
+
+	FILE *fp = fdopen(fd, "w+");
+	if (fp == NULL) {
+		close(fd);
+		unlink(tmp_path);
+		return -1;
+	}
 	fprintf(fp, "CALL=%s\n", st->call);
 	fprintf(fp, "NAME=%s\n", st->name);
 	fprintf(fp, "QTH=%s\n", st->qth);
@@ -303,7 +624,36 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "RIG_SPOT_AUTO_MODE=%d\n", st->rig.spot_auto_mode);
 	fprintf(fp, "RIG_QSY_ON_FORM_EDIT=%d\n", st->rig.qsy_on_form_edit ? 1 : 0);
 	fprintf(fp, "RIG_TUNE_ON_BAND_CHANGE=%d\n", st->rig.tune_on_band_change ? 1 : 0);
-	fclose(fp);
+
+	/* Beräkna och lägg till CHECKSUM-rad sist i filen */
+	uint64_t checksum = 0;
+	if (fflush(fp) == 0) {
+		rewind(fp);
+		if (compute_config_checksum_fp(fp, &checksum, NULL, 0, NULL) == 0) {
+			if (fseek(fp, 0, SEEK_END) == 0) {
+				fprintf(fp, "CHECKSUM=%016llX\n", (unsigned long long)checksum);
+			}
+		}
+	}
+
+	int write_err = ferror(fp);
+	if (fclose(fp) != 0 || write_err) {
+		unlink(tmp_path);
+		return -1;
+	}
+	if (access(filename, F_OK) == 0) {
+		if (config_files_identical(filename, tmp_path)) {
+			unlink(tmp_path);
+			(void)chmod(filename, 0600);
+			return 0;
+		}
+		rotate_config_backups(filename);
+	}
+	if (rename(tmp_path, filename) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(filename, 0600);
 	return 0;
 }
 
@@ -435,6 +785,10 @@ static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming)
 	}
 }
 
+/**
+ * @brief Importerar ADIF-poster ur en minnesbuffer till logglistan med dubblettkontroll och QRZ LOGID-backfill.
+ * @return Antal nyimporterade poster, eller -1 vid fel.
+ */
 int import_qsos_from_memory(const char *content, size_t content_len, QSOList *list,
 			    const StationSettings *st, int mark_as_handled,
 			    const char *progress_title)
@@ -557,8 +911,9 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 	if (imported_count > 0) {
 		qsort(list->items, list->count, sizeof(QSO), cmp_qso_chronological);
 		if (db_is_open()) {
-			db_clear_all_qsos();
-			db_batch_insert(list->items, list->count);
+			if (db_replace_all_qsos(list->items, list->count) < 0) {
+				return -1;
+			}
 		} else {
 			save_all_qsos_adif(LOG_FILE, list, st);
 		}
@@ -588,7 +943,11 @@ int import_qsos_from_adif(const char *filename, QSOList *list, const StationSett
 	fseek(fp, 0, SEEK_END);
 	long fsize = ftell(fp);
 	fseek(fp, 0, SEEK_SET);
-	if (fsize <= 0) {
+	if (fsize < 0) {
+		fclose(fp);
+		return -1;
+	}
+	if (fsize == 0) {
 		fclose(fp);
 		return 0;
 	}
@@ -640,16 +999,33 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 		}
 
 		if (should_export) {
-			list->items[i].handled = 1;
-			if (db_is_open() && list->items[i].id > 0) {
-				db_set_handled(list->items[i].id, 1);
-			}
 			write_qso_record_adif(fp, &list->items[i], st);
 			count++;
 		}
 	}
 
-	fclose(fp);
+	int write_err = ferror(fp);
+	if (fclose(fp) != 0 || write_err) {
+		return -1;
+	}
+
+	/* Markera rader som hanterade först efter att filskrivningen lyckats */
+	for (size_t i = 0; i < list->count; ++i) {
+		int should_export = 0;
+		if (export_mode == EXPORT_MODE_MARKED) {
+			should_export = list->items[i].marked;
+		} else if (export_mode == EXPORT_MODE_ONLY_NEW) {
+			should_export = (list->items[i].handled == 0);
+		} else {
+			should_export = 1;
+		}
+		if (should_export && list->items[i].handled == 0) {
+			list->items[i].handled = 1;
+			if (db_is_open() && list->items[i].id > 0) {
+				db_set_handled(list->items[i].id, 1);
+			}
+		}
+	}
 
 	/* Spara loggen om databas inte är öppen (fallback till ADIF) */
 	if (count > 0 && !db_is_open()) {
@@ -659,6 +1035,9 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 	return count;
 }
 
+/**
+ * @brief Skriver en RFC 4180-citerad CSV-cell till filströmmen.
+ */
 static void write_csv_cell(FILE *fp, const char *val, int is_first)
 {
 	if (!is_first) {
@@ -836,6 +1215,9 @@ static void build_default_export_filename_with_ext(char *out, size_t out_sz,
 	snprintf(out, out_sz, "%s_%s%s.%s", clean_call, dt_buf, only_new ? "_nya" : "", ext);
 }
 
+/**
+ * @brief Bygger standardiserat filnamn för CSV-export: <signal>_<YYMMDD>_<HHMMSS>[_nya].csv.
+ */
 void build_default_export_csv_filename(char *out, size_t out_sz, const StationSettings *st, int only_new)
 {
 	build_default_export_filename_with_ext(out, out_sz, st, only_new, "csv");
@@ -941,6 +1323,9 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 
 /* Fildialogen är utbruten till file_dialog.c / file_dialog.h */
 
+/**
+ * @brief Ritar en reglagerad (< värde >) i inställningsdialogen (F12).
+ */
 static void draw_settings_toggle_row(int y, int colon_col, int fcol, const char *label,
 				     const char *value, int is_active, int *cur_y, int *cur_x)
 {
@@ -959,6 +1344,9 @@ static void draw_settings_toggle_row(int y, int colon_col, int fcol, const char 
 	}
 }
 
+/**
+ * @brief Ritar en åtgärdsrad (knapp/genväg) i inställningsdialogen (F12).
+ */
 static void draw_settings_action_row(int y, int colon_col, int fcol, const char *label,
 				     const char *hint, int is_active, int warn_when_active,
 				     int *cur_y, int *cur_x)
@@ -1458,6 +1846,9 @@ static int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, co
 	}
 }
 
+/**
+ * @brief Jämförelsefunktion för skiftlägesokänslig sortering av databasnamn i qsort().
+ */
 static int cmp_db_names(const void *a, const void *b)
 {
 	const char *sa = *(const char * const *)a;
@@ -1790,6 +2181,10 @@ static void run_export_dialog(const StationSettings *edit, QSO *qso, const int *
 	}
 }
 
+/**
+ * @brief Byter aktiv SQLite3-databas, laddar om QSO-listan och nollställer markör-/redigeringstillstånd.
+ * @return 0 vid framgång, -1 vid fel (återöppnar tidigare databas).
+ */
 int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 			    QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
 			    const char *new_db_name, char *status_msg, size_t status_sz)
@@ -1838,6 +2233,9 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 	return 0;
 }
 
+/**
+ * @brief Sparar ändrade stationsinställningar till station.conf och applicerar databas-, tema-, mus- och CAT-ändringar.
+ */
 static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 				    const char *orig_db_name,
 				    QSO *qso, int *editing_index,
