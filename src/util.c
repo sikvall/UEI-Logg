@@ -128,31 +128,6 @@ const char *get_path_basename(const char *path)
 }
 
 /**
- * @brief Enkel Base64-kodning för strängar (används bland annat för SMCB token-generering).
- * @param in Indatasträng.
- * @param out Utdatabuffer för Base64-strängen.
- * @param out_sz Storlek på utdatabuffert.
- */
-void base64_encode_str(const char *in, char *out, size_t out_sz)
-{
-	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	if (in == NULL || out == NULL || out_sz == 0) return;
-	size_t len = strlen(in);
-	size_t j = 0;
-	for (size_t i = 0; i < len && j + 4 < out_sz; i += 3) {
-		unsigned int v = (unsigned char)in[i] << 16;
-		if (i + 1 < len) v |= (unsigned char)in[i + 1] << 8;
-		if (i + 2 < len) v |= (unsigned char)in[i + 2];
-
-		out[j++] = b64[(v >> 18) & 0x3F];
-		out[j++] = b64[(v >> 12) & 0x3F];
-		out[j++] = (i + 1 < len) ? b64[(v >> 6) & 0x3F] : '=';
-		out[j++] = (i + 2 < len) ? b64[v & 0x3F] : '=';
-	}
-	out[j] = '\0';
-}
-
-/**
  * @brief Beräknar den synliga kolumnbredden för en UTF-8-sträng i terminalen (wcwidth).
  * @param str UTF-8-sträng.
  * @return Antal synliga kolumner.
@@ -225,22 +200,6 @@ void utf8_backspace_at(char *str, int *char_pos)
 		size_t rest_len = strlen(str + cur_byte);
 		memmove(str + left_byte, str + cur_byte, rest_len + 1);
 		(*char_pos)--;
-	}
-}
-
-/**
- * @brief Raderar tecknet under markören i en UTF-8-sträng (delete).
- * @param str Strängen som redigeras.
- * @param char_pos Markörens aktuella teckenposition.
- */
-void utf8_delete_at(char *str, int char_pos)
-{
-	if (str == NULL || char_pos < 0) return;
-	size_t cur_byte  = utf8_char_to_byte(str, char_pos);
-	size_t next_byte = utf8_char_to_byte(str, char_pos + 1);
-	if (next_byte > cur_byte) {
-		size_t rest_len = strlen(str + next_byte);
-		memmove(str + cur_byte, str + next_byte, rest_len + 1);
 	}
 }
 
@@ -335,39 +294,6 @@ void utf8_insert_byte_at(char *str, size_t max_size, int *char_pos, char ch)
 	if (((unsigned char)ch & 0xC0) != 0x80) {
 		(*char_pos)++;
 	}
-}
-
-/**
- * @brief Skriver över tecknet vid angiven markörposition i en UTF-8-sträng med en byte/ett ASCII-tecken.
- * Om markören är i slutet av eller bortom strängen läggs tecknet till i slutet.
- * @param str Strängen som redigeras.
- * @param max_size Maximal storlek på strängens buffer i bytes inklusive null-terminator.
- * @param char_pos Pekare till markörens aktuella teckenposition (ökas med 1).
- * @param ch Tecknet som ska skrivas.
- */
-void utf8_overwrite_byte_at(char *str, size_t max_size, int *char_pos, char ch)
-{
-	if (str == NULL || char_pos == NULL || max_size < 2) return;
-	if (*char_pos < 0) *char_pos = 0;
-
-	size_t cur_len = strlen(str);
-	size_t byte_idx = utf8_char_to_byte(str, *char_pos);
-
-	if (byte_idx < cur_len) {
-		/* Ersätt befintligt tecken vid byte_idx med ch (1 byte) */
-		size_t next_byte = utf8_char_to_byte(str, *char_pos + 1);
-		size_t cur_char_bytes = (next_byte > byte_idx) ? (next_byte - byte_idx) : 1;
-		if (cur_char_bytes != 1) {
-			memmove(str + byte_idx + 1, str + byte_idx + cur_char_bytes, cur_len - (byte_idx + cur_char_bytes) + 1);
-		}
-		str[byte_idx] = ch;
-	} else {
-		/* Markören är i slutet: lägg till i slutet om plats finns */
-		if (cur_len + 1 >= max_size) return;
-		str[cur_len] = ch;
-		str[cur_len + 1] = '\0';
-	}
-	(*char_pos)++;
 }
 
 /**

@@ -62,16 +62,6 @@ void qrz_cleanup(void)
 }
 
 /**
- * @brief Nollställer och invaliderar den sparade sessionsnyckeln.
- */
-void qrz_invalidate_session(void)
-{
-	pthread_mutex_lock(&g_qrz_mutex);
-	g_qrz_session_key[0] = '\0';
-	pthread_mutex_unlock(&g_qrz_mutex);
-}
-
-/**
  * @brief Konverterar en sträng från ALL-CAPS till prydlig versal/gemen form (Title Case).
  * Hanterar även vanliga svenska tecken (Å, Ä, Ö).
  * @param s Sträng som modifieras på plats.
@@ -761,7 +751,7 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 			}
 		}
 	} else {
-		if (status_msg[0] == '\0' || strstr(status_msg, "QRZ") || strstr(status_msg, "SMCB")) {
+		if (status_msg[0] == '\0' || strstr(status_msg, "QRZ")) {
 			snprintf(status_msg, status_sz, "QRZ.COM: Ingen träff för %s", res_call);
 		}
 	}

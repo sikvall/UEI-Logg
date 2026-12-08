@@ -37,7 +37,9 @@ static pthread_cond_t  g_rig_cond  = PTHREAD_COND_INITIALIZER;
 static pthread_t       g_rig_thread;
 static int             g_rig_thread_started = 0;
 static int             g_rig_running = 0;
+#ifdef HAVE_HAMLIB
 static int             g_rig_reconfigure = 0;
+#endif
 
 static RigConfig       g_rig_cfg;
 static RigSnapshot     g_rig_snap;
@@ -189,6 +191,7 @@ static void debug_push_entry_locked(RigDebugDir dir, const char *text,
 	g_dbg_seq++;
 }
 
+#ifdef HAVE_HAMLIB
 static void debug_push_locked(RigDebugDir dir, const char *text)
 {
 	debug_push_entry_locked(dir, text, NULL, 0);
@@ -206,6 +209,7 @@ static void debug_log(RigDebugDir dir, const char *fmt, ...)
 	debug_push_locked(dir, buf);
 	pthread_mutex_unlock(&g_dbg_mutex);
 }
+#endif
 
 static void flush_parsed_packet_locked(void)
 {

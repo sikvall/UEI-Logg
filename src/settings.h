@@ -102,15 +102,6 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 int clear_log_book(QSOList *log_list, const StationSettings *st);
 
 /**
- * @brief Skapar ett standardiserat ADIF-exportfilnamn i formatet <signal>_<YYMMDD>_<HHMMSS>[_nya].adi.
- * @param out Buffer där filnamnet skrivs.
- * @param out_sz Storlek på målbuffer.
- * @param st Min stations inställningar.
- * @param only_new 1 om endast nya QSO:n exporteras, annars 0.
- */
-void build_default_export_filename(char *out, size_t out_sz, const StationSettings *st, int only_new);
-
-/**
  * @brief Skapar ett standardiserat CSV-exportfilnamn i formatet <signal>_<YYMMDD>_<HHMMSS>[_nya].csv.
  * @param out Buffer där filnamnet skrivs.
  * @param out_sz Storlek på målbuffer.

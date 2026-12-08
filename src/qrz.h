@@ -84,11 +84,6 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 				char *current_qrb, size_t qrb_sz);
 
 /**
- * @brief Invaliderar cachad sessionsnyckel för QRZ.COM (t.ex. vid felaktig session eller credentials).
- */
-void qrz_invalidate_session(void);
-
-/**
  * @brief Avbryter pågående QRZ-bakgrundstrådar och städar upp resurser.
  */
 void qrz_cleanup(void);

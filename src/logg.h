@@ -154,18 +154,18 @@ int find_call_in_log(const QSOList *log_list, const char *call_in,
 int is_call_in_log(const QSOList *log_list, const char *call_in);
 
 /**
- * @brief Utför automatisk bakgrundsuppslagning vid inaktivitet eller fältbyte (Logg -> SMCB -> QRZ).
+ * @brief Utför automatisk bakgrundsuppslagning vid inaktivitet eller fältbyte (Logg -> QRZ).
  * @param qso Aktuellt QSO.
  * @param log_list Loggbokslistan.
  * @param st Stationsinställningar.
- * @param last_smcb_call Senast efterfrågade signal (minskar dubbelanrop).
- * @param last_smcb_sz Storlek på last_smcb_call.
+ * @param last_lookup_call Senast efterfrågade signal (minskar dubbelanrop).
+ * @param last_lookup_sz Storlek på last_lookup_call.
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbufferten.
  */
 void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			       const StationSettings *st,
-			       char *last_smcb_call, size_t last_smcb_sz,
+			       char *last_lookup_call, size_t last_lookup_sz,
 			       char *status_msg, size_t status_sz);
 
 /**
@@ -184,21 +184,13 @@ void persist_qso_radio_settings(const QSO *qso, StationSettings *st);
 void set_band_choice(QSO *qso, StationSettings *st, int idx);
 
 /**
- * @brief Stegar bandvalet uppåt eller nedåt med delta steg.
- * @param qso Aktuellt QSO.
- * @param st Stationsinställningar.
- * @param delta Steg (-1 eller +1).
- */
-void step_band_choice(QSO *qso, StationSettings *st, int delta);
-
-/**
  * @brief Tillämpar standardvärden och utför kontroller när användaren lämnar ett specifikt fält.
  * @param qso Aktuellt QSO.
  * @param leaving_field Index för fältet som användaren lämnar.
  * @param log_list Logglistan.
  * @param st Stationsinställningar.
- * @param last_smcb_call Buffer för senast uppslagna signal.
- * @param last_smcb_sz Storlek på last_smcb_call.
+ * @param last_lookup_call Buffer för senast uppslagna signal.
+ * @param last_lookup_sz Storlek på last_lookup_call.
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbufferten.
  * @param current_qrb Buffer för beräknat QRB.
@@ -209,7 +201,7 @@ void step_band_choice(QSO *qso, StationSettings *st, int delta);
 void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 				   const QSOList *log_list,
 				   StationSettings *st,
-				   char *last_smcb_call, size_t last_smcb_sz,
+				   char *last_lookup_call, size_t last_lookup_sz,
 				   char *status_msg, size_t status_sz,
 				   char *current_qrb, size_t qrb_sz,
 				   char *current_quj, size_t quj_sz);
@@ -223,7 +215,7 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
  * @param editing_index Pekare till redigeringsindex (-1 vid nytt QSO).
  * @param st Stationsinställningar.
  * @param log_list Logglistan.
- * @param last_smcb_call Buffer för senast uppslagna signal.
+ * @param last_lookup_call Buffer för senast uppslagna signal.
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbufferten.
  * @param current_qrb Buffer för QRB.
@@ -232,7 +224,7 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			  int *field_cursor_pos, int *editing_index,
 			  StationSettings *st, QSOList *log_list,
-			  char *last_smcb_call,
+			  char *last_lookup_call,
 			  char *status_msg, size_t status_sz,
 			  char *current_qrb, char *current_quj);
 

@@ -320,6 +320,8 @@ static void run_model_picker_modal(RigConfig *cfg)
 	}
 
 	curs_set(1);
+	UiDoubleClickState model_dbl;
+	tui_reset_double_click(&model_dbl);
 
 	while (1) {
 		int fcnt = 0;
@@ -404,18 +406,22 @@ static void run_model_picker_modal(RigConfig *cfg)
 						int idx = scroll + (mev.y - (by + 3));
 						if (idx >= 0 && idx < fcnt) {
 							sel = idx;
-							if (mev.bstate & BUTTON1_DOUBLE_CLICKED) {
+							if ((mev.bstate & BUTTON1_DOUBLE_CLICKED) ||
+							    tui_check_double_click(&model_dbl, idx, tui_now_ms())) {
 								ch = '\n';
 							} else {
 								continue;
 							}
 						} else {
+							tui_reset_double_click(&model_dbl);
 							continue;
 						}
 					} else if (mev.y < by || mev.y >= by + box_h ||
 						   mev.x < bx || mev.x >= bx + box_w) {
+						tui_reset_double_click(&model_dbl);
 						ch = 27;
 					} else {
+						tui_reset_double_click(&model_dbl);
 						continue;
 					}
 				} else {

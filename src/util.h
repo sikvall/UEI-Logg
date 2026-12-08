@@ -67,14 +67,6 @@ void to_upper_str(char *str);
 const char *get_path_basename(const char *path);
 
 /**
- * @brief Enkel Base64-kodning för strängar.
- * @param in Indata.
- * @param out Utdatabuffer för Base64.
- * @param out_sz Storlek på utdatabuffert.
- */
-void base64_encode_str(const char *in, char *out, size_t out_sz);
-
-/**
  * @brief Beräknar den synliga kolumnbredden för en UTF-8-sträng i terminalen (wcwidth).
  * @param str UTF-8-sträng.
  * @return Antal synliga teckenkolumner.
@@ -95,13 +87,6 @@ size_t utf8_char_to_byte(const char *str, int char_pos);
  * @param char_pos Pekare till markörposition (minskas med 1).
  */
 void utf8_backspace_at(char *str, int *char_pos);
-
-/**
- * @brief Raderar tecknet under markören i en UTF-8-sträng (delete).
- * @param str Sträng som redigeras.
- * @param char_pos Markörposition.
- */
-void utf8_delete_at(char *str, int char_pos);
 
 /**
  * @brief Infogar en fullständig UTF-8-teckensekvens (1-4 bytes) vid angiven markörposition.
@@ -137,15 +122,6 @@ void xml_unescape_str(char *str);
  * @param ch Tecknet som ska infogas.
  */
 void utf8_insert_byte_at(char *str, size_t max_size, int *char_pos, char ch);
-
-/**
- * @brief Skriver över tecknet vid angiven markörposition i en UTF-8-sträng med en byte/ett ASCII-tecken.
- * @param str Strängen som redigeras.
- * @param max_size Maximal bufferstorlek inklusive null.
- * @param char_pos Pekare till markörposition (ökas med 1).
- * @param ch Tecknet som ska skrivas.
- */
-void utf8_overwrite_byte_at(char *str, size_t max_size, int *char_pos, char ch);
 
 /**
  * @brief Skiftlägesokänslig sökning (case-insensitive substring check) för UTF-8-strängar.

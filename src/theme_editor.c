@@ -98,12 +98,6 @@ static short get_lighter_bg_color(int idx)
 	return LIGHTER_256[idx];
 }
 
-const char *custom_theme_get_color_name(int color_idx)
-{
-	if (color_idx < 0 || color_idx >= CUSTOM_PALETTE_SIZE) return "Okänd";
-	return PALETTE[color_idx].name;
-}
-
 static int get_slot_val(const CustomTheme *ct, int slot)
 {
 	switch (slot) {

@@ -5,7 +5,6 @@
 
 #include "qsolog.h"
 #include "db.h"
-#include "callbook.h"
 #include "dxcc.h"
 #include "logg.h"
 #include "qrb.h"
@@ -31,27 +30,23 @@
  * uppdaterar statusfältet under och efter sändning samt sätter handled = 1 vid OK
  * eller låter raden vara kvar som ny (handled = 0) vid fel.
  */
-static int log_qso_to_qrz(QSOList *log_list, int qso_idx,
-			  const StationSettings *station,
-			  const QSO *current_qso, FocusMode focus_mode,
-			  int active_field, int band_selecting,
-			  int field_cursor_pos, int time_frozen, int editing_index,
-			  int selected_log_pos, int *log_scroll_offset,
-			  const char *active_filter,
-			  char *status_msg, size_t status_sz,
-			  const char *current_qrb, const char *current_quj)
+static int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
+			  char *status_msg, size_t status_sz)
 {
-	if (!log_list || qso_idx < 0 || (size_t)qso_idx >= log_list->count) return 0;
+	if (!view || !view->log_list || !view->st ||
+	    qso_idx < 0 || (size_t)qso_idx >= view->log_list->count) {
+		return 0;
+	}
+	QSOList *log_list = view->log_list;
+	const StationSettings *station = view->st;
 	QSO *target = &log_list->items[qso_idx];
 
 	snprintf(status_msg, status_sz, "Loggar %s (%s %s) till QRZ.COM...",
 		 target->call, target->band, target->mode);
 	int cur_y = 2, cur_x = 16;
-	draw_main_screen(station, current_qso, focus_mode, active_field, band_selecting,
-			 field_cursor_pos, time_frozen, editing_index,
-			 log_list, selected_log_pos, log_scroll_offset,
-			 active_filter, status_msg, current_qrb, current_quj,
-			 0, NULL, &cur_y, &cur_x);
+	MainScreenView draw_v = *view;
+	draw_v.status_msg = status_msg;
+	draw_main_screen(&draw_v, &cur_y, &cur_x);
 	refresh();
 
 	char err_buf[192] = "";
@@ -84,13 +79,13 @@ static int log_qso_to_qrz(QSOList *log_list, int qso_idx,
  */
 static void update_qso_derived_after_removal(QSO *qso, int active_field,
 					     const StationSettings *st,
-					     char *last_smcb_call,
+					     char *last_lookup_call,
 					     char *current_qrb, size_t qrb_sz,
 					     char *current_quj, size_t quj_sz,
 					     int clear_qrb_on_call)
 {
 	if (active_field == FLD_CALL) {
-		if (last_smcb_call) last_smcb_call[0] = '\0';
+		if (last_lookup_call) last_lookup_call[0] = '\0';
 		lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		if (clear_qrb_on_call) {
 			copy_str(current_qrb, qrb_sz, "-");
@@ -369,15 +364,17 @@ int main(int argc, char *argv[])
 	int log_scroll_offset = 0;
 	int selected_cluster_pos = 0;
 	int cluster_scroll_offset = 0;
+	UiDoubleClickState log_dbl;
+	tui_reset_double_click(&log_dbl);
 	char search_filter[32] = "";
-	char last_smcb_call[32] = "";
+	char last_lookup_call[32] = "";
 	char status_msg[256] = "";
 	if (strcmp(g_log_filename, DEFAULT_LOG_FILE) != 0) {
 		snprintf(status_msg, sizeof(status_msg), "Databas: %.*s (%zu QSO inlästa).",
 			 120, get_path_basename(g_log_filename), log_list.count);
 	}
 
-	reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_smcb_call, current_qrb, current_quj);
+	reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 
 	/* HUVUDLOOP */
 	while (1) {
@@ -387,12 +384,6 @@ int main(int argc, char *argv[])
 					current_qso.time_utc, sizeof(current_qso.time_utc),
 					NULL, 0);
 		}
-
-		/* Kontrollera om bakgrundssökningen i SM Callbook har blivit klar */
-		poll_smcb_background_result(&current_qso, &station,
-					    active_field, &field_cursor_pos,
-					    status_msg, sizeof(status_msg),
-					    current_qrb, sizeof(current_qrb));
 
 		/* Kontrollera om bakgrundssökningen i QRZ.COM har blivit klar */
 		poll_qrz_background_result(&current_qso, &station,
@@ -424,12 +415,26 @@ int main(int argc, char *argv[])
 				focus_mode = FOCUS_INPUT;
 			}
 		}
-		draw_main_screen(&station, &current_qso, focus_mode, active_field, band_selecting,
-				 field_cursor_pos, time_frozen, editing_index,
-				 &log_list, selected_log_pos, &log_scroll_offset,
-				 active_filter, status_msg, current_qrb, current_quj,
-				 selected_cluster_pos, &cluster_scroll_offset,
-				 &cur_y, &cur_x);
+		MainScreenView view = {
+			.st = &station,
+			.qso = &current_qso,
+			.focus_mode = focus_mode,
+			.active_field = active_field,
+			.band_selecting = band_selecting,
+			.field_cursor_pos = field_cursor_pos,
+			.time_frozen = time_frozen,
+			.editing_index = editing_index,
+			.log_list = &log_list,
+			.selected_log_pos = selected_log_pos,
+			.log_scroll_offset = &log_scroll_offset,
+			.search_filter = active_filter,
+			.status_msg = status_msg,
+			.qrb_str = current_qrb,
+			.quj_str = current_quj,
+			.selected_cluster_pos = selected_cluster_pos,
+			.cluster_scroll_offset = &cluster_scroll_offset
+		};
+		draw_main_screen(&view, &cur_y, &cur_x);
 
 		/* Anpassa ncurses-timeout för mjuk realtidsuppdatering vid snabb CAT-polling */
 		int ui_tmo = 250;
@@ -450,7 +455,7 @@ int main(int argc, char *argv[])
 				idle_ticks_on_call++;
 				if (idle_ticks_on_call == call_idle_target) {
 					maybe_lookup_call_details(&current_qso, &log_list, &station,
-								  last_smcb_call, sizeof(last_smcb_call),
+								  last_lookup_call, sizeof(last_lookup_call),
 								  status_msg, sizeof(status_msg));
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
 				}
@@ -497,9 +502,9 @@ int main(int argc, char *argv[])
 			if (wheel_dir != 0) {
 				if (hit.kind == HIT_CLUSTER_SPOT || hit.kind == HIT_CLUSTER_BOX ||
 				    hit.kind == HIT_CLUSTER_TITLE) {
-					DxSpot cspots[64];
+					DxSpot cspots[MAX_CLUSTER_SPOTS];
 					int ccnt = 0;
-					dxcluster_get_spots(cspots, 64,
+					dxcluster_get_spots(cspots, MAX_CLUSTER_SPOTS,
 							    station.cluster_band_filter ? current_qso.band : NULL,
 							    &ccnt);
 					selected_cluster_pos += wheel_dir * 2;
@@ -533,6 +538,9 @@ int main(int argc, char *argv[])
 				selected_log_pos = hit.index;
 				ch = KEY_F(5);
 			} else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+				if (hit.kind != HIT_LOG_ROW) {
+					tui_reset_double_click(&log_dbl);
+				}
 				if (hit.kind == HIT_FKEY && hit.index != ERR) {
 					ch = hit.index;
 				} else if (hit.kind == HIT_CAT_INDICATOR) {
@@ -570,7 +578,7 @@ int main(int argc, char *argv[])
 					   hit.index >= 0 && hit.index < QSO_FIELD_COUNT) {
 					if (focus_mode == FOCUS_INPUT && active_field != hit.index) {
 						apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-									      last_smcb_call, sizeof(last_smcb_call),
+									      last_lookup_call, sizeof(last_lookup_call),
 									      status_msg, sizeof(status_msg),
 									      current_qrb, sizeof(current_qrb),
 									      current_quj, sizeof(current_quj));
@@ -594,7 +602,8 @@ int main(int argc, char *argv[])
 				} else if (hit.kind == HIT_LOG_ROW && hit.index >= 0) {
 					focus_mode = FOCUS_LOG;
 					selected_log_pos = hit.index;
-					if (mev.bstate & BUTTON1_DOUBLE_CLICKED) {
+					if ((mev.bstate & BUTTON1_DOUBLE_CLICKED) ||
+					    tui_check_double_click(&log_dbl, hit.index, tui_now_ms())) {
 						ch = '\n';
 					} else {
 						continue;
@@ -638,7 +647,7 @@ int main(int argc, char *argv[])
 			focus_mode = FOCUS_INPUT;
 			band_selecting = 0;
 			edit_from_log = 0;
-			reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_smcb_call, current_qrb, current_quj);
+			reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 			field_fresh = 1;
 			preferred_col = 0;
 			copy_str(status_msg, sizeof(status_msg), "Formulär rensat – UTC-klockan tickar igen.");
@@ -804,7 +813,7 @@ int main(int argc, char *argv[])
 					   status_msg, sizeof(status_msg));
 			if (was_editing && editing_index < 0) {
 				reset_qso_form(&current_qso, &station, &time_frozen, &active_field,
-					       &field_cursor_pos, &editing_index, last_smcb_call, current_qrb, current_quj);
+					       &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 				field_fresh = 1;
 			}
 			if (focus_mode == FOCUS_LOG && log_list.count == 0) {
@@ -820,9 +829,9 @@ int main(int argc, char *argv[])
 
 		/* FOKUS I KLUSTERRUTAN (FOCUS_CLUSTER) */
 		if (focus_mode == FOCUS_CLUSTER) {
-			DxSpot cspots[64];
+			DxSpot cspots[MAX_CLUSTER_SPOTS];
 			int cspot_cnt = 0;
-			dxcluster_get_spots(cspots, 64, station.cluster_band_filter ? current_qso.band : NULL, &cspot_cnt);
+			dxcluster_get_spots(cspots, MAX_CLUSTER_SPOTS, station.cluster_band_filter ? current_qso.band : NULL, &cspot_cnt);
 
 			if (ch == KEY_UP || ch == 'k' || ch == 'K') {
 				if (selected_cluster_pos > 0) {
@@ -866,7 +875,7 @@ int main(int argc, char *argv[])
 					current_qso.distance[0] = '\0';
 					current_qso.rst_sent[0] = '\0';
 					current_qso.rst_rcvd[0] = '\0';
-					last_smcb_call[0] = '\0';
+					last_lookup_call[0] = '\0';
 					copy_str(current_qrb, sizeof(current_qrb), "-");
 					copy_str(current_quj, sizeof(current_quj), "-");
 
@@ -889,7 +898,7 @@ int main(int argc, char *argv[])
 
 					/* Slå upp DXCC och eventuellt tidigare information */
 					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
-					maybe_lookup_call_details(&current_qso, &log_list, &station, last_smcb_call, sizeof(last_smcb_call), status_msg, sizeof(status_msg));
+					maybe_lookup_call_details(&current_qso, &log_list, &station, last_lookup_call, sizeof(last_lookup_call), status_msg, sizeof(status_msg));
 
 					/* Beräkna QRB och QUJ om lokator finns */
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
@@ -1170,7 +1179,7 @@ int main(int argc, char *argv[])
 					}
 					if (editing_index >= 0) {
 						if (edit_was_marked) {
-							reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_smcb_call, current_qrb, current_quj);
+							reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 						} else {
 							editing_index -= marked_before_edit;
 						}
@@ -1188,7 +1197,7 @@ int main(int argc, char *argv[])
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					if (editing_index == orig_idx) {
-						reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_smcb_call, current_qrb, current_quj);
+						reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 					} else if (editing_index > orig_idx) {
 						editing_index--;
 					}
@@ -1256,12 +1265,8 @@ int main(int argc, char *argv[])
 							step++;
 							snprintf(status_msg, sizeof(status_msg), "Loggar %d/%d (%s) till QRZ.COM...",
 								 step, m_cnt, log_list.items[mi].call);
-							draw_main_screen(&station, &current_qso, focus_mode, active_field, band_selecting,
-									 field_cursor_pos, time_frozen, editing_index,
-									 &log_list, selected_log_pos, &log_scroll_offset,
-									 cur_filter, status_msg, current_qrb, current_quj,
-									 selected_cluster_pos, &cluster_scroll_offset,
-									 &cur_y, &cur_x);
+							view.search_filter = cur_filter;
+							draw_main_screen(&view, &cur_y, &cur_x);
 							refresh();
 
 							char err_buf[192] = "";
@@ -1299,10 +1304,8 @@ int main(int argc, char *argv[])
 						}
 					} else if (f_cnt > 0 && selected_log_pos >= 0 && selected_log_pos < f_cnt) {
 						int orig_idx = f_idx[selected_log_pos];
-						log_qso_to_qrz(&log_list, orig_idx, &station, &current_qso, focus_mode,
-							       active_field, band_selecting, field_cursor_pos, time_frozen,
-							       editing_index, selected_log_pos, &log_scroll_offset, cur_filter,
-							       status_msg, sizeof(status_msg), current_qrb, current_quj);
+						view.search_filter = cur_filter;
+						log_qso_to_qrz(orig_idx, &view, status_msg, sizeof(status_msg));
 						if (editing_index == orig_idx) {
 							current_qso.handled = log_list.items[orig_idx].handled;
 						}
@@ -1379,55 +1382,11 @@ int main(int argc, char *argv[])
 			copy_str(status_msg, sizeof(status_msg), "UTC-klockan startad – tickar live.");
 			continue;
 		} else if (ch == KEY_F(5)) {
-			/* F5: Manuellt uppslag (SMCB vid svensk signal & påslaget, annars QRZ.COM om på & inloggning ifylld) */
+			/* F5: Manuellt uppslag mot QRZ.COM om på & inloggning ifylld */
 			band_selecting = 0;
 			if (current_qso.call[0] == '\0') {
 				copy_str(status_msg, sizeof(status_msg), "Ange en anropssignal först.");
 				continue;
-			}
-
-			char base_call[32];
-			int is_swedish = extract_swedish_base_call(current_qso.call, base_call, sizeof(base_call));
-			int smcb_queried = 0;
-			int smcb_blocked = 0;
-
-			/* Om det är en svensk signal OCH SM Callbook är påslaget: slå på SM Callbook */
-			if (is_swedish && station.smcb_enabled) {
-				smcb_queried = 1;
-				copy_str(status_msg, sizeof(status_msg), "Söker i SM Callbook...");
-				draw_main_screen(&station, &current_qso, focus_mode, active_field, band_selecting,
-						 field_cursor_pos, time_frozen, editing_index,
-						 &log_list, selected_log_pos, &log_scroll_offset,
-						 active_filter, status_msg, current_qrb, current_quj,
-						 selected_cluster_pos, &cluster_scroll_offset,
-						 &cur_y, &cur_x);
-				refresh();
-
-				char sm_name[64] = "", sm_qth[64] = "";
-				int sm_hit = lookup_sm_callbook(base_call, sm_name, sizeof(sm_name), sm_qth, sizeof(sm_qth));
-				if (sm_hit > 0) {
-					/* Om det är träff så räcker det */
-					if (strcmp(sm_name, "-SK-") == 0) {
-						copy_str(current_qso.name, sizeof(current_qso.name), "-SK-");
-						current_qso.qth[0] = '\0';
-						copy_str(current_qso.comment, sizeof(current_qso.comment), "SILENT KEY");
-						store_smcb_cache(base_call, "-SK-", "", 1);
-						copy_str(current_qrb, sizeof(current_qrb), "-");
-						copy_str(current_quj, sizeof(current_quj), "-");
-						field_cursor_pos = 0;
-						copy_str(status_msg, sizeof(status_msg), "SMCB: SILENT KEY (-SK-)");
-						continue;
-					}
-					copy_str(current_qso.name, sizeof(current_qso.name), sm_name);
-					copy_str(current_qso.qth, sizeof(current_qso.qth), sm_qth);
-					store_smcb_cache(base_call, sm_name, sm_qth, 1);
-					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
-					field_cursor_pos = 0;
-					snprintf(status_msg, sizeof(status_msg), "SMCB: %s, %s", sm_name, sm_qth);
-					continue;
-				}
-				store_smcb_cache(base_call, "", "", sm_hit);
-				smcb_blocked = (sm_hit == -1);
 			}
 
 			/* Om QRZ är aktiverat (Auto eller Manuell) och inloggningsuppgifter finns: prova QRZ.COM */
@@ -1436,21 +1395,9 @@ int main(int argc, char *argv[])
 				(station.qrz_password[0] != '\0');
 
 			if (qrz_ready) {
-				if (smcb_queried) {
-					if (smcb_blocked) {
-						copy_str(status_msg, sizeof(status_msg), "SMCB blockerat -> Söker i QRZ.COM...");
-					} else {
-						copy_str(status_msg, sizeof(status_msg), "SMCB: Ingen träff -> Söker i QRZ.COM...");
-					}
-				} else {
-					copy_str(status_msg, sizeof(status_msg), "Söker i QRZ.COM...");
-				}
-				draw_main_screen(&station, &current_qso, focus_mode, active_field, band_selecting,
-						 field_cursor_pos, time_frozen, editing_index,
-						 &log_list, selected_log_pos, &log_scroll_offset,
-						 active_filter, status_msg, current_qrb, current_quj,
-						 selected_cluster_pos, &cluster_scroll_offset,
-						 &cur_y, &cur_x);
+				copy_str(status_msg, sizeof(status_msg), "Söker i QRZ.COM...");
+				view.band_selecting = band_selecting;
+				draw_main_screen(&view, &cur_y, &cur_x);
 				refresh();
 
 				char qrz_name[64] = "", qrz_qth[64] = "", qrz_grid[16] = "";
@@ -1485,15 +1432,7 @@ int main(int argc, char *argv[])
 						snprintf(status_msg, sizeof(status_msg), "QRZ: %s, %s", qrz_name, qrz_qth);
 					}
 				} else {
-					if (smcb_queried) {
-						if (smcb_blocked) {
-							snprintf(status_msg, sizeof(status_msg), "SMCB blockerat av SSA. QRZ: Ingen träff för %s", current_qso.call);
-						} else {
-							snprintf(status_msg, sizeof(status_msg), "Ingen träff för %s i SMCB eller QRZ.COM", current_qso.call);
-						}
-					} else {
-						snprintf(status_msg, sizeof(status_msg), "QRZ.COM: Ingen träff för %s", current_qso.call);
-					}
+					snprintf(status_msg, sizeof(status_msg), "QRZ.COM: Ingen träff för %s", current_qso.call);
 				}
 			} else {
 				/* QRZ.COM kunde inte sökas (helt avslagen eller uppgifter saknas) */
@@ -1524,12 +1463,8 @@ int main(int argc, char *argv[])
 			} else if (current_qso.qth[0] != '\0') {
 				invalidate_qth_cache(current_qso.qth);
 				copy_str(status_msg, sizeof(status_msg), "Beräknar QRB/QUJ från QTH...");
-				draw_main_screen(&station, &current_qso, focus_mode, active_field, band_selecting,
-						 field_cursor_pos, time_frozen, editing_index,
-						 &log_list, selected_log_pos, &log_scroll_offset,
-						 active_filter, status_msg, current_qrb, current_quj,
-						 selected_cluster_pos, &cluster_scroll_offset,
-						 &cur_y, &cur_x);
+				view.band_selecting = band_selecting;
+				draw_main_screen(&view, &cur_y, &cur_x);
 				refresh();
 
 				compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
@@ -1598,7 +1533,7 @@ int main(int argc, char *argv[])
 			}
 			int was_edited = !field_fresh;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1615,7 +1550,7 @@ int main(int argc, char *argv[])
 			size_t count_before = log_list.count;
 			try_save_current_qso(&current_qso, &time_frozen, &active_field,
 					     &field_cursor_pos, &editing_index,
-					     &station, &log_list, last_smcb_call, status_msg, sizeof(status_msg),
+					     &station, &log_list, last_lookup_call, status_msg, sizeof(status_msg),
 					     current_qrb, current_quj);
 			int saved_idx = -1;
 			if (prev_editing_index >= 0 && editing_index < 0 && (size_t)prev_editing_index < log_list.count) {
@@ -1630,10 +1565,13 @@ int main(int argc, char *argv[])
 				log_scroll_offset = 0;
 			}
 			if (saved_idx >= 0 && (ch == 12 || station.qrz_log_enabled == QRZ_LOG_AUTO)) {
-				log_qso_to_qrz(&log_list, saved_idx, &station, &current_qso, focus_mode,
-					       active_field, band_selecting, field_cursor_pos, time_frozen,
-					       editing_index, selected_log_pos, &log_scroll_offset, active_filter,
-					       status_msg, sizeof(status_msg), current_qrb, current_quj);
+				view.focus_mode = focus_mode;
+				view.active_field = active_field;
+				view.field_cursor_pos = field_cursor_pos;
+				view.time_frozen = time_frozen;
+				view.editing_index = editing_index;
+				view.selected_log_pos = selected_log_pos;
+				log_qso_to_qrz(saved_idx, &view, status_msg, sizeof(status_msg));
 			}
 			preferred_col = field_default_col(active_field);
 			field_fresh = 1;
@@ -1641,7 +1579,7 @@ int main(int argc, char *argv[])
 			/* Tab / Högerpil stegar till nästa inmatningsfält */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1656,7 +1594,7 @@ int main(int argc, char *argv[])
 			/* Shift-Tab / Vänsterpil stegar till föregående fält */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1671,7 +1609,7 @@ int main(int argc, char *argv[])
 			/* Pil ned går till fältet rakt under */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1686,7 +1624,7 @@ int main(int argc, char *argv[])
 			/* Pil upp går till fältet rakt ovanför */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1701,7 +1639,7 @@ int main(int argc, char *argv[])
 			/* Home: hoppa till Signal (FLD_CALL) */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1716,7 +1654,7 @@ int main(int argc, char *argv[])
 			/* End: hoppa till Not (FLD_COMM) */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-						      last_smcb_call, sizeof(last_smcb_call),
+						      last_lookup_call, sizeof(last_lookup_call),
 						      status_msg, sizeof(status_msg),
 						      current_qrb, sizeof(current_qrb),
 						      current_quj, sizeof(current_quj));
@@ -1758,7 +1696,7 @@ int main(int argc, char *argv[])
 				field_fresh = 0;
 				utf8_backspace_at(field_ptr, &field_cursor_pos);
 				update_qso_derived_after_removal(&current_qso, active_field, &station,
-								 last_smcb_call,
+								 last_lookup_call,
 								 current_qrb, sizeof(current_qrb),
 								 current_quj, sizeof(current_quj), 0);
 			}
@@ -1771,7 +1709,7 @@ int main(int argc, char *argv[])
 				field_cursor_pos = 0;
 				field_fresh = 0;
 				update_qso_derived_after_removal(&current_qso, active_field, &station,
-								 last_smcb_call,
+								 last_lookup_call,
 								 current_qrb, sizeof(current_qrb),
 								 current_quj, sizeof(current_quj), 1);
 			}
@@ -1796,7 +1734,7 @@ int main(int argc, char *argv[])
 					field_cursor_pos = 0;
 					field_fresh = 0;
 					if (active_field == FLD_CALL) {
-						last_smcb_call[0] = '\0';
+						last_lookup_call[0] = '\0';
 						current_qso.dxcc[0] = '\0';
 					}
 				}
@@ -1810,7 +1748,7 @@ int main(int argc, char *argv[])
 				utf8_insert_char_at(field_ptr, max_len, &field_cursor_pos, u8, u8_len);
 
 				if (active_field == FLD_CALL) {
-					last_smcb_call[0] = '\0';
+					last_lookup_call[0] = '\0';
 					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
 				}
 				if (active_field == FLD_FREQ) {
@@ -1827,7 +1765,7 @@ int main(int argc, char *argv[])
 
 	/* Spara eventuella radioinställningar vid avslut */
 	apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
-				      last_smcb_call, sizeof(last_smcb_call),
+				      last_lookup_call, sizeof(last_lookup_call),
 				      status_msg, sizeof(status_msg),
 				      current_qrb, sizeof(current_qrb),
 				      current_quj, sizeof(current_quj));
@@ -1835,7 +1773,6 @@ int main(int argc, char *argv[])
 
 	/* Rensa resurser och stäng bakgrundstrådar */
 	rig_cat_cleanup();
-	callbook_cleanup();
 	qrz_cleanup();
 	dxcluster_stop();
 	space_weather_cleanup();

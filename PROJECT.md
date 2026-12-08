@@ -14,7 +14,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
   - **Bakgrundstrådar**:
     - `src/space_weather.c` – asynkron hämtning av rymdväder och HF-konditioner från `https://hf.avitec.se`.
     - `src/dxcluster.c` – asynkron telnet-klient mot DXSpider/W3LPL (`dxc.w3lpl.net:7373`, fallback port `23`) med automatisk återanslutning och icke-blockerande spottning (`Ctrl+S`).
-    - `src/qrz.c` & `src/callbook.c` – asynkrona anropssignalsuppslag (QRZ.COM XML Data Service / SM Callbook) samt direktloggning och tvåvägssynkronisering mot QRZ Logbook API.
+    - `src/qrz.c` – asynkrona anropssignalsuppslag (QRZ.COM XML Data Service) samt direktloggning och tvåvägssynkronisering mot QRZ Logbook API.
     - `src/rig_cat.c` – Hamlib CAT/CI-V-bakgrundstråd med kontinuerlig pollning (ned till `20 ms`), asynkron QSY, `Ctrl+T` ATU-tuning (`RIG_OP_TUNE`), `Ctrl+Piltangenter` för frekvensstegning (`±1 kHz` / `±5 kHz`), USB-hotplug med `/dev/serial/by-id/`-fallback och flimmerfri hexdump-debugruta (`>` TX / `<` RX).
   - All datautväxling mellan bakgrundstrådar och huvudtråd sker via `pthread_mutex_t`-skyddade tillstånd och sekvensräknare.
 - **Radiostyrning (CAT / Hamlib)**:
@@ -38,7 +38,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static`.
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-manual`/`--disable-manual`, `--enable-hamlib`/`--disable-hamlib`, samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **140 enhets- och regressionstester** fördelade på 20 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf`, UTF-8/ÅÄÖ, SQLite3, 16 färgteman, QRZ-direktloggning & synk, radordning/färgcykling, CSV-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster, Hamlib CAT inkl. `RIG_MODEL_DUMMY` samt mus-hitboxes).
+  - **Automatiserad testsvit (`bin/testing`)**: **142 enhets- och regressionstester** fördelade på 20 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf`, UTF-8/ÅÄÖ, SQLite3, 16 färgteman, QRZ-direktloggning & synk, radordning/färgcykling, CSV-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY` samt mus-hitboxes och dubbelklick).
 
 ---
 
@@ -69,7 +69,6 @@ UEI-Logg/
 │   ├── dxcc.c / dxcc.h       # Inläsning av dxcc.txt och realtidsuppslag av DXCC-land från anropssignal
 │   ├── dxcc_tool.c           # Fristående CLI-verktyg (bin/dxcc) för update, stat, lookup och version
 │   ├── qrz.c / qrz.h         # QRZ.COM XML-uppslag, direktloggning och tvåvägssynkronisering mot QRZ Logbook API
-│   ├── callbook.c / callbook.h # Asynkront signaluppslag via SM Callbook (SSA)
 │   ├── qrb.c / qrb.h         # Maidenhead-lokatorer, avstånds- (QRB) och bäringsberäkning (QUJ) samt OSM-geokodning
 │   ├── space_weather.c / space_weather.h # Bakgrundshämtning och parsning av rymdväder från hf.avitec.se
 │   ├── file_dialog.c / file_dialog.h # Interaktiv modal filbläddrare i ncurses för ADIF/CSV/databasval
@@ -80,6 +79,9 @@ UEI-Logg/
 │   └── test_main.c           # Automatiserad testsvit (140 tester i 20 avsnitt -> bin/testing)
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
+│   ├── rpm/ueilogg.spec.in   # Mall för RPM-paket (make rpm)
+│   ├── arch/PKGBUILD.in      # Mall för Arch Linux-paket (make archpkg)
+│   ├── alpine/APKBUILD.in    # Mall för Alpine Linux-paket (make apk)
 │   ├── install.sh            # Portabelt installations- och avinstallationsskript för release/tarball (--system/--user)
 │   └── ueilogg.desktop       # Skrivbordsgenväg (.desktop) för Linux-skrivbordsmiljöer
 ├── man/
@@ -106,19 +108,16 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 3. Planerade förbättringar
 
-- **Komplettera paketeringsmallar för fler Linux-distributioner**: Lägga till `packaging/rpm/ueilogg.spec.in`, `packaging/arch/PKGBUILD.in` och `packaging/alpine/APKBUILD.in` så att befintliga `Makefile`-mål (`make rpm`, `make archpkg`, `make apk`) fungerar direkt ur källkodsträdet.
 - **Uppdatera användardokumentation med nya byggflaggor**: Komplettera `README.md` och `manual/manual.tex` med exempel på delvis statisk länkning (`./configure --enable-partial-static` samt `--enable-static-ncurses`, `--enable-static-curl`, `--enable-static-sqlite`).
-- **Städa kvarvarande referenser till äldre kod**: Ta bort eller tydligt isolera äldre/oanvända fält som `smcb_enabled` om SM Callbook inte längre används i gränssnittet.
 
 ---
 
 ## 4. Kända buggar
 
-Inga kända kritiska eller öppna programbuggar i **v1.2.1** (samtliga **140/140** automatiserade tester i `bin/testing` passerar).
+Inga kända kritiska eller öppna programbuggar i **v1.2.1** (samtliga **142/142** automatiserade tester i `bin/testing` passerar).
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:
   - På nyare Debian/Ubuntu med OpenSSL 3 kan `-static` misslyckas om `libjitterentropy.a` saknas i systemet.
   - Helt statisk länkning mot `glibc` begränsar dessutom `dlopen()`, vilket gör att dynamisk laddning av `libhamlib4` inte fungerar i helt statiska binärer.
   - **Rekommenderad lösning**: Använd delvis statisk länkning (`./configure --enable-partial-static`) som länkar `ncursesw`, `libcurl` och `sqlite3` statiskt medan `glibc`/`libdl` och `OpenSSL` förblir dynamiska.
-- **Saknade paketmallar för RPM/Arch/Alpine**: `Makefile` innehåller mål för `rpm`, `archpkg` och `apk`, men endast `packaging/deb/control.in` finns ännu i `packaging/`. (`make release` hanterar detta genom att hoppa över saknade mallar.)

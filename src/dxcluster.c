@@ -125,32 +125,8 @@ int dxcluster_is_connected(void)
 	return conn;
 }
 
-void dxcluster_get_status(char *buf, size_t sz)
-{
-	if (!buf || sz == 0) return;
-	pthread_mutex_lock(&g_cluster_mutex);
-	switch (g_cluster_state) {
-	case CLUSTER_DISCONNECTED:
-		copy_str(buf, sz, "Ej ansluten");
-		break;
-	case CLUSTER_CONNECTING:
-		snprintf(buf, sz, "Ansluter till %s:%d...", g_cluster_host, g_cluster_port);
-		break;
-	case CLUSTER_LOGGING_IN:
-		snprintf(buf, sz, "Loggar in som %s...", g_my_call[0] ? g_my_call : "NOCALL");
-		break;
-	case CLUSTER_CONNECTED:
-		snprintf(buf, sz, "Ansluten (%s)", g_cluster_host);
-		break;
-	case CLUSTER_ERROR:
-		copy_str(buf, sz, "Anslutningsfel");
-		break;
-	}
-	pthread_mutex_unlock(&g_cluster_mutex);
-}
-
-void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter,
-			       const char *comment, const char *time_str)
+static void add_spot_internal(const char *call, double freq_khz, const char *spotter,
+			      const char *comment, const char *time_str, int force_respotted)
 {
 	if (!call || call[0] == '\0' || freq_khz <= 0.0) return;
 
@@ -161,7 +137,7 @@ void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *sp
 	trim_str(clean_call);
 	to_upper_str(clean_call);
 
-	/* Kontrollera om signalen redan finns i listan: uppdatera i så fall */
+	/* Kontrollera om signalen redan finns i listan: uppdatera och markera som ny */
 	int existing_idx = -1;
 	for (int i = 0; i < g_spot_count; ++i) {
 		if (strcmp(g_spots[i].call, clean_call) == 0) {
@@ -203,10 +179,27 @@ void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *sp
 	copy_str(s->comment, sizeof(s->comment), comment ? comment : "");
 	copy_str(s->time_str, sizeof(s->time_str), time_str ? time_str : "");
 	/* Alla mottagna spots (även vid initial inläsning) får aktuell tidsstämpel
-	 * så att de är tydligt highlightade i 3 minuter innan de övergår till normal färg. */
+	 * så att de är tydligt highlightade i 3 minuter innan de övergår till normal färg.
+	 * Om stationen redan fanns eller spottades av oss själva markeras den som respotted
+	 * så att den omedelbart blir ny även om signalen finns i loggen. */
 	s->received_at = time(NULL);
+	s->respotted = (existing_idx >= 0 || force_respotted) ? 1 : 0;
 
 	pthread_mutex_unlock(&g_cluster_mutex);
+}
+
+void dxcluster_add_spot_direct(const char *call, double freq_khz, const char *spotter,
+			       const char *comment, const char *time_str)
+{
+	add_spot_internal(call, freq_khz, spotter, comment, time_str, 0);
+}
+
+int dxcluster_spot_is_new(const DxSpot *spot, int in_log, time_t now)
+{
+	if (!spot) return 0;
+	double age_sec = difftime(now, spot->received_at);
+	if (age_sec < 0.0 || age_sec > 180.0) return 0;
+	return (!in_log || spot->respotted) ? 1 : 0;
 }
 
 int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter, int *out_count)
@@ -278,14 +271,14 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 	g_has_outgoing_cmd = 1;
 	pthread_mutex_unlock(&g_cluster_mutex);
 
-	/* Spegla spotten lokalt direkt */
+	/* Spegla spotten lokalt direkt och markera den omedelbart som ny */
 	char t_buf[16] = "";
 	time_t now = time(NULL);
 	struct tm tm_utc;
 	if (gmtime_r(&now, &tm_utc)) {
 		snprintf(t_buf, sizeof(t_buf), "%02d%02dZ", tm_utc.tm_hour, tm_utc.tm_min);
 	}
-	dxcluster_add_spot_direct(clean_call, freq_khz, g_my_call[0] ? g_my_call : "ME", clean_comm, t_buf);
+	add_spot_internal(clean_call, freq_khz, g_my_call[0] ? g_my_call : "ME", clean_comm, t_buf, 1);
 
 	return 0;
 }
