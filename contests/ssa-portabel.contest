@@ -1,0 +1,23 @@
+# =========================================================
+# SSA Portabeltest (SMP)
+# Tid: 3:e hela helgen i maj & aug, söndag 07:00-11:00 UTC
+# Band: 80 m (CW 3525-3575, SSB 3600-3670)
+#       40 m (CW 7010-7040, SSB 7060-7130)
+# Effektklass (MY_EXCH):
+#   01 = >20 W, 02 = 5-20 W, 03 = 1-5 W, 04 = <1 W
+# =========================================================
+
+ID=SSA-PORTABEL
+NAME=SSA Portabeltest (SMP)
+BANDS=80m,40m
+MODES=CW,SSB,LSB
+DEFAULT_BAND=80m
+DEFAULT_MODE=SSB
+
+SENT=RST EXCH GRID
+RCVD=RST EXCH GRID
+MY_EXCH=02
+
+DUPE=BAND_MODE
+MULT=NONE
+SCORE=SMP_10KM_PWR

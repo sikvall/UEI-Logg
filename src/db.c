@@ -38,7 +38,12 @@ static const char *SCHEMA_SQL =
 	"    distance TEXT,\n"
 	"    handled INTEGER DEFAULT 0,\n"
 	"    color INTEGER DEFAULT 0,\n"
-	"    qrz_logid TEXT DEFAULT ''\n"
+	"    qrz_logid TEXT DEFAULT '',\n"
+	"    stx TEXT DEFAULT '',\n"
+	"    srx TEXT DEFAULT '',\n"
+	"    cqz TEXT DEFAULT '',\n"
+	"    ituz TEXT DEFAULT '',\n"
+	"    contest_id TEXT DEFAULT ''\n"
 	");\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_call ON qsos(call);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_date_time ON qsos(qso_date, time_utc);\n"
@@ -91,9 +96,14 @@ int db_open(const char *path)
 		return -1;
 	}
 
-	/* Säkerställ bakåtkompatibilitet för äldre databasfiler utan color- eller qrz_logid-kolumn */
+	/* Säkerställ bakåtkompatibilitet för äldre databasfiler */
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN color INTEGER DEFAULT 0;", NULL, NULL, NULL);
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN qrz_logid TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN stx TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN srx TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN cqz TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN ituz TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN contest_id TEXT DEFAULT '';", NULL, NULL, NULL);
 
 	/* Sanera och reparera eventuellt felaktigt kodade UTF-8- eller Latin-1-poster i databasen */
 	db_sanitize_all_utf8();
@@ -271,7 +281,8 @@ int db_load_all_qsos(QSOList *list)
 
 	const char *sql =
 		"SELECT id, call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
-		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid "
+		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
+		"stx, srx, cqz, ituz, contest_id "
 		"FROM qsos ORDER BY qso_date ASC, time_utc ASC, id ASC;";
 
 	sqlite3_stmt *stmt = NULL;
@@ -305,6 +316,11 @@ int db_load_all_qsos(QSOList *list)
 		q.handled = sqlite3_column_int(stmt, 15);
 		q.color = sqlite3_column_int(stmt, 16);
 		read_column_text(stmt, 17, q.qrz_logid, sizeof(q.qrz_logid));
+		read_column_text(stmt, 18, q.stx, sizeof(q.stx));
+		read_column_text(stmt, 19, q.srx, sizeof(q.srx));
+		read_column_text(stmt, 20, q.cqz, sizeof(q.cqz));
+		read_column_text(stmt, 21, q.ituz, sizeof(q.ituz));
+		read_column_text(stmt, 22, q.contest_id, sizeof(q.contest_id));
 		q.marked = 0;
 
 		qso_list_push(list, &q);
@@ -319,22 +335,26 @@ int db_load_all_qsos(QSOList *list)
 
 static const char *INSERT_SQL =
 	"INSERT INTO qsos (call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
-	"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid) "
-	"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+	"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
+	"stx, srx, cqz, ituz, contest_id) "
+	"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
 /**
- * @brief Binder alla 17 QSO-fält till ett förberett INSERT/UPDATE-uttryck med UTF-8-sanering.
+ * @brief Binder alla 22 QSO-fält till ett förberett INSERT/UPDATE-uttryck med UTF-8-sanering.
  */
 static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 {
 	char s_call[64], s_name[128], s_qth[128], s_comm[512], s_dxcc[128], s_grid[32];
-	char s_date[16], s_time[16];
+	char s_date[16], s_time[16], s_stx[128], s_srx[128], s_cid[128];
 	sanitize_to_utf8(qso->call, s_call, sizeof(s_call));
 	sanitize_to_utf8(qso->name, s_name, sizeof(s_name));
 	sanitize_to_utf8(qso->qth, s_qth, sizeof(s_qth));
 	sanitize_to_utf8(qso->comment, s_comm, sizeof(s_comm));
 	sanitize_to_utf8(qso->dxcc, s_dxcc, sizeof(s_dxcc));
 	sanitize_to_utf8(qso->gridsquare, s_grid, sizeof(s_grid));
+	sanitize_to_utf8(qso->stx, s_stx, sizeof(s_stx));
+	sanitize_to_utf8(qso->srx, s_srx, sizeof(s_srx));
+	sanitize_to_utf8(qso->contest_id, s_cid, sizeof(s_cid));
 	format_date_yyyy_mm_dd(qso->date, s_date, sizeof(s_date));
 	format_time_hh_mm(qso->time_utc, s_time, sizeof(s_time));
 
@@ -355,6 +375,11 @@ static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 	sqlite3_bind_int(stmt, 15, qso->handled);
 	sqlite3_bind_int(stmt, 16, qso->color);
 	sqlite3_bind_text(stmt, 17, qso->qrz_logid, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 18, s_stx, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 19, s_srx, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 20, qso->cqz, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 21, qso->ituz, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 22, s_cid, -1, SQLITE_TRANSIENT);
 	return SQLITE_OK;
 }
 
@@ -398,7 +423,8 @@ int db_update_qso(const QSO *qso)
 	const char *sql =
 		"UPDATE qsos SET call=?, name=?, qso_date=?, time_utc=?, gridsquare=?, "
 		"freq=?, band=?, mode=?, rst_sent=?, rst_rcvd=?, qth=?, dxcc=?, comment=?, "
-		"distance=?, handled=?, color=?, qrz_logid=? WHERE id=?;";
+		"distance=?, handled=?, color=?, qrz_logid=?, stx=?, srx=?, cqz=?, ituz=?, "
+		"contest_id=? WHERE id=?;";
 
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL);
@@ -408,7 +434,7 @@ int db_update_qso(const QSO *qso)
 	}
 
 	bind_qso_params(stmt, qso);
-	sqlite3_bind_int64(stmt, 18, qso->id);
+	sqlite3_bind_int64(stmt, 23, qso->id);
 
 	rc = sqlite3_step(stmt);
 	sqlite3_finalize(stmt);

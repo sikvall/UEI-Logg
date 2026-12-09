@@ -69,9 +69,9 @@ uppdatera den.
 
 ---
 
-## 4. Plan för Contest Mode (Tävlingsläge)
+## 4. ~~Plan för Contest Mode (Tävlingsläge)~~ *(Klart i v1.3.0)*
 
-*(Arbetsdokument inför beslut – inget är kodat ännu.)*
+*(Implementerat i `src/contest.h`/`src/contest.c`, `contests/*.contest`, `src/tui.c`, `src/main.c`, `src/settings.c`, `src/help.c` samt testavsnitt `[22]`.)*
 
 ### 4.1 Grundidé & avgränsning (v1)
 Ett snabbt, avskalat och datadrivet tävlingsläge (**Contest-mode**) som är knutet till respektive SQLite-databas (`.sq3`). När en tävlingsdatabas öppnas aktiveras Contest-mode automatiskt med rätt tävlingsprofil och löpnummer, medan den vanliga loggboken (`qsolog.sq3`) förblir i **DX-mode** (det vanliga vardagsläget).
@@ -257,7 +257,7 @@ I Contest Mode döljs noteringsrader, QRZ-flaggor och överflödiga kolumner så
 - **Snabbt frekvens-/bandbyte direkt i `Signal`-fältet**: Skriv en frekvens i kHz eller MHz (t.ex. `3650` eller `14.215`) i `Signal` och tryck `Enter` för att direkt byta frekvens/band (och QSY:a radion om CAT är på) utan att lämna Rad 1.
 - **Varning med blink & pling vid ogiltigt tävlingsband (och mode)**: Om man byter till ett band (via formulär, kluster eller CAT/VFO) som inte ingår i regelfilens `BANDS=` (t.ex. WARC-band i SAC/CQ WW eller 20 m i AM-testen) varnar systemet direkt med **pling** (`beep()`) och **blinkande röd varning** (`[OGILTIGT BAND!]`) på Band-fältet/ram-badgen. (Samma varning om man växlar till ogiltigt `MODES=`.)
 - **DX-kluster i Contest Mode**: Klick/`Enter` på en spot QSY:ar och fyller i signalen som vanligt; DUPE-spots tonas ned och nya multiplikatorer framhävs tydligt.
-- **Genomförandeordning**: `2.1` (databasbackup, *klart*) $\rightarrow$ `2.2` + `2.5` (städad 2-kolumns `F12` + utökade stationsdata, *klart*) $\rightarrow$ `2.6` (Cabrillo 3.0-export, *klart*) $\rightarrow$ `4` (Contest Mode, *nästa*).
+- **Genomförandeordning**: `2.1` (databasbackup, *klart*) $\rightarrow$ `2.2` + `2.5` (städad 2-kolumns `F12` + utökade stationsdata, *klart*) $\rightarrow$ `2.6` (Cabrillo 3.0-export, *klart*) $\rightarrow$ `4` (Contest Mode, *klart*).
 
 ### 4.7 "Starta ny tävling"-guide
 I inställningsmenyn (`F12`) läggs ett enkelt tävlingsval in:

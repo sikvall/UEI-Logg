@@ -1720,3 +1720,82 @@ int ensure_dxcc_file_seeded(void)
 	}
 	return 0;
 }
+
+/**
+ * @brief Returnerar sökvägen till användarens tävlingsregelkatalog (~/.ueilogg/contests).
+ */
+const char *get_contests_dir_path(void)
+{
+	static char contests_path[PATH_MAX];
+	build_app_data_path(CONTESTS_DIR_NAME, contests_path, sizeof(contests_path));
+	return contests_path;
+}
+
+/**
+ * @brief Säkerställer att ~/.ueilogg/contests/ finns och kopierar saknade .contest-standardfiler
+ * utan att någonsin skriva över användarens egna redigerade regelfiler.
+ * @return Antal nyskapade regelfiler (0 om alla redan fanns).
+ */
+int ensure_contests_seeded(void)
+{
+	static const char * const DEFAULT_CONTEST_FILES[] = {
+		"am-testen.contest",
+		"cq-ww-ssb.contest",
+		"cq-ww-cw.contest",
+		"nac.contest",
+		"sac-ssb.contest",
+		"sac-cw.contest",
+		"ssa-portabel.contest",
+		"TEMPLATE.contest"
+	};
+	ensure_app_data_dir();
+	const char *dst_dir = get_contests_dir_path();
+	(void)mkdir(dst_dir, 0700);
+
+	char exe_contests_a[PATH_MAX] = "";
+	char exe_contests_b[PATH_MAX + 32] = "";
+	ssize_t len = readlink("/proc/self/exe", exe_contests_a, sizeof(exe_contests_a) - 1);
+	if (len > 0) {
+		exe_contests_a[len] = '\0';
+		char *slash = strrchr(exe_contests_a, '/');
+		if (slash != NULL) {
+			*slash = '\0';
+			snprintf(exe_contests_b, sizeof(exe_contests_b), "%s/../%s",
+				 exe_contests_a, CONTESTS_DIR_NAME);
+			strncat(exe_contests_a, "/" CONTESTS_DIR_NAME,
+				sizeof(exe_contests_a) - strlen(exe_contests_a) - 1);
+		} else {
+			exe_contests_a[0] = '\0';
+		}
+	}
+
+	const char *src_dirs[5] = {
+		CONTESTS_DIR_NAME,
+		exe_contests_a[0] ? exe_contests_a : NULL,
+		exe_contests_b[0] ? exe_contests_b : NULL,
+		SYSTEM_CONTESTS_DIR,
+		LOCAL_SYSTEM_CONTESTS_DIR
+	};
+
+	int copied = 0;
+	for (size_t f = 0; f < sizeof(DEFAULT_CONTEST_FILES) / sizeof(DEFAULT_CONTEST_FILES[0]); ++f) {
+		char dst_file[PATH_MAX];
+		int dn = snprintf(dst_file, sizeof(dst_file), "%s/%s", dst_dir, DEFAULT_CONTEST_FILES[f]);
+		if (dn < 0 || dn >= (int)sizeof(dst_file)) continue;
+		if (access(dst_file, F_OK) == 0) continue;
+
+		for (int d = 0; d < 5; ++d) {
+			if (src_dirs[d] == NULL) continue;
+			char src_file[PATH_MAX];
+			int sn = snprintf(src_file, sizeof(src_file), "%s/%s", src_dirs[d], DEFAULT_CONTEST_FILES[f]);
+			if (sn < 0 || sn >= (int)sizeof(src_file)) continue;
+			if (access(src_file, R_OK) == 0) {
+				if (copy_file_contents(src_file, dst_file) == 0) {
+					copied++;
+					break;
+				}
+			}
+		}
+	}
+	return copied;
+}

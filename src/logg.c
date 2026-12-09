@@ -288,6 +288,15 @@ void write_adif_header(FILE *fp)
 	fprintf(fp, "<EOH>\n\n");
 }
 
+static int is_pure_digits(const char *s)
+{
+	if (s == NULL || s[0] == '\0') return 0;
+	for (const char *p = s; *p != '\0'; ++p) {
+		if (!isdigit((unsigned char)*p)) return 0;
+	}
+	return 1;
+}
+
 /**
  * @brief Skriver ett fullständigt QSO-rekord till en ADIF-fil avslutad med <EOR>.
  * @param fp Filpekare.
@@ -321,6 +330,15 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 	write_adif_field(fp, "COUNTRY", qso->dxcc);
 	write_adif_field(fp, "COMMENT", qso->comment);
 	write_adif_field(fp, "DISTANCE", qso->distance);
+	write_adif_field(fp, "CONTEST_ID", qso->contest_id);
+	if (qso->stx[0] != '\0') {
+		write_adif_field(fp, is_pure_digits(qso->stx) ? "STX" : "STX_STRING", qso->stx);
+	}
+	if (qso->srx[0] != '\0') {
+		write_adif_field(fp, is_pure_digits(qso->srx) ? "SRX" : "SRX_STRING", qso->srx);
+	}
+	write_adif_field(fp, "CQZ", qso->cqz);
+	write_adif_field(fp, "ITUZ", qso->ituz);
 	if (qso->handled) {
 		write_adif_field(fp, "APP_QSOLOG_HANDLED", "1");
 	}
@@ -457,6 +475,20 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 		if (qso->comment[0] == '\0') copy_str(qso->comment, sizeof(qso->comment), val);
 	} else if (strcasecmp(tag, "DISTANCE") == 0) {
 		copy_str(qso->distance, sizeof(qso->distance), val);
+	} else if (strcasecmp(tag, "CONTEST_ID") == 0) {
+		copy_str(qso->contest_id, sizeof(qso->contest_id), val);
+	} else if (strcasecmp(tag, "STX") == 0 || strcasecmp(tag, "STX_STRING") == 0) {
+		if (qso->stx[0] == '\0' || strcasecmp(tag, "STX_STRING") == 0) {
+			copy_str(qso->stx, sizeof(qso->stx), val);
+		}
+	} else if (strcasecmp(tag, "SRX") == 0 || strcasecmp(tag, "SRX_STRING") == 0) {
+		if (qso->srx[0] == '\0' || strcasecmp(tag, "SRX_STRING") == 0) {
+			copy_str(qso->srx, sizeof(qso->srx), val);
+		}
+	} else if (strcasecmp(tag, "CQZ") == 0) {
+		copy_str(qso->cqz, sizeof(qso->cqz), val);
+	} else if (strcasecmp(tag, "ITUZ") == 0) {
+		copy_str(qso->ituz, sizeof(qso->ituz), val);
 	} else if (strcasecmp(tag, "APP_QSOLOG_HANDLED") == 0) {
 		qso->handled = (atoi(val) != 0 || strcasecmp(val, "Y") == 0 || strcasecmp(val, "YES") == 0 || strcasecmp(val, "TRUE") == 0);
 	} else if (strcasecmp(tag, "APP_QSOLOG_COLOR") == 0) {
@@ -1010,6 +1042,10 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 	int d_val = -1;
 	if (current_qrb != NULL && current_qrb[0] != '\0' && strcmp(current_qrb, "-") != 0) {
 		d_val = (int)atol(current_qrb);
+	}
+	if (d_val < 0 && qso->distance[0] != '\0' && isdigit((unsigned char)qso->distance[0])) {
+		/* Bevara redan beräknat avstånd (t.ex. från portabel lokator i Contest Mode) */
+		d_val = (int)atol(qso->distance);
 	}
 	if (d_val < 0) {
 		char temp_qrb[32];

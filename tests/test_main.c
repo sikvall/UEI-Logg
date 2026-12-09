@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 
 #include "qsolog.h"
+#include "contest.h"
 #include "db.h"
 #include "util.h"
 #include "logg.h"
@@ -2131,9 +2132,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 35 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup och Cabrillo) */
-	record_result(STATION_FIELD_COUNT == 35,
-		      "STATION_FIELD_COUNT är 35 (2-kolumns F12 inkl. stationsdata, databasbackup och Cabrillo)", NULL);
+	/* 1. STATION_FIELD_COUNT är 36 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup, Cabrillo & Contest) */
+	record_result(STATION_FIELD_COUNT == 36,
+		      "STATION_FIELD_COUNT är 36 (2-kolumns F12 inkl. stationsdata, backup, Cabrillo & Contest)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -3981,6 +3982,262 @@ static void run_plan_regression_tests(void)
 }
 
 /* ========================================================================= */
+/* [22] Tester för Contest Mode (Tävlingsläge)                               */
+/* ========================================================================= */
+static void run_contest_mode_tests(void)
+{
+	printf("\n=== [22] Tester för Contest Mode (Tävlingsläge) ===\n");
+
+	/* 1. Seeding, listning och validering av alla standardregelfiler */
+	{
+		ensure_contests_seeded();
+		char names[16][128];
+		int n = contest_list_rule_files(names, 16);
+		int all_loaded = (n >= 7);
+		for (int i = 0; i < n; ++i) {
+			char p[PATH_MAX], err[128];
+			snprintf(p, sizeof(p), "%s/%s", get_contests_dir_path(), names[i]);
+			ContestRule r;
+			if (contest_rule_load_file(p, &r, err, sizeof(err)) != 0) {
+				all_loaded = 0;
+			}
+		}
+		/* Felaktig regelfil ska rapportera filnamn + radnummer */
+		const char *bad_p = "/tmp/test_bad_rule.contest";
+		FILE *fp = fopen(bad_p, "w");
+		if (fp) {
+			fprintf(fp, "ID=BAD\nDUPE=BOGUS\n");
+			fclose(fp);
+		}
+		ContestRule br;
+		char err[128];
+		int bad_rc = contest_rule_load_file(bad_p, &br, err, sizeof(err));
+		unlink(bad_p);
+		int err_ok = (bad_rc != 0 && strstr(err, ":2:") != NULL);
+
+		record_result(all_loaded && err_ok,
+			      "Regelfiler seedas, listas och valideras med filnamn:radnummer vid fel", NULL);
+	}
+
+	/* 2. Mallmotor: SENT med NR först, markör efter NR, mode-byte och RCVD-tolkning */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		char p[PATH_MAX], err[128];
+		snprintf(p, sizeof(p), "%s/sac-ssb.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &cs.rule, err, sizeof(err));
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO89VJ");
+
+		char sent[64];
+		int cur_after_nr = 0;
+		contest_format_sent(&cs, &st, "SSB", 12, sent, sizeof(sent), &cur_after_nr);
+		int sent_ok = (strcmp(sent, "012 59") == 0 && cur_after_nr == 4);
+
+		contest_update_sent_rst_for_mode(&cs.rule, "CW", sent, sizeof(sent));
+		int mode_upd_ok = (strcmp(sent, "012 599") == 0);
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		contest_parse_sent(&cs.rule, "CW", sent, &q);
+		int parse_sent_ok = (strcmp(q.rst_sent, "599") == 0 && strcmp(q.stx, "012") == 0);
+
+		/* Utelämnad RST + rest-av-raden i AM-testen */
+		snprintf(p, sizeof(p), "%s/am-testen.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &cs.rule, err, sizeof(err));
+		memset(&q, 0, sizeof(q));
+		contest_parse_rcvd(&cs.rule, "AM", "Kalle Västra Götaland", &q, "JO89VJ");
+		int rcvd_am_ok = (strcmp(q.rst_rcvd, "59") == 0 &&
+				  strcmp(q.name, "Kalle") == 0 &&
+				  strcmp(q.qth, "Västra Götaland") == 0 &&
+				  strstr(q.srx, "Västra Götaland") != NULL);
+
+		/* Utelämnad RST med 2-siffrig CQ-zon ("14" i CQ-WW-SSB -> rst_rcvd=59, cqz=14) */
+		snprintf(p, sizeof(p), "%s/cq-ww-ssb.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &cs.rule, err, sizeof(err));
+		memset(&q, 0, sizeof(q));
+		contest_parse_rcvd(&cs.rule, "SSB", "14", &q, "JO89VJ");
+		int rcvd_cqww_ok = (strcmp(q.rst_rcvd, "59") == 0 && strcmp(q.cqz, "14") == 0);
+
+		/* GRID -> automatisk QRB */
+		snprintf(p, sizeof(p), "%s/nac.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &cs.rule, err, sizeof(err));
+		memset(&q, 0, sizeof(q));
+		contest_parse_rcvd(&cs.rule, "SSB", "JO65FR", &q, "JO89VJ");
+		int rcvd_nac_ok = (strcmp(q.rst_rcvd, "59") == 0 &&
+				   strcmp(q.gridsquare, "JO65FR") == 0 &&
+				   atoi(q.distance) > 300);
+
+		record_result(sent_ok && mode_upd_ok && parse_sent_ok && rcvd_am_ok && rcvd_cqww_ok && rcvd_nac_ok,
+			      "Mallmotor (SENT/RCVD, NR först, utelämnad RST, rest-av-raden och QRB) fungerar", NULL);
+	}
+
+	/* 3. DUPE, band/mode-validering, Auto-fill, Check Partial och hint */
+	{
+		ContestRule r;
+		char p[PATH_MAX], err[128];
+		snprintf(p, sizeof(p), "%s/ssa-portabel.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &r, err, sizeof(err));
+
+		QSOList list;
+		memset(&list, 0, sizeof(list));
+		QSO q1;
+		memset(&q1, 0, sizeof(q1));
+		q1.id = 1;
+		copy_str(q1.call, sizeof(q1.call), "SM7ABC");
+		copy_str(q1.band, sizeof(q1.band), "80 m");
+		copy_str(q1.mode, sizeof(q1.mode), "SSB");
+		copy_str(q1.gridsquare, sizeof(q1.gridsquare), "JO65FR");
+		copy_str(q1.srx, sizeof(q1.srx), "03 JO65FR");
+		copy_str(q1.stx, sizeof(q1.stx), "005");
+		qso_list_push(&list, &q1);
+
+		int dupe_same = contest_is_dupe(&r, &list, "SM7ABC", "80 m", "SSB", 0);
+		int not_dupe_cw = !contest_is_dupe(&r, &list, "SM7ABC", "80 m", "CW", 0);
+		int not_dupe_p = !contest_is_dupe(&r, &list, "SM7ABC/P", "80 m", "SSB", 0);
+		int band_ok = contest_band_allowed(&r, "80 m") && !contest_band_allowed(&r, "20 m");
+		int nr_ok = (contest_compute_next_nr(&list) == 6);
+		/* Manuellt högre löpnummer (050) -> nästa blir 51; manuellt lägre (012) -> nästa blir 13 */
+		QSO q_up = q1, q_dn = q1;
+		copy_str(q_up.stx, sizeof(q_up.stx), "050");
+		qso_list_push(&list, &q_up);
+		int nr_up_ok = (contest_compute_next_nr(&list) == 51);
+		copy_str(q_dn.stx, sizeof(q_dn.stx), "012");
+		qso_list_push(&list, &q_dn);
+		int nr_dn_ok = (contest_compute_next_nr(&list) == 13);
+		list.count = 1; /* Återställ listan för övriga kontroller nedan */
+		nr_ok = nr_ok && nr_up_ok && nr_dn_ok;
+
+		char af[64];
+		int af_ok = contest_autofill(&r, &list, "SM7ABC", "SSB", af, sizeof(af)) &&
+			    strcmp(af, "59 03 JO65FR") == 0;
+
+		ContestCheckPartial cp;
+		contest_check_partial(&list, "SM7", &cp);
+		int cp_ok = (cp.match_count == 1 && strcmp(cp.matches[0], "SM7ABC") == 0);
+		contest_check_partial(&list, "SM7ABC", &cp);
+		int wb_ok = (strstr(cp.worked_bands, "80m") != NULL);
+
+		char hint[96];
+		contest_format_hint("RST EXCH GRID", "59 ", hint, sizeof(hint));
+		int hint_ok = (strstr(hint, "[EXCH]") != NULL);
+
+		free(list.items);
+		record_result(dupe_same && not_dupe_cw && not_dupe_p && band_ok &&
+			      nr_ok && af_ok && cp_ok && wb_ok && hint_ok,
+			      "DUPE, /P, bandkontroll, NR+1, Auto-fill, Check Partial och format-hint fungerar", NULL);
+	}
+
+	/* 4. Live-poängberäkning (AM_TEST & NAC_KM_GRID4) */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		char p[PATH_MAX], err[128];
+		snprintf(p, sizeof(p), "%s/am-testen.contest", get_contests_dir_path());
+		contest_rule_load_file(p, &cs.rule, err, sizeof(err));
+		copy_str(cs.my_call, sizeof(cs.my_call), "SM5UEI/P");
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		QSOList list;
+		memset(&list, 0, sizeof(list));
+		QSO q1, q2;
+		memset(&q1, 0, sizeof(q1));
+		memset(&q2, 0, sizeof(q2));
+		copy_str(q1.call, sizeof(q1.call), "SM5ABC");
+		copy_str(q1.band, sizeof(q1.band), "80 m");
+		copy_str(q2.call, sizeof(q2.call), "SM7XYZ/P");
+		copy_str(q2.band, sizeof(q2.band), "80 m");
+		qso_list_push(&list, &q1);
+		qso_list_push(&list, &q2);
+
+		ContestStats stats;
+		contest_compute_stats(&cs, &st, &list, &stats);
+		/* Fast (1) + /P (2) = 3, x2 egen /P = 6 */
+		int am_ok = (stats.total_qsos == 2 && stats.total_score == 6 && stats.band_qsos[0] == 2);
+		free(list.items);
+
+		record_result(am_ok, "Live-poängberäkning för AM-testen (inkl. /P-bonus) fungerar", NULL);
+	}
+
+	/* 5. SQLite-persistens (stx/srx/cqz/ituz/contest_id + contest_meta) & ADIF-rundtur */
+	{
+		char db_p[256];
+		snprintf(db_p, sizeof(db_p), "%s/test_contest_db.sq3", get_app_data_dir());
+		unlink(db_p);
+		int opened = (db_open(db_p) == 0);
+
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		copy_str(cs.rule_file, sizeof(cs.rule_file), "cq-ww-ssb.contest");
+		copy_str(cs.my_call, sizeof(cs.my_call), "SM5UEI/P");
+		contest_state_save_to_db(&cs);
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "K1LZ");
+		copy_str(q.date, sizeof(q.date), "2026-10-24");
+		copy_str(q.time_utc, sizeof(q.time_utc), "14:22");
+		copy_str(q.freq, sizeof(q.freq), "14.215");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.rst_sent, sizeof(q.rst_sent), "59");
+		copy_str(q.rst_rcvd, sizeof(q.rst_rcvd), "59");
+		copy_str(q.stx, sizeof(q.stx), "14");
+		copy_str(q.srx, sizeof(q.srx), "05");
+		copy_str(q.cqz, sizeof(q.cqz), "05");
+		copy_str(q.contest_id, sizeof(q.contest_id), "CQ-WW-SSB");
+		db_insert_qso(&q);
+
+		QSOList loaded;
+		memset(&loaded, 0, sizeof(loaded));
+		db_load_all_qsos(&loaded);
+
+		ContestState cs2;
+		int active = contest_state_load_from_db(&cs2, &loaded);
+		int db_ok = opened && active &&
+			    strcmp(cs2.rule.id, "CQ-WW-SSB") == 0 &&
+			    strcmp(cs2.my_call, "SM5UEI/P") == 0 &&
+			    loaded.count == 1 &&
+			    strcmp(loaded.items[0].stx, "14") == 0 &&
+			    strcmp(loaded.items[0].srx, "05") == 0 &&
+			    strcmp(loaded.items[0].cqz, "05") == 0 &&
+			    strcmp(loaded.items[0].contest_id, "CQ-WW-SSB") == 0;
+
+		/* ADIF-export + import-rundtur */
+		char adi_p[256];
+		snprintf(adi_p, sizeof(adi_p), "%s/test_contest_rt.adi", get_app_data_dir());
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		save_all_qsos_adif(adi_p, &loaded, &st);
+
+		QSOList rt;
+		memset(&rt, 0, sizeof(rt));
+		db_close();
+		unlink(db_p);
+		import_qsos_from_adif(adi_p, &rt, &st);
+		unlink(adi_p);
+
+		int adif_ok = (rt.count == 1 &&
+			       strcmp(rt.items[0].contest_id, "CQ-WW-SSB") == 0 &&
+			       strcmp(rt.items[0].stx, "14") == 0 &&
+			       strcmp(rt.items[0].srx, "05") == 0 &&
+			       strcmp(rt.items[0].cqz, "05") == 0);
+
+		free(loaded.items);
+		free(rt.items);
+
+		record_result(db_ok && adif_ok,
+			      "SQLite-persistens (stx/srx/cqz/contest_id + contest_meta) och ADIF 3.1.8-rundtur fungerar", NULL);
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -4021,6 +4278,7 @@ int main(int argc, char *argv[])
 	run_rig_cat_tests();
 	run_mouse_hitbox_tests();
 	run_plan_regression_tests();
+	run_contest_mode_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

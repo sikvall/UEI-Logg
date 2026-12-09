@@ -4,6 +4,7 @@
  */
 
 #include "qsolog.h"
+#include "contest.h"
 #include "db.h"
 #include "dxcc.h"
 #include "logg.h"
@@ -24,6 +25,79 @@
 #include <string.h>
 #include <wchar.h>
 #include <wctype.h>
+
+/**
+ * @brief Överskrivning av ett UTF-8-tecken på given teckenposition (OVR-läge i Contest Mode).
+ */
+static void utf8_overwrite_char_at(char *str, size_t max_size, int *char_pos,
+				   const char *u8, size_t u8_len)
+{
+	if (!str || !char_pos || !u8 || u8_len == 0 || max_size < 2) return;
+	int cur_w = utf8_display_width(str);
+	if (*char_pos >= cur_w) {
+		utf8_insert_char_at(str, max_size, char_pos, u8, u8_len);
+		return;
+	}
+	size_t b_start = utf8_char_to_byte(str, *char_pos);
+	size_t b_end = utf8_char_to_byte(str, *char_pos + 1);
+	size_t total_len = strlen(str);
+	size_t old_char_len = (b_end > b_start) ? (b_end - b_start) : 0;
+	if (total_len - old_char_len + u8_len + 1 > max_size) return;
+
+	memmove(str + b_start + u8_len, str + b_end, total_len - b_end + 1);
+	memcpy(str + b_start, u8, u8_len);
+	(*char_pos)++;
+}
+
+/**
+ * @brief Kontrollerar om en sträng i Signal-fältet är en ren frekvens (kHz eller MHz, t.ex. 3650 eller 14.215).
+ */
+static int is_freq_shortcut_string(const char *s)
+{
+	if (!s || s[0] == '\0') return 0;
+	int digits = 0, dots = 0;
+	for (const char *p = s; *p != '\0'; ++p) {
+		if (isdigit((unsigned char)*p)) digits++;
+		else if (*p == '.' || *p == ',') dots++;
+		else return 0;
+	}
+	return (digits >= 3 && dots <= 1);
+}
+
+/**
+ * @brief Returnerar nästa/föregående fält i Contest Modes 6-fältsordning.
+ */
+static int contest_step_field(int cur_field, int dir)
+{
+	static const int ORDER[6] = {
+		FLD_CALL, FLD_RSTS, FLD_RSTR, FLD_BAND, FLD_FREQ, FLD_MODE
+	};
+	int idx = 0;
+	for (int i = 0; i < 6; ++i) {
+		if (ORDER[i] == cur_field) {
+			idx = i;
+			break;
+		}
+	}
+	idx = (idx + dir + 6) % 6;
+	return ORDER[idx];
+}
+
+/**
+ * @brief Förbereder Sänt/Mott-buffertar och nästa löpnummer inför ett nytt Contest-QSO.
+ */
+static void contest_prepare_new_entry(ContestState *cs, const StationSettings *st,
+				      const QSOList *list, const QSO *qso,
+				      char *sent_buf, size_t sent_sz,
+				      char *rcvd_buf, size_t rcvd_sz,
+				      int *cursor_after_nr)
+{
+	if (!cs || !cs->enabled) return;
+	cs->next_nr = contest_compute_next_nr(list);
+	contest_format_sent(cs, st, qso ? qso->mode : cs->rule.default_mode,
+			    cs->next_nr, sent_buf, sent_sz, cursor_after_nr);
+	if (rcvd_buf && rcvd_sz > 0) rcvd_buf[0] = '\0';
+}
 
 /**
  * @brief Loggar ett sparat QSO vid index qso_idx direkt mot QRZ.COM Logbook API,
@@ -453,6 +527,32 @@ int main(int argc, char *argv[])
 
 	reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 
+	/* Ladda Contest Mode-tillstånd från öppen SQLite-databas (DX-mode om ej aktiverat) */
+	ContestState contest;
+	char contest_sent[96] = "";
+	char contest_rcvd[96] = "";
+	int contest_sent_cursor_after_nr = 0;
+	int prev_band_invalid = 0;
+	int prev_mode_invalid = 0;
+	double last_cat_freq_hz = 0.0;
+	char prev_contest_mode[16] = "";
+
+	ensure_contests_seeded();
+	contest_state_load_from_db(&contest, &log_list);
+	if (contest.enabled) {
+		if (current_qso.band[0] == '\0' && contest.rule.default_band[0] != '\0') {
+			copy_str(current_qso.band, sizeof(current_qso.band), contest.rule.default_band);
+		}
+		if (current_qso.mode[0] == '\0' && contest.rule.default_mode[0] != '\0') {
+			copy_str(current_qso.mode, sizeof(current_qso.mode), contest.rule.default_mode);
+		}
+		copy_str(prev_contest_mode, sizeof(prev_contest_mode), current_qso.mode);
+		contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+					  contest_sent, sizeof(contest_sent),
+					  contest_rcvd, sizeof(contest_rcvd),
+					  &contest_sent_cursor_after_nr);
+	}
+
 	/* HUVUDLOOP */
 	while (1) {
 		/* Uppdatera kontinuerligt UTC-tid och datum om formuläret inte är fryst */
@@ -469,9 +569,82 @@ int main(int argc, char *argv[])
 					   current_qrb, sizeof(current_qrb));
 
 		/* Uppdatera frekvens, band och mode från ansluten radio (CAT) */
+		char pre_cat_mode[16];
+		copy_str(pre_cat_mode, sizeof(pre_cat_mode), current_qso.mode);
 		poll_rig_cat_updates(&current_qso, &station, focus_mode, active_field,
 				     field_fresh, editing_index,
 				     &prev_editing_index, &last_rig_seq);
+
+		/* Contest Mode: VFO-wipe i S&P-läge (>500 Hz) och automatisk 59<->599 vid modebyte */
+		if (contest.enabled) {
+			if (station.rig.enabled && rig_cat_is_connected()) {
+				RigSnapshot csnap;
+				rig_cat_get_snapshot(&csnap);
+				if (csnap.freq_hz > 0.0) {
+					if (last_cat_freq_hz > 0.0 &&
+					    contest.work_mode == CONTEST_WORK_SP &&
+					    editing_index < 0 &&
+					    fabs(csnap.freq_hz - last_cat_freq_hz) > 500.0 &&
+					    current_qso.call[0] != '\0') {
+						current_qso.call[0] = '\0';
+						current_qso.dxcc[0] = '\0';
+						contest_rcvd[0] = '\0';
+						active_field = FLD_CALL;
+						field_cursor_pos = 0;
+						field_fresh = 1;
+						copy_str(status_msg, sizeof(status_msg), "S&P VFO-wipe: Signal rensad.");
+					}
+					last_cat_freq_hz = csnap.freq_hz;
+				}
+			}
+			if (strcasecmp(pre_cat_mode, current_qso.mode) != 0 ||
+			    strcasecmp(prev_contest_mode, current_qso.mode) != 0) {
+				contest_update_sent_rst_for_mode(&contest.rule, current_qso.mode,
+								 contest_sent, sizeof(contest_sent));
+				copy_str(prev_contest_mode, sizeof(prev_contest_mode), current_qso.mode);
+			}
+		}
+
+		/* Contest Mode: validera band/mode (pling + blinkande varning) samt DUPE / NY MULT */
+		int c_is_dupe = 0;
+		int c_is_new_mult = 0;
+		int c_invalid_band = 0;
+		int c_invalid_mode = 0;
+		if (contest.enabled) {
+			c_invalid_band = !contest_band_allowed(&contest.rule, current_qso.band);
+			c_invalid_mode = !contest_mode_allowed(&contest.rule, current_qso.mode);
+			if ((c_invalid_band && !prev_band_invalid) ||
+			    (c_invalid_mode && !prev_mode_invalid)) {
+				beep();
+				if (c_invalid_band) {
+					snprintf(status_msg, sizeof(status_msg),
+						 "OGILTIGT BAND (%s) i %s!", current_qso.band, contest.rule.id);
+				} else {
+					snprintf(status_msg, sizeof(status_msg),
+						 "OGILTIGT MODE (%s) i %s!", current_qso.mode, contest.rule.id);
+				}
+			}
+			prev_band_invalid = c_invalid_band;
+			prev_mode_invalid = c_invalid_mode;
+
+			if (current_qso.call[0] != '\0') {
+				int64_t ign_id = (editing_index >= 0 && (size_t)editing_index < log_list.count)
+						 ? log_list.items[editing_index].id : 0;
+				c_is_dupe = contest_is_dupe(&contest.rule, &log_list,
+							    current_qso.call, current_qso.band,
+							    current_qso.mode, ign_id);
+				if (!c_is_dupe) {
+					QSO tmp_q = current_qso;
+					contest_parse_rcvd(&contest.rule, current_qso.mode,
+							   contest_rcvd, &tmp_q,
+							   contest_effective_grid(&contest, &station));
+					c_is_new_mult = contest_is_new_mult(&contest.rule, &log_list,
+									    tmp_q.call, tmp_q.band,
+									    tmp_q.dxcc, tmp_q.gridsquare,
+									    tmp_q.cqz, tmp_q.srx);
+				}
+			}
+		}
 
 		if (current_qso.qth[0] != '\0' || current_qso.gridsquare[0] != '\0') {
 			if (current_quj[0] == '-' && current_qrb[0] != '-') {
@@ -512,7 +685,14 @@ int main(int argc, char *argv[])
 			.qrb_str = current_qrb,
 			.quj_str = current_quj,
 			.selected_cluster_pos = selected_cluster_pos,
-			.cluster_scroll_offset = &cluster_scroll_offset
+			.cluster_scroll_offset = &cluster_scroll_offset,
+			.contest = &contest,
+			.contest_sent = contest_sent,
+			.contest_rcvd = contest_rcvd,
+			.contest_is_dupe = c_is_dupe,
+			.contest_is_new_mult = c_is_new_mult,
+			.contest_invalid_band = c_invalid_band,
+			.contest_invalid_mode = c_invalid_mode
 		};
 		draw_main_screen(&view, &cur_y, &cur_x);
 
@@ -531,8 +711,8 @@ int main(int argc, char *argv[])
 		if (ch == ERR) {
 			int call_idle_target = (500 + ui_tmo - 1) / ui_tmo;
 			int geo_idle_target  = (750 + ui_tmo - 1) / ui_tmo;
-			/* Paus i inmatning: utför automatiska uppslag när användaren stannar upp */
-			if (focus_mode == FOCUS_INPUT && active_field == FLD_CALL && current_qso.call[0] != '\0') {
+			/* Paus i inmatning: utför automatiska uppslag när användaren stannar upp (pausas i Contest Mode) */
+			if (!contest.enabled && focus_mode == FOCUS_INPUT && active_field == FLD_CALL && current_qso.call[0] != '\0') {
 				idle_ticks_on_call++;
 				if (idle_ticks_on_call == call_idle_target) {
 					maybe_lookup_call_details(&current_qso, &log_list, &station,
@@ -670,8 +850,19 @@ int main(int argc, char *argv[])
 					focus_mode = FOCUS_INPUT;
 					active_field = hit.index;
 					preferred_col = field_default_col(active_field);
-					field_cursor_pos = 0;
-					field_fresh = 1;
+					if (contest.enabled && active_field == FLD_RSTS) {
+						field_cursor_pos = contest_sent_cursor_after_nr;
+						field_fresh = 0;
+					} else if (contest.enabled && active_field == FLD_RSTR) {
+						field_cursor_pos = utf8_display_width(contest_rcvd);
+						field_fresh = 0;
+					} else if (contest.enabled && active_field == FLD_CALL) {
+						field_cursor_pos = utf8_display_width(current_qso.call);
+						field_fresh = 0;
+					} else {
+						field_cursor_pos = 0;
+						field_fresh = 1;
+					}
 					if (active_field == FLD_BAND) {
 						ch = '\n';
 					} else {
@@ -729,6 +920,12 @@ int main(int argc, char *argv[])
 			band_selecting = 0;
 			edit_from_log = 0;
 			reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
+			if (contest.enabled) {
+				contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+							  contest_sent, sizeof(contest_sent),
+							  contest_rcvd, sizeof(contest_rcvd),
+							  &contest_sent_cursor_after_nr);
+			}
 			field_fresh = 1;
 			preferred_col = 0;
 			copy_str(status_msg, sizeof(status_msg), "Formulär rensat – UTC-klockan tickar igen.");
@@ -885,16 +1082,43 @@ int main(int argc, char *argv[])
 				snprintf(status_msg, sizeof(status_msg), "Kunde inte spotta (klustret ej anslutet – F11/^D för att ansluta).");
 			}
 			continue;
+		} else if (ch == 18 && contest.enabled) {
+			/* Ctrl+R i Contest Mode: Växla RUN <-> S&P */
+			contest.work_mode = (contest.work_mode == CONTEST_WORK_RUN) ? CONTEST_WORK_SP : CONTEST_WORK_RUN;
+			contest_state_save_to_db(&contest);
+			snprintf(status_msg, sizeof(status_msg), "Contest-läge: %s%s",
+				 contest.work_mode == CONTEST_WORK_SP ? "S&P" : "RUN",
+				 contest.work_mode == CONTEST_WORK_SP ? " (VFO-wipe aktiv)" : "");
+			continue;
 		} else if (ch == KEY_F(12)) {
 			/* F12: Inställningar, import och export */
 			band_selecting = 0;
 			int was_editing = (editing_index >= 0);
+			int was_contest = contest.enabled;
+			char prev_rule[128];
+			copy_str(prev_rule, sizeof(prev_rule), contest.rule_file);
 			run_settings_modal(&station, &current_qso, &editing_index, &log_list,
 					   &selected_log_pos, &log_scroll_offset,
 					   status_msg, sizeof(status_msg));
+			contest_state_load_from_db(&contest, &log_list);
 			if (was_editing && editing_index < 0) {
 				reset_qso_form(&current_qso, &station, &time_frozen, &active_field,
 					       &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
+				field_fresh = 1;
+			}
+			if (contest.enabled && (!was_contest || strcmp(prev_rule, contest.rule_file) != 0 || editing_index < 0)) {
+				if (contest.rule.default_band[0] != '\0' && (!was_contest || strcmp(prev_rule, contest.rule_file) != 0)) {
+					copy_str(current_qso.band, sizeof(current_qso.band), contest.rule.default_band);
+				}
+				if (contest.rule.default_mode[0] != '\0' && (!was_contest || strcmp(prev_rule, contest.rule_file) != 0)) {
+					copy_str(current_qso.mode, sizeof(current_qso.mode), contest.rule.default_mode);
+				}
+				contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+							  contest_sent, sizeof(contest_sent),
+							  contest_rcvd, sizeof(contest_rcvd),
+							  &contest_sent_cursor_after_nr);
+				active_field = FLD_CALL;
+				field_cursor_pos = 0;
 				field_fresh = 1;
 			}
 			if (focus_mode == FOCUS_LOG && log_list.count == 0) {
@@ -977,9 +1201,11 @@ int main(int argc, char *argv[])
 						if (gb) copy_str(current_qso.band, sizeof(current_qso.band), gb);
 					}
 
-					/* Slå upp DXCC och eventuellt tidigare information */
+					/* Slå upp DXCC och eventuellt tidigare information (pausa QRZ i Contest Mode) */
 					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
-					maybe_lookup_call_details(&current_qso, &log_list, &station, last_lookup_call, sizeof(last_lookup_call), status_msg, sizeof(status_msg));
+					if (!contest.enabled) {
+						maybe_lookup_call_details(&current_qso, &log_list, &station, last_lookup_call, sizeof(last_lookup_call), status_msg, sizeof(status_msg));
+					}
 
 					/* Beräkna QRB och QUJ om lokator finns */
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
@@ -992,11 +1218,20 @@ int main(int argc, char *argv[])
 						did_qsy = 1;
 					}
 
-					/* Återgå till inmatningsrutan och ställ markören i RST T-fältet */
+					/* Återgå till inmatningsrutan: i Contest Mode direkt till Mott (med Auto-fill), i DX-mode till RST T */
 					focus_mode = FOCUS_INPUT;
-					active_field = FLD_RSTS;
-					field_cursor_pos = 0;
-					field_fresh = 1;
+					if (contest.enabled) {
+						contest_rcvd[0] = '\0';
+						contest_autofill(&contest.rule, &log_list, current_qso.call,
+								 current_qso.mode, contest_rcvd, sizeof(contest_rcvd));
+						active_field = FLD_RSTR;
+						field_cursor_pos = utf8_display_width(contest_rcvd);
+						field_fresh = 0;
+					} else {
+						active_field = FLD_RSTS;
+						field_cursor_pos = 0;
+						field_fresh = 1;
+					}
 
 					if (did_qsy) {
 						snprintf(status_msg, sizeof(status_msg),
@@ -1412,6 +1647,12 @@ int main(int argc, char *argv[])
 						selected_log_pos = new_fcnt - 1;
 					}
 				}
+				if (contest.enabled && editing_index < 0) {
+					contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+								  contest_sent, sizeof(contest_sent),
+								  contest_rcvd, sizeof(contest_rcvd),
+								  &contest_sent_cursor_after_nr);
+				}
 			} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 				/* Enter: Ladda valt QSO till formuläret för redigering */
 				if (f_cnt > 0 && selected_log_pos >= 0 && selected_log_pos < f_cnt) {
@@ -1429,6 +1670,10 @@ int main(int argc, char *argv[])
 					focus_mode = FOCUS_INPUT;
 					if (current_qso.dxcc[0] == '\0' && current_qso.call[0] != '\0') {
 						lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
+					}
+					if (contest.enabled) {
+						contest_format_qso_sent(&contest.rule, &current_qso, contest_sent, sizeof(contest_sent));
+						contest_format_qso_rcvd(&contest.rule, &current_qso, contest_rcvd, sizeof(contest_rcvd));
 					}
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
 					if (strcmp(current_qrb, "-") == 0 && current_qso.distance[0] != '\0') {
@@ -1698,11 +1943,13 @@ int main(int argc, char *argv[])
 					}
 				}
 			}
-			int stat_h = (station.show_stats && LINES >= 30) ? 4 : 0;
+			int stat_h = contest.enabled ? ((LINES >= 24) ? 4 : 0)
+						     : ((station.show_stats && LINES >= 30) ? 4 : 0);
 			int cluster_w = (station.show_cluster && COLS >= 74) ? 14 : 0;
 			int main_w = COLS - cluster_w;
-			int band_row = 1 + stat_h + 3;
-			int band_col = cluster_w + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : 29));
+			int band_row = contest.enabled ? (1 + stat_h + 2) : (1 + stat_h + 3);
+			int band_col = contest.enabled ? (cluster_w + 8)
+						       : (cluster_w + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : 29)));
 			int ret = run_band_dropdown(&station, &current_qso, focus_mode, active_field,
 						    field_cursor_pos, &time_frozen, editing_index,
 						    &log_list, selected_log_pos, &log_scroll_offset,
@@ -1714,15 +1961,289 @@ int main(int argc, char *argv[])
 						    status_msg, sizeof(status_msg));
 			}
 			if (ret == 2) {
-				active_field = (active_field + 1) % QSO_FIELD_COUNT;
+				active_field = contest.enabled ? contest_step_field(active_field, +1)
+							       : ((active_field + 1) % QSO_FIELD_COUNT);
 				preferred_col = field_default_col(active_field);
 				field_cursor_pos = 0;
 				field_fresh = 1;
 			} else if (ret == 3) {
-				active_field = (active_field + QSO_FIELD_COUNT - 1) % QSO_FIELD_COUNT;
+				active_field = contest.enabled ? contest_step_field(active_field, -1)
+							       : ((active_field + QSO_FIELD_COUNT - 1) % QSO_FIELD_COUNT);
 				preferred_col = field_default_col(active_field);
 				field_cursor_pos = 0;
 				field_fresh = 1;
+			}
+			continue;
+		} else if (contest.enabled) {
+			/* === CONTEST MODE: Snabbt 3-facksflöde (OVR default, Space/Tab/Backspace, Upp-pil) === */
+			if (ch == KEY_IC) {
+				contest.overwrite_mode = !contest.overwrite_mode;
+				snprintf(status_msg, sizeof(status_msg), "Inmatningsläge: %s",
+					 contest.overwrite_mode ? "Överskrivning (OVR)" : "Infoga (INS)");
+				continue;
+			}
+			if (ch == KEY_LEFT) {
+				if (active_field != FLD_BAND && field_cursor_pos > 0) {
+					field_cursor_pos--;
+					field_fresh = 0;
+				}
+				continue;
+			}
+			if (ch == KEY_RIGHT) {
+				if (active_field != FLD_BAND) {
+					const char *fp = (active_field == FLD_RSTS) ? contest_sent :
+							 (active_field == FLD_RSTR) ? contest_rcvd :
+							 get_qso_field_ptr(&current_qso, active_field, NULL);
+					int max_w = fp ? utf8_display_width(fp) : 0;
+					if (field_cursor_pos < max_w) {
+						field_cursor_pos++;
+						field_fresh = 0;
+					}
+				}
+				continue;
+			}
+			if (ch == KEY_UP) {
+				if (active_field == FLD_CALL && current_qso.call[0] == '\0' &&
+				    editing_index < 0 && log_list.count > 0) {
+					/* Snabbkorrigering av senast loggade QSO */
+					int last_i = (int)log_list.count - 1;
+					current_qso = log_list.items[last_i];
+					editing_index = last_i;
+					edit_from_log = 0;
+					time_frozen = 1;
+					contest_format_qso_sent(&contest.rule, &current_qso, contest_sent, sizeof(contest_sent));
+					contest_format_qso_rcvd(&contest.rule, &current_qso, contest_rcvd, sizeof(contest_rcvd));
+					active_field = FLD_CALL;
+					field_cursor_pos = utf8_display_width(current_qso.call);
+					field_fresh = 0;
+					snprintf(status_msg, sizeof(status_msg), "Snabbredigerar senaste QSO #%d (%s) – Enter sparar.",
+						 last_i + 1, current_qso.call);
+				} else {
+					active_field = contest_step_field(active_field, -1);
+					field_cursor_pos = (active_field == FLD_RSTS) ? contest_sent_cursor_after_nr : 0;
+					field_fresh = (active_field == FLD_RSTS || active_field == FLD_RSTR) ? 0 : 1;
+				}
+				continue;
+			}
+			if (ch == KEY_DOWN) {
+				active_field = contest_step_field(active_field, +1);
+				field_cursor_pos = (active_field == FLD_RSTS) ? contest_sent_cursor_after_nr : 0;
+				field_fresh = (active_field == FLD_RSTS || active_field == FLD_RSTR) ? 0 : 1;
+				continue;
+			}
+			if (ch == '\t' || ch == KEY_BTAB) {
+				int dir = (ch == '\t') ? +1 : -1;
+				if (active_field == FLD_CALL && current_qso.call[0] != '\0') {
+					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
+					if (contest_rcvd[0] == '\0') {
+						contest_autofill(&contest.rule, &log_list, current_qso.call,
+								 current_qso.mode, contest_rcvd, sizeof(contest_rcvd));
+					}
+				} else if (active_field == FLD_FREQ || active_field == FLD_MODE) {
+					maybe_qsy_from_form(&current_qso, &station, active_field,
+							    editing_index, !field_fresh, status_msg, sizeof(status_msg));
+				}
+				active_field = contest_step_field(active_field, dir);
+				if (active_field == FLD_RSTS) {
+					field_cursor_pos = contest_sent_cursor_after_nr;
+					field_fresh = 0;
+				} else if (active_field == FLD_RSTR) {
+					field_cursor_pos = utf8_display_width(contest_rcvd);
+					field_fresh = 0;
+				} else if (active_field == FLD_CALL) {
+					field_cursor_pos = utf8_display_width(current_qso.call);
+					field_fresh = 0;
+				} else {
+					field_cursor_pos = 0;
+					field_fresh = 1;
+				}
+				continue;
+			}
+			if (ch == ' ' && active_field == FLD_CALL) {
+				/* Space i Signal hoppar direkt till Mott (förbi auto-fyllda Sänt) */
+				if (current_qso.call[0] != '\0') {
+					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
+					if (contest_rcvd[0] == '\0') {
+						contest_autofill(&contest.rule, &log_list, current_qso.call,
+								 current_qso.mode, contest_rcvd, sizeof(contest_rcvd));
+					}
+				}
+				active_field = FLD_RSTR;
+				field_cursor_pos = utf8_display_width(contest_rcvd);
+				field_fresh = 0;
+				continue;
+			}
+			if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
+				if (active_field == FLD_RSTR && contest_rcvd[0] == '\0') {
+					/* Backspace i tomt Mott hoppar direkt tillbaka till slutet av Signal */
+					active_field = FLD_CALL;
+					field_cursor_pos = utf8_display_width(current_qso.call);
+					field_fresh = 0;
+				} else if (active_field == FLD_RSTS) {
+					utf8_backspace_at(contest_sent, &field_cursor_pos);
+					field_fresh = 0;
+				} else if (active_field == FLD_RSTR) {
+					utf8_backspace_at(contest_rcvd, &field_cursor_pos);
+					field_fresh = 0;
+				} else if (active_field != FLD_BAND) {
+					char *fp = get_qso_field_ptr(&current_qso, active_field, NULL);
+					if (fp) {
+						utf8_backspace_at(fp, &field_cursor_pos);
+						field_fresh = 0;
+						if (active_field == FLD_CALL) {
+							lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
+						}
+					}
+				}
+				continue;
+			}
+			if (ch == KEY_DC) {
+				if (active_field == FLD_RSTS) {
+					contest_sent[0] = '\0';
+					field_cursor_pos = 0;
+					field_fresh = 0;
+				} else if (active_field == FLD_RSTR) {
+					contest_rcvd[0] = '\0';
+					field_cursor_pos = 0;
+					field_fresh = 0;
+				} else if (active_field != FLD_BAND) {
+					char *fp = get_qso_field_ptr(&current_qso, active_field, NULL);
+					if (fp) {
+						fp[0] = '\0';
+						field_cursor_pos = 0;
+						field_fresh = 0;
+					}
+				}
+				continue;
+			}
+			if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+				/* Snabbt frekvens-/bandbyte direkt i Signal-fältet (t.ex. 3650 eller 14.215) */
+				if (active_field == FLD_CALL && is_freq_shortcut_string(current_qso.call)) {
+					char nf[32];
+					if (parse_and_normalize_freq(current_qso.call, nf, sizeof(nf)) > 0.0) {
+						copy_str(current_qso.freq, sizeof(current_qso.freq), nf);
+						resolve_band_from_freq(current_qso.freq, current_qso.band, sizeof(current_qso.band));
+						copy_str(station.last_freq, sizeof(station.last_freq), current_qso.freq);
+						copy_str(station.last_band, sizeof(station.last_band), current_qso.band);
+						maybe_qsy_from_form(&current_qso, &station, FLD_FREQ, -1, 1,
+								    status_msg, sizeof(status_msg));
+						snprintf(status_msg, sizeof(status_msg), "QSY -> %s MHz (%s)",
+							 current_qso.freq, current_qso.band);
+					}
+					current_qso.call[0] = '\0';
+					current_qso.dxcc[0] = '\0';
+					field_cursor_pos = 0;
+					field_fresh = 1;
+					continue;
+				}
+				if (active_field == FLD_FREQ || active_field == FLD_MODE) {
+					maybe_qsy_from_form(&current_qso, &station, active_field,
+							    editing_index, !field_fresh, status_msg, sizeof(status_msg));
+					if (current_qso.call[0] == '\0') {
+						active_field = FLD_CALL;
+						field_cursor_pos = 0;
+						field_fresh = 1;
+						continue;
+					}
+				}
+				if (current_qso.call[0] == '\0') {
+					copy_str(status_msg, sizeof(status_msg), "Ange anropssignal innan du loggar.");
+					active_field = FLD_CALL;
+					continue;
+				}
+				/* DUPE-bekräftelse */
+				if (c_is_dupe && editing_index < 0) {
+					char l1[128];
+					snprintf(l1, sizeof(l1), "%s är redan körd på %s (%s)!",
+						 current_qso.call, current_qso.band, current_qso.mode);
+					ConfirmChoice dc = run_delete_confirm_modal(
+						"DUPE-varning", l1,
+						"Logga dubblett ändå? [J]=Ja  [N/Esc]=Avbryt", 0);
+					if (dc != CONFIRM_YES) {
+						copy_str(status_msg, sizeof(status_msg), "DUPE avbruten.");
+						continue;
+					}
+				}
+				/* Tolka Sänt/Mott enligt regelfilens mallar och spara QSO */
+				contest_parse_sent(&contest.rule, current_qso.mode, contest_sent, &current_qso);
+				contest_parse_rcvd(&contest.rule, current_qso.mode, contest_rcvd, &current_qso,
+						   contest_effective_grid(&contest, &station));
+				copy_str(current_qso.contest_id, sizeof(current_qso.contest_id), contest.rule.id);
+
+				int prev_ed = editing_index;
+				try_save_current_qso(&current_qso, &time_frozen, &active_field,
+						     &field_cursor_pos, &editing_index,
+						     &station, &log_list, last_lookup_call,
+						     status_msg, sizeof(status_msg),
+						     current_qrb, current_quj);
+				if (prev_ed >= 0 && editing_index < 0 && edit_from_log) {
+					focus_mode = FOCUS_LOG;
+					edit_from_log = 0;
+				} else {
+					selected_log_pos = 0;
+					log_scroll_offset = 0;
+				}
+				contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+							  contest_sent, sizeof(contest_sent),
+							  contest_rcvd, sizeof(contest_rcvd),
+							  &contest_sent_cursor_after_nr);
+				active_field = FLD_CALL;
+				field_cursor_pos = 0;
+				field_fresh = 1;
+				continue;
+			}
+			if (active_field != FLD_BAND && input_res == OK && wch >= 32 && wch != 127) {
+				if (time_frozen == 0) {
+					get_utc_strings(current_qso.date, sizeof(current_qso.date),
+							current_qso.time_utc, sizeof(current_qso.time_utc),
+							NULL, 0);
+					time_frozen = 1;
+				}
+				char *target_buf = NULL;
+				size_t target_sz = 0;
+				if (active_field == FLD_RSTS) {
+					target_buf = contest_sent;
+					target_sz = sizeof(contest_sent);
+				} else if (active_field == FLD_RSTR) {
+					target_buf = contest_rcvd;
+					target_sz = sizeof(contest_rcvd);
+				} else {
+					target_buf = get_qso_field_ptr(&current_qso, active_field, &target_sz);
+				}
+				if (target_buf != NULL) {
+					if (field_fresh && active_field != FLD_RSTS && active_field != FLD_RSTR) {
+						target_buf[0] = '\0';
+						field_cursor_pos = 0;
+					}
+					field_fresh = 0;
+					if (active_field == FLD_CALL || active_field == FLD_MODE) {
+						wch = towupper(wch);
+					}
+					char u8[8];
+					size_t u8_len = utf8_encode_wchar((wchar_t)wch, u8, sizeof(u8));
+					if (contest.overwrite_mode) {
+						utf8_overwrite_char_at(target_buf, target_sz, &field_cursor_pos, u8, u8_len);
+					} else {
+						utf8_insert_char_at(target_buf, target_sz, &field_cursor_pos, u8, u8_len);
+					}
+					if (active_field == FLD_CALL) {
+						lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
+					} else if (active_field == FLD_FREQ) {
+						resolve_band_from_freq(current_qso.freq, current_qso.band, sizeof(current_qso.band));
+					} else if (active_field == FLD_RSTR && contest.rule.has_grid_rcvd) {
+						QSO tmp_q = current_qso;
+						contest_parse_rcvd(&contest.rule, current_qso.mode, contest_rcvd, &tmp_q,
+								   contest_effective_grid(&contest, &station));
+						if (tmp_q.gridsquare[0] != '\0') {
+							StationSettings tmp_st = station;
+							copy_str(tmp_st.gridsquare, sizeof(tmp_st.gridsquare),
+								 contest_effective_grid(&contest, &station));
+							compute_qrb_quj_str(&tmp_st, &tmp_q, current_qrb, sizeof(current_qrb),
+									    current_quj, sizeof(current_quj));
+						}
+					}
+				}
+				continue;
 			}
 			continue;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 12) {

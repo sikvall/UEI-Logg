@@ -38,7 +38,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static`.
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-manual`/`--disable-manual`, `--enable-hamlib`/`--disable-hamlib`, samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **155 enhets- och regressionstester** fördelade på 21 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation och `contest_meta`, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick samt locale-oberoende talparsning, atomära databastransaktioner och ADIF `SUBMODE`).
+  - **Automatiserad testsvit (`bin/testing`)**: **160 enhets- och regressionstester** fördelade på 22 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation och `contest_meta`, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick, locale-oberoende talparsning samt komplett Contest Mode-motor).
 
 ---
 
@@ -62,7 +62,8 @@ UEI-Logg/
 │   ├── tui.c / tui.h         # ncursesw-gränssnitt, 16 färgteman, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
 │   ├── logg.c / logg.h       # QSO-hantering i minne, validering, ADIF 3.1.8-import/export samt CSV-export
 │   ├── db.c / db.h           # SQLite3-databaslager (WAL-läge, CRUD, migrering från ADIF, databasbyte)
-│   ├── settings.c / settings.h # Inläsning/sparning av station.conf samt helskärmsmodalen Inställningar (F12)
+│   ├── settings.c / settings.h # Inläsning/sparning av station.conf, F12-inställningar, Cabrillo 3.0 & Contest-guide
+│   ├── contest.c / contest.h # ncurses-fri tävlingsmotor (.contest-parser, mallmotor, DUPE, Auto-fill, Check Partial & poäng)
 │   ├── rig_cat.c / rig_cat.h # Hamlib CAT/CI-V-klient via dlopen, bakgrundstråd, QSY, ATU-tuning & hexdump-ringbuffert
 │   ├── rig_settings.c / rig_settings.h # Helskärmsinställningssida för Radio/CAT (F12 -> Radiostyrning), modellväljare, portskanner & live-debug
 │   ├── dxcluster.c / dxcluster.h # Asynkron telnet-klient mot DXSpider/W3LPL, spot-parsning, frekvenssortering & spottning
@@ -76,7 +77,8 @@ UEI-Logg/
 │   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (155 tester i 21 avsnitt -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (160 tester i 22 avsnitt -> bin/testing)
+├── contests/                 # Standardregelfiler (.contest) för AM-testen, CQ WW, NAC, SAC, SSA Portabeltest & TEMPLATE
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
 │   ├── rpm/ueilogg.spec.in   # Mall för RPM-paket (make rpm)
@@ -115,7 +117,7 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 4. Kända buggar
 
-Inga kända kritiska eller öppna programbuggar i **v1.3.0** (samtliga **155/155** automatiserade tester i `bin/testing` passerar).
+Inga kända kritiska eller öppna programbuggar i **v1.3.0** (samtliga **160/160** automatiserade tester i `bin/testing` passerar).
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:

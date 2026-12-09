@@ -1,0 +1,27 @@
+# =========================================================
+# AM-testen (Sverige)
+# Band: 80 m (3600-3750 kHz) och 40 m (7050-7150 kHz)
+# Mode: AM
+# Poäng: 1 p fast station, 2 p /P-station (x2 om egen /P)
+# =========================================================
+
+ID=AM-TESTEN
+NAME=AM-testen
+BANDS=80m,40m
+MODES=AM
+DEFAULT_BAND=80m
+DEFAULT_MODE=AM
+
+# Nyckelord: RST, NR, GRID/LOC, QTH, NAME, CQZ, ITUZ, EXCH, LAN, KOMMUN, NOTE
+SENT=RST NAME QTH
+RCVD=RST NAME QTH
+MY_EXCH=
+
+# Dubblettregel: BAND_MODE | BAND | ONCE
+DUPE=BAND
+
+# Multiplikator: NONE | DXCC_BAND | GRID4 | EXCH_BAND | CQZ_BAND | DXCC_BAND+CQZ_BAND
+MULT=NONE
+
+# Poängmodell: NONE | QSO_ONLY | QSO_X_MULT | AM_TEST | CQWW | NAC_KM_GRID4 | SAC_SCAND | SMP_10KM_PWR
+SCORE=AM_TEST

@@ -4,6 +4,7 @@
  */
 
 #include "settings.h"
+#include "contest.h"
 #include "db.h"
 #include "dxcc.h"
 #include "logg.h"
@@ -1441,8 +1442,10 @@ int export_qsos_cabrillo(const char *filename, const QSOList *list,
 		const char *rst_s = (q->rst_sent[0] != '\0') ? q->rst_sent : def_rst;
 		const char *rst_r = (q->rst_rcvd[0] != '\0') ? q->rst_rcvd : def_rst;
 
-		char exch_s[32];
-		if (st && st->cq_zone[0] != '\0' && strstr(meta->contest, "CQ-WW") != NULL) {
+		char exch_s[64];
+		if (q->stx[0] != '\0') {
+			copy_str(exch_s, sizeof(exch_s), q->stx);
+		} else if (st && st->cq_zone[0] != '\0' && strstr(meta->contest, "CQ-WW") != NULL) {
 			copy_str(exch_s, sizeof(exch_s), st->cq_zone);
 		} else if (meta->grid_locator[0] != '\0' && strstr(meta->contest, "NAC") != NULL) {
 			copy_str(exch_s, sizeof(exch_s), meta->grid_locator);
@@ -1450,7 +1453,9 @@ int export_qsos_cabrillo(const char *filename, const QSOList *list,
 			snprintf(exch_s, sizeof(exch_s), "%03d", count + 1);
 		}
 
-		const char *exch_r = (q->gridsquare[0] != '\0') ? q->gridsquare :
+		const char *exch_r = (q->srx[0] != '\0') ? q->srx :
+				     (q->cqz[0] != '\0') ? q->cqz :
+				     (q->gridsquare[0] != '\0') ? q->gridsquare :
 				     (q->qth[0] != '\0') ? q->qth : "000";
 
 		fprintf(fp, "QSO: %5s %2s %10s %4s %-13s %3s %-14s %-13s %3s %s\r\n",
@@ -1585,10 +1590,11 @@ enum {
 	SET_FLD_EMAIL,
 	/* Vänster kolumn: Radio (CAT) (1 fält) */
 	SET_FLD_RIG_CAT,
-	/* Vänster kolumn: Databas & Backup (3 fält) */
+	/* Vänster kolumn: Databas, Backup & Tävling (4 fält) */
 	SET_FLD_DB_NAME,
 	SET_FLD_DB_PICK,
 	SET_FLD_DB_BACKUP,
+	SET_FLD_CONTEST_MODE,
 	/* Höger kolumn: QRZ.COM (7 fält) */
 	SET_FLD_QRZ_USER,
 	SET_FLD_QRZ_PASS,
@@ -1613,7 +1619,7 @@ enum {
 	SET_FLD_CLEAR_LOG
 };
 
-#define SET_LEFT_COL_COUNT 16 /* Fält 0..15 i vänster kolumn, 16..33 i höger kolumn */
+#define SET_LEFT_COL_COUNT 17 /* Fält 0..16 i vänster kolumn, 17..35 i höger kolumn */
 
 static UiBoxRect s_settings_hit[STATION_FIELD_COUNT];
 
@@ -1852,6 +1858,17 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 	case SET_FLD_DB_BACKUP:
 		draw_settings_action_row(y, colon_col, fcol, fw, "Backup DB", "Skapa backup (.1-.5)", is_act, 0, cur_y, cur_x);
 		break;
+	case SET_FLD_CONTEST_MODE: {
+		char cm_en[16] = "", cm_rule[128] = "", hint[64];
+		if (db_is_open() && db_get_meta("contest_enabled", cm_en, sizeof(cm_en)) == 1 && atoi(cm_en) == 1) {
+			db_get_meta("contest_rule", cm_rule, sizeof(cm_rule));
+			snprintf(hint, sizeof(hint), "Aktiv: %.22s", cm_rule[0] ? cm_rule : "Contest");
+		} else {
+			copy_str(hint, sizeof(hint), "Starta / växla Contest...");
+		}
+		draw_settings_action_row(y, colon_col, fcol, fw, "Tävling/Contest", hint, is_act, 0, cur_y, cur_x);
+		break;
+	}
 	case SET_FLD_IMPORT_ADIF:
 		draw_settings_action_row(y, colon_col, fcol, fw, "Importera ADIF", "Bläddra efter fil...", is_act, 0, cur_y, cur_x);
 		break;
@@ -1976,8 +1993,8 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		left_rows[lc++] = (ColRow){ -1, "Radio (CAT)" };
 		left_rows[lc++] = (ColRow){ SET_FLD_RIG_CAT, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
-		left_rows[lc++] = (ColRow){ -1, "Databas & Backup" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) left_rows[lc++] = (ColRow){ i, NULL };
+		left_rows[lc++] = (ColRow){ -1, "Databas & Tävling" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CONTEST_MODE; ++i) left_rows[lc++] = (ColRow){ i, NULL };
 
 		int l_scroll = 0;
 		if (active < SET_LEFT_COL_COUNT && lc > avail_rows) {
@@ -2069,8 +2086,8 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Radio (CAT)" };
 		rows[cnt++] = (FlatRow){ SET_FLD_RIG_CAT, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Databas & Backup" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, "Databas & Tävling" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CONTEST_MODE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "QRZ.COM" };
 		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Utseende & Gränssnitt" };
@@ -2759,6 +2776,293 @@ static void run_export_dialog(const StationSettings *edit, QSO *qso, const int *
 /**
  * @brief Öppnar en interaktiv dialog för Cabrillo 3.0-export, förifylld från station.conf + contest_meta.
  */
+/**
+ * @brief Öppnar en .contest-fil i extern terminal-editor ($EDITOR / nano / vi) och återställer TUI.
+ */
+static void contest_open_in_editor(const char *file_path)
+{
+	if (!file_path || file_path[0] == '\0') return;
+	const char *ed = getenv("EDITOR");
+	if (!ed || ed[0] == '\0') ed = getenv("VISUAL");
+	if (!ed || ed[0] == '\0') ed = "nano";
+
+	char cmd[PATH_MAX + 64];
+	snprintf(cmd, sizeof(cmd), "%s '%s'", ed, file_path);
+
+	def_prog_mode();
+	endwin();
+	int rc = system(cmd);
+	if (rc != 0 && strcmp(ed, "vi") != 0) {
+		snprintf(cmd, sizeof(cmd), "vi '%s'", file_path);
+		if (system(cmd) != 0) {
+			/* ignorera felkod från fallback-editor */
+		}
+	}
+	reset_prog_mode();
+	refresh();
+}
+
+/**
+ * @brief Föreslår ett databasnamn utifrån vald tävlingsprofil och aktuell månad (t.ex. nac_2026-12.sq3).
+ */
+static void suggest_contest_db_name(const char *rule_file, char *out, size_t out_sz)
+{
+	char base[64];
+	copy_str(base, sizeof(base), rule_file ? rule_file : "contest");
+	char *dot = strrchr(base, '.');
+	if (dot) *dot = '\0';
+
+	time_t now = time(NULL);
+	struct tm tm_u;
+	gmtime_r(&now, &tm_u);
+	snprintf(out, out_sz, "%s_%04d-%02d.sq3", base, tm_u.tm_year + 1900, tm_u.tm_mon + 1);
+}
+
+static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
+				    const char *orig_db_name, QSO *qso, int *editing_index,
+				    QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
+				    char *status_msg, size_t status_sz);
+
+/**
+ * @brief Interaktiv "Starta ny tävling / Contest Mode"-dialog i F12.
+ * @return 1 om Contest/DX-mode ändrades eller ny tävlingsdatabas startades, 0 vid Esc.
+ */
+static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
+				   char *orig_db_name, QSO *qso, int *editing_index,
+				   QSOList *log_list, int *selected_log_pos,
+				   int *log_scroll_offset,
+				   char *status_msg, size_t status_sz)
+{
+	char rule_files[32][128];
+	int rule_count = contest_list_rule_files(rule_files, 32);
+	if (rule_count == 0) {
+		copy_str(status_msg, status_sz, "Hittade inga .contest-filer i ~/.ueilogg/contests/.");
+		return 0;
+	}
+
+	ContestState cur_cs;
+	contest_state_load_from_db(&cur_cs, log_list);
+
+	int rule_idx = 0;
+	if (cur_cs.rule_file[0] != '\0') {
+		for (int i = 0; i < rule_count; ++i) {
+			if (strcasecmp(rule_files[i], cur_cs.rule_file) == 0) {
+				rule_idx = i;
+				break;
+			}
+		}
+	}
+
+	ContestRule sel_rule;
+	char load_err[128] = "";
+	char full_p[PATH_MAX + 160];
+	snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
+	contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
+
+	char db_name[128];
+	if (cur_cs.enabled) {
+		copy_str(db_name, sizeof(db_name), edit->db_name);
+	} else {
+		suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
+	}
+	char my_exch[64];
+	copy_str(my_exch, sizeof(my_exch), cur_cs.my_exch[0] ? cur_cs.my_exch : sel_rule.my_exch);
+	char my_call[32];
+	copy_str(my_call, sizeof(my_call), cur_cs.my_call);
+	char my_grid[16];
+	copy_str(my_grid, sizeof(my_grid), cur_cs.my_grid);
+	char my_qth[64];
+	copy_str(my_qth, sizeof(my_qth), cur_cs.my_qth);
+
+	enum {
+		CS_RULE = 0, CS_DB = 1, CS_EXCH = 2, CS_CALL = 3,
+		CS_GRID = 4, CS_QTH = 5, CS_START = 6, CS_DX = 7, CS_COUNT = 8
+	};
+	int active = 0;
+	int cursor_pos = 0;
+	char modal_note[128] = "";
+
+	while (1) {
+		erase();
+		int dw = (COLS >= 80) ? 74 : COLS - 4;
+		if (dw < 54) dw = COLS - 2;
+		int dh = 20;
+		if (dh > LINES - 2) dh = LINES - 2;
+		int ty = (LINES - dh) / 2;
+		int lx = (COLS - dw) / 2;
+
+		draw_box_with_title(ty, lx, dh, dw, "Tävling / Contest Mode", 1);
+
+		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		mvprintw(ty + 1, lx + 3, "Nuvarande läge: %s%s",
+			 cur_cs.enabled ? "CONTEST-MODE " : "DX-MODE (normal)",
+			 cur_cs.enabled ? cur_cs.rule.id : "");
+		attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+
+		int colon_x = lx + 21;
+		int fw = dw - 25;
+		if (fw < 16) fw = 16;
+		int cy = ty + 3, cx = colon_x + 2;
+
+		char rule_disp[96];
+		snprintf(rule_disp, sizeof(rule_disp), "< %s >", rule_files[rule_idx]);
+		draw_settings_action_row(ty + 3, colon_x, colon_x + 2, fw, "Tävlingsprofil",
+					 rule_disp, (active == CS_RULE), 0, &cy, &cx);
+
+		attron(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
+		if (load_err[0]) {
+			mvprintw(ty + 4, lx + 3, "Fel i regelfil: %.*s", dw - 22, load_err);
+		} else {
+			mvprintw(ty + 4, lx + 3, "%.*s  (Sänt: %s | Mott: %s)",
+				 dw - 32, sel_rule.name, sel_rule.sent_tpl, sel_rule.rcvd_tpl);
+		}
+		attroff(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
+
+		draw_field_aligned(ty + 6,  colon_x, "Databas (.sq3)",   db_name, fw, active == CS_DB,   cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 7,  colon_x, "Eget utbyte",      my_exch, fw, active == CS_EXCH, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 8,  colon_x, "Portabel signal",  my_call, fw, active == CS_CALL, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 9,  colon_x, "Portabel lokator", my_grid, fw, active == CS_GRID, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 10, colon_x, "Portabelt QTH",    my_qth,  fw, active == CS_QTH,  cursor_pos, &cy, &cx);
+
+		draw_settings_action_row(ty + 12, colon_x, colon_x + 2, fw, "Starta Contest",
+					 "Aktivera & öppna tävlingsdatabas", active == CS_START, 0, &cy, &cx);
+		draw_settings_action_row(ty + 13, colon_x, colon_x + 2, fw, "DX-mode",
+					 "Byt tillbaka till normal DX-vy", active == CS_DX, 0, &cy, &cx);
+
+		if (modal_note[0]) {
+			attron(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
+			mvprintw(ty + dh - 4, lx + 3, "%.*s", dw - 6, modal_note);
+			attroff(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
+		}
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(ty + dh - 2, lx + 3, "V/H: Byt profil  E: Redigera fil  N: Ny från mall  Esc: Avbryt");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		int is_text = (active >= CS_DB && active <= CS_QTH);
+		curs_set(is_text ? 1 : 0);
+		if (is_text) move(cy, cx);
+		refresh();
+
+		wint_t wch = 0;
+		int res = get_wch(&wch);
+		int ch = (res == ERR) ? ERR : ((res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
+		if (ch == ERR) continue;
+		if (ch == 27) {
+			return 0;
+		} else if (ch == KEY_UP || ch == KEY_BTAB) {
+			active = (active + CS_COUNT - 1) % CS_COUNT;
+			cursor_pos = 0;
+		} else if (ch == KEY_DOWN || ch == '\t') {
+			active = (active + 1) % CS_COUNT;
+			cursor_pos = 0;
+		} else if (active == CS_RULE && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
+			int step = (ch == KEY_LEFT) ? -1 : +1;
+			rule_idx = (rule_idx + step + rule_count) % rule_count;
+			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
+			contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
+			suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
+			copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
+		} else if (active == CS_RULE && (ch == 'e' || ch == 'E')) {
+			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
+			contest_open_in_editor(full_p);
+			if (contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err)) == 0) {
+				snprintf(modal_note, sizeof(modal_note), "Laddade om %s.", rule_files[rule_idx]);
+			}
+		} else if (active == CS_RULE && (ch == 'n' || ch == 'N')) {
+			char new_name[64];
+			snprintf(new_name, sizeof(new_name), "egen-tavling-%d.contest", rule_count + 1);
+			char src_tpl[PATH_MAX + 64], dst_new[PATH_MAX + 96];
+			snprintf(src_tpl, sizeof(src_tpl), "%s/TEMPLATE.contest", get_contests_dir_path());
+			snprintf(dst_new, sizeof(dst_new), "%s/%s", get_contests_dir_path(), new_name);
+			FILE *in = fopen(src_tpl, "r");
+			FILE *out = in ? fopen(dst_new, "w") : NULL;
+			if (in && out) {
+				char buf[512];
+				size_t n;
+				while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+				fclose(out);
+				fclose(in);
+				contest_open_in_editor(dst_new);
+				rule_count = contest_list_rule_files(rule_files, 32);
+				for (int i = 0; i < rule_count; ++i) {
+					if (strcasecmp(rule_files[i], new_name) == 0) {
+						rule_idx = i;
+						break;
+					}
+				}
+				snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
+				contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
+				suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
+				snprintf(modal_note, sizeof(modal_note), "Skapade & laddade %s.", new_name);
+			} else {
+				if (in) fclose(in);
+				if (out) fclose(out);
+			}
+		} else if ((active == CS_START || active == CS_RULE) &&
+			   (ch == '\n' || ch == '\r' || ch == KEY_ENTER)) {
+			if (active == CS_RULE) {
+				active = CS_START;
+				continue;
+			}
+			if (load_err[0] != '\0') {
+				snprintf(modal_note, sizeof(modal_note), "Åtgärda fel i regelfilen först.");
+				continue;
+			}
+			trim_str(db_name);
+			if (db_name[0] != '\0') {
+				normalize_db_name(db_name, edit->db_name, sizeof(edit->db_name));
+			}
+			save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
+			ContestState new_cs;
+			contest_state_init(&new_cs);
+			new_cs.enabled = 1;
+			copy_str(new_cs.rule_file, sizeof(new_cs.rule_file), rule_files[rule_idx]);
+			new_cs.rule = sel_rule;
+			copy_str(new_cs.my_exch, sizeof(new_cs.my_exch), my_exch);
+			to_upper_str(my_call);
+			to_upper_str(my_grid);
+			copy_str(new_cs.my_call, sizeof(new_cs.my_call), my_call);
+			copy_str(new_cs.my_grid, sizeof(new_cs.my_grid), my_grid);
+			copy_str(new_cs.my_qth, sizeof(new_cs.my_qth), my_qth);
+			contest_state_save_to_db(&new_cs);
+			snprintf(status_msg, status_sz, "Contest Mode aktiverat: %s (%s)",
+				 sel_rule.id, edit->db_name);
+			return 1;
+		} else if (active == CS_DX && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			cur_cs.enabled = 0;
+			contest_state_save_to_db(&cur_cs);
+			copy_str(status_msg, status_sz, "Växlade tillbaka till DX-mode.");
+			return 1;
+		} else if (is_text) {
+			char *buf = (active == CS_DB) ? db_name :
+				    (active == CS_EXCH) ? my_exch :
+				    (active == CS_CALL) ? my_call :
+				    (active == CS_GRID) ? my_grid : my_qth;
+			size_t bsz = (active == CS_DB) ? sizeof(db_name) :
+				     (active == CS_EXCH) ? sizeof(my_exch) :
+				     (active == CS_CALL) ? sizeof(my_call) :
+				     (active == CS_GRID) ? sizeof(my_grid) : sizeof(my_qth);
+			if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
+				utf8_backspace_at(buf, &cursor_pos);
+			} else if (ch == KEY_DC) {
+				buf[0] = '\0';
+				cursor_pos = 0;
+			} else if (ch == KEY_LEFT && cursor_pos > 0) {
+				cursor_pos--;
+			} else if (ch == KEY_RIGHT && cursor_pos < utf8_display_width(buf)) {
+				cursor_pos++;
+			} else if (res == OK && wch >= 32 && wch != 127) {
+				if (active == CS_CALL || active == CS_GRID) wch = towupper(wch);
+				char u8[8];
+				size_t u8l = utf8_encode_wchar((wchar_t)wch, u8, sizeof(u8));
+				utf8_insert_char_at(buf, bsz, &cursor_pos, u8, u8l);
+			}
+		}
+	}
+}
+
 static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_list,
 				      char *status_msg, size_t status_sz)
 {
@@ -3277,6 +3581,14 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					 get_path_basename(LOG_FILE));
 			} else {
 				copy_str(status_msg, status_sz, "Kunde inte skapa databasbackup.");
+			}
+			continue;
+		} else if (active == SET_FLD_CONTEST_MODE && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			if (run_contest_setup_modal(st, &edit, orig_db_name, qso, editing_index,
+						    log_list, selected_log_pos, log_scroll_offset,
+						    status_msg, status_sz)) {
+				edit = *st;
+				break;
 			}
 			continue;
 		} else if (active == SET_FLD_CUSTOM_THEME && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {

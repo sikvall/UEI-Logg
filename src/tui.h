@@ -7,6 +7,7 @@
 #define TUI_H
 
 #include "qsolog.h"
+#include "contest.h"
 #include <ncurses.h>
 #include <stddef.h>
 
@@ -395,6 +396,13 @@ typedef struct {
 	const char            *quj_str;
 	int                    selected_cluster_pos;
 	int                   *cluster_scroll_offset;
+	const ContestState    *contest;
+	const char            *contest_sent;
+	const char            *contest_rcvd;
+	int                    contest_is_dupe;
+	int                    contest_is_new_mult;
+	int                    contest_invalid_band;
+	int                    contest_invalid_mode;
 } MainScreenView;
 
 /**

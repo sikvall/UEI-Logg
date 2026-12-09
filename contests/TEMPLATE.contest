@@ -1,0 +1,38 @@
+# =========================================================
+# UEI-Logg Contest-regelfil (Mall / Fusklapp)
+# Kopiera denna fil till t.ex. min-tavling.contest i
+# ~/.ueilogg/contests/ och anpassa värdena nedan.
+#
+# Tillgängliga nyckelord i SENT och RCVD:
+#   RST    - Signalrapport (59 / 599, valfritt att skriva i Mott)
+#   NR     - Automatiskt löpnummer (001, 002, ...)
+#   GRID   - 4/6-teckens Maidenhead-lokator (även LOC) -> beräknar QRB/QUJ
+#   QTH    - Ort / QTH
+#   NAME   - Operatörsnamn
+#   CQZ    - CQ-zon (1-40)
+#   ITUZ   - ITU-zon (1-90)
+#   EXCH   - Fast eget utbyte (hämtas från MY_EXCH)
+#   LAN    - Eget län från station.conf
+#   KOMMUN - Egen kommun från station.conf
+#   NOTE   - Fritextnotering (comment)
+#   (Okända ord i SENT står kvar ordagrant som fast text.)
+#
+# DUPE:  BAND_MODE | BAND | ONCE
+# MULT:  NONE | DXCC_BAND | GRID4 | EXCH_BAND | CQZ_BAND | DXCC_BAND+CQZ_BAND
+# SCORE: NONE | QSO_ONLY | QSO_X_MULT | AM_TEST | CQWW | NAC_KM_GRID4 | SAC_SCAND | SMP_10KM_PWR
+# =========================================================
+
+ID=MY-CONTEST
+NAME=Min egen tävling
+BANDS=80m,40m,20m,15m,10m
+MODES=SSB,CW
+DEFAULT_BAND=40m
+DEFAULT_MODE=SSB
+
+SENT=NR RST
+RCVD=NR RST
+MY_EXCH=
+
+DUPE=BAND
+MULT=DXCC_BAND
+SCORE=QSO_X_MULT

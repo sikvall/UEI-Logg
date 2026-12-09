@@ -339,6 +339,37 @@ static const HelpTopic HELP_TOPICS[] = {
 			NULL
 		},
 		50
+	},
+	{
+		"[9] Contest",
+		"Contest Mode (Tävlingsläge) & Regelfiler (~/.ueilogg/contests/)",
+		{
+			"Starta eller växla Contest Mode via F12 -> Tävling/Contest:",
+			"  * Välj regelfil (.contest), föreslagen databas och ev. portabel override.",
+			"  * Tryck E på profilen för att redigera filen i $EDITOR, eller N för ny mall.",
+			"  * Växla tillbaka till DX-mode när som helst — all loggdata visas som vanligt.",
+			"",
+			"Färdiga regelfiler (~/.ueilogg/contests/*.contest):",
+			"  * am-testen, cq-ww-ssb, cq-ww-cw, nac, sac-ssb, sac-cw, ssa-portabel",
+			"  * TEMPLATE.contest fungerar som mall och fusklapp för egna tävlingar.",
+			"",
+			"Nyckelord i SENT / RCVD:",
+			"  * RST (59/599, valfritt i Mott), NR (automatiskt löpnummer), GRID/LOC (QRB),",
+			"    QTH, NAME, CQZ, ITUZ, EXCH (MY_EXCH), LAN, KOMMUN, NOTE.",
+			"",
+			"Snabbt tävlingsflöde (3 visuella fack: Signal, Sänt, Mott):",
+			"  * Space i Signal: Hoppar direkt till Mott (med Auto-fill från tidigare band).",
+			"  * Tab / Shift+Tab: Stegar fält; i Sänt placeras markören efter löpnumret (NR).",
+			"  * Backspace i tomt Mott: Hoppar direkt tillbaka till slutet av Signal.",
+			"  * Pil V/H: Redigerar inne i fältet. Överskrivning (OVR) är default (INS växlar).",
+			"  * Upp-pil (tom Signal): Öppnar senast loggade QSO för snabbkorrigering.",
+			"  * Frekvens i Signal (t.ex. 3650 eller 14.215) + Enter: Snabb QSY.",
+			"  * Ctrl+R: Växla RUN <-> S&P (S&P rensar Signal vid VFO-flytt >500 Hz).",
+			"  * Ogiltigt band/mode varnar med pling och blinkande röd varning.",
+			"  * DX-kluster i Contest Mode: DUPE tonas ned, nya multiplikatorer lyser grönt.",
+			NULL
+		},
+		25
 	}
 };
 
@@ -490,7 +521,7 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		if (footer_w < 10) footer_w = 10;
 		char footer_clip[128];
 		utf8_pad_or_clip(footer_clip, sizeof(footer_clip),
-				 "1-8 / Pilar V-H: Byt flik   U-N / PgUp-Dn: Rulla   Esc: Stäng",
+				 "1-9 / Pilar V-H: Byt flik   U-N / PgUp-Dn: Rulla   Esc: Stäng",
 				 footer_w, 0);
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
 		mvprintw(bot_line_y + 1, left_x + 3, "%s", footer_clip);
