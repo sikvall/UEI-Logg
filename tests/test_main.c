@@ -2131,9 +2131,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 24 */
-	record_result(STATION_FIELD_COUNT == 24,
-		      "STATION_FIELD_COUNT är 24 (inkl. Databas, CSV, Synka QRZ, Radiostyrning och Musstyrning)", NULL);
+	/* 1. STATION_FIELD_COUNT är 27 (2-kolumns grupperad F12 inkl. Backup DB, Byt DB och Färgprofil) */
+	record_result(STATION_FIELD_COUNT == 27,
+		      "STATION_FIELD_COUNT är 27 (2-kolumns grupperad F12 inkl. Databasbackup, Byt DB och Färgprofil)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -3759,6 +3759,68 @@ static void run_plan_regression_tests(void)
 			unlink(bp);
 		}
 		record_result(ok, "Config-checksumma detekterar extern ändring, stöder godkännande och rollback", NULL);
+	}
+
+	/* 7. Automatisk & manuell SQLite3-databasbackup (.1..5 via SQLite Online Backup API) */
+	{
+		char db_path[256];
+		snprintf(db_path, sizeof(db_path), "/tmp/test_db_bak_%ld.sq3", (long)getpid());
+		unlink(db_path);
+		for (int i = 1; i <= 6; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", db_path, i);
+			unlink(bp);
+		}
+
+		int ok = (db_open(db_path) == 0);
+		/* Lägg till 1 QSO per generation (1..6) och kör backup 6 gånger -> .1 har 6 QSO, .5 har 2 QSO, .6 saknas */
+		for (int g = 1; g <= 6; ++g) {
+			QSO q;
+			memset(&q, 0, sizeof(q));
+			snprintf(q.call, sizeof(q.call), "SM5BAK%d", g);
+			copy_str(q.date, sizeof(q.date), "2026-12-09");
+			copy_str(q.time_utc, sizeof(q.time_utc), "12:00");
+			copy_str(q.band, sizeof(q.band), "20m");
+			copy_str(q.mode, sizeof(q.mode), "SSB");
+			ok = ok && (db_insert_qso(&q) == 0);
+			ok = ok && (db_backup_rotate(db_path) == 0);
+		}
+		db_close();
+
+		/* Kontrollera att .1..5 finns, har 0600 och är giltiga SQLite-databaser med rätt antal QSO */
+		for (int b = 1; b <= 5; ++b) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", db_path, b);
+			struct stat st_b;
+			ok = ok && (stat(bp, &st_b) == 0 && (st_b.st_mode & 0777) == 0600);
+			if (db_open(bp) == 0) {
+				ok = ok && (db_count_qsos() == (7 - b));
+				db_close();
+			} else {
+				ok = 0;
+			}
+		}
+
+		char bak6[280];
+		snprintf(bak6, sizeof(bak6), "%s.6", db_path);
+		ok = ok && (access(bak6, F_OK) != 0);
+
+		unlink(db_path);
+		char wal_p[300], shm_p[300];
+		snprintf(wal_p, sizeof(wal_p), "%s-wal", db_path);
+		snprintf(shm_p, sizeof(shm_p), "%s-shm", db_path);
+		unlink(wal_p);
+		unlink(shm_p);
+		for (int i = 1; i <= 6; ++i) {
+			char bp[280];
+			snprintf(bp, sizeof(bp), "%s.%d", db_path, i);
+			unlink(bp);
+			snprintf(wal_p, sizeof(wal_p), "%s-wal", bp);
+			snprintf(shm_p, sizeof(shm_p), "%s-shm", bp);
+			unlink(wal_p);
+			unlink(shm_p);
+		}
+		record_result(ok, "SQLite3-backup roterar 5 giltiga kopior (.1-.5 med 0600) och raderar .6", NULL);
 	}
 }
 

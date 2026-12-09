@@ -9,8 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define DB_BACKUP_COUNT 5
 
 static sqlite3 *s_db = NULL;
+static char s_db_path[PATH_MAX] = "";
 
 static const char *SCHEMA_SQL =
 	"PRAGMA journal_mode = WAL;\n"
@@ -89,6 +94,7 @@ int db_open(const char *path)
 	/* Sanera och reparera eventuellt felaktigt kodade UTF-8- eller Latin-1-poster i databasen */
 	db_sanitize_all_utf8();
 
+	copy_str(s_db_path, sizeof(s_db_path), path);
 	return 0;
 }
 
@@ -101,6 +107,80 @@ void db_close(void)
 		sqlite3_close(s_db);
 		s_db = NULL;
 	}
+	s_db_path[0] = '\0';
+}
+
+/**
+ * @brief Skapar en WAL-säker backup av aktiv SQLite3-databas via SQLite Online Backup API
+ * och roterar upp till 5 versioner (.1 .. .5).
+ */
+int db_backup_rotate(const char *db_path)
+{
+	if (s_db == NULL) return -1;
+	const char *target = (db_path != NULL && db_path[0] != '\0') ? db_path : s_db_path;
+	if (target == NULL || target[0] == '\0') return -1;
+
+	char tmp_path[PATH_MAX];
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.bak.tmp.%ld", target, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) return -1;
+	unlink(tmp_path);
+
+	sqlite3 *dst_db = NULL;
+	if (sqlite3_open(tmp_path, &dst_db) != SQLITE_OK) {
+		if (dst_db != NULL) sqlite3_close(dst_db);
+		unlink(tmp_path);
+		return -1;
+	}
+
+	sqlite3_backup *bak = sqlite3_backup_init(dst_db, "main", s_db, "main");
+	if (bak == NULL) {
+		sqlite3_close(dst_db);
+		unlink(tmp_path);
+		return -1;
+	}
+
+	int step_rc = sqlite3_backup_step(bak, -1);
+	int fin_rc = sqlite3_backup_finish(bak);
+	int close_rc = sqlite3_close(dst_db);
+	if ((step_rc != SQLITE_DONE && step_rc != SQLITE_OK) ||
+	    fin_rc != SQLITE_OK || close_rc != SQLITE_OK) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(tmp_path, 0600);
+
+	/* Rotera befintliga backuper: .4 -> .5, .3 -> .4, .2 -> .3, .1 -> .2 */
+	char src_path[PATH_MAX];
+	char dst_path[PATH_MAX];
+	for (int i = DB_BACKUP_COUNT - 1; i >= 1; --i) {
+		int a = snprintf(src_path, sizeof(src_path), "%s.%d", target, i);
+		int b = snprintf(dst_path, sizeof(dst_path), "%s.%d", target, i + 1);
+		if (a < 0 || a >= (int)sizeof(src_path) ||
+		    b < 0 || b >= (int)sizeof(dst_path)) {
+			continue;
+		}
+		if (access(src_path, F_OK) == 0) {
+			(void)rename(src_path, dst_path);
+		}
+	}
+
+	/* Radera eventuell övertalig .6-fil om den skapats externt */
+	int n6 = snprintf(dst_path, sizeof(dst_path), "%s.%d", target, DB_BACKUP_COUNT + 1);
+	if (n6 > 0 && n6 < (int)sizeof(dst_path)) {
+		unlink(dst_path);
+	}
+
+	int n1 = snprintf(dst_path, sizeof(dst_path), "%s.1", target);
+	if (n1 < 0 || n1 >= (int)sizeof(dst_path)) {
+		unlink(tmp_path);
+		return -1;
+	}
+	if (rename(tmp_path, dst_path) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(dst_path, 0600);
+	return 0;
 }
 
 /**

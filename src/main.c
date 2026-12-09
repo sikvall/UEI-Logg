@@ -370,6 +370,11 @@ int main(int argc, char *argv[])
 		db_migrate_from_adif(get_default_adif_file_path(), &station);
 	}
 
+	/* Skapa automatisk backup (.1..5) av aktiv SQLite-databas vid uppstart */
+	if (db_count_qsos() > 0) {
+		(void)db_backup_rotate(g_log_filename);
+	}
+
 	/* Läs in loggboken från databasen */
 	QSOList log_list = {NULL, 0, 0};
 	if (db_load_all_qsos(&log_list) < 0) {

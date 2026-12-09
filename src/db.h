@@ -34,6 +34,14 @@ void db_close(void);
 int db_is_open(void);
 
 /**
+ * @brief Skapar en WAL-säker backup av aktiv SQLite3-databas via SQLite Online Backup API
+ * och roterar upp till 5 versioner (.1 .. .5, där den äldsta skrivs över vid rotation).
+ * @param db_path Sökväg till databasfilen (eller NULL för senast öppnade databas).
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_backup_rotate(const char *db_path);
+
+/**
  * @brief Hämtar intern sqlite3-anslutningspekare.
  * @return Pekare till sqlite3, eller NULL om inte öppen.
  */

@@ -1570,12 +1570,10 @@ void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *searc
 	int count = 0;
 
 	if (mode_type == 1) {
-		items[count++] = (FKeyItem){"F2",  "Spara",  KEY_F(2)};
-		items[count++] = (FKeyItem){"F4",  "Radio",  KEY_F(4)};
-		items[count++] = (FKeyItem){"F5",  "Import", KEY_F(5)};
-		items[count++] = (FKeyItem){"F6",  "Export", KEY_F(6)};
-		items[count++] = (FKeyItem){"F9",  "Hjälp",  KEY_F(9)};
-		items[count++] = (FKeyItem){"Esc", "Stäng",  27};
+		items[count++] = (FKeyItem){"Enter", "Välj/Ändra", '\n'};
+		items[count++] = (FKeyItem){"F9",    "Hjälp",      KEY_F(9)};
+		items[count++] = (FKeyItem){"F12",   "Spara",      KEY_F(12)};
+		items[count++] = (FKeyItem){"Esc",   "Stäng",      27};
 	} else {
 		if (focus_mode == FOCUS_CLUSTER) {
 			items[count++] = (FKeyItem){"Enter", "Välj",     '\n'};
