@@ -10,6 +10,10 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Utökade stationsdata**: Stöd för egen CQ-zon, ITU-zon, län, distrikt, kommun, klubb och e-post i inställningarna och i ADIF-export.
 - **Cabrillo 3.0-export**: Ny exportdialog i inställningarna som förifylls med dina stationsdata och sparar valda tävlingskategorier per databas.
 
+### Förbättringar & fixar
+- **Uppdaterad dokumentation**: Onlinehjälp (`F9`), användarmanual (`manual.pdf`), man-sidor och `README.md` helt uppdaterade för v1.3.0.
+- **Stabilare inställningssida**: Förhindrar onödig backup-rotation vid navigering mellan textfält i `F12` och lägger till rullningsindikatorer för låga terminaler.
+
 ## [1.2.2] - 2026-12-08
 
 ### Nyheter

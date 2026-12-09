@@ -41,7 +41,7 @@
 \thispagestyle{empty}
 
 \begin{abstract}
-\noindent\textbf{UEI-Logg} är ett textbaserat (TUI) loggboksprogram för amatörradio konstruerat för snabb och störningsfri loggning i realtid. Programmet körs i Linux-terminalen via \texttt{ncurses} och förenar klassisk ergonomi från Turbo Pascal och Midnight Commander med moderna funktioner: automatisk DXCC-identifiering i realtid, asynkrona signaluppslag samt direktloggning och tvåvägssynkronisering mot QRZ.com, beräkning av avstånd och bäring (QRB/QUJ), realtidsvisning av rymdväder, HF-konditioner och optimala band (DX/NVIS) från \texttt{hf.avitec.se}, flexibla färgteman, fullt ADIF 3-stöd samt ett fristående verktyg för att underhålla DXCC-databasen.
+\noindent\textbf{UEI-Logg} är ett textbaserat (TUI) loggboksprogram för amatörradio konstruerat för snabb och störningsfri loggning i realtid. Programmet körs i Linux-terminalen via \texttt{ncurses} och förenar klassisk ergonomi från Turbo Pascal och Midnight Commander med moderna funktioner: automatisk DXCC-identifiering i realtid, asynkrona signaluppslag samt direktloggning, tvåvägssynkronisering och säker radering mot QRZ.com, beräkning av avstånd och bäring (QRB/QUJ), realtidsvisning av rymdväder, HF-konditioner och optimala band (DX/NVIS) från \texttt{hf.avitec.se}, automatisk backup-rotation för både SQLite-databas och konfiguration, flexibla färgteman, fullt stöd för ADIF 3.1.8, CSV och Cabrillo 3.0 samt ett fristående verktyg för att underhålla DXCC-databasen.
 \end{abstract}
 
 \newpage
@@ -59,14 +59,15 @@ Programmets styrkor:
     \item \textbf{Snabb inmatning:} Fyrraders formulär optimerat för minsta möjliga antal tangenttryckningar med automatisk markörstyrning och flexibel tidsinmatning (både HH:MM och HHMM).
     \item \textbf{Smart fälthantering:} Skrivning i förifyllt fält rensar automatiskt gammal text; \texttt{Delete} tömmer hela fältet direkt.
     \item \textbf{Automatisk DXCC och QRB:} Identifierar direkt land, zon och räknar ut avstånd (km) och kompassbäring utifrån motstationens lokator.
-    \item \textbf{QRZ.com-integration:} Omedelbar uppslagning av DXCC-land direkt från prefixdatabasen, bakgrundsuppslag mot QRZ.com XML Data Service, direktloggning av QSO i realtid samt dubbelriktad synkronisering från QRZ.com Logbook API.
+    \item \textbf{QRZ.com-integration:} Omedelbar uppslagning av DXCC-land direkt från prefixdatabasen, bakgrundsuppslag mot QRZ.com XML Data Service, direktloggning av QSO i realtid, dubbelriktad synkronisering från QRZ.com Logbook API samt säker radering med bekräftelse (\texttt{F8}) även online när automatisk loggning är aktiv.
     \item \textbf{Rymdvädersbox:} Visar kontinuerligt sol- och magnetdata, HF-konditioner samt bästa band för DX och NVIS från \texttt{hf.avitec.se}. Kan döljas vid behov för att ge mer plats åt loggen.
     \item \textbf{Flexibel logghantering:} Sortera och flytta loggrader direkt med \texttt{w}/\texttt{s}, cykla radfärger med \texttt{c} och återgå automatiskt till logglistan efter sparad redigering.
     \item \textbf{Titelrad och statistikruta:} Visar \texttt{UEI-Logg}, versionsnummer samt centrerad stationsinfo; fullständig bygginformation (datum och kompilator) visas i inställningsrutan (F12). Statistikpanelen visar antal QSO, unika stationer, DXCC, lokatorer, bandland och QSO-takt (Rate).
     \item \textbf{Musstyrning (På/Av i \texttt{F12}, default På):} Klicka direkt på fält i inmatningsrutan, F-knappar i bottenraden, \texttt{● CAT} i översta statusraden eller på en spot i DX-klustret (enkelklick väljer direkt spot och QSY:ar radion). I logglistan markerar enkelklick en rad, dubbelklick öppnar raden för redigering och högerklick togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster, fildialog och hjälp.
-    \item \textbf{Radiostyrning (CAT/CI-V) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \texttt{F4}) med live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
+    \item \textbf{Radiostyrning (CAT/CI-V) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \emph{Radiostyrning}) med live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
     \item \textbf{Inbyggt DX-Kluster (DXSpider / W3LPL):} Vertikal sidopanel (12 teckens bredd) med asynkron telnet-koppling mot W3LPL. Visar mottagna spots i frekvensordning med lägsta frekvensen överst. Möjliggör snabb bläddring och direktval med \texttt{Enter} (överför signal och frekvens samt ställer markör i RST T), bandfiltrering samt spottning.
-    \item \textbf{ADIF 3-kompatibilitet:} Smidig import och export för LoTW, eQSL, ClubLog m.fl.
+    \item \textbf{ADIF 3.1.8, CSV och Cabrillo 3.0:} Smidig import/export för LoTW, eQSL, ClubLog och Excel/LibreOffice samt interaktiv tävlingsexport i Cabrillo 3.0-format (\texttt{.cbr}/\texttt{.log}).
+    \item \textbf{Automatisk backup \& integritetsskydd:} WAL-säker databasbackup vid varje start (\texttt{.1}--\texttt{.5}) samt 5-versionsbackup med checksumma och rollback för \texttt{station.conf}.
     \item \textbf{DXCC-hjälpverktyg:} Fristående terminalprogram (\texttt{dxcc}) för databasuppdatering och statistik.
 \end{itemize}
 
@@ -118,8 +119,11 @@ sudo apt install -y texlive-latex-base texlive-latex-extra \
 Projektet har GNU-kompatibel konfigurering (\texttt{./configure}) och levereras med en \texttt{Makefile} där färdiga binärer placeras i katalogen \texttt{bin/}:
 
 \begin{verbatim}
-# (Valfritt) Konfigurera installationsprefix, kompilator m.m.
+# (Valfritt) Konfigurera installationsprefix, kompilator eller delvis statisk länkning
 ./configure --prefix=/usr/local
+# Exempel på delvis statisk länkning (länkar ncurses/curl/sqlite3 statiskt,
+# men behåller glibc/libdl dynamiskt så Hamlib dlopen fungerar):
+./configure --enable-partial-static
 
 # Bygg samtliga mål (bin/ueilogg, bin/dxcc, bin/testing och manual)
 make
@@ -280,9 +284,7 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{F6} & Allmänt & \textbf{Växla noteringar i loggraderna (på/av)} \\
 \texttt{F7} & Inmatning & Ny beräkning av QRB och bäring (QUJ) för angiven lokator (föredras) eller QTH \\
 \texttt{F7} & Loggläge & Markera samtliga loggrader som hanterade (✓) \\
-\texttt{F7} & Inställningar & Öppna editorn för egen färgprofil \\
-\texttt{F8} & Loggläge & Radera vald / markerade rader efter bekräftelse \\
-\texttt{F8} & Inställningar & \textbf{Synka QRZ.COM}: Hämta och slå samman nya QSO från QRZ.COM \\
+\texttt{F8} & Loggläge & Radera vald / markerade rader efter bekräftelse (även på QRZ.COM vid Automatisk) \\
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
@@ -292,10 +294,10 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{Ctrl+T} & Inmatning & Skicka ATU Tune-kommando (\texttt{RIG\_OP\_TUNE}) till radion (med CAT) \\
 \texttt{Ctrl+Vänster/Höger} & Inmatning & Stega frekvens $-1$/$+1$\,kHz (uppdaterar radion med CAT) \\
 \texttt{Ctrl+Upp/Ned} & Inmatning & Stega frekvens $+5$/$-5$\,kHz (uppdaterar radion med CAT) \\
-\texttt{F9} & Allmänt & Inbyggd handbok (tillgänglig i huvudfönstret, Inställningar \texttt{F12} och Radio \texttt{F4}) \\
+\texttt{F9} & Allmänt & Inbyggd handbok (tillgänglig i huvudfönstret, Inställningar \texttt{F12} och Radio/CAT) \\
 \texttt{F10} / \texttt{Ctrl+Q} & Allmänt & Avsluta programmet \\
 \texttt{Esc} & Allmänt & Återställ aktiv sökning, återgå från loggläge till formuläret eller rensa formuläret \\
-\texttt{F12} & Allmänt & Öppna inställningsmenyn (\texttt{F3} i menyn väljer databas i \texttt{\textasciitilde/.ueilogg/}) \\
+\texttt{F12} & Allmänt & Öppna 2-kolumns inställningssida (station, databas/backup, CAT, QRZ, teman, ADIF/CSV/Cabrillo) \\
 \bottomrule
 \end{tabularx}
 \caption{Kortkommandon i UEI-Logg.}
@@ -317,57 +319,47 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \section{Inställningar (F12)}
 \label{sec:settings}
 
-Tryck på \texttt{F12} för att öppna inställningsdialogen. Här konfigureras stationen, aktiv databas, anslutningar och visningslägen. Alla inställningar sparas automatiskt till \texttt{\textasciitilde/.ueilogg/station.conf} med \texttt{Enter}, \texttt{F2} eller genom att avsluta med \texttt{F12}. För att avbryta utan att spara trycker du på \texttt{Esc}.
+Tryck på \texttt{F12} för att öppna inställningssidan. Sidan är organiserad i \textbf{två överskådliga kolumner} (med automatisk 1-kolumnsfallback i smala terminaler) och fem tydliga grupper, med fullt stöd för både tangentbord (\texttt{Pilar}, \texttt{Tab}, \texttt{Enter}, \texttt{Mellanslag}) och mus (klick i båda kolumnerna samt i rullgardinsmenyer). Alla ändringar sparas atomärt till \texttt{\textasciitilde/.ueilogg/station.conf} med \texttt{F12} (eller avbryts med \texttt{Esc}).
 
-\subsection{Konfigurationsfält}
-\begin{enumerate}
-    \item \textbf{Min signal:} Din anropssignal (används i ADIF-filer och vid QRB-beräkning).
-    \item \textbf{Mitt namn:} Operatörens namn.
-    \item \textbf{Mitt QTH:} Stationens ort.
-    \item \textbf{Min lokator:} Stationens Maidenhead-lokator (t.ex. \texttt{JO89we}), utgångspunkt för avstånd och bäring.
-    \item \textbf{Tidszon:} Tidszonsoffset (t.ex. \texttt{Europe/Stockholm} eller \texttt{UTC+1}).
-    \item \textbf{QRZ Användare:} Användarnamn för QRZ.com.
-    \item \textbf{QRZ Lösenord:} Lösenord för QRZ.com.
-    \item \textbf{QRZ API-nyckel:} Personlig API-nyckel för QRZ.com Logbook API (erhålls från kontoinställningarna på QRZ.com). För att skydda känsliga uppgifter maskeras nyckeln automatiskt som \texttt{**********} vid visning och visas i klartext först när fältet aktiveras för redigering.
-    \item \textbf{Auto QRZ.COM:} \texttt{< Av >} / \texttt{< Auto >} / \texttt{< Manuell >}. Vid \texttt{Auto} slås motstationens data (namn, QTH och lokator) upp i bakgrunden vid inmatning och paus; vid \texttt{Manuell} sker uppslag endast när operatören trycker \texttt{F5}; vid \texttt{Av} är QRZ-uppslag helt och hållet avslaget.
-    \item \textbf{Direktlogg QRZ.COM:} \texttt{< Av >} / \texttt{< Automatisk >} / \texttt{< Manuell >}.
-    \begin{itemize}
-        \item \emph{Automatisk:} Varje sparat QSO loggas omedelbart mot QRZ.com Logbook API i realtid när du trycker \texttt{Enter}.
-        \item \emph{Manuell:} Direktloggning utförs endast på begäran med snabbkommandot \texttt{Ctrl+L} i formuläret eller för markerade rader i loggen.
-        \item \emph{Av:} Ingen direktloggning sker mot QRZ.com.
-    \end{itemize}
-    Default är \emph{Manuell} om användarnamn och lösenord angetts i inställningarna. Statusraden visar resultat (\texttt{QRZ: OK} eller specifik felkod). Vid godkänd loggning markeras kontakten direkt som hanterad (\texttt{✓}).
-    \item \textbf{Färgschema (Drop-down lista):} Tryck på \texttt{Enter} eller \texttt{Mellanslag} för att fälla ut en interaktiv drop-down lista. Vid navigering med piltangenterna (\texttt{Upp}/\texttt{Ned}) förhandsgranskas schemat omedelbart i realtid. Bekräfta med \texttt{Enter} eller avbryt med \texttt{Esc}. Tryck \texttt{F7} eller \texttt{E} för att öppna den inbyggda färgprofilseditorn. Totalt 16 färgteman finns tillgängliga:
-    \begin{itemize}
-        \item \emph{UEI-tema (Standard, default):} Programmets signaturschema i marinblå bas, solgula accenter, skogsgröna ramar, bärnstensfokus och havsblå markering.
-        \item \emph{Turbo Pascal (MC Default):} Klassisk borlandblå/cyan/vit layout.
-        \item \emph{MC Darkfar:} Mörkblå/svart bakgrund med hög kontrast.
-        \item \emph{MC Gotar:} Svart/gul stil.
-        \item \emph{MC Sand:} Ljusgrå bakgrund med mörk text.
-        \item \emph{MC Matrix:} Retro fosforgrön terminalstil på svart botten.
-        \item \emph{Ljust tema:} Modern ljusgrå och blå design med orange accenter.
-        \item \emph{Monokrom gråskala:} Perfekt för enkla terminaler och seriekonsoler.
-        \item \emph{Ambra:} Varm orange/bärnstensfärgad CRT-retrokänsla på svart botten.
-        \item \emph{Arktisk Natt (Nord Frost):} Svalt och vilsamt tema inspirerat av Nord-paletten med polarnattsblå bas, frostcyan och norrskensgrönt; minimerar ögontrötthet vid sena pass.
-        \item \emph{Field Day (Vintage Radio):} Varm, analog transceiver-atmosfär inspirerad av Gruvbox, mörk antracitbotten, ockragul/bärnsten och läderbrunt.
-        \item \emph{Mörkerläge (Crimson Night):} Djupröd och svart mörkeranpassad skärm som bevarar det skotopiska mörkerseendet vid nattliga contester i nedsläckta schack.
-        \item \emph{Solarized Dark (Djuphav):} Ethan Schoonovers legendariska, vetenskapligt balanserade mörkblå marinpalett med djup cyan och krämgul text för optimal kontrast och läsbarhet.
-        \item \emph{Dracula (Neon Skymning):} Mycket populärt och modernt mörkt tema med skifferviolett bakgrund, neonlila, elcyan och korallrosa accenter.
-        \item \emph{Militärradio (Fältgrön):} Taktisk militär känsla i stil med bärbara fältradiostationer, djup olivdrab botten med khaki canvastypografi och mässingsdetaljer.
-        \item \emph{Egen profil (Anpassad):} Användarens egna skräddarsydda färgprofil som skapas och redigeras via den inbyggda färgprofilseditorn (\texttt{F7}).
-    \end{itemize}
-    \item \textbf{Auto RST 59/59:} \texttt{< På >} / \texttt{< Av >}. När den är påslagen förifylls signalrapporter (\texttt{59}/\texttt{599}); när den är avstängd (default) eller när RST-fälten lämnas tomma loggas och importeras de blanka.
-    \item \textbf{Filtrera logg:} \texttt{< På >} / \texttt{< Av >}. Visar endast kontakter från det aktiva bandet i loggradstabellen.
-    \item \textbf{Statistikruta:} \texttt{< På >} / \texttt{< Av >}. Slår på eller av statistikpanelen i överkant.
-    \item \textbf{Rymdväderruta:} \texttt{< På (hf.avitec.se) >} / \texttt{< Av >}. Slår på eller av rymdväderspanelen. När den är avstängd ges 4 extra rader till loggradstabellen.
-    \item \textbf{Databas (\textasciitilde/.ueilogg):} Anger vilken SQLite3-databas i \texttt{\textasciitilde/.ueilogg/} som används (default är \texttt{qsolog.sq3}). Skriv ett nytt namn och tryck \texttt{Enter}/\texttt{F2} för att skapa och byta till en ny databas, eller tryck \texttt{F3} för att välja bland befintliga \texttt{.sq3}-databaser.
-    \item \textbf{Importera ADIF (F5):} Öppnar filväljare för att läsa in externa ADIF-filer.
-    \item \textbf{Exportera ADIF (F6):} Öppnar dialog för att exportera loggen.
-    \item \textbf{Exportera som CSV:} Öppnar fildialog med standardändelsen \texttt{.csv} för att exportera loggen till kalkylblad (Microsoft Excel, Google Kalkylark/Docs, LibreOffice Calc). Första raden i filen innehåller fältnamnen i exakt samma ordning som de visas i loggraderna (\#, Datum, Tid, Signal, Frekvens, Band, Mode, RST, Namn, QTH, QRB, QUJ, Lokator, DXCC, Notering). Filen sparas med UTF-8 BOM vilket garanterar att svenska tecken (Å, Ä, Ö) tolkas direkt och korrekt i samtliga program.
-    \item \textbf{Synka till QRZ.COM:} Skickar samtliga ej hanterade kontakter i loggboken direkt till ditt QRZ.com-konto via Logbook API (ACTION=INSERT). Lyckade sändningar markeras omedelbart som hanterade (\texttt{✓}).
-    \item \textbf{Synka från QRZ.COM (F8):} Hämtar loggade kontakter direkt från ditt QRZ.com-konto via Logbook API (ACTION=FETCH). Hämtad data avkodas automatiskt från XML/HTML-entiteter, matchas mot den lokala databasen så att dubbletter undviks, och infogas sömlöst i kronologisk ordning. De importerade kontakterna markeras automatiskt som hanterade (\texttt{✓}).
-    \item \textbf{Töm hela loggboken:} Raderar samtliga sparade QSO efter dubbel bekräftelse.
-\end{enumerate}
+\subsection{Backup och checksumma för \texttt{station.conf}}
+Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare versioner (\texttt{station.conf.1}--\texttt{.5}, rättighet \texttt{0600}). Filen innehåller dessutom en 64-bitars checksumma: om \texttt{station.conf} redigerats eller skadats utanför programmet varnas användaren vid start och kan välja att godkänna ändringen (ny checksumma skrivs), avbryta eller rulla tillbaka (\texttt{R}) till föregående backup.
+
+\subsection{Konfigurationsgrupper}
+
+\textbf{Vänster kolumn -- Min Station:}
+\begin{itemize}
+    \item \textbf{Min signal, Mitt namn, Mitt QTH, Min lokator, Tidszon:} Grundläggande stationsuppgifter (lokator används för QRB/QUJ och tidszon t.ex.\ \texttt{Europe/Stockholm}).
+    \item \textbf{Utökade stationsdata:} \textbf{CQ-zon} (\texttt{MY\_CQ\_ZONE}), \textbf{ITU-zon} (\texttt{MY\_ITU\_ZONE}), \textbf{Län} (\texttt{MY\_STATE}), \textbf{Distrikt} (SM-distrikt \texttt{0}--\texttt{7}), \textbf{Kommun} (\texttt{MY\_CNTY}), \textbf{Klubb} och \textbf{E-post}. Exporteras automatiskt i ADIF/QRZ samt förifyller Cabrillo 3.0-exportdialogen.
+\end{itemize}
+
+\textbf{Vänster kolumn -- Databas \& Radiostyrning:}
+\begin{itemize}
+    \item \textbf{Databas (\textasciitilde/.ueilogg) \& Byt databas:} Ange nytt namn eller klicka/\texttt{Enter} på \emph{Byt databas} för att välja bland befintliga \texttt{.sq3}-databaser i en rullgardinsmeny.
+    \item \textbf{Backup DB:} Skapar omedelbart en WAL-säker SQLite-backup av aktiv databas (\texttt{.1}--\texttt{.5}).
+    \item \textbf{Radiostyrning (CAT):} Öppnar helskärmssidan för Hamlib/CAT-inställningar och live-debugruta.
+\end{itemize}
+
+\textbf{Höger kolumn -- QRZ.COM:}
+\begin{itemize}
+    \item \textbf{QRZ Användare, QRZ Lösenord \& QRZ API-nyckel:} Inloggningsuppgifter och Logbook API-nyckel (maskeras automatiskt som \texttt{**********} tills fältet aktiveras).
+    \item \textbf{Auto QRZ.COM:} \texttt{< Av >} / \texttt{< Auto >} / \texttt{< Manuell >}. Vid \texttt{Auto} slås motstationens data upp i bakgrunden; vid \texttt{Manuell} sker uppslag endast med \texttt{F5}.
+    \item \textbf{Direktlogg QRZ.COM:} \texttt{< Av >} / \texttt{< Automatisk >} / \texttt{< Manuell >}. Vid \emph{Automatisk} loggas varje QSO direkt vid \texttt{Enter} (och \texttt{F8}-radering erbjuder då även radering på QRZ.COM); vid \emph{Manuell} används \texttt{Ctrl+L}. Lyckade sändningar markeras som hanterade (\texttt{✓}).
+\end{itemize}
+
+\textbf{Höger kolumn -- Gränssnitt \& Utseende:}
+\begin{itemize}
+    \item \textbf{Färgschema (Drop-down) \& Egen färgprofil:} 16 inbyggda färgteman (bl.a.\ \emph{UEI-tema} default, \emph{Turbo Pascal}, \emph{MC Darkfar}, \emph{MC Matrix}, \emph{Ambra}, \emph{Arktisk Natt}, \emph{Field Day}, \emph{Mörkerläge}, \emph{Solarized Dark}, \emph{Dracula}, \emph{Militärradio} m.fl.) med realtidsförhandsgranskning samt knappen \emph{Egen färgprofil} som öppnar den inbyggda färgprofilseditorn.
+    \item \textbf{Auto RST 59/59, Filtrera logg, Statistikruta, Rymdväderruta \& Musstyrning:} Enkla på/av-reglage för inmatning, bandfiltrering, paneler och musstöd.
+\end{itemize}
+
+\textbf{Höger kolumn -- Import, Export \& Logg:}
+\begin{itemize}
+    \item \textbf{Imp. ADIF / Exp. ADIF:} Importera ADIF-filer eller exportera alla, markerade eller endast nya (oexporterade) QSO.
+    \item \textbf{Exp. CSV:} Exporterar kalkylblads-CSV med UTF-8 BOM så att svenska tecken (Å, Ä, Ö) tolkas direkt i Excel, Google Kalkylark och LibreOffice Calc.
+    \item \textbf{Exp. Cabrillo:} Öppnar exportdialogen för \textbf{Cabrillo 3.0} (\texttt{.cbr}/\texttt{.log}), förifylld med stationsdata och sparade tävlingskategorier.
+    \item \textbf{Synk $\rightarrow$ QRZ / Synk $\leftarrow$ QRZ:} Tvåvägssynkronisering mot QRZ.com Logbook API.
+    \item \textbf{Töm loggbok:} Raderar samtliga QSO i aktiv databas efter dubbel bekräftelse.
+\end{itemize}
 
 \subsection{Bygginformation i inställningsrutan}
 \label{sec:build_info}
@@ -392,12 +384,13 @@ UEI-Logg erbjuder en komplett och sömlös integration mot QRZ.com på tre nivå
 \begin{itemize}
     \item \textbf{Signaluppslag (XML Data Service):} När du matar in en motstations anropssignal slås data upp i bakgrunden utan att blockera gränssnittet. Namn, QTH och Maidenhead-lokator fylls i automatiskt, och avstånd samt bäring (QRB/QUJ) beräknas direkt.
     \item \textbf{Direktloggning i realtid (ACTION=INSERT):} Varje genomfört QSO kan skickas direkt till din online-loggbok på QRZ.com via dess HTTPS API. I läget \emph{Automatisk} sker detta omedelbart när du trycker \texttt{Enter} för att logga; i läget \emph{Manuell} trycker du \texttt{Ctrl+L}. Statusraden ger direkt återkoppling på anropet.
-    \item \textbf{Tvåvägssynkronisering (ACTION=FETCH):} Med tangenten \texttt{F8} i inställningsmenyn hämtas hela din online-loggbok. Programmet avkodar det HTML-entitetskodade ADIF-svaret från QRZ.com, filtrerar bort QSO:n som redan finns lokalt, och sparar alla nya kontakter direkt till den aktiva SQLite3-databasen i \texttt{\textasciitilde/.ueilogg/}.
+    \item \textbf{Tvåvägssynkronisering (ACTION=FETCH):} Via \emph{Synk $\leftarrow$ QRZ} i inställningsmenyn (\texttt{F12}) hämtas hela din online-loggbok. Programmet avkodar det HTML-entitetskodade ADIF-svaret från QRZ.com, filtrerar bort QSO:n som redan finns lokalt, och sparar alla nya kontakter (inkl.\ \texttt{qrz\_logid}) direkt till den aktiva SQLite3-databasen i \texttt{\textasciitilde/.ueilogg/}.
+    \item \textbf{Säker radering även online (ACTION=DELETE):} När ett eller flera QSO raderas med \texttt{F8} i loggläget krävs alltid uttrycklig bekräftelse. Om automatisk direktloggning är påslagen erbjuds även motsvarande radering direkt på QRZ.com via lagrat \texttt{LOGID}.
 \end{itemize}
 
-\subsection{Egen Färgprofilseditor (F7 i inställningar)}
+\subsection{Egen Färgprofilseditor}
 \label{sec:theme_editor}
-UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv kan skapa och spara ett helt personligt färgschema. Editorn öppnas direkt från inställningsmenyn med tangenten \texttt{F7} (eller \texttt{E} när markören står på fältet \emph{Färgschema}):
+UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv kan skapa och spara ett helt personligt färgschema. Editorn öppnas via valet \emph{Egen färgprofil} i inställningsmenyn (\texttt{F12}):
 \begin{itemize}
     \item \textbf{14 anpassningsbara element:} Justera färger för huvudbakgrund, normal text, ramar, aktiv fokusram, titlar, fältetiketter, aktivt inmatningsfält (text och bakgrund), markerad loggrad (text och bakgrund), titelrad samt status- och varningsindikatorer.
     \item \textbf{Realtidsförhandsgranskning (Live Preview):} Till höger om inställningslistan visas en interaktiv miniatyr av loggfönstret som omedelbart uppdateras vid varje ändring så att du ser exakt hur färgkombinationerna fungerar i praktiken.
@@ -406,22 +399,23 @@ UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv
     \item \textbf{Spara och aktivera:} Bekräfta med \texttt{Enter} eller \texttt{F2}. Profilen sparas i filen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak station.conf} under parametern \texttt{CUSTOM\_THEME} och aktiveras omedelbart i programmet.
 \end{itemize}
 
-\section{Lokal Databas (SQLite3), ADIF och CSV Export}
+\section{Lokal Databas (SQLite3), ADIF, CSV och Cabrillo 3.0}
 \label{sec:adif}
 
-UEI-Logg använder en lokal relationsdatabas med \textbf{SQLite3} (standardfil \texttt{\textasciitilde/.ueilogg/qsolog.sq3}) för all persistent lagring, samtidigt som programmet behåller fullt stöd för standarden \textbf{ADIF 3} (Amateur Data Interchange Format) samt \textbf{CSV} vid utbyte av loggdata.
+UEI-Logg använder en lokal relationsdatabas med \textbf{SQLite3} (standardfil \texttt{\textasciitilde/.ueilogg/qsolog.sq3}) för all persistent lagring, samtidigt som programmet behåller fullt stöd för \textbf{ADIF 3.1.8}, \textbf{CSV} och \textbf{Cabrillo 3.0} vid utbyte och inlämning av loggdata.
 
-\subsection{Lokal databas i \textasciitilde/.ueilogg/ (default: qsolog.sq3)}
-All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilogg/}, med \texttt{qsolog.sq3} som standarddatabas. Via fältet \textbf{Databas} i inställningarna (\texttt{F12}) kan du när som helst skapa och byta till en ny databas eller välja bland befintliga \texttt{.sq3}-filer med \texttt{F3}. Detta ger:
+\subsection{Lokal databas i \textasciitilde/.ueilogg/ och automatisk backup}
+All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilogg/}, med \texttt{qsolog.sq3} som standarddatabas. Via fältet \textbf{Databas} / \textbf{Byt databas} i inställningarna (\texttt{F12}) kan du när som helst skapa och byta till en ny databas eller välja bland befintliga \texttt{.sq3}-filer. Detta ger:
 \begin{itemize}
     \item \textbf{ACID-säkerhet:} Transaktioner och Write-Ahead Logging (WAL) förhindrar korruption vid plötsliga strömavbrott eller krascher.
+    \item \textbf{Automatisk backup-rotation (\texttt{.1}--\texttt{.5}):} Vid varje start (när databasen innehåller minst ett QSO) tas automatiskt en WAL-säker kopia via SQLite Online Backup API med 5 sparade versioner (\texttt{.1}--\texttt{.5}, rättighet \texttt{0600}; äldre \texttt{.6} raderas). En manuell backup kan även utlösas när som helst via \emph{Backup DB} i \texttt{F12}.
     \item \textbf{Prestanda i realtid:} Tangenttryckningar (F5/F7 för att ändra hanteringsstatus eller F8 för radering) uppdaterar databasen omedelbart via SQL utan att skriva om tiotusentals rader på disk.
     \item \textbf{Kompakt visning med F6:} Med tangenten \texttt{F6} kan visningen av noteringar i loggraderna snabbt växlas på eller av. När noteringar är avstängda komprimeras tabellen så att varje QSO tar exakt en rad, vilket maximerar antalet synliga kontakter.
     \item \textbf{Sömlös migrering:} Om standarddatabasen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} saknas men \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} finns, migreras alla kontakter automatiskt vid första start.
 \end{itemize}
 
 \subsection{Export av loggboken (ADIF och CSV)}
-Export startas med \texttt{F6} i inställningsmenyn (ADIF) eller via valet \textbf{Exportera som CSV}. Du kan välja mellan tre exportlägen:
+Export startas via \textbf{Exp. ADIF} respektive \textbf{Exp. CSV} i inställningsmenyn (\texttt{F12}). Du kan välja mellan tre exportlägen:
 \begin{itemize}
     \item \textbf{Endast nya (oexporterade) QSO:} Exporterar de kontakter som ännu inte exporterats tidigare. Efter ADIF-export sätts posternas status till hanterade (✓).
     \item \textbf{Endast markerade QSO:} Exporterar de poster du manuellt markerat i loggtabellen med \texttt{Insert}-tangenten.
@@ -429,8 +423,16 @@ Export startas med \texttt{F6} i inställningsmenyn (ADIF) eller via valet \text
 \end{itemize}
 Den inbyggda filväljaren föreslår automatiskt ett standardfilnamn baserat på signal och datum, till exempel \texttt{SM0XYZ\_20261114\_120000.adi} eller \texttt{.csv}, och låter dig bläddra fritt bland kataloger.
 
+\subsection{Export i Cabrillo 3.0-format (\texttt{.cbr} / \texttt{.log})}
+Via \textbf{Exp. Cabrillo} i inställningsmenyn (\texttt{F12}) öppnas en interaktiv 2-kolumnsdialog för tävlingsexport enligt \textbf{Cabrillo 3.0} (\texttt{START-OF-LOG: 3.0}):
+\begin{itemize}
+    \item \textbf{Förifyllda stationsdata:} Signal, namn, e-post, klubb, lokator och adress hämtas automatiskt från \texttt{station.conf} och kan justeras inför inlämning.
+    \item \textbf{Kategorier sparade per databas:} Tävlingsnamn (\texttt{CONTEST}), \texttt{CATEGORY-OPERATOR}, \texttt{BAND}, \texttt{POWER}, \texttt{MODE}, \texttt{ASSISTED}, \texttt{STATION}, \texttt{TRANSMITTER}, \texttt{CLAIMED-SCORE} och \texttt{SOAPBOX} sparas i den aktiva databasens \texttt{contest\_meta}-tabell så att de kommer ihåg mellan exporttillfällen.
+    \item \textbf{Korrekt frekvens- och modemappning:} HF-frekvenser skrivs i hela kHz, VHF/UHF/SHF med standardiserade Cabrillo-bandkoder (\texttt{50}, \texttt{144}, \texttt{432}, \texttt{1.2G} m.fl.) och trafiksätt mappas till \texttt{CW}, \texttt{PH}, \texttt{FM}, \texttt{RY} eller \texttt{DG}. Fildialogen föreslår \texttt{<SIGNAL>\_<CONTEST>.cbr}.
+\end{itemize}
+
 \subsection{Import av ADIF}
-Via \texttt{F5} i inställningsmenyn kan du läsa in externa ADIF-filer från WSJT-X, N1MM, Log4OM, MacLoggerDX eller andra loggprogram. Fält som signal, frekvens, band, mode, datum, tid, rapporter, namn, QTH och lokator importeras, kontrolleras mot dubbletter och sparas direkt i den aktiva SQLite3-databasen.
+Via \textbf{Imp. ADIF} i inställningsmenyn (\texttt{F12}) kan du läsa in externa ADIF-filer från WSJT-X, N1MM, Log4OM, MacLoggerDX eller andra loggprogram. Fält som signal, frekvens, band, mode, datum, tid, rapporter, namn, QTH och lokator importeras, kontrolleras mot dubbletter och sparas direkt i den aktiva SQLite3-databasen.
 
 
 \subsection{Beräkning och Lagring av QRB och QUJ}
@@ -441,7 +443,7 @@ Resultatet sparas permanent i aktiv SQLite3-databas under fältet \texttt{distan
 \section{Radiostyrning (CAT) via Hamlib}
 \label{sec:cat}
 
-UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hanterar över 400 radiomodeller (Icom, Yaesu, Kenwood, Elecraft, FlexRadio m.fl.) samt nätverksdaemons som \texttt{rigctld} och \texttt{flrig}. För att programmet alltid ska starta smidigt även på datorer utan installerad Hamlib laddas \texttt{libhamlib.so.4} dynamiskt vid körning via \texttt{dlopen()}. Om biblioteket saknas visas posten \emph{Radiostyrning (F4)} i \texttt{F12} som utgråad med förklaringen \emph{Hamlib saknas}.
+UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hanterar över 400 radiomodeller (Icom, Yaesu, Kenwood, Elecraft, FlexRadio m.fl.) samt nätverksdaemons som \texttt{rigctld} och \texttt{flrig}. För att programmet alltid ska starta smidigt även på datorer utan installerad Hamlib laddas \texttt{libhamlib.so.4} dynamiskt vid körning via \texttt{dlopen()}. Om biblioteket saknas visas posten \emph{Radiostyrning} i \texttt{F12} som utgråad med förklaringen \emph{Hamlib saknas}.
 
 \subsection{Synkronisering mellan Radio, Logg och DX-Kluster}
 \begin{itemize}
@@ -452,8 +454,8 @@ UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hant
 	\item \textbf{Statusindikator \& robust USB-hotplug:} Översta statusraden visar alltid \texttt{● CAT} (grön plupp = ansluten, grå plupp = ej ansluten; klick öppnar Radioinställningarna). Vid urdragen USB-kabel släpps enheten direkt (pluppen blir grå) och återanslutning sker automatiskt varje sekund med \texttt{/dev/serial/by-id/}-fallback även om Linux byter \texttt{/dev/ttyUSB0} $\rightarrow$ \texttt{/dev/ttyUSB1}.
 \end{itemize}
 
-\subsection{Inställningssida (F12 $\rightarrow$ F4) och Live-debugruta}
-Radiostyrningen har en egen helskärmssida under \texttt{F12} $\rightarrow$ \texttt{F4} (eller klick på \texttt{● CAT}) där ändringar appliceras och sparas omedelbart. Sidan erbjuder sökbar modellväljare (\texttt{F3}), automatisk enhets-/portskanner (\texttt{F3} på \emph{Enhet/Adress}) för \texttt{/dev/serial/by-id/*}, \texttt{/dev/ttyUSB*} och \texttt{/dev/ttyACM*}, serieportsparametrar (baudrate, databitar/paritet/stoppbitar, handskakning, DTR/RTS med säkert förval \emph{Av}, CI-V-adress som alltid tolkas hexadecimalt såsom \texttt{94}, \texttt{94h} eller \texttt{0x94}) samt en flimmerfri \textbf{live-debugruta}:
+\subsection{Inställningssida (\texttt{F12} $\rightarrow$ Radiostyrning) och Live-debugruta}
+Radiostyrningen har en egen helskärmssida under \texttt{F12} $\rightarrow$ \emph{Radiostyrning} (eller klick på \texttt{● CAT}) där ändringar appliceras och sparas omedelbart. Sidan erbjuder sökbar modellväljare (\texttt{F3}), automatisk enhets-/portskanner (\texttt{F3} på \emph{Enhet/Adress}) för \texttt{/dev/serial/by-id/*}, \texttt{/dev/ttyUSB*} och \texttt{/dev/ttyACM*}, serieportsparametrar (baudrate, databitar/paritet/stoppbitar, handskakning, DTR/RTS med säkert förval \emph{Av}, CI-V-adress som alltid tolkas hexadecimalt såsom \texttt{94}, \texttt{94h} eller \texttt{0x94}) samt en flimmerfri \textbf{live-debugruta}:
 \begin{itemize}
 	\item \texttt{>} visar paket/kommandon skickade till radion i breddanpassat \textbf{hexdump-format} med hexkoder till vänster och vertikaljusterad \texttt{|ASCII|}-kolumn till höger.
 	\item \texttt{<} visar svar mottagna från radion i samma hexdump-format.
@@ -478,7 +480,7 @@ UEI-Logg har inbyggt musstöd i terminalen via \texttt{ncursesw} (kan slås av/p
 	\item \textbf{QSO-inmatning \& statusrad:} Klick på ett fält aktiverar fältet (klick på \emph{Band} öppnar bandväljaren direkt; klick på \texttt{[TID FRYST]}/\texttt{[LIVE UTC]} startar klockan live). Klick på \texttt{● CAT} öppnar Radioinställningarna. Klick på valfri F-knapp längst ned utlöser funktionstangenten.
 	\item \textbf{DX-Kluster:} Enkelklick på en spot överför signal/frekvens och skickar QSY till radion; klick på klusterrutans titelrad togglar bandfiltret (\texttt{Ctrl+B}); mushjul skrollar.
 	\item \textbf{Tidigare QSO:} Enkelklick markerar rad, dubbelklick laddar upp raden i formuläret för redigering, \textbf{högerklick} togglar mellan Ny (\ding{55}) och Hanterad ($\checkmark$), och mushjul bläddrar loggen.
-	\item \textbf{Modaler \& dialoger:} Fullt musstöd (klick och mushjul) i bandväljaren, inställningar (\texttt{F12}), Radioinställningar (\texttt{F4}) inkl. modellväljare/enhetsskanner, hjälpdialogen (\texttt{F9}, klickbara flikar) samt fildialogen. Håll ned \texttt{Shift} för vanlig terminal-kopiering.
+	\item \textbf{Modaler \& dialoger:} Fullt musstöd (klick och mushjul) i bandväljaren, 2-kolumns inställningar (\texttt{F12}) inkl.\ rullgardinsmenyer, Cabrillo-exportdialogen, Radioinställningar inkl.\ modellväljare/enhetsskanner, hjälpdialogen (\texttt{F9}, klickbara flikar) samt fildialogen. Håll ned \texttt{Shift} för vanlig terminal-kopiering.
 \end{itemize}
 
 \section{Hjälpprogrammet dxcc}
@@ -534,7 +536,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{testing}, som kör 140 omfattande verifieringstester i 20 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 155 omfattande verifieringstester i 21 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -555,13 +557,14 @@ Projektet inkluderar en separat testbinär, \texttt{testing}, som kör 140 omfat
     \item \textbf{DX-Kluster (DXSpider / W3LPL):} Automatiserade tester för telnet- och spotparsning (inkl. portabel, skimmer och sh/dx-rader), frekvenssortering (lägsta frekvens upptill), bandfiltrering, uppdatering av befintliga spots, formatering av login-kommandon med lokator/DXCC, nedtoning av loggade anrop, 3-minuters highlight för nya signaler och överföring med direktfokus på RST T.
     \item \textbf{Radiostyrning (CAT / Hamlib):} Enhets- och integrationstester för förvalsvärden, strikt \texttt{MMMM.KKK}-avrundning, \texttt{station.conf}-persistens för alla 20 \texttt{RIG\_*}-nycklar, tvåvägs mode-mappning (inkl. 9\,MHz-gräns, 60\,m=\texttt{USB}, \texttt{R-SSB}, \texttt{AM}/\texttt{FM} och \texttt{FT8}), tolkning av klusterkommentarer, debug-ringbuffert (\texttt{>}/\texttt{<}) samt live-integrationstest mot Hamlibs \texttt{RIG\_MODEL\_DUMMY}.
     \item \textbf{Musstyrning \& klickytor (Hitboxes):} Verifiering av \texttt{MOUSE\_ENABLED}-persistens (default \emph{På}) samt träfftestning (\texttt{tui\_hit\_test\_main}) för CAT-indikator, klocka, inmatningsfält, 2-raders klusterspots samt 1- och 2-raders loggrader med noteringar.
+    \item \textbf{Regression, backup, utökade stationsdata \& Cabrillo 3.0:} Locale-oberoende decimaltolkning, atomär \texttt{station.conf} med 5-versionsbackup och checksumma/rollback, WAL-säker SQLite-backup (\texttt{.1}--\texttt{.5}), utökade stationsfält i ADIF, QRZ-radering via \texttt{LOGID} samt \texttt{contest\_meta} och Cabrillo 3.0-export.
 \end{itemize}
 
 Testsviten körs från kommandoraden med:
 \begin{verbatim}
-$ make test
+$ make check
 # eller direkt via:
-$ ./testing
+$ ./bin/testing
 \end{verbatim}
 Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären returnerar statuskod 0 vid felfri körning.
 
@@ -579,24 +582,23 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\midrule
 		\texttt{src/version.h} & Central definition av programnamn, versionsnummer och byggdatum. \\
 		\texttt{src/main.c} & Huvudloop, händelselyssnare och tangentbordsstyrning. \\
-		\texttt{src/db.c} / \texttt{db.h} & SQLite3-databaslager för databaserna i \texttt{\textasciitilde/.ueilogg/} (schema, CRUD, WAL). \\
-		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, färgteman och rutfördelning. \\
-		\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (\texttt{F7} i inställningar). \\
-		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning och ADIF import/export. \\
-		\texttt{src/settings.c} & Inställningsmodal (F12), databasbyte och konfiguration. \\
+		\texttt{src/db.c} / \texttt{db.h} & SQLite3-databaslager i \texttt{\textasciitilde/.ueilogg/} (schema, \texttt{contest\_meta}, WAL, backup-rotation). \\
+		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, 16 färgteman, rutfördelning och mus-hitboxes. \\
+		\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (öppnas från \texttt{F12}). \\
+		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning, ADIF 3.1.8 import/export och CSV-export. \\
+		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}), \texttt{station.conf} (backup/checksumma) samt Cabrillo 3.0-export och dialog. \\
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
 		\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
-		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ \texttt{F4}) med live-debugruta. \\
+		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ Radiostyrning) med live-debugruta. \\
 		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning och regler för DXCC-länder. \\
 		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
-		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg och synk). \\
-		\texttt{src/callbook.c} & Hjälpmodul för bakgrundsuppslag. \\
-		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV. \\
-		\texttt{src/help.c} & Hjälpdialoger (F1 och F9). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit för enhets- och regressionstester (140 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg, synk och radering). \\
+		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
+		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (155 tester i 21 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\

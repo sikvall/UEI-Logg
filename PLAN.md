@@ -65,7 +65,6 @@ uppdatera den.
   - Portabel upplösning av programmets sökväg (ersätt Linux-specifik `/proc/self/exe`), `ncursesw`-headerdetektering, `SO_NOSIGPIPE` på macOS/BSD samt `pkg-config`- och arkitekturkontroll i `Makefile` och `configure`.
 - **Automatisk CI (GitHub Actions)**: Bygg och kör hela testsviten (`make check` med `-Werror`) automatiskt med GCC, Clang och Alpine/musl vid varje push.
 - **Minnes- och sanitizertestning**: Lägg till ett byggmål (t.ex. `make sanitize`) med AddressSanitizer och UndefinedBehaviorSanitizer (`-fsanitize=address,undefined`) mot testsviten.
-- **Uppdatera PDF-manualen (`manual/manual.tex`)**: Komplettera manualen med nyheterna i v1.2.1–v1.2.2 (delvis statisk länkning, `F8`-bekräftelse med QRZ-radering samt backup-rotation och checksumma för `station.conf`).
 - **Miljövariabler (`NO_COLOR`)**: Respektera standarden `NO_COLOR` vid start genom att automatiskt välja monokromt tema om variabeln är satt.
 
 ---
@@ -79,7 +78,7 @@ Ett snabbt, avskalat och datadrivet tävlingsläge (**Contest-mode**) som är kn
 
 - **Sömlös växling mellan Contest-mode och DX-mode**: Byter man från Contest-mode tillbaka till **DX-mode** (på samma databas eller efter byte/import till `qsolog.sq3`) visas samtliga loggrader som vanligt i DX-mode med **bästa möjliga match** mot all sparad data (`RST`, `Namn`, `QTH`, `Lokator`, `QRB`/`QUJ`, `DXCC`, `Notering` m.m.), medan extra tävlingsdata (`contest_id`, `stx`, `srx`, `cqz`, `ituz`) bevaras intakt i databasen.
 - **Ingår i v1**: En egen regelfil per tävling (`~/.ueilogg/contests/*.contest` inkl. AM-testen, CQ WW, NAC, SAC och SSA Portabeltest), utökad databasmodell, kompakt inmatningsruta (2 inmatningsrader + integrerad Check-remsa), förenklad 1-raders loggtabell, DUPE-kontroll, Auto-fill, Check Partial, snabbkorrigering med `Upp`-pil samt "Starta ny tävling"-guide.
-- **Avvaktar till v2**: Export till Cabrillo 3.0 och EDI (REG1TEST) samt ev. CW-nyckling (`cwdaemon`/Winkeyer). Vanlig ADIF 3.1.8-export med alla nya tävlingsfält fungerar direkt i v1.
+- **Avvaktar till v2**: Export till EDI (REG1TEST) samt ev. CW-nyckling (`cwdaemon`/Winkeyer). Vanlig ADIF 3.1.8-export med alla nya tävlingsfält och Cabrillo 3.0-export (`2.6`, redan klart) fungerar direkt i v1.
 
 ### 4.2 En egen regelfil per tävling (`~/.ueilogg/contests/*.contest`)
 Istället för en enda stor fil får **varje tävling sin egen självdokumenterande regelfil** i katalogen `~/.ueilogg/contests/`:
@@ -258,7 +257,7 @@ I Contest Mode döljs noteringsrader, QRZ-flaggor och överflödiga kolumner så
 - **Snabbt frekvens-/bandbyte direkt i `Signal`-fältet**: Skriv en frekvens i kHz eller MHz (t.ex. `3650` eller `14.215`) i `Signal` och tryck `Enter` för att direkt byta frekvens/band (och QSY:a radion om CAT är på) utan att lämna Rad 1.
 - **Varning med blink & pling vid ogiltigt tävlingsband (och mode)**: Om man byter till ett band (via formulär, kluster eller CAT/VFO) som inte ingår i regelfilens `BANDS=` (t.ex. WARC-band i SAC/CQ WW eller 20 m i AM-testen) varnar systemet direkt med **pling** (`beep()`) och **blinkande röd varning** (`[OGILTIGT BAND!]`) på Band-fältet/ram-badgen. (Samma varning om man växlar till ogiltigt `MODES=`.)
 - **DX-kluster i Contest Mode**: Klick/`Enter` på en spot QSY:ar och fyller i signalen som vanligt; DUPE-spots tonas ned och nya multiplikatorer framhävs tydligt.
-- **Rekommenderad genomförandeordning**: `2.1` (databasbackup) $\rightarrow$ `2.2` + `2.5` (städad 2-kolumns `F12` inkl. CQ/ITU-zon) $\rightarrow$ `4` (Contest Mode) $\rightarrow$ `2.6` (Cabrillo 3.0-export).
+- **Genomförandeordning**: `2.1` (databasbackup, *klart*) $\rightarrow$ `2.2` + `2.5` (städad 2-kolumns `F12` + utökade stationsdata, *klart*) $\rightarrow$ `2.6` (Cabrillo 3.0-export, *klart*) $\rightarrow$ `4` (Contest Mode, *nästa*).
 
 ### 4.7 "Starta ny tävling"-guide
 I inställningsmenyn (`F12`) läggs ett enkelt tävlingsval in:
@@ -272,7 +271,7 @@ I inställningsmenyn (`F12`) läggs ett enkelt tävlingsval in:
 - **Tester (`bin/testing`)**: Nytt avsnitt `[22] Contest Mode` som täcker inläsning & validering av `.contest`-filer, SQLite-migrering, `contest_meta`, mallmotor (`SENT`/`RCVD`, mellanslag i sista fält, icke-nyckelord, utelämnad RST), `NR`-uppräkning, DUPE, Auto-fill, Check Partial, QRB från `GRID`/`LOC`, live-poäng samt ADIF-rundtur.
 
 ### 4.9 Framtida utbyggnad (v2 – avvaktar)
-- **Cabrillo 3.0-export (`.cbr`/`.log`)**: Se egen punkt `2.6` ovan.
+- ~~**Cabrillo 3.0-export (`.cbr`/`.log`)**~~ *(Klart i `2.6` – utökas automatiskt med `stx`/`srx` när Contest Mode införs).*
 - **EDI (REG1TEST)-export (`.edi`)**: För nordiska och europeiska VHF/UHF-tester (som NAC).
 - **CW-nyckling (`cwdaemon` / Winkeyer)**: Enkla F-knappsmakron (`CQ`, `599 TU` osv.) för CW-operatörer.
 - **Efterinmatningsläge (Post-contest)**: Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.

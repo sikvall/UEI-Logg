@@ -20,7 +20,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
 - **Radiostyrning (CAT / Hamlib)**:
   - Stöder över 400 radiomodeller (förval: **Icom IC-7300**, modell `3073`) samt nätverksdaemons (`rigctld`, `flrig`).
   - Laddar `libhamlib.so.4` dynamiskt via `dlopen()` så att `ueilogg` alltid startar och fungerar även om Hamlib inte är installerat.
-  - Dedikerad helskärmsinställningssida (`F12` $\rightarrow$ `F4`) med sökbar modellväljare, serieportsskanner, CI-V-adress, DTR/RTS (säkert förval `Av`) och live-debugruta i hexdump-format (`hex |ASCII|`).
+  - Dedikerad helskärmsinställningssida (`F12` $\rightarrow$ *Radiostyrning* / klick på `● CAT`) med sökbar modellväljare, serieportsskanner, CI-V-adress, DTR/RTS (säkert förval `Av`) och live-debugruta i hexdump-format (`hex |ASCII|`).
 - **Integrerad musstyrning**:
   - Aktiveras/avaktiveras i `F12` (`MOUSE_ENABLED`, default `1`).
   - Bygger på en uppdaterad hitbox-tabell (`MainScreenHitboxes` i `src/tui.h` / `src/tui.c`) för klick på inmatningsfält, funktionstangenter i bottenraden, `● CAT`-indikator, DX-klusterspots (enkelklick väljer och QSY:ar), loggrader (enkelklick markerar, dubbelklick redigerar, högerklick växlar Ny `✗` / Hanterad `✓`) samt mushjulsskrollning i logg, kluster, fildialog och hjälp.
@@ -29,7 +29,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - `qsolog.sq3` (standarddatabas, valbar/bytbar i `F12` eller via `-l` / `--logfile`) – SQLite3 i **WAL-läge** (`PRAGMA journal_mode=WAL`) med `busy_timeout=5000 ms`, tabellen `qsos` (18 kolumner inkl. `handled`, `color` och `qrz_logid`) och index på `call`, `(qso_date, time_utc)`, `band` och `handled`. Automatisk engångsmigrering från `qsolog.adi` och Latin-1-till-UTF-8-sanering.
     - `station.conf` – nyckel=värde-konfiguration (sparas atomärt med rättighet `0600` i katalog `~/.ueilogg/` med `0700`) för egen station, QRZ.COM, 16 färgteman + egen färgprofil (`CustomTheme`), DX-kluster, gränssnittsreglage, aktiv databas och samtliga 20 `RIG_*`-nycklar.
     - `dxcc.txt` – lokal DXCC-prefixdatabas som seedas automatiskt från `/usr/share/ueilogg/dxcc.txt` eller `/usr/local/share/ueilogg/dxcc.txt`.
-  - Import/export: ADIF 3.1.8 (import och export av alla, markerade eller nya QSO) samt CSV-export med UTF-8 BOM och RFC 4180-citering.
+  - Import/export: ADIF 3.1.8 (import och export av alla, markerade eller nya QSO), CSV-export med UTF-8 BOM och RFC 4180-citering samt Cabrillo 3.0-export (`.cbr`/`.log`) med interaktiv dialog och per-databas `contest_meta`.
 - **Bygg-, konfigurations-, test- & releasesystem**:
   - GNU-kompatibelt `./configure` $\rightarrow$ `config.mk` / `config.status` / `config.log` $\rightarrow$ `Makefile`.
   - **Länkningslägen i `./configure`**:
@@ -64,7 +64,7 @@ UEI-Logg/
 │   ├── db.c / db.h           # SQLite3-databaslager (WAL-läge, CRUD, migrering från ADIF, databasbyte)
 │   ├── settings.c / settings.h # Inläsning/sparning av station.conf samt helskärmsmodalen Inställningar (F12)
 │   ├── rig_cat.c / rig_cat.h # Hamlib CAT/CI-V-klient via dlopen, bakgrundstråd, QSY, ATU-tuning & hexdump-ringbuffert
-│   ├── rig_settings.c / rig_settings.h # Helskärmsinställningssida för Radio/CAT (F12 -> F4), modellväljare, portskanner & live-debug
+│   ├── rig_settings.c / rig_settings.h # Helskärmsinställningssida för Radio/CAT (F12 -> Radiostyrning), modellväljare, portskanner & live-debug
 │   ├── dxcluster.c / dxcluster.h # Asynkron telnet-klient mot DXSpider/W3LPL, spot-parsning, frekvenssortering & spottning
 │   ├── dxcc.c / dxcc.h       # Inläsning av dxcc.txt och realtidsuppslag av DXCC-land från anropssignal
 │   ├── dxcc_tool.c           # Fristående CLI-verktyg (bin/dxcc) för update, stat, lookup och version
@@ -72,7 +72,7 @@ UEI-Logg/
 │   ├── qrb.c / qrb.h         # Maidenhead-lokatorer, avstånds- (QRB) och bäringsberäkning (QUJ) samt OSM-geokodning
 │   ├── space_weather.c / space_weather.h # Bakgrundshämtning och parsning av rymdväder från hf.avitec.se
 │   ├── file_dialog.c / file_dialog.h # Interaktiv modal filbläddrare i ncurses för ADIF/CSV/databasval
-│   ├── theme_editor.c / theme_editor.h # Interaktiv färgprofilseditor (F7 i F12) med realtidsförhandsgranskning
+│   ├── theme_editor.c / theme_editor.h # Interaktiv färgprofilseditor (F12 -> Egen färgprofil) med realtidsförhandsgranskning
 │   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
@@ -100,16 +100,16 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 1. **[README.md](README.md)** – Översiktlig användar- och utvecklardokumentation: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor, `dxcc`-verktyget och kortkommandon.
 2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.3.0`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
-4. **Användarmanual i LaTeX/PDF ([manual/manual.tex](manual/manual.tex) $\rightarrow$ `manual/manual.pdf`)** – Komplett användarmanual i 12 avsnitt (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning samt Filstruktur). Byggs med `make manual` när `pdflatex` finns installerat.
+4. **Användarmanual i LaTeX/PDF ([manual/manual.tex](manual/manual.tex) $\rightarrow$ `manual/manual.pdf`)** – Komplett användarmanual i 12 avsnitt (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning samt Filstruktur). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Linux-manualsidor ([man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras i `$(MANDIR)/man1` via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
-6. **Inbyggd onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` $\rightarrow$ `F4`).
+6. **Inbyggd onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` $\rightarrow$ *Radiostyrning*).
 
 ---
 
 ## 3. Planerade förbättringar
 
 - **Ökad portabilitet (Linux/musl, macOS, FreeBSD/OpenBSD/NetBSD, ARM64)**: Detaljerad analys och genomförandeplan finns i [PLAN.md](PLAN.md) (borttagning av GNU-specifika anrop som `strcasestr`/`timegm`/`usleep`, plattformsoberoende Hamlib-`dlopen` och serieportsskanning, `ncursesw`-inkludering, `MSG_NOSIGNAL`/`SIGPIPE`-hantering, `readlink("/proc/self/exe")` samt portabla bygg-/konfigurationsskript).
-- **Uppdatera användardokumentation med nya byggflaggor**: Komplettera `README.md` och `manual/manual.tex` med exempel på delvis statisk länkning (`./configure --enable-partial-static` samt `--enable-static-ncurses`, `--enable-static-curl`, `--enable-static-sqlite`).
+- **Contest Mode (Tävlingsläge)**: Detaljerad plan i [PLAN.md](PLAN.md) avsnitt 4 (egna `.contest`-regelfiler, förenklad 3-facksinmatning, DUPE/Auto-fill/Check Partial och förenklad 1-raders loggvy).
 
 ---
 
