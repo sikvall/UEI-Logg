@@ -42,6 +42,23 @@ int db_is_open(void);
 int db_backup_rotate(const char *db_path);
 
 /**
+ * @brief Hämtar ett sparat nyckel/värde-par ur databasens contest_meta-tabell.
+ * @param key Nyckelnamn (t.ex. "cabrillo_contest").
+ * @param out Målbuffer för värdet.
+ * @param out_sz Storlek på målbuffer.
+ * @return 1 om nyckeln hittades, 0 om den saknas, -1 vid fel.
+ */
+int db_get_meta(const char *key, char *out, size_t out_sz);
+
+/**
+ * @brief Sparar eller uppdaterar ett nyckel/värde-par i databasens contest_meta-tabell.
+ * @param key Nyckelnamn.
+ * @param value Värde att spara.
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_set_meta(const char *key, const char *value);
+
+/**
  * @brief Hämtar intern sqlite3-anslutningspekare.
  * @return Pekare till sqlite3, eller NULL om inte öppen.
  */

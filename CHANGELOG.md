@@ -2,6 +2,14 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.3.0] - 2026-12-09
+
+### Nyheter
+- **Automatisk databasbackup**: Vid varje start skapas en säker backup av din aktiva loggdatabas med 5 sparade versioner bakåt (`.1`–`.5`), och du kan även ta en backup när som helst inne i inställningarna.
+- **Ny, städad inställningssida (`F12`)**: Omarbetad till två överskådliga kolumner med tydliga grupper, fullt musstöd i båda kolumnerna och i rullgardinsmenyer samt utan plottriga F-genvägar.
+- **Utökade stationsdata**: Stöd för egen CQ-zon, ITU-zon, län, distrikt, kommun, klubb och e-post i inställningarna och i ADIF-export.
+- **Cabrillo 3.0-export**: Ny exportdialog i inställningarna som förifylls med dina stationsdata och sparar valda tävlingskategorier per databas.
+
 ## [1.2.2] - 2026-12-08
 
 ### Nyheter

@@ -338,6 +338,10 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 		write_adif_field(fp, "MY_NAME", st->name);
 		write_adif_field(fp, "MY_CITY", st->qth);
 		write_adif_field(fp, "MY_GRIDSQUARE", st->gridsquare);
+		write_adif_field(fp, "MY_CQ_ZONE", st->cq_zone);
+		write_adif_field(fp, "MY_ITU_ZONE", st->itu_zone);
+		write_adif_field(fp, "MY_STATE", st->state);
+		write_adif_field(fp, "MY_CNTY", st->county);
 	}
 	fprintf(fp, "<EOR>\n");
 }

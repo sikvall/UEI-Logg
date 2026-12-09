@@ -2131,9 +2131,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 27 (2-kolumns grupperad F12 inkl. Backup DB, Byt DB och Färgprofil) */
-	record_result(STATION_FIELD_COUNT == 27,
-		      "STATION_FIELD_COUNT är 27 (2-kolumns grupperad F12 inkl. Databasbackup, Byt DB och Färgprofil)", NULL);
+	/* 1. STATION_FIELD_COUNT är 35 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup och Cabrillo) */
+	record_result(STATION_FIELD_COUNT == 35,
+		      "STATION_FIELD_COUNT är 35 (2-kolumns F12 inkl. stationsdata, databasbackup och Cabrillo)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -3821,6 +3821,162 @@ static void run_plan_regression_tests(void)
 			unlink(shm_p);
 		}
 		record_result(ok, "SQLite3-backup roterar 5 giltiga kopior (.1-.5 med 0600) och raderar .6", NULL);
+	}
+
+	/* 8. Utökade stationsdata (CQ/ITU-zon, Län, Distrikt, Kommun, Klubb, E-post) i station.conf & ADIF */
+	{
+		char cfg_p[256], adi_p[256];
+		snprintf(cfg_p, sizeof(cfg_p), "/tmp/test_st25_%ld.conf", (long)getpid());
+		snprintf(adi_p, sizeof(adi_p), "/tmp/test_st25_%ld.adi", (long)getpid());
+		unlink(cfg_p);
+		unlink(adi_p);
+
+		StationSettings s;
+		memset(&s, 0, sizeof(s));
+		copy_str(s.call, sizeof(s.call), "SM5UEI");
+		copy_str(s.qth, sizeof(s.qth), "Linköping");
+		copy_str(s.gridsquare, sizeof(s.gridsquare), "JO78TK");
+		copy_str(s.cq_zone, sizeof(s.cq_zone), "14");
+		copy_str(s.itu_zone, sizeof(s.itu_zone), "18");
+		copy_str(s.state, sizeof(s.state), "E");
+		copy_str(s.district, sizeof(s.district), "5");
+		copy_str(s.county, sizeof(s.county), "Linköping");
+		copy_str(s.club, sizeof(s.club), "SK5AA");
+		copy_str(s.email, sizeof(s.email), "sm5uei@example.se");
+
+		int ok = (save_station_settings(cfg_p, &s) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_p) == CONFIG_CHECKSUM_OK);
+
+		StationSettings loaded;
+		memset(&loaded, 0, sizeof(loaded));
+		load_station_settings(cfg_p, &loaded);
+		ok = ok && (strcmp(loaded.cq_zone, "14") == 0);
+		ok = ok && (strcmp(loaded.itu_zone, "18") == 0);
+		ok = ok && (strcmp(loaded.state, "E") == 0);
+		ok = ok && (strcmp(loaded.district, "5") == 0);
+		ok = ok && (strcmp(loaded.county, "Linköping") == 0);
+		ok = ok && (strcmp(loaded.club, "SK5AA") == 0);
+		ok = ok && (strcmp(loaded.email, "sm5uei@example.se") == 0);
+
+		/* Kontrollera att MY_CQ_ZONE, MY_ITU_ZONE, MY_STATE och MY_CNTY skrivs i ADIF */
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "OH2XYZ");
+		copy_str(q.date, sizeof(q.date), "2026-12-09");
+		copy_str(q.time_utc, sizeof(q.time_utc), "12:30");
+		copy_str(q.band, sizeof(q.band), "20m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		QSOList list = { &q, 1, 1 };
+		ok = ok && (save_all_qsos_adif(adi_p, &list, &loaded) == 0);
+
+		FILE *fp = fopen(adi_p, "r");
+		if (fp) {
+			char buf[2048];
+			size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+			buf[n] = '\0';
+			fclose(fp);
+			ok = ok && (strstr(buf, "<MY_CQ_ZONE:2>14") != NULL);
+			ok = ok && (strstr(buf, "<MY_ITU_ZONE:2>18") != NULL);
+			ok = ok && (strstr(buf, "<MY_STATE:1>E") != NULL);
+			ok = ok && (strstr(buf, "<MY_CNTY:") != NULL && strstr(buf, "Linköping") != NULL);
+		} else {
+			ok = 0;
+		}
+
+		unlink(cfg_p);
+		unlink(adi_p);
+		record_result(ok, "Utökade stationsdata (CQ/ITU-zon, Län, Distrikt, Kommun, Klubb, E-post) sparas och exporteras i ADIF", NULL);
+	}
+
+	/* 9. Cabrillo 3.0-export och persistens i contest_meta */
+	{
+		char db_p[256], cbr_p[256];
+		snprintf(db_p, sizeof(db_p), "/tmp/test_cab_%ld.sq3", (long)getpid());
+		snprintf(cbr_p, sizeof(cbr_p), "/tmp/test_cab_%ld.cbr", (long)getpid());
+		unlink(db_p);
+		unlink(cbr_p);
+
+		int ok = (db_open(db_p) == 0);
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.name, sizeof(st.name), "Anders");
+		copy_str(st.qth, sizeof(st.qth), "Linköping");
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO78TK");
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "14");
+		copy_str(st.club, sizeof(st.club), "SK5AA");
+		copy_str(st.email, sizeof(st.email), "sm5uei@example.se");
+
+		CabrilloMeta meta;
+		cabrillo_meta_init_defaults(&meta, &st);
+		ok = ok && (strcmp(meta.callsign, "SM5UEI") == 0);
+		ok = ok && (strcmp(meta.email, "sm5uei@example.se") == 0);
+		ok = ok && (strcmp(meta.club, "SK5AA") == 0);
+
+		copy_str(meta.contest, sizeof(meta.contest), "CQ-WW-SSB");
+		copy_str(meta.cat_power, sizeof(meta.cat_power), "QRP");
+		copy_str(meta.soapbox, sizeof(meta.soapbox), "IC-7300 + dipol");
+		cabrillo_meta_save_to_db(&meta);
+
+		/* Läs tillbaka från contest_meta */
+		CabrilloMeta meta2;
+		cabrillo_meta_init_defaults(&meta2, &st);
+		ok = ok && (strcmp(meta2.contest, "CQ-WW-SSB") == 0);
+		ok = ok && (strcmp(meta2.cat_power, "QRP") == 0);
+		ok = ok && (strcmp(meta2.soapbox, "IC-7300 + dipol") == 0);
+
+		QSO qsos[2];
+		memset(qsos, 0, sizeof(qsos));
+		copy_str(qsos[0].call, sizeof(qsos[0].call), "K1LZ");
+		copy_str(qsos[0].date, sizeof(qsos[0].date), "2026-10-25");
+		copy_str(qsos[0].time_utc, sizeof(qsos[0].time_utc), "18:12");
+		copy_str(qsos[0].freq, sizeof(qsos[0].freq), "14.195");
+		copy_str(qsos[0].band, sizeof(qsos[0].band), "20m");
+		copy_str(qsos[0].mode, sizeof(qsos[0].mode), "SSB");
+		copy_str(qsos[0].rst_sent, sizeof(qsos[0].rst_sent), "59");
+		copy_str(qsos[0].rst_rcvd, sizeof(qsos[0].rst_rcvd), "59");
+		copy_str(qsos[0].qth, sizeof(qsos[0].qth), "05");
+
+		copy_str(qsos[1].call, sizeof(qsos[1].call), "OH2XYZ");
+		copy_str(qsos[1].date, sizeof(qsos[1].date), "2026-10-25");
+		copy_str(qsos[1].time_utc, sizeof(qsos[1].time_utc), "18:15");
+		copy_str(qsos[1].freq, sizeof(qsos[1].freq), "144.300");
+		copy_str(qsos[1].band, sizeof(qsos[1].band), "2m");
+		copy_str(qsos[1].mode, sizeof(qsos[1].mode), "CW");
+		copy_str(qsos[1].gridsquare, sizeof(qsos[1].gridsquare), "KP20LE");
+
+		QSOList list = { qsos, 2, 2 };
+		int exp = export_qsos_cabrillo(cbr_p, &list, &st, &meta2);
+		ok = ok && (exp == 2);
+
+		FILE *fp = fopen(cbr_p, "r");
+		if (fp) {
+			char buf[4096];
+			size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+			buf[n] = '\0';
+			fclose(fp);
+			ok = ok && (strstr(buf, "START-OF-LOG: 3.0") != NULL);
+			ok = ok && (strstr(buf, "CONTEST: CQ-WW-SSB") != NULL);
+			ok = ok && (strstr(buf, "CALLSIGN: SM5UEI") != NULL);
+			ok = ok && (strstr(buf, "CATEGORY-POWER: QRP") != NULL);
+			ok = ok && (strstr(buf, "EMAIL: sm5uei@example.se") != NULL);
+			ok = ok && (strstr(buf, "QSO: 14195 PH 2026-10-25 1812") != NULL);
+			ok = ok && (strstr(buf, "QSO:   144 CW 2026-10-25 1815") != NULL);
+			ok = ok && (strstr(buf, "END-OF-LOG:") != NULL);
+		} else {
+			ok = 0;
+		}
+
+		db_close();
+		unlink(db_p);
+		unlink(cbr_p);
+		char wal_p[300], shm_p[300];
+		snprintf(wal_p, sizeof(wal_p), "%s-wal", db_p);
+		snprintf(shm_p, sizeof(shm_p), "%s-shm", db_p);
+		unlink(wal_p);
+		unlink(shm_p);
+		record_result(ok, "Cabrillo 3.0-export och contest_meta-lagring fungerar korrekt", NULL);
 	}
 }
 

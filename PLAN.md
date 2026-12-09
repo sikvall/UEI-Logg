@@ -42,20 +42,20 @@ uppdatera den.
 
 ### 2.4 **Utökad statistikvy**: Separat statistikskärm med band-/mode-matris (antal QSO och körda DXCC per band och trafiksätt).
 
-### 2.5 Stationsdata som saknas i stationsinställningarna
-    - [ ] ITU zon (`MY_ITU_ZONE` i ADIF, t.ex. `18`)
-    - [ ] CQ zon (`MY_CQ_ZONE` i ADIF, t.ex. `14`)
-    - [ ] E-post (`EMAIL` i Cabrillo 3.0)
-    - [ ] Klubb (`CLUB` i Cabrillo 3.0)
-    - [ ] Län (`MY_STATE` i ADIF, t.ex. `AB`, `E`, `O`, `M`)
-    - [ ] Distrikt (SM-distrikt `0`–`7`)
-    - [ ] Kommun (`MY_CNTY` i ADIF, t.ex. för svenska diplom och tester)
+### 2.5 ~~Stationsdata som saknas i stationsinställningarna~~ *(Klart)*
+    - [x] ITU zon (`MY_ITU_ZONE` i ADIF, t.ex. `18`)
+    - [x] CQ zon (`MY_CQ_ZONE` i ADIF, t.ex. `14`)
+    - [x] E-post (`EMAIL` i Cabrillo 3.0)
+    - [x] Klubb (`CLUB` i Cabrillo 3.0)
+    - [x] Län (`MY_STATE` i ADIF, t.ex. `AB`, `E`, `O`, `M`)
+    - [x] Distrikt (SM-distrikt `0`–`7`)
+    - [x] Kommun (`MY_CNTY` i ADIF, t.ex. för svenska diplom och tester)
 
-### 2.6 **Export i Cabrillo 3.0-format (`.cbr` / `.log`)**:
-    - Endast **Cabrillo 3.0** (`START-OF-LOG: 3.0`) behövs – standard hos alla tävlingsrobotar sedan 2007 (CQ WW, SAC, SSA, ARRL, IARU m.fl.).
-    - Öppnar en egen exportdialog som automatiskt förifylls från `station.conf` och aktiv tävling (`CALLSIGN`, `NAME`, `GRID-LOCATOR`, `ADDRESS-CITY`, `CONTEST`, `OPERATORS`, `CLAIMED-SCORE`, `CREATED-BY`).
-    - Användaren väljer/fyller i resterande Cabrillo-parametrar (`CATEGORY-OPERATOR`, `CATEGORY-BAND`, `CATEGORY-POWER`, `CATEGORY-MODE`, `CATEGORY-ASSISTED`, `CATEGORY-STATION`, `CATEGORY-TRANSMITTER`, samt valfritt `CLUB`, `EMAIL`, `SOAPBOX`).
-    - Valda värden sparas i `contest_meta` (så de finns kvar vid omexport) innan fildialogen öppnas och skriver ut den färdiga Cabrillo 3.0-filen.
+### 2.6 ~~**Export i Cabrillo 3.0-format (`.cbr` / `.log`)**~~ *(Klart)*
+    - [x] **Cabrillo 3.0** (`START-OF-LOG: 3.0`) med frekvens/band- och mode-mappning (`PH`/`CW`/`FM`/`RY`/`DG`).
+    - [x] Egen 2-kolumns exportdialog (`F12` $\rightarrow$ *Exp. Cabrillo*) förifylld från `station.conf` + `contest_meta`.
+    - [x] Valbara Cabrillo-kategorier (`CATEGORY-OPERATOR`, `BAND`, `POWER`, `MODE`, `ASSISTED`, `STATION`, `TRANSMITTER`) samt `CLUB`, `EMAIL`, `CLAIMED-SCORE`, `SOAPBOX`.
+    - [x] Sparar valda parametrar i databasens `contest_meta`-tabell före fildialog och export.
 
 ## 3. Övriga förbättringar
 

@@ -118,6 +118,50 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *st, int export_mode);
 
 /**
+ * @brief Metadata och tävlingskategorier för Cabrillo 3.0-export.
+ */
+typedef struct {
+	char contest[64];         /**< CONTEST (t.ex. SAC-SSB, CQ-WW-SSB, SSA-PORTABEL) */
+	char callsign[32];        /**< CALLSIGN */
+	char name[64];            /**< NAME */
+	char address_city[64];    /**< ADDRESS-CITY */
+	char grid_locator[16];    /**< GRID-LOCATOR */
+	char email[96];           /**< EMAIL */
+	char club[64];            /**< CLUB */
+	char operators[96];       /**< OPERATORS */
+	char cat_operator[32];    /**< SINGLE-OP, MULTI-OP, CHECKLOG */
+	char cat_band[16];        /**< ALL, 160M, 80M, 40M, 20M, 15M, 10M, 6M, 2M */
+	char cat_power[16];       /**< HIGH, LOW, QRP */
+	char cat_mode[16];        /**< SSB, CW, MIXED, FM, RTTY, DIGI */
+	char cat_assisted[24];    /**< NON-ASSISTED, ASSISTED */
+	char cat_station[24];     /**< FIXED, PORTABLE, MOBILE */
+	char cat_transmitter[24]; /**< ONE, TWO, UNLIMITED */
+	char claimed_score[32];   /**< CLAIMED-SCORE (valfritt) */
+	char soapbox[128];        /**< SOAPBOX (valfri kommentar) */
+} CabrilloMeta;
+
+/**
+ * @brief Initierar CabrilloMeta med stationsdata från StationSettings samt ev. sparad contest_meta.
+ */
+void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st);
+
+/**
+ * @brief Sparar valda Cabrillo-parametrar till aktiv databas (contest_meta).
+ */
+void cabrillo_meta_save_to_db(const CabrilloMeta *meta);
+
+/**
+ * @brief Exporterar QSO-listan i Cabrillo 3.0-format (START-OF-LOG: 3.0).
+ * @param filename Sökväg till målfil (.cbr / .log).
+ * @param list QSO-lista att exportera.
+ * @param st Stationsinställningar.
+ * @param meta Cabrillo-header och kategorier.
+ * @return Antal exporterade QSO-rader, eller -1 vid fel.
+ */
+int export_qsos_cabrillo(const char *filename, const QSOList *list,
+			 const StationSettings *st, const CabrilloMeta *meta);
+
+/**
  * @brief Synkroniserar alla ej hanterade QSO (handled == 0) direkt mot QRZ.COM Logbook API.
  * Lyckade poster markeras som hanterade (handled = 1) i minnet och SQLite/ADIF.
  * @param log_list Logglistan med QSO.

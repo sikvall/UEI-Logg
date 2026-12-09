@@ -43,7 +43,11 @@ static const char *SCHEMA_SQL =
 	"CREATE INDEX IF NOT EXISTS idx_qsos_call ON qsos(call);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_date_time ON qsos(qso_date, time_utc);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_band ON qsos(band);\n"
-	"CREATE INDEX IF NOT EXISTS idx_qsos_handled ON qsos(handled);\n";
+	"CREATE INDEX IF NOT EXISTS idx_qsos_handled ON qsos(handled);\n"
+	"CREATE TABLE IF NOT EXISTS contest_meta (\n"
+	"    key TEXT PRIMARY KEY,\n"
+	"    value TEXT NOT NULL\n"
+	");\n";
 
 /**
  * @brief Öppnar eller skapar en SQLite3-databas i WAL-läge, kör schemamigrering och UTF-8-sanering.
@@ -181,6 +185,49 @@ int db_backup_rotate(const char *db_path)
 	}
 	(void)chmod(dst_path, 0600);
 	return 0;
+}
+
+/**
+ * @brief Hämtar ett sparat nyckel/värde-par ur databasens contest_meta-tabell.
+ */
+int db_get_meta(const char *key, char *out, size_t out_sz)
+{
+	if (out && out_sz > 0) out[0] = '\0';
+	if (s_db == NULL || key == NULL || key[0] == '\0') return -1;
+
+	const char *sql = "SELECT value FROM contest_meta WHERE key = ?;";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+	sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+
+	int found = 0;
+	if (sqlite3_step(stmt) == SQLITE_ROW) {
+		const unsigned char *val = sqlite3_column_text(stmt, 0);
+		if (val && out && out_sz > 0) {
+			copy_str(out, out_sz, (const char *)val);
+		}
+		found = 1;
+	}
+	sqlite3_finalize(stmt);
+	return found;
+}
+
+/**
+ * @brief Sparar eller uppdaterar ett nyckel/värde-par i databasens contest_meta-tabell.
+ */
+int db_set_meta(const char *key, const char *value)
+{
+	if (s_db == NULL || key == NULL || key[0] == '\0') return -1;
+
+	const char *sql = "INSERT OR REPLACE INTO contest_meta (key, value) VALUES (?, ?);";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+	sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 2, value ? value : "", -1, SQLITE_TRANSIENT);
+
+	int rc = sqlite3_step(stmt);
+	sqlite3_finalize(stmt);
+	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
 /**

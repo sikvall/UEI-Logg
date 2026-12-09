@@ -86,6 +86,20 @@ void load_station_settings(const char *filename, StationSettings *st)
 			copy_str(st->gridsquare, sizeof(st->gridsquare), val);
 		} else if (strcasecmp(key, "TIMEZONE") == 0) {
 			copy_str(st->timezone, sizeof(st->timezone), val);
+		} else if (strcasecmp(key, "CQ_ZONE") == 0) {
+			copy_str(st->cq_zone, sizeof(st->cq_zone), val);
+		} else if (strcasecmp(key, "ITU_ZONE") == 0) {
+			copy_str(st->itu_zone, sizeof(st->itu_zone), val);
+		} else if (strcasecmp(key, "STATE") == 0) {
+			copy_str(st->state, sizeof(st->state), val);
+		} else if (strcasecmp(key, "DISTRICT") == 0) {
+			copy_str(st->district, sizeof(st->district), val);
+		} else if (strcasecmp(key, "COUNTY") == 0) {
+			copy_str(st->county, sizeof(st->county), val);
+		} else if (strcasecmp(key, "CLUB") == 0) {
+			copy_str(st->club, sizeof(st->club), val);
+		} else if (strcasecmp(key, "EMAIL") == 0) {
+			copy_str(st->email, sizeof(st->email), val);
 		} else if (strcasecmp(key, "THEME") == 0) {
 			int t = atoi(val);
 			if (t >= 0 && t < THEME_COUNT) {
@@ -569,6 +583,13 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "QTH=%s\n", st->qth);
 	fprintf(fp, "GRIDSQUARE=%s\n", st->gridsquare);
 	fprintf(fp, "TIMEZONE=%s\n", st->timezone);
+	fprintf(fp, "CQ_ZONE=%s\n", st->cq_zone);
+	fprintf(fp, "ITU_ZONE=%s\n", st->itu_zone);
+	fprintf(fp, "STATE=%s\n", st->state);
+	fprintf(fp, "DISTRICT=%s\n", st->district);
+	fprintf(fp, "COUNTY=%s\n", st->county);
+	fprintf(fp, "CLUB=%s\n", st->club);
+	fprintf(fp, "EMAIL=%s\n", st->email);
 	fprintf(fp, "THEME=%d\n", st->theme);
 	fprintf(fp, "CUSTOM_THEME=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
 		st->custom_theme.bg_main,
@@ -1224,6 +1245,230 @@ void build_default_export_csv_filename(char *out, size_t out_sz, const StationSe
 }
 
 /**
+ * @brief Initierar CabrilloMeta med stationsdata från StationSettings samt ev. sparad contest_meta.
+ */
+void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st)
+{
+	if (meta == NULL) return;
+	memset(meta, 0, sizeof(*meta));
+
+	copy_str(meta->contest, sizeof(meta->contest), "SAC-SSB");
+	if (st != NULL) {
+		copy_str(meta->callsign, sizeof(meta->callsign), st->call);
+		to_upper_str(meta->callsign);
+		copy_str(meta->name, sizeof(meta->name), st->name);
+		copy_str(meta->address_city, sizeof(meta->address_city), st->qth);
+		copy_str(meta->grid_locator, sizeof(meta->grid_locator), st->gridsquare);
+		to_upper_str(meta->grid_locator);
+		copy_str(meta->email, sizeof(meta->email), st->email);
+		copy_str(meta->club, sizeof(meta->club), st->club);
+		copy_str(meta->operators, sizeof(meta->operators), meta->callsign);
+	}
+
+	copy_str(meta->cat_operator, sizeof(meta->cat_operator), "SINGLE-OP");
+	copy_str(meta->cat_band, sizeof(meta->cat_band), "ALL");
+	copy_str(meta->cat_power, sizeof(meta->cat_power), "LOW");
+	copy_str(meta->cat_mode, sizeof(meta->cat_mode),
+		 (st && st->last_mode[0] && strcasecmp(st->last_mode, "CW") == 0) ? "CW" : "SSB");
+	copy_str(meta->cat_assisted, sizeof(meta->cat_assisted),
+		 (st && st->show_cluster) ? "ASSISTED" : "NON-ASSISTED");
+	copy_str(meta->cat_station, sizeof(meta->cat_station), "FIXED");
+	copy_str(meta->cat_transmitter, sizeof(meta->cat_transmitter), "ONE");
+
+	/* Läs in eventuella tidigare sparade Cabrillo-val från aktiv databas */
+	if (db_is_open()) {
+		char v[128];
+		if (db_get_meta("cabrillo_contest", v, sizeof(v)) == 1 && v[0]) copy_str(meta->contest, sizeof(meta->contest), v);
+		if (db_get_meta("cabrillo_callsign", v, sizeof(v)) == 1 && v[0]) copy_str(meta->callsign, sizeof(meta->callsign), v);
+		if (db_get_meta("cabrillo_name", v, sizeof(v)) == 1 && v[0]) copy_str(meta->name, sizeof(meta->name), v);
+		if (db_get_meta("cabrillo_city", v, sizeof(v)) == 1 && v[0]) copy_str(meta->address_city, sizeof(meta->address_city), v);
+		if (db_get_meta("cabrillo_grid", v, sizeof(v)) == 1 && v[0]) copy_str(meta->grid_locator, sizeof(meta->grid_locator), v);
+		if (db_get_meta("cabrillo_email", v, sizeof(v)) == 1 && v[0]) copy_str(meta->email, sizeof(meta->email), v);
+		if (db_get_meta("cabrillo_club", v, sizeof(v)) == 1 && v[0]) copy_str(meta->club, sizeof(meta->club), v);
+		if (db_get_meta("cabrillo_operators", v, sizeof(v)) == 1 && v[0]) copy_str(meta->operators, sizeof(meta->operators), v);
+		if (db_get_meta("cabrillo_cat_operator", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_operator, sizeof(meta->cat_operator), v);
+		if (db_get_meta("cabrillo_cat_band", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_band, sizeof(meta->cat_band), v);
+		if (db_get_meta("cabrillo_cat_power", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_power, sizeof(meta->cat_power), v);
+		if (db_get_meta("cabrillo_cat_mode", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_mode, sizeof(meta->cat_mode), v);
+		if (db_get_meta("cabrillo_cat_assisted", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_assisted, sizeof(meta->cat_assisted), v);
+		if (db_get_meta("cabrillo_cat_station", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_station, sizeof(meta->cat_station), v);
+		if (db_get_meta("cabrillo_cat_tx", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_transmitter, sizeof(meta->cat_transmitter), v);
+		if (db_get_meta("cabrillo_score", v, sizeof(v)) == 1 && v[0]) copy_str(meta->claimed_score, sizeof(meta->claimed_score), v);
+		if (db_get_meta("cabrillo_soapbox", v, sizeof(v)) == 1 && v[0]) copy_str(meta->soapbox, sizeof(meta->soapbox), v);
+	}
+}
+
+/**
+ * @brief Sparar valda Cabrillo-parametrar till aktiv databas (contest_meta).
+ */
+void cabrillo_meta_save_to_db(const CabrilloMeta *meta)
+{
+	if (meta == NULL || !db_is_open()) return;
+	db_set_meta("cabrillo_contest", meta->contest);
+	db_set_meta("cabrillo_callsign", meta->callsign);
+	db_set_meta("cabrillo_name", meta->name);
+	db_set_meta("cabrillo_city", meta->address_city);
+	db_set_meta("cabrillo_grid", meta->grid_locator);
+	db_set_meta("cabrillo_email", meta->email);
+	db_set_meta("cabrillo_club", meta->club);
+	db_set_meta("cabrillo_operators", meta->operators);
+	db_set_meta("cabrillo_cat_operator", meta->cat_operator);
+	db_set_meta("cabrillo_cat_band", meta->cat_band);
+	db_set_meta("cabrillo_cat_power", meta->cat_power);
+	db_set_meta("cabrillo_cat_mode", meta->cat_mode);
+	db_set_meta("cabrillo_cat_assisted", meta->cat_assisted);
+	db_set_meta("cabrillo_cat_station", meta->cat_station);
+	db_set_meta("cabrillo_cat_tx", meta->cat_transmitter);
+	db_set_meta("cabrillo_score", meta->claimed_score);
+	db_set_meta("cabrillo_soapbox", meta->soapbox);
+}
+
+/**
+ * @brief Formaterar ett QSO:s frekvens/band enligt Cabrillo 3.0 (kHz på HF, bandkod på VHF/UHF).
+ */
+static void cabrillo_format_freq(const QSO *q, char *out, size_t out_sz)
+{
+	double mhz = (q && q->freq[0]) ? parse_double_c(q->freq, NULL) : 0.0;
+	if (mhz > 0.0) {
+		if (mhz < 30.0) {
+			long khz = (long)(mhz * 1000.0 + 0.5);
+			snprintf(out, out_sz, "%ld", khz);
+			return;
+		} else if (mhz >= 50.0 && mhz < 54.0) {
+			copy_str(out, out_sz, "50");
+			return;
+		} else if (mhz >= 70.0 && mhz < 71.0) {
+			copy_str(out, out_sz, "70");
+			return;
+		} else if (mhz >= 144.0 && mhz < 148.0) {
+			copy_str(out, out_sz, "144");
+			return;
+		} else if (mhz >= 430.0 && mhz < 440.0) {
+			copy_str(out, out_sz, "432");
+			return;
+		} else if (mhz >= 1240.0 && mhz < 1300.0) {
+			copy_str(out, out_sz, "1.2G");
+			return;
+		}
+	}
+	if (q && q->band[0]) {
+		char b[16];
+		normalize_band_adif(q->band, b, sizeof(b));
+		if (strcasecmp(b, "160m") == 0) { copy_str(out, out_sz, "1800"); return; }
+		if (strcasecmp(b, "80m") == 0)  { copy_str(out, out_sz, "3500"); return; }
+		if (strcasecmp(b, "60m") == 0)  { copy_str(out, out_sz, "5350"); return; }
+		if (strcasecmp(b, "40m") == 0)  { copy_str(out, out_sz, "7000"); return; }
+		if (strcasecmp(b, "30m") == 0)  { copy_str(out, out_sz, "10100"); return; }
+		if (strcasecmp(b, "20m") == 0)  { copy_str(out, out_sz, "14000"); return; }
+		if (strcasecmp(b, "17m") == 0)  { copy_str(out, out_sz, "18068"); return; }
+		if (strcasecmp(b, "15m") == 0)  { copy_str(out, out_sz, "21000"); return; }
+		if (strcasecmp(b, "12m") == 0)  { copy_str(out, out_sz, "24890"); return; }
+		if (strcasecmp(b, "10m") == 0)  { copy_str(out, out_sz, "28000"); return; }
+		if (strcasecmp(b, "6m") == 0)   { copy_str(out, out_sz, "50"); return; }
+		if (strcasecmp(b, "4m") == 0)   { copy_str(out, out_sz, "70"); return; }
+		if (strcasecmp(b, "2m") == 0)   { copy_str(out, out_sz, "144"); return; }
+		if (strcasecmp(b, "70cm") == 0) { copy_str(out, out_sz, "432"); return; }
+	}
+	copy_str(out, out_sz, "14000");
+}
+
+/**
+ * @brief Mappar QSO-mode till 2-teckens Cabrillo 3.0-mode (CW, PH, FM, RY, DG).
+ */
+static const char *cabrillo_map_mode(const char *mode)
+{
+	if (!mode || mode[0] == '\0') return "PH";
+	if (strcasecmp(mode, "CW") == 0 || strcasecmp(mode, "CWR") == 0) return "CW";
+	if (strcasecmp(mode, "FM") == 0 || strcasecmp(mode, "NFM") == 0) return "FM";
+	if (strcasecmp(mode, "RTTY") == 0 || strcasecmp(mode, "RTTYR") == 0) return "RY";
+	if (strcasecmp(mode, "FT8") == 0 || strcasecmp(mode, "FT4") == 0 ||
+	    strcasecmp(mode, "JS8") == 0 || strcasecmp(mode, "DATA") == 0 ||
+	    strcasecmp(mode, "DIGI") == 0 || strncasecmp(mode, "PSK", 3) == 0) {
+		return "DG";
+	}
+	return "PH";
+}
+
+/**
+ * @brief Exporterar QSO-listan i Cabrillo 3.0-format (START-OF-LOG: 3.0).
+ */
+int export_qsos_cabrillo(const char *filename, const QSOList *list,
+			 const StationSettings *st, const CabrilloMeta *meta)
+{
+	if (filename == NULL || filename[0] == '\0' || list == NULL || meta == NULL) return -1;
+	FILE *fp = fopen(filename, "w");
+	if (fp == NULL) return -1;
+
+	const char *my_call = (meta->callsign[0] != '\0') ? meta->callsign :
+			      (st && st->call[0] != '\0') ? st->call : "N0CALL";
+
+	fprintf(fp, "START-OF-LOG: 3.0\r\n");
+	fprintf(fp, "CREATED-BY: %s\r\n", APP_TITLE_STRING);
+	if (meta->contest[0])         fprintf(fp, "CONTEST: %s\r\n", meta->contest);
+	fprintf(fp, "CALLSIGN: %s\r\n", my_call);
+	if (meta->cat_operator[0])    fprintf(fp, "CATEGORY-OPERATOR: %s\r\n", meta->cat_operator);
+	if (meta->cat_band[0])        fprintf(fp, "CATEGORY-BAND: %s\r\n", meta->cat_band);
+	if (meta->cat_power[0])       fprintf(fp, "CATEGORY-POWER: %s\r\n", meta->cat_power);
+	if (meta->cat_mode[0])        fprintf(fp, "CATEGORY-MODE: %s\r\n", meta->cat_mode);
+	if (meta->cat_assisted[0])    fprintf(fp, "CATEGORY-ASSISTED: %s\r\n", meta->cat_assisted);
+	if (meta->cat_station[0])     fprintf(fp, "CATEGORY-STATION: %s\r\n", meta->cat_station);
+	if (meta->cat_transmitter[0]) fprintf(fp, "CATEGORY-TRANSMITTER: %s\r\n", meta->cat_transmitter);
+	if (meta->claimed_score[0])   fprintf(fp, "CLAIMED-SCORE: %s\r\n", meta->claimed_score);
+	if (meta->club[0])            fprintf(fp, "CLUB: %s\r\n", meta->club);
+	if (meta->email[0])           fprintf(fp, "EMAIL: %s\r\n", meta->email);
+	if (meta->grid_locator[0])    fprintf(fp, "GRID-LOCATOR: %s\r\n", meta->grid_locator);
+	if (meta->name[0])            fprintf(fp, "NAME: %s\r\n", meta->name);
+	if (meta->address_city[0])    fprintf(fp, "ADDRESS-CITY: %s\r\n", meta->address_city);
+	if (meta->operators[0])       fprintf(fp, "OPERATORS: %s\r\n", meta->operators);
+	if (meta->soapbox[0])         fprintf(fp, "SOAPBOX: %s\r\n", meta->soapbox);
+
+	int count = 0;
+	for (size_t i = 0; i < list->count; ++i) {
+		const QSO *q = &list->items[i];
+		if (q->call[0] == '\0') continue;
+
+		char freq_s[16];
+		cabrillo_format_freq(q, freq_s, sizeof(freq_s));
+		const char *cmode = cabrillo_map_mode(q->mode);
+		int is_3digit_rst = (strcmp(cmode, "CW") == 0 || strcmp(cmode, "RY") == 0 || strcmp(cmode, "DG") == 0);
+		const char *def_rst = is_3digit_rst ? "599" : "59";
+
+		char date_s[16];
+		format_date_yyyy_mm_dd(q->date, date_s, sizeof(date_s));
+		char time_s[16];
+		format_time_hhmm(q->time_utc, time_s, sizeof(time_s));
+
+		const char *rst_s = (q->rst_sent[0] != '\0') ? q->rst_sent : def_rst;
+		const char *rst_r = (q->rst_rcvd[0] != '\0') ? q->rst_rcvd : def_rst;
+
+		char exch_s[32];
+		if (st && st->cq_zone[0] != '\0' && strstr(meta->contest, "CQ-WW") != NULL) {
+			copy_str(exch_s, sizeof(exch_s), st->cq_zone);
+		} else if (meta->grid_locator[0] != '\0' && strstr(meta->contest, "NAC") != NULL) {
+			copy_str(exch_s, sizeof(exch_s), meta->grid_locator);
+		} else {
+			snprintf(exch_s, sizeof(exch_s), "%03d", count + 1);
+		}
+
+		const char *exch_r = (q->gridsquare[0] != '\0') ? q->gridsquare :
+				     (q->qth[0] != '\0') ? q->qth : "000";
+
+		fprintf(fp, "QSO: %5s %2s %10s %4s %-13s %3s %-14s %-13s %3s %s\r\n",
+			freq_s, cmode, date_s, time_s,
+			my_call, rst_s, exch_s,
+			q->call, rst_r, exch_r);
+		count++;
+	}
+
+	fprintf(fp, "END-OF-LOG:\r\n");
+	int werr = ferror(fp);
+	if (fclose(fp) != 0 || werr) {
+		return -1;
+	}
+	return count;
+}
+
+/**
  * @brief Synkroniserar alla ej hanterade QSO (handled == 0) direkt mot QRZ.COM Logbook API.
  * Lyckade poster markeras som hanterade (handled = 1) i minnet och SQLite/ADIF.
  * @param log_list Logglistan med QSO.
@@ -1325,13 +1570,26 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 
 /* Index för samtliga fält i den grupperade 2-kolumns inställningsdialogen (F12) */
 enum {
-	/* Vänster kolumn: Min Station */
+	/* Vänster kolumn: Min Station (12 fält) */
 	SET_FLD_CALL = 0,
 	SET_FLD_NAME,
 	SET_FLD_QTH,
 	SET_FLD_GRID,
 	SET_FLD_TIMEZONE,
-	/* Vänster kolumn: QRZ.COM */
+	SET_FLD_CQ_ZONE,
+	SET_FLD_ITU_ZONE,
+	SET_FLD_STATE,
+	SET_FLD_DISTRICT,
+	SET_FLD_COUNTY,
+	SET_FLD_CLUB,
+	SET_FLD_EMAIL,
+	/* Vänster kolumn: Radio (CAT) (1 fält) */
+	SET_FLD_RIG_CAT,
+	/* Vänster kolumn: Databas & Backup (3 fält) */
+	SET_FLD_DB_NAME,
+	SET_FLD_DB_PICK,
+	SET_FLD_DB_BACKUP,
+	/* Höger kolumn: QRZ.COM (7 fält) */
 	SET_FLD_QRZ_USER,
 	SET_FLD_QRZ_PASS,
 	SET_FLD_QRZ_API,
@@ -1339,9 +1597,7 @@ enum {
 	SET_FLD_QRZ_LOG,
 	SET_FLD_QRZ_SYNC_UP,
 	SET_FLD_QRZ_SYNC_DOWN,
-	/* Vänster kolumn: Radio (CAT) */
-	SET_FLD_RIG_CAT,
-	/* Höger kolumn: Utseende & Gränssnitt */
+	/* Höger kolumn: Utseende & Gränssnitt (7 fält) */
 	SET_FLD_THEME,
 	SET_FLD_CUSTOM_THEME,
 	SET_FLD_AUTO_RST,
@@ -1349,17 +1605,15 @@ enum {
 	SET_FLD_SHOW_STATS,
 	SET_FLD_SHOW_SW,
 	SET_FLD_MOUSE,
-	/* Höger kolumn: Databas, Backup & Export */
-	SET_FLD_DB_NAME,
-	SET_FLD_DB_PICK,
-	SET_FLD_DB_BACKUP,
+	/* Höger kolumn: Import, Export & Logg (5 fält) */
 	SET_FLD_IMPORT_ADIF,
 	SET_FLD_EXPORT_ADIF,
 	SET_FLD_EXPORT_CSV,
+	SET_FLD_EXPORT_CABRILLO,
 	SET_FLD_CLEAR_LOG
 };
 
-#define SET_LEFT_COL_COUNT 13 /* Fält 0..12 i vänster kolumn, 13..26 i höger kolumn */
+#define SET_LEFT_COL_COUNT 16 /* Fält 0..15 i vänster kolumn, 16..33 i höger kolumn */
 
 static UiBoxRect s_settings_hit[STATION_FIELD_COUNT];
 
@@ -1368,7 +1622,9 @@ static UiBoxRect s_settings_hit[STATION_FIELD_COUNT];
  */
 static int is_settings_text_field(int idx)
 {
-	return (idx >= SET_FLD_CALL && idx <= SET_FLD_QRZ_API) || idx == SET_FLD_DB_NAME;
+	return (idx >= SET_FLD_CALL && idx <= SET_FLD_EMAIL) ||
+	       idx == SET_FLD_DB_NAME ||
+	       (idx >= SET_FLD_QRZ_USER && idx <= SET_FLD_QRZ_API);
 }
 
 /**
@@ -1486,6 +1742,27 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 	case SET_FLD_TIMEZONE:
 		draw_field_aligned(y, colon_col, "Tidszon", edit->timezone, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
+	case SET_FLD_CQ_ZONE:
+		draw_field_aligned(y, colon_col, "CQ-zon", edit->cq_zone, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_ITU_ZONE:
+		draw_field_aligned(y, colon_col, "ITU-zon", edit->itu_zone, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_STATE:
+		draw_field_aligned(y, colon_col, "Län", edit->state, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_DISTRICT:
+		draw_field_aligned(y, colon_col, "Distrikt", edit->district, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_COUNTY:
+		draw_field_aligned(y, colon_col, "Kommun", edit->county, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_CLUB:
+		draw_field_aligned(y, colon_col, "Klubb", edit->club, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
+	case SET_FLD_EMAIL:
+		draw_field_aligned(y, colon_col, "E-post", edit->email, fw, is_act, cursor_pos, cur_y, cur_x);
+		break;
 	case SET_FLD_QRZ_USER:
 		draw_field_aligned(y, colon_col, "Användare", edit->qrz_username, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
@@ -1594,6 +1871,12 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 		draw_settings_action_row(y, colon_col, fcol, fw, "Exportera CSV", hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
+	case SET_FLD_EXPORT_CABRILLO: {
+		char hint[64];
+		snprintf(hint, sizeof(hint), "Cabrillo 3.0 (%zu QSO)...", log_list ? log_list->count : 0);
+		draw_settings_action_row(y, colon_col, fcol, fw, "Exp. Cabrillo", hint, is_act, 0, cur_y, cur_x);
+		break;
+	}
 	case SET_FLD_CLEAR_LOG:
 		draw_settings_action_row(y, colon_col, fcol, fw, "Töm loggbok", "Radera alla QSO...", is_act, 1, cur_y, cur_x);
 		break;
@@ -1677,24 +1960,24 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		}
 		attroff(COLOR_PAIR(CP_BORDER));
 
-		int gap = (avail_rows >= 19) ? 1 : 0;
+		int gap = (avail_rows >= 23) ? 1 : 0;
 
-		/* Vänster kolumn: Min Station, QRZ.COM, Radio (CAT) */
+		/* Vänster kolumn: Min Station, Radio (CAT), Databas & Backup */
 		typedef struct {
 			int field_idx;      /* -1 = grupprubrik, -2 = tom rad */
 			const char *title;
 		} ColRow;
 
-		ColRow left_rows[22];
+		ColRow left_rows[28];
 		int lc = 0;
 		left_rows[lc++] = (ColRow){ -1, "Min Station" };
-		for (int i = SET_FLD_CALL; i <= SET_FLD_TIMEZONE; ++i) left_rows[lc++] = (ColRow){ i, NULL };
-		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
-		left_rows[lc++] = (ColRow){ -1, "QRZ.COM" };
-		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) left_rows[lc++] = (ColRow){ i, NULL };
+		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) left_rows[lc++] = (ColRow){ i, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
 		left_rows[lc++] = (ColRow){ -1, "Radio (CAT)" };
 		left_rows[lc++] = (ColRow){ SET_FLD_RIG_CAT, NULL };
+		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
+		left_rows[lc++] = (ColRow){ -1, "Databas & Backup" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) left_rows[lc++] = (ColRow){ i, NULL };
 
 		int l_scroll = 0;
 		if (active < SET_LEFT_COL_COUNT && lc > avail_rows) {
@@ -1718,15 +2001,28 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 							 cur_y, cur_x);
 			}
 		}
+		if (l_scroll > 0) {
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(1, mid_x - 4, " ^ ");
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		}
+		if (l_scroll + avail_rows < lc) {
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(content_bottom + 1, mid_x - 4, " v ");
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		}
 
-		/* Höger kolumn: Utseende & Gränssnitt, Databas, Backup & Export */
-		ColRow right_rows[22];
+		/* Höger kolumn: QRZ.COM, Utseende & Gränssnitt, Import, Export & Logg */
+		ColRow right_rows[28];
 		int rc = 0;
+		right_rows[rc++] = (ColRow){ -1, "QRZ.COM" };
+		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) right_rows[rc++] = (ColRow){ i, NULL };
+		if (gap) right_rows[rc++] = (ColRow){ -2, NULL };
 		right_rows[rc++] = (ColRow){ -1, "Utseende & Gränssnitt" };
 		for (int i = SET_FLD_THEME; i <= SET_FLD_MOUSE; ++i) right_rows[rc++] = (ColRow){ i, NULL };
 		if (gap) right_rows[rc++] = (ColRow){ -2, NULL };
-		right_rows[rc++] = (ColRow){ -1, "Databas, Backup & Export" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CLEAR_LOG; ++i) right_rows[rc++] = (ColRow){ i, NULL };
+		right_rows[rc++] = (ColRow){ -1, "Import, Export & Logg" };
+		for (int i = SET_FLD_IMPORT_ADIF; i <= SET_FLD_CLEAR_LOG; ++i) right_rows[rc++] = (ColRow){ i, NULL };
 
 		int r_scroll = 0;
 		if (active >= SET_LEFT_COL_COUNT && rc > avail_rows) {
@@ -1750,6 +2046,16 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 							 cur_y, cur_x);
 			}
 		}
+		if (r_scroll > 0) {
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(1, COLS - 5, " ^ ");
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		}
+		if (r_scroll + avail_rows < rc) {
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(content_bottom + 1, COLS - 5, " v ");
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+		}
 	} else {
 		/* Smal terminal (< 92 kolumner): 1 kolumn med grupprubriker och vertikal skroll */
 		typedef struct {
@@ -1757,18 +2063,20 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 			const char *title;
 		} FlatRow;
 
-		FlatRow rows[40];
+		FlatRow rows[48];
 		int cnt = 0;
 		rows[cnt++] = (FlatRow){ -1, "Min Station" };
-		for (int i = SET_FLD_CALL; i <= SET_FLD_TIMEZONE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
-		rows[cnt++] = (FlatRow){ -1, "QRZ.COM" };
-		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Radio (CAT)" };
 		rows[cnt++] = (FlatRow){ SET_FLD_RIG_CAT, NULL };
+		rows[cnt++] = (FlatRow){ -1, "Databas & Backup" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, "QRZ.COM" };
+		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Utseende & Gränssnitt" };
 		for (int i = SET_FLD_THEME; i <= SET_FLD_MOUSE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Databas, Backup & Export" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CLEAR_LOG; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, "Import, Export & Logg" };
+		for (int i = SET_FLD_IMPORT_ADIF; i <= SET_FLD_CLEAR_LOG; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 
 		int active_row = 0;
 		for (int r = 0; r < cnt; ++r) {
@@ -2164,7 +2472,7 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 	}
 
 	int list_w = 38;
-	int pop_x = (COLS >= 92) ? (COLS / 2 + 4) : (COLS - list_w) / 2;
+	int pop_x = (COLS >= 92) ? 4 : (COLS - list_w) / 2;
 	if (pop_x + list_w >= COLS) pop_x = COLS - list_w - 1;
 	if (pop_x < 1) pop_x = 1;
 	int max_vis = LINES - 6;
@@ -2282,6 +2590,13 @@ static int settings_field_cursor_end(const StationSettings *edit, int active)
 	case SET_FLD_QTH:      return utf8_display_width(edit->qth);
 	case SET_FLD_GRID:     return utf8_display_width(edit->gridsquare);
 	case SET_FLD_TIMEZONE: return utf8_display_width(edit->timezone);
+	case SET_FLD_CQ_ZONE:  return utf8_display_width(edit->cq_zone);
+	case SET_FLD_ITU_ZONE: return utf8_display_width(edit->itu_zone);
+	case SET_FLD_STATE:    return utf8_display_width(edit->state);
+	case SET_FLD_DISTRICT: return utf8_display_width(edit->district);
+	case SET_FLD_COUNTY:   return utf8_display_width(edit->county);
+	case SET_FLD_CLUB:     return utf8_display_width(edit->club);
+	case SET_FLD_EMAIL:    return utf8_display_width(edit->email);
 	case SET_FLD_QRZ_USER: return utf8_display_width(edit->qrz_username);
 	case SET_FLD_QRZ_PASS: return utf8_display_width(edit->qrz_password);
 	case SET_FLD_QRZ_API:  return utf8_display_width(edit->qrz_api_key);
@@ -2442,6 +2757,311 @@ static void run_export_dialog(const StationSettings *edit, QSO *qso, const int *
 }
 
 /**
+ * @brief Öppnar en interaktiv dialog för Cabrillo 3.0-export, förifylld från station.conf + contest_meta.
+ */
+static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_list,
+				      char *status_msg, size_t status_sz)
+{
+	if (log_list == NULL || log_list->count == 0) {
+		copy_str(status_msg, status_sz, "Loggen är tom – inget att exportera till Cabrillo.");
+		return;
+	}
+
+	static const char * const CAT_OP_OPTS[]   = { "SINGLE-OP", "MULTI-OP", "CHECKLOG" };
+	static const char * const CAT_BAND_OPTS[] = { "ALL", "160M", "80M", "40M", "20M", "15M", "10M", "6M", "2M" };
+	static const char * const CAT_PWR_OPTS[]  = { "HIGH", "LOW", "QRP" };
+	static const char * const CAT_MODE_OPTS[] = { "SSB", "CW", "MIXED", "FM", "RTTY", "DIGI" };
+	static const char * const CAT_ASS_OPTS[]  = { "NON-ASSISTED", "ASSISTED" };
+	static const char * const CAT_ST_OPTS[]   = { "FIXED", "PORTABLE", "MOBILE" };
+	static const char * const CAT_TX_OPTS[]   = { "ONE", "TWO", "UNLIMITED" };
+
+	CabrilloMeta meta;
+	cabrillo_meta_init_defaults(&meta, edit);
+
+	enum {
+		CAB_CONTEST = 0,
+		CAB_CALLSIGN,
+		CAB_NAME,
+		CAB_CITY,
+		CAB_GRID,
+		CAB_EMAIL,
+		CAB_CLUB,
+		CAB_OPERATORS,
+		CAB_SCORE,
+		CAB_SOAPBOX,
+		CAB_CAT_OP,
+		CAB_CAT_BAND,
+		CAB_CAT_PWR,
+		CAB_CAT_MODE,
+		CAB_CAT_ASS,
+		CAB_CAT_ST,
+		CAB_CAT_TX,
+		CAB_EXPORT_BTN,
+		CAB_FIELD_COUNT
+	};
+
+	UiBoxRect hits[CAB_FIELD_COUNT];
+	int active = CAB_CONTEST;
+	int cursor_pos = utf8_display_width(meta.contest);
+
+	while (1) {
+		for (int i = 0; i < CAB_FIELD_COUNT; ++i) {
+			hits[i] = (UiBoxRect){ -1, -1, -1, -1 };
+		}
+
+		erase();
+		draw_top_bar(edit);
+		draw_box_with_title(1, 0, LINES - 2, COLS, "Exportera Cabrillo 3.0", 1);
+
+		int cur_y = 3, cur_x = 20;
+		int two_cols = (COLS >= 90);
+		int content_top = (LINES >= 25) ? 3 : 2;
+		int content_bottom = LINES - 4;
+		int avail = content_bottom - content_top + 1;
+		if (avail < 1) avail = 1;
+
+		int mid_x = COLS / 2;
+		int lx = 2, lw = two_cols ? (mid_x - 3) : (COLS - 4);
+		int rx = mid_x + 2, rw = COLS - rx - 2;
+		int label_w = 14;
+		int l_colon = lx + label_w, l_fcol = l_colon + 2;
+		int l_fw = lw - label_w - 3;
+		if (l_fw > 30) l_fw = 30;
+		if (l_fw < 14) l_fw = 14;
+
+		int r_colon = rx + label_w, r_fcol = r_colon + 2;
+		int r_fw = rw - label_w - 3;
+		if (r_fw > 26) r_fw = 26;
+		if (r_fw < 14) r_fw = 14;
+
+		if (two_cols) {
+			attron(COLOR_PAIR(CP_BORDER));
+			for (int ry = content_top; ry <= content_bottom; ++ry) {
+				mvaddch(ry, mid_x, ACS_VLINE);
+			}
+			attroff(COLOR_PAIR(CP_BORDER));
+		}
+
+		/* Vänster: Stations- & tävlingsuppgifter (0..9) */
+		const char *l_labels[10] = {
+			"Tävling", "Signal", "Namn", "Ort", "Lokator",
+			"E-post", "Klubb", "Operatörer", "Poäng", "Kommentar"
+		};
+		char *l_ptrs[10] = {
+			meta.contest, meta.callsign, meta.name, meta.address_city, meta.grid_locator,
+			meta.email, meta.club, meta.operators, meta.claimed_score, meta.soapbox
+		};
+		size_t l_maxs[10] = {
+			sizeof(meta.contest), sizeof(meta.callsign), sizeof(meta.name),
+			sizeof(meta.address_city), sizeof(meta.grid_locator), sizeof(meta.email),
+			sizeof(meta.club), sizeof(meta.operators), sizeof(meta.claimed_score),
+			sizeof(meta.soapbox)
+		};
+
+		/* Höger: Cabrillo-kategorier (10..16) + Exportknapp (17) */
+		const char *r_labels[7] = {
+			"Operatör", "Band", "Effekt", "Mode", "Assistans", "Station", "Sändare"
+		};
+		char *r_ptrs[7] = {
+			meta.cat_operator, meta.cat_band, meta.cat_power, meta.cat_mode,
+			meta.cat_assisted, meta.cat_station, meta.cat_transmitter
+		};
+
+		if (two_cols) {
+			draw_settings_group_header(content_top, lx, lw, "Station & Tävling");
+			for (int i = 0; i < 10 && (content_top + 1 + i) <= content_bottom; ++i) {
+				int y = content_top + 1 + i;
+				hits[i] = (UiBoxRect){ y, y, lx, lx + lw - 1 };
+				draw_field_aligned(y, l_colon, l_labels[i], l_ptrs[i], l_fw,
+						   active == i, cursor_pos, &cur_y, &cur_x);
+			}
+
+			draw_settings_group_header(content_top, rx, rw, "Cabrillo-kategorier");
+			for (int i = 0; i < 7 && (content_top + 1 + i) <= content_bottom; ++i) {
+				int idx = CAB_CAT_OP + i;
+				int y = content_top + 1 + i;
+				hits[idx] = (UiBoxRect){ y, y, rx, rx + rw - 1 };
+				draw_settings_toggle_row(y, r_colon, r_fcol, r_fw, r_labels[i],
+							 r_ptrs[i], active == idx, &cur_y, &cur_x);
+			}
+			int btn_y = content_top + 9;
+			if (btn_y <= content_bottom) {
+				hits[CAB_EXPORT_BTN] = (UiBoxRect){ btn_y, btn_y, rx, rx + rw - 1 };
+				draw_settings_action_row(btn_y, r_colon, r_fcol, r_fw, "Exportera",
+							 "Spara Cabrillo 3.0...",
+							 active == CAB_EXPORT_BTN, 0, &cur_y, &cur_x);
+			}
+		} else {
+			int scroll = (active >= avail) ? (active - avail + 1) : 0;
+			for (int i = 0; i < avail && (scroll + i) < CAB_FIELD_COUNT; ++i) {
+				int idx = scroll + i;
+				int y = content_top + i;
+				hits[idx] = (UiBoxRect){ y, y, lx, lx + lw - 1 };
+				if (idx < 10) {
+					draw_field_aligned(y, l_colon, l_labels[idx], l_ptrs[idx], l_fw,
+							   active == idx, cursor_pos, &cur_y, &cur_x);
+				} else if (idx < CAB_EXPORT_BTN) {
+					draw_settings_toggle_row(y, l_colon, l_fcol, l_fw,
+								 r_labels[idx - CAB_CAT_OP],
+								 r_ptrs[idx - CAB_CAT_OP],
+								 active == idx, &cur_y, &cur_x);
+				} else {
+					draw_settings_action_row(y, l_colon, l_fcol, l_fw, "Exportera",
+								 "Spara Cabrillo 3.0...",
+								 active == idx, 0, &cur_y, &cur_x);
+				}
+			}
+		}
+
+		mvprintw(LINES - 3, 3, "Pilar/Tab/Mus: Välj fält  |  Vänster/Höger/Space: Byt kategori  |  F12: Exportera  |  Esc: Avbryt");
+		draw_bottom_fkey_bar(1, FOCUS_INPUT, NULL, 0);
+		curs_set(active < 10 ? 1 : 0);
+		move(cur_y, cur_x);
+		refresh();
+
+		wint_t wch = 0;
+		int input_res = get_wch(&wch);
+		int ch = (input_res == ERR) ? ERR : (int)wch;
+		if (ch == ERR) continue;
+
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK) {
+				int fk = tui_hit_test_fkey_bar(mev.y, mev.x);
+				if (fk != ERR && (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED))) {
+					ch = fk;
+				} else if (mev.bstate & BUTTON4_PRESSED) {
+					ch = KEY_UP;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					ch = KEY_DOWN;
+				}
+#endif
+				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+					int hit = -1;
+					for (int i = 0; i < CAB_FIELD_COUNT; ++i) {
+						if (hits[i].y1 >= 0 && mev.y >= hits[i].y1 && mev.y <= hits[i].y2 &&
+						    mev.x >= hits[i].x1 && mev.x <= hits[i].x2) {
+							hit = i;
+							break;
+						}
+					}
+					if (hit >= 0) {
+						active = hit;
+						cursor_pos = (active < 10) ? utf8_display_width(l_ptrs[active]) : 0;
+						if (active >= 10) ch = '\n';
+						else continue;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
+
+		if (ch == 27) {
+			copy_str(status_msg, status_sz, "Cabrillo-export avbröts.");
+			return;
+		} else if (ch == KEY_F(12) || (active == CAB_EXPORT_BTN && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' '))) {
+			to_upper_str(meta.contest);
+			to_upper_str(meta.callsign);
+			to_upper_str(meta.grid_locator);
+			to_upper_str(meta.operators);
+			cabrillo_meta_save_to_db(&meta);
+
+			char def_name[128];
+			snprintf(def_name, sizeof(def_name), "%s_%s.cbr",
+				 meta.callsign[0] ? meta.callsign : "QSOLOG",
+				 meta.contest[0] ? meta.contest : "CONTEST");
+			for (char *p = def_name; *p; ++p) {
+				if (*p == '/' || *p == ' ' || *p == '\\') *p = '-';
+			}
+
+			char chosen_path[PATH_MAX] = {0};
+			int chosen = run_file_dialog("Exportera Cabrillo 3.0", ".", ".cbr;.log",
+						     chosen_path, sizeof(chosen_path), 1, def_name);
+			if (!chosen || chosen_path[0] == '\0') {
+				copy_str(status_msg, status_sz, "Cabrillo-export avbröts.");
+				return;
+			}
+
+			int exported = export_qsos_cabrillo(chosen_path, log_list, edit, &meta);
+			if (exported < 0) {
+				snprintf(status_msg, status_sz, "Kunde inte spara Cabrillo-fil: %s",
+					 get_path_basename(chosen_path));
+			} else {
+				snprintf(status_msg, status_sz, "Exporterade %d QSO till Cabrillo 3.0 (%s)!",
+					 exported, get_path_basename(chosen_path));
+			}
+			return;
+		} else if (ch == '\t' || ch == KEY_DOWN) {
+			active = (active + 1) % CAB_FIELD_COUNT;
+			cursor_pos = (active < 10) ? utf8_display_width(l_ptrs[active]) : 0;
+		} else if (ch == KEY_BTAB || ch == KEY_UP) {
+			active = (active + CAB_FIELD_COUNT - 1) % CAB_FIELD_COUNT;
+			cursor_pos = (active < 10) ? utf8_display_width(l_ptrs[active]) : 0;
+		} else if (active >= CAB_CAT_OP && active <= CAB_CAT_TX &&
+			   (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ' || ch == '\n' || ch == '\r' || ch == KEY_ENTER)) {
+			const char * const *opts = NULL;
+			int opt_cnt = 0;
+			size_t dst_sz = 32;
+			char *dst = r_ptrs[active - CAB_CAT_OP];
+			switch (active) {
+			case CAB_CAT_OP:   opts = CAT_OP_OPTS;   opt_cnt = 3; dst_sz = sizeof(meta.cat_operator); break;
+			case CAB_CAT_BAND: opts = CAT_BAND_OPTS; opt_cnt = 9; dst_sz = sizeof(meta.cat_band); break;
+			case CAB_CAT_PWR:  opts = CAT_PWR_OPTS;  opt_cnt = 3; dst_sz = sizeof(meta.cat_power); break;
+			case CAB_CAT_MODE: opts = CAT_MODE_OPTS; opt_cnt = 6; dst_sz = sizeof(meta.cat_mode); break;
+			case CAB_CAT_ASS:  opts = CAT_ASS_OPTS;  opt_cnt = 2; dst_sz = sizeof(meta.cat_assisted); break;
+			case CAB_CAT_ST:   opts = CAT_ST_OPTS;   opt_cnt = 3; dst_sz = sizeof(meta.cat_station); break;
+			case CAB_CAT_TX:   opts = CAT_TX_OPTS;   opt_cnt = 3; dst_sz = sizeof(meta.cat_transmitter); break;
+			default: break;
+			}
+			if (opts && opt_cnt > 0) {
+				int cur = 0;
+				for (int k = 0; k < opt_cnt; ++k) {
+					if (strcasecmp(dst, opts[k]) == 0) { cur = k; break; }
+				}
+				cur = (ch == KEY_LEFT) ? (cur + opt_cnt - 1) % opt_cnt : (cur + 1) % opt_cnt;
+				copy_str(dst, dst_sz, opts[cur]);
+			}
+		} else if (active < 10) {
+			char *buf = l_ptrs[active];
+			size_t max_len = l_maxs[active];
+			if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+				active = (active + 1) % CAB_FIELD_COUNT;
+				cursor_pos = (active < 10) ? utf8_display_width(l_ptrs[active]) : 0;
+			} else if (ch == KEY_LEFT) {
+				if (cursor_pos > 0) cursor_pos--;
+			} else if (ch == KEY_RIGHT) {
+				int tot = utf8_display_width(buf);
+				if (cursor_pos < tot) cursor_pos++;
+			} else if (ch == KEY_HOME) {
+				cursor_pos = 0;
+			} else if (ch == KEY_END) {
+				cursor_pos = utf8_display_width(buf);
+			} else if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
+				utf8_backspace_at(buf, &cursor_pos);
+			} else if (ch == KEY_DC) {
+				buf[0] = '\0';
+				cursor_pos = 0;
+			} else if (input_res == OK && wch >= 32 && wch != 127) {
+				if (active == CAB_CONTEST || active == CAB_CALLSIGN ||
+				    active == CAB_GRID || active == CAB_OPERATORS) {
+					wch = towupper(wch);
+				}
+				char u8[8];
+				size_t u8_len = utf8_encode_wchar((wchar_t)wch, u8, sizeof(u8));
+				utf8_insert_char_at(buf, max_len, &cursor_pos, u8, u8_len);
+			}
+		}
+	}
+}
+
+/**
  * @brief Byter aktiv SQLite3-databas, laddar om QSO-listan och nollställer markör-/redigeringstillstånd.
  * @return 0 vid framgång, -1 vid fel (återöppnar tidigare databas).
  */
@@ -2505,6 +3125,11 @@ static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 {
 	to_upper_str(edit->call);
 	to_upper_str(edit->gridsquare);
+	to_upper_str(edit->state);
+	trim_str(edit->cq_zone);
+	trim_str(edit->itu_zone);
+	trim_str(edit->district);
+	trim_str(edit->email);
 	normalize_db_name(edit->db_name, edit->db_name, sizeof(edit->db_name));
 
 	int db_changed = (orig_db_name != NULL && strcmp(edit->db_name, orig_db_name) != 0);
@@ -2603,13 +3228,6 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						}
 					}
 					if (clicked_fld >= 0) {
-						if (is_settings_text_field(active) && clicked_fld != active) {
-							save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-										log_list, selected_log_pos, log_scroll_offset,
-										status_msg, status_sz);
-							copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
-							edit = *st;
-						}
 						active = clicked_fld;
 						cursor_pos = settings_field_cursor_end(&edit, active);
 						if (!is_settings_text_field(clicked_fld)) {
@@ -2708,6 +3326,10 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			continue;
 		} else if (active == SET_FLD_EXPORT_CSV && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			run_export_dialog(&edit, qso, editing_index, log_list, 1, status_msg, status_sz);
+			apply_color_theme(edit.theme);
+			continue;
+		} else if (active == SET_FLD_EXPORT_CABRILLO && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			run_cabrillo_export_modal(&edit, log_list, status_msg, status_sz);
 			apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_QRZ_SYNC_UP && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -2854,23 +3476,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						status_msg, status_sz);
 			return;
 		} else if (ch == '\t' || ch == KEY_DOWN) {
-			if (is_settings_text_field(active)) {
-				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-							log_list, selected_log_pos, log_scroll_offset,
-							status_msg, status_sz);
-				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
-				edit = *st;
-			}
 			active = (active + 1) % STATION_FIELD_COUNT;
 			cursor_pos = settings_field_cursor_end(&edit, active);
 		} else if (ch == KEY_BTAB || ch == KEY_UP) {
-			if (is_settings_text_field(active)) {
-				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-							log_list, selected_log_pos, log_scroll_offset,
-							status_msg, status_sz);
-				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
-				edit = *st;
-			}
 			active = (active + STATION_FIELD_COUNT - 1) % STATION_FIELD_COUNT;
 			cursor_pos = settings_field_cursor_end(&edit, active);
 		} else if (!is_settings_text_field(active) && !is_settings_toggle_field(active) &&
@@ -2892,6 +3500,13 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				    (active == SET_FLD_QTH) ? edit.qth :
 				    (active == SET_FLD_GRID) ? edit.gridsquare :
 				    (active == SET_FLD_TIMEZONE) ? edit.timezone :
+				    (active == SET_FLD_CQ_ZONE) ? edit.cq_zone :
+				    (active == SET_FLD_ITU_ZONE) ? edit.itu_zone :
+				    (active == SET_FLD_STATE) ? edit.state :
+				    (active == SET_FLD_DISTRICT) ? edit.district :
+				    (active == SET_FLD_COUNTY) ? edit.county :
+				    (active == SET_FLD_CLUB) ? edit.club :
+				    (active == SET_FLD_EMAIL) ? edit.email :
 				    (active == SET_FLD_QRZ_USER) ? edit.qrz_username :
 				    (active == SET_FLD_QRZ_PASS) ? edit.qrz_password :
 				    (active == SET_FLD_QRZ_API) ? edit.qrz_api_key : edit.db_name;
@@ -2900,6 +3515,13 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					 (active == SET_FLD_QTH) ? sizeof(edit.qth) :
 					 (active == SET_FLD_GRID) ? sizeof(edit.gridsquare) :
 					 (active == SET_FLD_TIMEZONE) ? sizeof(edit.timezone) :
+					 (active == SET_FLD_CQ_ZONE) ? sizeof(edit.cq_zone) :
+					 (active == SET_FLD_ITU_ZONE) ? sizeof(edit.itu_zone) :
+					 (active == SET_FLD_STATE) ? sizeof(edit.state) :
+					 (active == SET_FLD_DISTRICT) ? sizeof(edit.district) :
+					 (active == SET_FLD_COUNTY) ? sizeof(edit.county) :
+					 (active == SET_FLD_CLUB) ? sizeof(edit.club) :
+					 (active == SET_FLD_EMAIL) ? sizeof(edit.email) :
 					 (active == SET_FLD_QRZ_API) ? sizeof(edit.qrz_api_key) :
 					 (active == SET_FLD_DB_NAME) ? sizeof(edit.db_name) : 33;
 
@@ -2921,10 +3543,14 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				if ((active == SET_FLD_QRZ_USER || active == SET_FLD_QRZ_PASS) && strlen(buf) >= 32) {
 					continue;
 				}
+				if ((active == SET_FLD_CQ_ZONE || active == SET_FLD_ITU_ZONE) &&
+				    (wch < '0' || wch > '9' || strlen(buf) >= 2)) {
+					continue;
+				}
 				if (active == SET_FLD_DB_NAME && (wch == '/' || wch == '\\')) {
 					continue;
 				}
-				if (active == SET_FLD_CALL || active == SET_FLD_GRID) {
+				if (active == SET_FLD_CALL || active == SET_FLD_GRID || active == SET_FLD_STATE) {
 					wch = towupper(wch);
 				}
 				char u8[8];

@@ -73,7 +73,7 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 27
+#define STATION_FIELD_COUNT 35
 
 #ifndef KEY_CTRL_HOME
 #define KEY_CTRL_HOME 2001
@@ -201,6 +201,13 @@ typedef struct {
 	char qth[64];          /**< Eget QTH (ADIF: MY_CITY) */
 	char gridsquare[16];   /**< Egen lokator (ADIF: MY_GRIDSQUARE) */
 	char timezone[32];     /**< Lokal tidszon (t.ex. UTC+1, Europe/Stockholm) */
+	char cq_zone[8];       /**< Egen CQ-zon 1-40 (ADIF: MY_CQ_ZONE) */
+	char itu_zone[8];      /**< Egen ITU-zon 1-90 (ADIF: MY_ITU_ZONE) */
+	char state[32];        /**< Eget län (ADIF: MY_STATE, t.ex. AB, E, O, M) */
+	char district[16];     /**< Eget distrikt (t.ex. SM-distrikt 0-7) */
+	char county[64];       /**< Egen kommun (ADIF: MY_CNTY) */
+	char club[64];         /**< Radioklubb (Cabrillo: CLUB) */
+	char email[96];        /**< Operatörens e-postadress (Cabrillo: EMAIL) */
 	char qrz_username[36]; /**< QRZ.COM användarnamn */
 	char qrz_password[36]; /**< QRZ.COM lösenord */
 	char qrz_api_key[64];  /**< QRZ.COM Logbook API-nyckel (för logbook.qrz.com/api) */

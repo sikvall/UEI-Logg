@@ -1,12 +1,12 @@
 # PROJECT.md – Arkitektur & Teknisk Specifikation för UEI-Logg
 
-Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.2.2`).
+Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.3.0`).
 
 ---
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.2.2, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
+- **Applikation**: **UEI-Logg** (v1.3.0, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek**: `ncursesw` (UTF-8 TUI), `sqlite3` (lokal WAL-databas i `~/.ueilogg/`), `libcurl` (QRZ.COM, rymdväder, DXCC-uppdatering), `libhamlib4` (valfritt, laddas mjukt vid körning via `dlopen`), `pthread`, `libm`, `libdl`.
 - **Trådmodell**:
@@ -38,7 +38,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static`.
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-manual`/`--disable-manual`, `--enable-hamlib`/`--disable-hamlib`, samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **152 enhets- och regressionstester** fördelade på 21 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick samt locale-oberoende talparsning, atomära databastransaktioner och ADIF `SUBMODE`).
+  - **Automatiserad testsvit (`bin/testing`)**: **155 enhets- och regressionstester** fördelade på 21 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation och `contest_meta`, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick samt locale-oberoende talparsning, atomära databastransaktioner och ADIF `SUBMODE`).
 
 ---
 
@@ -58,7 +58,7 @@ UEI-Logg/
 ├── src/
 │   ├── main.c                # Huvudloop, CLI-flaggor (-l/--logfile, --help, --version), tangent-/musstyrning & samordning
 │   ├── qsolog.h              # Globala konstanter, sökvägs-API och kärnstrukturer (QSO, QSOList, StationSettings, CustomTheme)
-│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.2.2") och APP_BUILD_DATE
+│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.3.0") och APP_BUILD_DATE
 │   ├── tui.c / tui.h         # ncursesw-gränssnitt, 16 färgteman, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
 │   ├── logg.c / logg.h       # QSO-hantering i minne, validering, ADIF 3.1.8-import/export samt CSV-export
 │   ├── db.c / db.h           # SQLite3-databaslager (WAL-läge, CRUD, migrering från ADIF, databasbyte)
@@ -76,7 +76,7 @@ UEI-Logg/
 │   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (152 tester i 21 avsnitt -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (155 tester i 21 avsnitt -> bin/testing)
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
 │   ├── rpm/ueilogg.spec.in   # Mall för RPM-paket (make rpm)
@@ -98,7 +98,7 @@ UEI-Logg/
 Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 1. **[README.md](README.md)** – Översiktlig användar- och utvecklardokumentation: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor, `dxcc`-verktyget och kortkommandon.
-2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0`, `1.0.1`, `1.1.0`, `1.1.1`, `1.2.0`, `1.2.1` och `1.2.2`).
+2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.3.0`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
 4. **Användarmanual i LaTeX/PDF ([manual/manual.tex](manual/manual.tex) $\rightarrow$ `manual/manual.pdf`)** – Komplett användarmanual i 12 avsnitt (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning samt Filstruktur). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Linux-manualsidor ([man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras i `$(MANDIR)/man1` via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
@@ -115,7 +115,7 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 4. Kända buggar
 
-Inga kända kritiska eller öppna programbuggar i **v1.2.2** (samtliga **152/152** automatiserade tester i `bin/testing` passerar).
+Inga kända kritiska eller öppna programbuggar i **v1.3.0** (samtliga **155/155** automatiserade tester i `bin/testing` passerar).
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:
