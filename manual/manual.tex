@@ -440,6 +440,214 @@ Programmet omvandlar Maidenhead-lokatorer (4 eller 6 tecken) till longitud och l
 
 Resultatet sparas permanent i aktiv SQLite3-databas under fältet \texttt{distance} så snart det har beräknats. I användargränssnittet visas avståndet dels i inmatningsrutans fält \texttt{QRB} och bäring \texttt{QUJ} vid registrering, dels i loggradstabellens dedikerade kolumner \texttt{QRB} (som ren siffra utan enhetsändelse, t.ex.\ \texttt{344}) och \texttt{QUJ} (i grader, t.ex.\ \texttt{145°}) mellan \texttt{QTH} och \texttt{Lokator}. Saknade avstånd beräknas och sparas automatiskt vid uppstart och vid ändring av stationsinställningar.
 
+\section{Contest Mode och Egna Regelfiler (\texttt{.contest})}
+\label{sec:contest}
+
+UEI-Logg har ett komplett, datadrivet tävlingsläge (\textbf{Contest Mode}) som är knutet per SQLite-databas (\texttt{.sq3}). Din vanliga loggbok (\texttt{qsolog.sq3}) förblir i normalt \textbf{DX-mode}, medan tävlingsdatabaser (t.ex.\ \texttt{nac\_2026-12.sq3}) automatiskt öppnas i Contest Mode med rätt tävlingsprofil, utbytesmall och löpnummer.
+
+\subsection{Starta tävling och växla mellan Contest-mode och DX-mode}
+Öppna \texttt{F12} $\rightarrow$ \textbf{Tävling/Contest} för att öppna tävlingsguiden:
+\begin{itemize}
+    \item \textbf{Välj tävlingsprofil:} Bläddra mellan tillgängliga \texttt{.contest}-filer i \texttt{\textasciitilde/.ueilogg/contests/} med \texttt{Vänster}/\texttt{Höger}. Programmet föreslår automatiskt ett databasnamn (t.ex.\ \texttt{sac-ssb\_2026-12.sq3}) och förifyller eventuellt \texttt{MY\_EXCH}.
+    \item \textbf{Tillfälliga portabel-overrides:} Fälten \emph{Portabel signal} (t.ex.\ \texttt{SM5UEI/P}), \emph{Portabel lokator} och \emph{Portabelt QTH} sparas enbart i den aktuella databasens \texttt{contest\_meta}-tabell så att din vanliga \texttt{station.conf} aldrig behöver ändras vid fältkörning.
+    \item \textbf{Redigera eller skapa regelfil direkt:} Med \texttt{E} på profilraden pausas TUI:t och regelfilen öppnas i \texttt{\$EDITOR} (\texttt{nano}/\texttt{vi}); när editorn stängs laddas och valideras filen automatiskt. Med \texttt{N} kopieras \texttt{TEMPLATE.contest} till en ny fil och öppnas direkt för redigering.
+    \item \textbf{Sömlös återgång till DX-mode:} Välj \emph{DX-mode} i dialogen (eller byt tillbaka till \texttt{qsolog.sq3}) för att se samtliga QSO i den vanliga DX-vyn med bästa möjliga match mot lagrad data. Extra tävlingsfält (\texttt{stx}, \texttt{srx}, \texttt{cqz}, \texttt{ituz}, \texttt{contest\_id}) bevaras intakt i databasen och exporteras korrekt till ADIF 3.1.8 och Cabrillo 3.0.
+\end{itemize}
+
+\subsection{Arbetsflöde och kortkommandon i Contest Mode}
+Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live-Poäng, Rate 10\,m/60\,m, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} och bandfördelning), en kompakt \textbf{3-facksinmatning} (\texttt{Signal}, \texttt{Sänt}, \texttt{Mott}) med Check-remsa/format-hint samt en förenklad \textbf{1-raders loggtabell} med senast loggade QSO överst:
+\begin{itemize}
+    \item \textbf{Överskrivningsläge (\texttt{OVR}) som standard:} I Contest Mode flyttar \texttt{Pil Vänster}/\texttt{Höger} markören inom aktivt fält och skriver över tecken direkt (\texttt{Insert} växlar till \texttt{INS} vid behov).
+    \item \textbf{\texttt{Space}, \texttt{Tab} och \texttt{Backspace}:} \texttt{Space} i \texttt{Signal} hoppar direkt till \texttt{Mott} (förbi auto-fyllda \texttt{Sänt}) och kör Auto-fill om stationen körts på annat band. \texttt{Tab}/\texttt{Shift+Tab} stegar genom \texttt{Signal} $\rightarrow$ \texttt{Sänt} $\rightarrow$ \texttt{Mott} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Frekv} $\rightarrow$ \texttt{Mode}. \texttt{Backspace} i ett tomt \texttt{Mott}-fält hoppar direkt tillbaka till slutet av \texttt{Signal}.
+    \item \textbf{3-siffriga löpnummer (\texttt{NR}) och manuell ändring:} Både sänt och mottaget löpnummer nollutfylls automatiskt till tre siffror (\texttt{001}--\texttt{999}, och fyra siffror från \texttt{1000}). När \texttt{NR} står först i \texttt{SENT} placeras markören automatiskt \emph{efter} det förtryckta löpnumret när du tabbar in i \texttt{Sänt}. Du kan när som helst manuellt ändra löpnumret i \texttt{Sänt} (t.ex.\ hoppa upp till \texttt{050} eller ned till \texttt{012}) -- nästa QSO räknas alltid utifrån senast loggade QSO:ts löpnummer $+ 1$.
+    \item \textbf{Snabbkorrigering (\texttt{Upp}-pil):} När \texttt{Signal} är tomt laddar \texttt{Upp}-pil direkt upp det senast loggade QSO:t för snabb rättning.
+    \item \textbf{Frekvensbyte i \texttt{Signal}:} Skriv en ren frekvens i kHz eller MHz (t.ex.\ \texttt{3650} eller \texttt{14.215}) i \texttt{Signal} och tryck \texttt{Enter} för omedelbar QSY (inkl.\ CAT).
+    \item \textbf{\texttt{RUN} och \texttt{S\&P} (\texttt{Ctrl+R}):} Med \texttt{Ctrl+R} växlar du när som helst mellan de två klassiska tävlingslägena (valet sparas per tävlingsdatabas):
+    \begin{itemize}
+        \item \textbf{\texttt{RUN}} (grön markering \texttt{[RUN]}): Används när du ligger still på en egen frekvens och ropar \emph{CQ Contest} medan andra svarar dig. VFO-wipe är avstängd så att finjustering av frekvensen på radion aldrig rensar pågående inmatning.
+        \item \textbf{\texttt{S\&P} -- Search \& Pounce} (gul markering \texttt{[S\&P]}): Används när du söker över bandet (eller via DX-klustret) och svarar andra som ropar CQ. Om du skrivit in en anropssignal utan att logga den och sedan vrider radions VFO mer än 500\,Hz via CAT rensas \texttt{Signal} och \texttt{Mott} automatiskt (\emph{VFO-wipe}) och markören ställs i \texttt{Signal}, redo för nästa station.
+    \end{itemize}
+    \item \textbf{Varningar \& DX-kluster:} Bytet till ett band eller mode som inte ingår i tävlingen varnar med \textbf{pling} och \textbf{blinkande röd varning} (\texttt{[OGILTIGT BAND!]}). I DX-klustret tonas DUPE-spots ned och nya multiplikatorer lyser grönt; QRZ auto-uppslag och auto-logg pausas automatiskt under tävling.
+\end{itemize}
+
+\subsection{Medföljande standardregelfiler}
+Vid första start kopieras 8 färdiga regelfiler automatiskt till \texttt{\textasciitilde/.ueilogg/contests/} (egna ändringar skrivs aldrig över):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{llllX}
+\toprule
+\textbf{Filnamn} & \textbf{Band} & \textbf{Mode} & \textbf{SENT / RCVD} & \textbf{Poängmodell} \\
+\midrule
+\texttt{am-testen.contest} & 80m & AM & \texttt{RST NAME QTH} & \texttt{AM\_TEST} (1\,p fast, 2\,p \texttt{/P}, $\times 2$ vid egen \texttt{/P}) \\
+\texttt{cq-ww-ssb.contest} & 160--10m & SSB & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ-zon/band) \\
+\texttt{cq-ww-cw.contest} & 160--10m & CW & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ-zon/band) \\
+\texttt{nac.contest} & 6m--23cm & SSB/CW/FM & \texttt{RST GRID} & \texttt{NAC\_KM\_GRID4} (1\,p/km + 500\,p/ny 4-rutor) \\
+\texttt{sac-ssb.contest} & 80--10m & SSB & \texttt{NR RST} & \texttt{SAC\_SCAND} (EU/DX $\times$ DXCC/band) \\
+\texttt{sac-cw.contest} & 80--10m & CW & \texttt{NR RST} & \texttt{SAC\_SCAND} (EU/DX $\times$ DXCC/band) \\
+\texttt{ssa-portabel.contest} & 80m, 40m & CW/SSB & \texttt{RST EXCH GRID} & \texttt{SMP\_10KM\_PWR} (1\,p/påbörjad 10\,km $\times$ klass) \\
+\texttt{TEMPLATE.contest} & 80--10m & SSB/CW & \texttt{NR RST} & Mall och fusklapp för egna tävlingar \\
+\bottomrule
+\end{tabularx}
+\caption{Standardregelfiler i \texttt{\textasciitilde/.ueilogg/contests/}.}
+\end{table}
+
+\subsection{Så skapar du en egen regelfil (\texttt{.contest})}
+Varje tävling definieras av en vanlig UTF-8-textfil med ändelsen \texttt{.contest} i katalogen \texttt{\textasciitilde/.ueilogg/contests/}. Formatet är samma enkla \texttt{NYCKEL=VÄRDE}-syntax som i \texttt{station.conf}.
+
+\subsubsection{Grundläggande syntaxregler}
+\begin{itemize}
+    \item En nyckel per rad i formatet \texttt{NYCKEL=VÄRDE}. Inledande och avslutande blanksteg runt både nyckel och värde trimmas bort automatiskt.
+    \item Tomma rader samt rader som börjar med \texttt{\#} eller \texttt{;} ignoreras som kommentarer.
+    \item Nyckelnamn och nyckelord är \textbf{skiftlägesokänsliga} (\texttt{SENT=nr rst} och \texttt{SENT=NR RST} betyder samma sak).
+    \item Filen valideras vid inläsning. Om ett värde är felstavat (t.ex.\ okänt \texttt{DUPE}-, \texttt{MULT}- eller \texttt{SCORE}-värde eller saknat \texttt{=}) visas en tydlig varning med \textbf{filnamn och radnummer} (t.ex.\ \texttt{min-test.contest:14: okänd DUPE 'ALL'}) utan att programmet kraschar.
+    \item Filen \texttt{TEMPLATE.contest} döljs i listan över körbara tävlingar och fungerar som mall för knappen \texttt{[N]}.
+\end{itemize}
+
+\subsubsection{Samtliga nycklar i en \texttt{.contest}-fil}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Nyckel} & \textbf{Exempel} & \textbf{Betydelse och förval} \\
+\midrule
+\texttt{ID} & \texttt{SSA-MT} & Kort tävlings-ID. Skrivs till \texttt{<CONTEST\_ID>} i ADIF och förifyller \texttt{CONTEST:} i Cabrillo 3.0. Om utelämnat tas filnamnet i versaler. \\
+\texttt{NAME} & \texttt{SSA Månadstest} & Fullständigt visningsnamn i tävlingsguiden. Om utelämnat används \texttt{ID}. \\
+\texttt{BANDS} & \texttt{80m,40m} & Kommaseparerad lista över tillåtna amatörband (max 16). Tom lista tillåter alla band. Bytet till ett band utanför listan ger pling och blinkande varning. \\
+\texttt{MODES} & \texttt{CW,SSB,LSB} & Kommaseparerad lista över tillåtna moder (max 16). \texttt{USB}/\texttt{LSB} matchar även \texttt{SSB}. Tom lista tillåter alla moder. \\
+\texttt{DEFAULT\_BAND} & \texttt{80m} & Startband när tävlingen aktiveras (förval: \texttt{20 m}). \\
+\texttt{DEFAULT\_MODE} & \texttt{SSB} & Startmode när tävlingen aktiveras (förval: \texttt{SSB}). \\
+\texttt{SENT} & \texttt{NR RST} & Mellanslagsseparerad mall för fältet \textbf{Sänt} (förval: \texttt{NR RST}). \\
+\texttt{RCVD} & \texttt{NR RST} & Mellanslagsseparerad mall för fältet \textbf{Mott} (förval: \texttt{NR RST}). \\
+\texttt{MY\_EXCH} & \texttt{02} & Fast eget utbyte som fylls i där nyckelordet \texttt{EXCH} används (kan även överskridas i \texttt{F12}-dialogen). \\
+\texttt{DUPE} & \texttt{BAND} & Dubblettregel: \texttt{BAND\_MODE}, \texttt{BAND} eller \texttt{ONCE} (förval: \texttt{BAND}). \\
+\texttt{MULT} & \texttt{DXCC\_BAND} & Multiplikatorregel (se tabell nedan; förval: \texttt{NONE}). \\
+\texttt{SCORE} & \texttt{QSO\_X\_MULT} & Poängmodell för live-räkningen (se tabell nedan; förval: \texttt{QSO\_ONLY}). \\
+\bottomrule
+\end{tabularx}
+\caption{Fullständig nyckelreferens för \texttt{.contest}-regelfiler.}
+\end{table}
+
+\subsubsection{Nyckelord för \texttt{SENT} och \texttt{RCVD}}
+I både \texttt{SENT=} och \texttt{RCVD=} anger du fältordningen med mellanslag mellan orden. Systemet förifyller \texttt{Sänt} automatiskt från dina stationsdata och tolkar \texttt{Mott} till rätt kolumner i databasen och ADIF:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Nyckelord} & \textbf{Förifylls i \texttt{Sänt}} & \textbf{Tolkas från \texttt{Mott} till} \\
+\midrule
+\texttt{RST} & \texttt{59} (SSB/AM/FM) eller \texttt{599} (CW/RTTY/DIGI) & \texttt{rst\_rcvd}. Valfritt att skriva: utelämnas rapporten fylls \texttt{59}/\texttt{599} i automatiskt. \\
+\texttt{NR} & Nästa 3-siffriga löpnummer (\texttt{001}, \texttt{002}, \dots) & \texttt{srx} (nollutfyllt till 3 siffror, t.ex.\ \texttt{14} $\rightarrow$ \texttt{014}). \\
+\texttt{GRID} / \texttt{LOC} & Egen lokator (ev.\ portabel override) & \texttt{gridsquare} (versaler) + automatisk \textbf{QRB/QUJ} samt \texttt{srx}. Visar även \texttt{QRB}-kolumn i loggen. \\
+\texttt{QTH} & Eget QTH (eller \texttt{MY\_EXCH}) & \texttt{qth} samt \texttt{srx}. \\
+\texttt{NAME} & Eget namn från \texttt{station.conf} & \texttt{name} samt \texttt{srx}. \\
+\texttt{CQZ} & Egen CQ-zon (eller \texttt{MY\_EXCH}) & \texttt{cqz} (\texttt{<CQZ>}) samt \texttt{srx}. \\
+\texttt{ITUZ} & Egen ITU-zon (eller \texttt{MY\_EXCH}) & \texttt{ituz} (\texttt{<ITUZ>}) samt \texttt{srx}. \\
+\texttt{EXCH} & Fast eget utbyte från \texttt{MY\_EXCH} & \texttt{srx} (t.ex.\ effektklass \texttt{02}, länskod \texttt{E}, sektion \texttt{1E}). \\
+\texttt{LAN} & Eget län från \texttt{station.conf} & \texttt{srx} (t.ex.\ svenska länsbokstäver). \\
+\texttt{KOMMUN} & Egen kommun från \texttt{station.conf} & \texttt{srx} (t.ex.\ kommunnamn/-kod). \\
+\texttt{NOTE} & Tomt & \texttt{comment} (notering i loggboken). \\
+\emph{Annat ord} & Står kvar ordagrant som fast text & Sparas förlustfritt i \texttt{srx}. \\
+\bottomrule
+\end{tabularx}
+\caption{Nyckelord i \texttt{SENT} och \texttt{RCVD}.}
+\end{table}
+
+\textbf{Viktiga tolkningsregler som gör loggningen snabb och förlustfri:}
+\begin{enumerate}
+    \item \textbf{Sätt gärna \texttt{NR} först} (t.ex.\ \texttt{SENT=NR RST}) när tävlingen använder löpnummer: markören placeras då automatiskt efter löpnumret i \texttt{Sänt}, och du slipper råka skriva över det.
+    \item \textbf{Utelämnad rapport (\texttt{RST}):} Om mallen t.ex.\ är \texttt{RCVD=RST CQZ} och du bara skriver \texttt{14} (färre ord än mallen) fyller motorn automatiskt i \texttt{59} (eller \texttt{599} på CW) och lagrar \texttt{14} som CQ-zon. Samma gäller \texttt{RCVD=NR RST}: skriver du bara \texttt{88} blir det \texttt{088} + \texttt{59}/\texttt{599}.
+    \item \textbf{Flera ord i sista fältet:} Om mallen slutar med \texttt{QTH}, \texttt{NAME}, \texttt{EXCH} eller \texttt{NOTE} får det fältet \emph{hela resten av raden}. I \texttt{RCVD=RST NAME QTH} tolkas alltså \texttt{59 Kalle Västra Götaland} korrekt som \texttt{Namn=Kalle} och \texttt{QTH=Västra Götaland}.
+    \item \textbf{Fast text i \texttt{SENT}:} Ord som inte är nyckelord står kvar ordagrant, t.ex.\ \texttt{SENT=NR RST SM5} $\rightarrow$ \texttt{001 59 SM5}.
+    \item \textbf{Inget tappas bort:} Eventuella extra ord du skriver i \texttt{Mott} utöver mallen bevaras alltid i \texttt{srx}.
+\end{enumerate}
+
+\subsubsection{Tillåtna värden för \texttt{DUPE}, \texttt{MULT} och \texttt{SCORE}}
+\begin{itemize}
+    \item \textbf{\texttt{DUPE} (dubblettregel; \texttt{/P}-stationer räknas alltid som egna signaler):}
+    \begin{itemize}
+        \item \texttt{BAND\_MODE} -- samma station får köras en gång per band \emph{och} trafiksätt (t.ex.\ både CW och SSB på 80\,m i SSA Portabeltest).
+        \item \texttt{BAND} -- samma station får köras en gång per band oavsett trafiksätt.
+        \item \texttt{ONCE} -- samma station får bara köras en enda gång i hela tävlingen.
+    \end{itemize}
+    \item \textbf{\texttt{MULT} (multiplikatorregel):}
+    \begin{itemize}
+        \item \texttt{NONE} -- inga multiplikatorer.
+        \item \texttt{DXCC\_BAND} -- unika DXCC-länder räknade per band.
+        \item \texttt{GRID4} -- unika 4-teckens Maidenhead-storlokatorer (t.ex.\ \texttt{JO89}).
+        \item \texttt{EXCH\_BAND} -- unikt mottaget utbyte (\texttt{srx}) per band (t.ex.\ län eller kommuner).
+        \item \texttt{CQZ\_BAND} -- unika CQ-zoner per band.
+        \item \texttt{DXCC\_BAND+CQZ\_BAND} -- kombinerad multiplikator (både DXCC/band och CQ-zon/band, för CQ WW).
+    \end{itemize}
+    \item \textbf{\texttt{SCORE} (poängmodell i live-statistikrutan):}
+    \begin{itemize}
+        \item \texttt{NONE} -- visar ingen poängsumma (0).
+        \item \texttt{QSO\_ONLY} -- 1 poäng per giltigt QSO.
+        \item \texttt{QSO\_X\_MULT} -- antal QSO $\times$ antal multiplikatorer.
+        \item \texttt{AM\_TEST} -- 1\,p fast station, 2\,p \texttt{/P}-station, hela summan $\times 2$ vid egen \texttt{/P}.
+        \item \texttt{CQWW} -- 0\,p eget land, 1\,p samma kontinent, 3\,p DX $\times$ (DXCC/band + CQ-zon/band).
+        \item \texttt{NAC\_KM\_GRID4} -- 1\,p per kilometer avstånd (QRB) $+ 500$\,p per ny 4-teckens storlokator.
+        \item \texttt{SAC\_SCAND} -- 2\,p EU, 3\,p DX $\times$ DXCC/band.
+        \item \texttt{SMP\_10KM\_PWR} -- 1\,p per påbörjad 10\,km $\times$ effektklass (\texttt{MY\_EXCH} 1--4).
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Exempel 1: Egen svensk länstest (\texttt{lanstest.contest})}
+Anta att du vill skapa en enkel HF-tävling på 80\,m och 40\,m (SSB och CW) där man utbyter löpnummer, signalrapport och länsbokstav (hämtad från \emph{Län} i \texttt{F12}), med ett QSO per band och mode samt länsmultiplikator per band:
+
+\begin{verbatim}
+# Egen svensk länstest (sparas i ~/.ueilogg/contests/lanstest.contest)
+ID=LANSTEST
+NAME=Svensk Länstest
+BANDS=80m,40m
+MODES=SSB,CW
+DEFAULT_BAND=80m
+DEFAULT_MODE=SSB
+
+# Löpnummer först -> markören hamnar direkt efter NR i Sänt
+SENT=NR RST LAN
+RCVD=NR RST EXCH
+MY_EXCH=
+
+DUPE=BAND_MODE
+MULT=EXCH_BAND
+SCORE=QSO_X_MULT
+\end{verbatim}
+
+\subsubsection{Exempel 2: Lokal klubbtest på 2\,m med lokator (\texttt{klubb-2m.contest})}
+En kort kvällstest på 2\,m FM/SSB där avståndet (QRB) och nya storlokatorer ger poäng och man skickar med klubbsignalen som fast text i \texttt{Sänt}:
+
+\begin{verbatim}
+# Klubbtest på 2m (sparas i ~/.ueilogg/contests/klubb-2m.contest)
+ID=KLUBB-2M
+NAME=Klubbtest 2m (FM/SSB)
+BANDS=2m
+MODES=FM,SSB
+DEFAULT_BAND=2m
+DEFAULT_MODE=FM
+
+# "SK5LW" är inget nyckelord och står därför kvar som fast text i Sänt
+SENT=RST GRID SK5LW
+RCVD=RST GRID NOTE
+MY_EXCH=
+
+DUPE=BAND
+MULT=GRID4
+SCORE=NAC_KM_GRID4
+\end{verbatim}
+
+\subsubsection{Snabb checklista när du testar din nya fil}
+\begin{enumerate}
+    \item Spara filen i \texttt{\textasciitilde/.ueilogg/contests/<namn>.contest} (eller tryck \texttt{N} i \texttt{F12} $\rightarrow$ \emph{Tävling/Contest}).
+    \item Bläddra fram filen i \texttt{F12} $\rightarrow$ \emph{Tävling/Contest} och kontrollera förhandsraden under profilen: om något är felstavat visas exakt radnummer där direkt.
+    \item Starta en testdatabas (t.ex.\ \texttt{test\_min.sq3}), logga 2--3 prov-QSO och kontrollera att \texttt{Sänt} förifylls som du tänkt, att \texttt{Mott} tolkas rätt (testa även att utelämna \texttt{59}), och att \texttt{Exp. Cabrillo} / \texttt{Exp. ADIF} skriver ut rätt utbyte.
+\end{enumerate}
+
 \section{Radiostyrning (CAT) via Hamlib}
 \label{sec:cat}
 
@@ -536,7 +744,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 155 omfattande verifieringstester i 21 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 160 omfattande verifieringstester i 22 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -558,6 +766,7 @@ Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 155 o
     \item \textbf{Radiostyrning (CAT / Hamlib):} Enhets- och integrationstester för förvalsvärden, strikt \texttt{MMMM.KKK}-avrundning, \texttt{station.conf}-persistens för alla 20 \texttt{RIG\_*}-nycklar, tvåvägs mode-mappning (inkl. 9\,MHz-gräns, 60\,m=\texttt{USB}, \texttt{R-SSB}, \texttt{AM}/\texttt{FM} och \texttt{FT8}), tolkning av klusterkommentarer, debug-ringbuffert (\texttt{>}/\texttt{<}) samt live-integrationstest mot Hamlibs \texttt{RIG\_MODEL\_DUMMY}.
     \item \textbf{Musstyrning \& klickytor (Hitboxes):} Verifiering av \texttt{MOUSE\_ENABLED}-persistens (default \emph{På}) samt träfftestning (\texttt{tui\_hit\_test\_main}) för CAT-indikator, klocka, inmatningsfält, 2-raders klusterspots samt 1- och 2-raders loggrader med noteringar.
     \item \textbf{Regression, backup, utökade stationsdata \& Cabrillo 3.0:} Locale-oberoende decimaltolkning, atomär \texttt{station.conf} med 5-versionsbackup och checksumma/rollback, WAL-säker SQLite-backup (\texttt{.1}--\texttt{.5}), utökade stationsfält i ADIF, QRZ-radering via \texttt{LOGID} samt \texttt{contest\_meta} och Cabrillo 3.0-export.
+    \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning samt SQLite- och ADIF 3.1.8-rundtur.
 \end{itemize}
 
 Testsviten körs från kommandoraden med:
@@ -586,7 +795,8 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, 16 färgteman, rutfördelning och mus-hitboxes. \\
 		\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (öppnas från \texttt{F12}). \\
 		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning, ADIF 3.1.8 import/export och CSV-export. \\
-		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}), \texttt{station.conf} (backup/checksumma) samt Cabrillo 3.0-export och dialog. \\
+		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}), \texttt{station.conf} (backup/checksumma), Cabrillo 3.0 samt Contest-guide. \\
+		\texttt{src/contest.c} / \texttt{contest.h} & \texttt{ncurses}-fri tävlingsmotor (\texttt{.contest}-parser, mallmotor, DUPE, Auto-fill, Check Partial och live-poäng). \\
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
 		\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
@@ -597,8 +807,9 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
 		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg, synk och radering). \\
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
-		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (155 tester i 21 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
+		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (160 tester i 22 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\

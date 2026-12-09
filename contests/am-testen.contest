@@ -1,13 +1,15 @@
 # =========================================================
-# AM-testen (Sverige)
-# Band: 80 m (3600-3750 kHz) och 40 m (7050-7150 kHz)
-# Mode: AM
-# Poäng: 1 p fast station, 2 p /P-station (x2 om egen /P)
+# AM-testen (Arboga Radioklubb & Arboga FRO-avdelning)
+# Tid: Första lördagen i februari och augusti, 09:00-11:00 SNT
+# Band: Enbart 80 m (3600-3750 kHz)
+# Mode: AM (max 100 W)
+# Utbyte: RS + förnamn + QTH
+# Poäng: 1 p fast station, 2 p /P-station (x2 vid egen /P)
 # =========================================================
 
 ID=AM-TESTEN
-NAME=AM-testen
-BANDS=80m,40m
+NAME=AM-testen (Arboga Radioklubb)
+BANDS=80m
 MODES=AM
 DEFAULT_BAND=80m
 DEFAULT_MODE=AM
