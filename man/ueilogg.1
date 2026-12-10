@@ -16,13 +16,13 @@ ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 är ett snabbt, terminalbaserat (ncursesw med fullt UTF-8-stöd) loggboksprogram
 för radioamatörer.
 Programmet hanterar QSO-loggning i realtid med lokal SQLite3-databas (WAL-läge)
-och automatisk backup-rotation, automatisk avstånds- och bäringsberäkning (QRB/QUJ)
-via Maidenhead-lokator, DXCC-uppslag mot lokal prefixdatabas, hämtning av
-rymdväder (SFI, A-index, K-index och bandkonditioner), separat utökad
-statistikskärm (\fBCtrl+A\fR), radiostyrning (CAT) via
-Hamlib, anpassningsbara färgteman, datadrivet tävlingsläge (Contest Mode) med
-egna regelfiler samt import/export i ADIF 3.1.8, CSV och
-Cabrillo 3.0.
+och automatisk backup-rotation, komplett tävlingsläge (\fBContest Mode\fR),
+automatisk avstånds- och bäringsberäkning (QRB/QUJ) via Maidenhead-lokator,
+DXCC-uppslag och offline CQ/ITU-zonsgissning mot lokal prefixdatabas
+(\fIdxcc.txt\fR), hämtning av rymdväder (SFI, A-index, K-index och bandkonditioner),
+radiostyrning (CAT) via Hamlib, anpassningsbara färgteman samt import/export i
+ADIF 3.1.8, CSV och Cabrillo 3.0.
+>>>>>>> f1a4bbc (Uppdatering av manual och projektplan mm)
 .PP
 Valfri integration mot QRZ.COM (XML-uppslag och Logbook API) finns tillgänglig
 i inställningarna.
@@ -127,9 +127,16 @@ I inmatningsläge: stega frekvensen \fB-1 kHz\fR / \fB+1 kHz\fR (vänster/höger
 .B F12
 Öppna inställningssidan i två kolumner med tydliga grupper och fullt musstöd:
 Min Station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb och e-post),
-databasbyte och manuell SQLite-backup (\fBBackup DB\fR), Radiostyrning (CAT),
-QRZ.COM, 16 färgteman och egen färgprofilseditor, import/export av ADIF, CSV
-och Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan.
+databasbyte, \fBTävling/Contest\fR-guide och manuell SQLite-backup (\fBBackup DB\fR),
+Radiostyrning (CAT), QRZ.COM, 16 färgteman och egen färgprofilseditor,
+import/export av ADIF, CSV och Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt
+bygginformation nederst i rutan.
+Tomma \fBCQ-zon\fR- och \fBITU-zon\fR-fält fylls automatiskt i med statusnotis
+helt offline utifrån \fB@E:\fR-metadata i \fIdxcc.txt\fR (exakt från signal
+för enzonsländer, och förfinad med Maidenhead-lokator för flerzonsländer,
+portabel utomlands eller saknad signal), utan att någonsin skriva över manuellt
+inmatade värden. \fBKlubb\fR (t.ex. \fBSK5LW\fR) kapitaliseras automatiskt
+till versaler på samma sätt som \fBSignal\fR, \fBLokator\fR och \fBLän\fR.
 .TP
 .BR F10 " / " Ctrl+Q
 Avsluta programmet.
@@ -166,7 +173,8 @@ hemkatalog under \fI~/.ueilogg/\fR:
 .I ~/.ueilogg/station.conf
 Konfigurationsfil för station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb
 och e-post), tidszon, vald databas, QRZ-inställningar, CAT/Hamlib-parametrar
-(\fBRIG_*\fR) och färgtema. Sparas atomärt med rättighet \fB0600\fR och
+(\fBRIG_*\fR) och färgtema. \fBCLUB\fR kapitaliseras automatiskt till versaler
+liksom signal, lokator och län. Sparas atomärt med rättighet \fB0600\fR och
 roterar automatiskt upp till 5 backuper (\fIstation.conf.1\fR\-\fI.5\fR) vid
 ändring. En inbyggd checksumma varnar om filen ändrats utanför programmet med
 möjlighet att godkänna eller rulla tillbaka (\fBR\fR).
@@ -244,6 +252,7 @@ Vid ADIF 3.1.8-export skrivs \fBLSB\fR/\fBUSB\fR som \fBMODE=SSB\fR +
 sidbandet; vid import läses de tillbaka som \fBLSB\fR/\fBUSB\fR.
 I CAT-läget \fBSmart\fR bevaras manuellt angivna \fBLSB\fR, \fBUSB\fR och
 \fBR-SSB\fR (liksom FT8/FT4) även när radion byter band.
+
 .SH RADIO CONTROL (CAT)
 Radiostyrning konfigureras under \fBF12\fR -> \fBRadiostyrning\fR (eller genom
 att klicka på \fB● CAT\fR i översta statusraden, där grön plupp visar ansluten

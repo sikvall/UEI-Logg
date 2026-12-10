@@ -16,8 +16,13 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
 ## [1.3.1] - 2026-12-10
 
+### Nyheter
+- **Automatisk gissning av CQ-zon och ITU-zon (helt offline)**: Läser in CQ- och ITU-zoner samt koordinater från `# @E:`-raderna i `dxcc.txt` och använder anropssignalen som exakt grund för enzonsländer. Förfinar automatiskt med Maidenhead-lokator (`locator_to_latlon()`) för flerzonsländer (bl.a. USA, Kanada, Ryssland, Australien, Kina och Brasilien), vid portabelkörning utomlands eller om anropssignal saknas. I `F12` fylls endast tomma zonfält i (manuellt inmatade värden skrivs aldrig över) tillsammans med en tydlig statusnotis.
+- **Automatisk versalisering av Klubb (`CLUB`)**: Fältet *Klubb* (klubbsignal, t.ex. `sk5lw` $\rightarrow$ `SK5LW`) kapitaliseras nu automatiskt till versaler på samma sätt som *Signal*, *Lokator* och *Län* i `F12`, `station.conf` samt Cabrillo 3.0-exportdialogen.
+
 ### Förbättringar & fixar
 - **AM-testen & manual**: Uppdaterade frekvensband för AM-testens `.contest`-regler samt utökad tävlingsdokumentation i användarmanualen.
+- **Uppdaterad dokumentation & testsvit**: Uppdaterade onlinehjälp (`F9`), man-sidor (`ueilogg.1`, `dxcc.1`), användarmanual (`manual.pdf`), `README.md` och `PLAN.md` samt utökade `bin/testing` med testavsnitt `[23]` och `[24]` (totalt 169 tester i 24 avsnitt).
 
 ## [1.3.0] - 2026-12-09
 

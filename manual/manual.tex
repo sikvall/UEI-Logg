@@ -58,7 +58,7 @@ Programmets styrkor:
 \begin{itemize}
     \item \textbf{Snabb inmatning:} Fyrraders formulär optimerat för minsta möjliga antal tangenttryckningar med automatisk markörstyrning och flexibel tidsinmatning (både HH:MM och HHMM).
     \item \textbf{Smart fälthantering:} Skrivning i förifyllt fält rensar automatiskt gammal text; \texttt{Delete} tömmer hela fältet direkt.
-    \item \textbf{Automatisk DXCC och QRB:} Identifierar direkt land, zon och räknar ut avstånd (km) och kompassbäring utifrån motstationens lokator.
+    \item \textbf{Automatisk DXCC, zongissning och QRB:} Identifierar direkt land samt CQ-/ITU-zon helt offline (via \texttt{@E:}-metadata i \texttt{dxcc.txt} och Maidenhead-lokator) och räknar ut avstånd (km) och kompassbäring utifrån motstationens lokator.
     \item \textbf{QRZ.com-integration:} Omedelbar uppslagning av DXCC-land direkt från prefixdatabasen, bakgrundsuppslag mot QRZ.com XML Data Service, direktloggning av QSO i realtid, dubbelriktad synkronisering från QRZ.com Logbook API samt säker radering med bekräftelse (\texttt{F8}) även online när automatisk loggning är aktiv.
     \item \textbf{Rymdvädersbox:} Visar kontinuerligt sol- och magnetdata, HF-konditioner samt bästa band för DX och NVIS från \texttt{hf.avitec.se}. Kan döljas vid behov för att ge mer plats åt loggen.
     \item \textbf{Flexibel logghantering:} Sortera och flytta loggrader direkt med \texttt{w}/\texttt{s}, cykla radfärger med \texttt{c} och återgå automatiskt till logglistan efter sparad redigering.
@@ -363,12 +363,15 @@ Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare ve
 \textbf{Vänster kolumn -- Min Station:}
 \begin{itemize}
     \item \textbf{Min signal, Mitt namn, Mitt QTH, Min lokator, Tidszon:} Grundläggande stationsuppgifter (lokator används för QRB/QUJ och tidszon t.ex.\ \texttt{Europe/Stockholm}).
-    \item \textbf{Utökade stationsdata:} \textbf{CQ-zon} (\texttt{MY\_CQ\_ZONE}), \textbf{ITU-zon} (\texttt{MY\_ITU\_ZONE}), \textbf{Län} (\texttt{MY\_STATE}), \textbf{Distrikt} (SM-distrikt \texttt{0}--\texttt{7}), \textbf{Kommun} (\texttt{MY\_CNTY}), \textbf{Klubb} och \textbf{E-post}. Exporteras automatiskt i ADIF/QRZ samt förifyller Cabrillo 3.0-exportdialogen.
+    \item \textbf{Utökade stationsdata:} \textbf{CQ-zon} (\texttt{MY\_CQ\_ZONE}), \textbf{ITU-zon} (\texttt{MY\_ITU\_ZONE}), \textbf{Län} (\texttt{MY\_STATE}), \textbf{Distrikt} (SM-distrikt \texttt{0}--\texttt{7}), \textbf{Kommun} (\texttt{MY\_CNTY}), \textbf{Klubb} (\texttt{CLUB}) och \textbf{E-post}. Exporteras automatiskt i ADIF/QRZ samt förifyller Cabrillo 3.0-exportdialogen.
+    \item \textbf{Automatisk gissning av CQ-zon och ITU-zon (helt offline):} När \textbf{CQ-zon} eller \textbf{ITU-zon} är tomma i \texttt{F12} läser programmet in zon- och koordinatmetadata (\texttt{\# @E:}) ur \texttt{dxcc.txt} helt utan nätverk. För enzonsländer används din anropssignal som exakt grund. För flerzonsländer (bl.a.\ USA, Kanada, Ryssland, Australien, Kina och Brasilien), vid portabelkörning utomlands utan prefix eller när anropssignal saknas förfinas zonen automatiskt via \texttt{locator\_to\_latlon()} utifrån din lokator. Resultatet visas med tydlig statusnotis och manuellt inmatade zonvärden skrivs aldrig över.
+    \item \textbf{Automatisk versalisering:} Fälten \textbf{Min signal}, \textbf{Min lokator}, \textbf{Län} och \textbf{Klubb} (t.ex.\ \texttt{sk5lw} $\rightarrow$ \texttt{SK5LW}) kapitaliseras automatiskt till versaler i \texttt{F12}, i \texttt{station.conf} och i Cabrillo 3.0-exportdialogen.
 \end{itemize}
 
 \textbf{Vänster kolumn -- Databas \& Radiostyrning:}
 \begin{itemize}
     \item \textbf{Databas (\textasciitilde/.ueilogg) \& Byt databas:} Ange nytt namn eller klicka/\texttt{Enter} på \emph{Byt databas} för att välja bland befintliga \texttt{.sq3}-databaser i en rullgardinsmeny.
+    \item \textbf{Tävling/Contest:} Öppnar tävlingsguiden för att starta \emph{Contest Mode} med en \texttt{.contest}-regelfil eller växla tillbaka till DX-mode.
     \item \textbf{Backup DB:} Skapar omedelbart en WAL-säker SQLite-backup av aktiv databas (\texttt{.1}--\texttt{.5}).
     \item \textbf{Radiostyrning (CAT):} Öppnar helskärmssidan för Hamlib/CAT-inställningar och live-debugruta.
 \end{itemize}
@@ -460,7 +463,7 @@ Den inbyggda filväljaren föreslår automatiskt ett standardfilnamn baserat på
 \subsection{Export i Cabrillo 3.0-format (\texttt{.cbr} / \texttt{.log})}
 Via \textbf{Exp. Cabrillo} i inställningsmenyn (\texttt{F12}) öppnas en interaktiv 2-kolumnsdialog för tävlingsexport enligt \textbf{Cabrillo 3.0} (\texttt{START-OF-LOG: 3.0}):
 \begin{itemize}
-    \item \textbf{Förifyllda stationsdata:} Signal, namn, e-post, klubb, lokator och adress hämtas automatiskt från \texttt{station.conf} och kan justeras inför inlämning.
+    \item \textbf{Förifyllda stationsdata:} Signal, namn, e-post, klubb (\texttt{CLUB}), lokator och adress hämtas automatiskt från \texttt{station.conf} och kan justeras inför inlämning. \emph{Signal}, \emph{Lokator} och \emph{Klubb} kapitaliseras automatiskt till versaler i dialogen, \texttt{contest\_meta} och den exporterade \texttt{.cbr}-filen.
     \item \textbf{Kategorier sparade per databas:} Tävlingsnamn (\texttt{CONTEST}), \texttt{CATEGORY-OPERATOR}, \texttt{BAND}, \texttt{POWER}, \texttt{MODE}, \texttt{ASSISTED}, \texttt{STATION}, \texttt{TRANSMITTER}, \texttt{CLAIMED-SCORE} och \texttt{SOAPBOX} sparas i den aktiva databasens \texttt{contest\_meta}-tabell så att de kommer ihåg mellan exporttillfällen.
     \item \textbf{Korrekt frekvens- och modemappning:} HF-frekvenser skrivs i hela kHz, VHF/UHF/SHF med standardiserade Cabrillo-bandkoder (\texttt{50}, \texttt{144}, \texttt{432}, \texttt{1.2G} m.fl.) och trafiksätt mappas till \texttt{CW}, \texttt{PH}, \texttt{FM}, \texttt{RY} eller \texttt{DG}. Fildialogen föreslår \texttt{<SIGNAL>\_<CONTEST>.cbr}.
 \end{itemize}
@@ -739,7 +742,7 @@ UEI-Logg har inbyggt musstöd i terminalen via \texttt{ncursesw} (kan slås av/p
 \section{Hjälpprogrammet dxcc}
 \label{sec:dxcc}
 
-Tillsammans med UEI-Logg medföljer hjälpbinären \texttt{dxcc}. Den används i terminalen för att hantera och inspektera den lokala prefixdatabasen \texttt{\textasciitilde/.ueilogg/dxcc.txt} (som skapas automatiskt från projektets levererade \texttt{dxcc.txt} vid första körning).
+Tillsammans med UEI-Logg medföljer hjälpbinären \texttt{dxcc}. Den används i terminalen för att hantera och inspektera den lokala prefixdatabasen \texttt{\textasciitilde/.ueilogg/dxcc.txt} (som skapas automatiskt från projektets levererade \texttt{dxcc.txt} vid första körning). Filens \texttt{\# @E:}-metadata med CQ-/ITU-zoner och koordinater används även av huvudprogrammet för automatisk zongissning i \texttt{F12}.
 
 \subsection{Kommandoöversikt}
 Programmet anropas med syntaxen:
@@ -811,8 +814,10 @@ Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 175 o
     \item \textbf{Radiostyrning (CAT / Hamlib):} Enhets- och integrationstester för förvalsvärden, strikt \texttt{MMMM.KKK}-avrundning, \texttt{station.conf}-persistens för alla 20 \texttt{RIG\_*}-nycklar, tvåvägs mode-mappning (inkl. 9\,MHz-gräns, 60\,m=\texttt{USB}, \texttt{R-SSB}, \texttt{AM}/\texttt{FM} och \texttt{FT8}), tolkning av klusterkommentarer, debug-ringbuffert (\texttt{>}/\texttt{<}) samt live-integrationstest mot Hamlibs \texttt{RIG\_MODEL\_DUMMY}.
     \item \textbf{Musstyrning \& klickytor (Hitboxes):} Verifiering av \texttt{MOUSE\_ENABLED}-persistens (default \emph{På}) samt träfftestning (\texttt{tui\_hit\_test\_main}) för CAT-indikator, klocka, inmatningsfält, 2-raders klusterspots samt 1- och 2-raders loggrader med noteringar.
     \item \textbf{Regression, backup, utökade stationsdata \& Cabrillo 3.0:} Locale-oberoende decimaltolkning, atomär \texttt{station.conf} med 5-versionsbackup och checksumma/rollback, WAL-säker SQLite-backup (\texttt{.1}--\texttt{.5}), utökade stationsfält i ADIF, QRZ-radering via \texttt{LOGID} samt \texttt{contest\_meta} och Cabrillo 3.0-export.
-    \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning (inkl.\ AM-testen, CQ WW och SAC) samt SQLite- och ADIF 3.1.8-rundtur.
-    \item \textbf{Zon-gissning, Klubb, SSB-lägen \& Utökad statistikvy:} Offline-gissning av CQ/ITU-zon via \texttt{dxcc.txt} och lokator, automatisk kapitalisering av \texttt{CLUB}, Smart CAT-bevarande och ADIF 3.1.8 \texttt{SUBMODE} för \texttt{LSB}/\texttt{USB}/\texttt{R-SSB}, samt utökad statistikberäkning (band-/mode-matris, veckodagar, ISO-veckor, diplom, streaks, års-/bandfilter och Markdown-export).
+    \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning samt SQLite- och ADIF 3.1.8-rundtur.
+    \item \textbf{Automatisk zon-gissning (Plan 2.7):} Offline-inläsning av \texttt{\# @E:}-metadata ur \texttt{dxcc.txt}, exakt uppslag för enzonsländer, lokatorförfining för flerzonsländer (USA, Kanada, Ryssland, Australien, Kina, Brasilien), portabelkörning utomlands och lokator-fallback vid saknad signal samt icke-förstörande autofyll i \texttt{F12} med tydlig statusnotis.
+    \item \textbf{Kapitalisering av Klubb (Plan 2.8):} Automatisk versalisering av \texttt{CLUB} i \texttt{station.conf}, \texttt{contest\_meta} och exporterade Cabrillo 3.0-filer.
+
 \end{itemize}
 
 Testsviten körs från kommandoraden med:
@@ -849,7 +854,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
 		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ Radiostyrning) med live-debugruta. \\
-		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning och regler för DXCC-länder. \\
+		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning, \texttt{\# @E:}-metadata och offline-gissning av CQ-/ITU-zon med Maidenhead-förfining. \\
 		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
 		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg, synk och radering). \\

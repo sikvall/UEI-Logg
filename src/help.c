@@ -8,10 +8,10 @@
  * 3. Uppslagsfunktioner (Logg -> QRZ.COM -> DXCC)
  * 4. Loggrader, redigering och statusmarkering
  * 5. DX-Kluster (DXSpider / W3LPL)
- * 6. Inställningar, fildialog och ADIF import/export
+ * 6. Inställningar, fildialog och ADIF/CSV/Cabrillo import/export
  * 7. Rymdväder, K-index och HF-konditioner
  * 8. Radiostyrning (CAT / Hamlib)
- * 9. Contest Mode (Tävlingsläge) & regelfiler
+ * 9. Contest Mode (Tävlingsläge & .contest-regelfiler)
  */
 
 #define _XOPEN_SOURCE 700
@@ -231,9 +231,14 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Min Station (~/.ueilogg/station.conf):",
 			"  * Min signal, Operatörsnamn, QTH, Lokator (t.ex. JO89VJ) och Tidszon.",
 			"  * Utökade stationsdata: CQ-zon, ITU-zon, Län, Distrikt, Kommun, Klubb & E-post.",
-			"    Exporteras automatiskt i ADIF (MY_CQ_ZONE, MY_ITU_ZONE, MY_STATE, MY_CNTY)",
-			"    och förifyller exportdialogen för Cabrillo 3.0. Tomma CQ-/ITU-zoner fylls",
-			"    automatiskt från signal & lokator (skriver aldrig över egna värden).",
+			"    Exporteras i ADIF (MY_CQ_ZONE, MY_ITU_ZONE, MY_STATE, MY_CNTY) och",
+			"    förifyller Cabrillo 3.0. Signal, Lokator, Län och Klubb (t.ex. SK5LW)",
+			"    kapitaliseras automatiskt till versaler i F12, station.conf & Cabrillo.",
+			"  * Automatisk zon-gissning (helt offline via @E:-data i dxcc.txt):",
+			"    Tomma CQ-/ITU-zoner fylls i automatiskt med tydlig statusnotis",
+			"    utifrån signal (exakt för enzonsländer) samt lokator för flerzonsländer",
+			"    (US/VE/UA/VK m.fl.), portabel utomlands eller om signal saknas.",
+			"    Manuellt inmatade zonvärden skrivs aldrig över.",
 			"  * Automatisk backup & checksumma: Vid ändring sparas upp till 5 versioner",
 			"    (station.conf.1-.5). Ändras filen utanför programmet varnas du med val att",
 			"    godkänna eller rulla tillbaka (R) till föregående backup.",
@@ -243,6 +248,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    Klicka eller tryck Enter på Byt databas för interaktiv rullgardinsmeny.",
 			"  * Automatisk databasbackup: Vid varje start tas en WAL-säker SQLite-backup",
 			"    med 5 sparade versioner (.1-.5). Du kan även köra Backup DB manuellt här.",
+			"  * Tävling/Contest: Öppnar tävlingsguiden för Contest Mode (.contest).",
 			"  * Radiostyrning (CAT): Öppnar CAT/Hamlib-inställningarna & live-debugrutan.",
 			"",
 			"QRZ.COM & Utseende:",
@@ -467,7 +473,7 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		}
 		draw_box_with_title(top_y, left_x, dialog_h, dialog_w, help_title, 1);
 
-		/* Tvåradig flikrad så att alla 8 flikar alltid är synliga och klickbara */
+		/* Tvåradig flikrad så att alla 9 flikar alltid är synliga och klickbara */
 		int tab_y1 = top_y + 1;
 		int tab_y2 = top_y + 2;
 		int tab_row[NUM_HELP_TOPICS];

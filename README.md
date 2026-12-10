@@ -6,7 +6,7 @@
 
 ## Vad du får
 
-- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, QRB/QUJ — samt komplett **Contest Mode** (`F12` -> *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
+- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ — samt komplett **Contest Mode** (`F12` -> *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT)**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid och QSY:ar direkt från formulär och DX-kluster.
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
@@ -82,7 +82,7 @@ sudo make install
 
 Första gången du startar:
 1. Tryck **`F12`** för att öppna inställningarna.
-2. Fyll i din **anropssignal**, **namn**, **QTH**, **lokator** och eventuella **QRZ.COM**-uppgifter.
+2. Fyll i din **anropssignal**, **namn**, **QTH**, **lokator** och ev. **klubb** och **QRZ.COM**-uppgifter. Tomma **CQ-zon**/**ITU-zon** fylls i automatiskt offline (via `@E:`-data i `dxcc.txt` och din lokator) utan att skriva över egna värden, och **Signal**, **Lokator**, **Län** samt **Klubb** (t.ex. `SK5LW`) omvandlas automatiskt till versaler.
 3. Spara med **`F12`** (eller `Enter`). Nu är du redo att logga!
 
 Du kan också starta med en egen databasfil direkt från terminalen:
@@ -153,7 +153,7 @@ Med hjälpverktyget `dxcc` kan du uppdatera din DXCC-databas eller slå upp pref
 Alla dina filer sparas samlat i **`~/.ueilogg/`**:
 - **`station.conf`** – dina inställningar (vid ändringar sparas automatiskt upp till 5 tidigare backuper, `station.conf.1`–`.5`, och en checksumma varnar om filen ändrats utanför programmet).
 - **`qsolog.sq3`** – din standardloggbok (du kan skapa och byta mellan flera loggböcker i `F12`). Vid varje start tas automatiskt en säker backup med upp till 5 versioner (`qsolog.sq3.1`–`.5`), och du kan även ta backup manuellt via *Backup DB* i `F12`.
-- **`dxcc.txt`** – lokal DXCC-lista.
+- **`dxcc.txt`** – lokal DXCC-lista (inkl. `@E:`-zonmetadata för offline-gissning av CQ-/ITU-zon).
 
 ---
 

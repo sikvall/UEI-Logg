@@ -54,6 +54,8 @@ Språket ska vara enkelt att förstå, ha enkla nyckelord på engelska och vara 
 
 Färgerna måste vara enkelt relaterbara och därmed ha nyckelord som kan tänkas betyda samma sak i olika applikationer, exempelvis BACKGROUND_COLOR eller NORMAL_TEXT liksom HEADER eller HIGHLIGHT. Dessa är bara exempel, du får hitta på erforderliga nyckelord så det fungerar.
 
+## 3. Övriga förbättringar
+
 ### 3.3.3 Beskriv temaspråket väl i själva temafilen så att det också kan tolkas av agenter och människor samt användas i andra applikationer
 
 I temafilen är det viktigt att beskriva vad värdena egentligen är, min och max-värden eller vad som nu är okej eller inte. Det kan göras som tillägg till nyckelordet exempelvis PERCENT[0-100]=66 indikerar att värdet KAN vara 0-100 men är just nu 66. 
