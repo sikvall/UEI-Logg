@@ -4238,6 +4238,328 @@ static void run_contest_mode_tests(void)
 }
 
 /* ========================================================================= */
+/* [23] Automatisk zon-gissning (CQ- och ITU-zon, Plan 2.7)                  */
+/* ========================================================================= */
+static void run_zone_guessing_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [23] Automatisk zon-gissning (Plan 2.7) ===" ANSI_RESET "\n");
+
+	/* 1. Offline-inläsning av egen # @E:-fil utan nätverk */
+	{
+		char tmp_dxcc[128];
+		snprintf(tmp_dxcc, sizeof(tmp_dxcc), "/tmp/ueilogg_test_dxcc_%ld.txt", (long)getpid());
+		FILE *fp = fopen(tmp_dxcc, "w");
+		if (fp) {
+			fputs("# Test-DXCC\n"
+			      "# @E:999:EU:14:27:51.50:0.12:0.0:GX:Testland:Testland\n"
+			      "GX;Testland\n", fp);
+			fclose(fp);
+		}
+		load_dxcc_file(tmp_dxcc);
+		ZoneGuessResult r;
+		int ok = guess_cq_itu_zones("GX1ABC", "", &r);
+		unlink(tmp_dxcc);
+		free_dxcc_db();
+		record_result(ok && r.cq_zone == 14 && r.itu_zone == 27 &&
+			      r.source == ZONE_SRC_DXCC_CALL &&
+			      strcmp(r.country, "Testland") == 0,
+			      "@E:-metadata läses korrekt helt offline från lokal dxcc.txt", NULL);
+	}
+
+	load_dxcc_file("dxcc.txt");
+
+	/* 2. Enzonsländer & gränsstabilitet utifrån anropssignal */
+	{
+		ZoneGuessResult r_sm, r_sm_haparanda, r_oh, r_dl, r_oe, r_ja, r_ea8, r_vp8h;
+		int ok = 1;
+		ok = ok && guess_cq_itu_zones("SM5UEI", "", &r_sm) &&
+		     r_sm.cq_zone == 14 && r_sm.itu_zone == 18 && r_sm.source == ZONE_SRC_DXCC_CALL;
+		ok = ok && guess_cq_itu_zones("SM2ABC", "KP25", &r_sm_haparanda) &&
+		     r_sm_haparanda.cq_zone == 14 && r_sm_haparanda.itu_zone == 18 &&
+		     r_sm_haparanda.source == ZONE_SRC_DXCC_CALL;
+		ok = ok && guess_cq_itu_zones("OH2XYZ", "KP20", &r_oh) &&
+		     r_oh.cq_zone == 15 && r_oh.itu_zone == 18;
+		ok = ok && guess_cq_itu_zones("DL1ABC", "JN58", &r_dl) &&
+		     r_dl.cq_zone == 14 && r_dl.itu_zone == 28;
+		ok = ok && guess_cq_itu_zones("OE1ABC", "JN88", &r_oe) &&
+		     r_oe.cq_zone == 15 && r_oe.itu_zone == 28;
+		ok = ok && guess_cq_itu_zones("JA1ABC", "PM95", &r_ja) &&
+		     r_ja.cq_zone == 25 && r_ja.itu_zone == 45;
+		ok = ok && guess_cq_itu_zones("EA8/SM5UEI", "", &r_ea8) &&
+		     r_ea8.cq_zone == 33 && r_ea8.itu_zone == 36;
+		ok = ok && guess_cq_itu_zones("VP8/H/TEST", "", &r_vp8h) &&
+		     r_vp8h.cq_zone == 13 && r_vp8h.itu_zone == 73;
+
+		char detail[256];
+		snprintf(detail, sizeof(detail),
+			 "SM=%d/%d SM+KP25=%d/%d OH=%d/%d DL=%d/%d OE=%d/%d VP8/H=%d/%d",
+			 r_sm.cq_zone, r_sm.itu_zone, r_sm_haparanda.cq_zone, r_sm_haparanda.itu_zone,
+			 r_oh.cq_zone, r_oh.itu_zone, r_dl.cq_zone, r_dl.itu_zone,
+			 r_oe.cq_zone, r_oe.itu_zone, r_vp8h.cq_zone, r_vp8h.itu_zone);
+		record_result(ok, "Enzonsländer använder signalen exakt (inkl. Haparanda-gräns & VP8/H-disambiguering)",
+			      ok ? NULL : detail);
+	}
+
+	/* 3. Flerzonsländer med Maidenhead-förfining (USA, Kanada, Ryssland, Australien, Kina, Brasilien) */
+	{
+		ZoneGuessResult r_us0, r_us_e, r_us_tx, r_us_il, r_us_w;
+		ZoneGuessResult r_ca_bc, r_ca_ab, r_ca_on, r_ca_qc, r_ca_ns;
+		ZoneGuessResult r_ru_mow, r_ru_mmk, r_ru_ekb, r_ru_ovb, r_ru_vvo;
+		ZoneGuessResult r_au_per, r_au_drw, r_au_bne, r_au_syd;
+		ZoneGuessResult r_cn_e, r_cn_w, r_br_sp, r_br_am;
+		int ok = 1;
+
+		ok = ok && guess_cq_itu_zones("W1AW", "", &r_us0) && r_us0.cq_zone == 5 && r_us0.itu_zone == 8 && r_us0.source == ZONE_SRC_DXCC_CALL;
+		ok = ok && guess_cq_itu_zones("W1AW", "FN20", &r_us_e) && r_us_e.cq_zone == 5 && r_us_e.itu_zone == 8 && r_us_e.source == ZONE_SRC_DXCC_LOCATOR;
+		ok = ok && guess_cq_itu_zones("W1AW", "EM12", &r_us_tx) && r_us_tx.cq_zone == 4 && r_us_tx.itu_zone == 7;
+		ok = ok && guess_cq_itu_zones("W1AW", "EN61", &r_us_il) && r_us_il.cq_zone == 4 && r_us_il.itu_zone == 8;
+		ok = ok && guess_cq_itu_zones("W1AW", "DM13", &r_us_w) && r_us_w.cq_zone == 3 && r_us_w.itu_zone == 6;
+
+		ok = ok && guess_cq_itu_zones("VE3XYZ", "CN89", &r_ca_bc) && r_ca_bc.cq_zone == 3 && r_ca_bc.itu_zone == 2;
+		ok = ok && guess_cq_itu_zones("VE3XYZ", "DO21", &r_ca_ab) && r_ca_ab.cq_zone == 4 && r_ca_ab.itu_zone == 3;
+		ok = ok && guess_cq_itu_zones("VE3XYZ", "FN03", &r_ca_on) && r_ca_on.cq_zone == 5 && r_ca_on.itu_zone == 4;
+		ok = ok && guess_cq_itu_zones("VE3XYZ", "FN35", &r_ca_qc) && r_ca_qc.cq_zone == 5 && r_ca_qc.itu_zone == 9;
+		ok = ok && guess_cq_itu_zones("VE3XYZ", "FN84", &r_ca_ns) && r_ca_ns.cq_zone == 5 && r_ca_ns.itu_zone == 9;
+
+		ok = ok && guess_cq_itu_zones("UA1ABC", "KO85", &r_ru_mow) && r_ru_mow.cq_zone == 16 && r_ru_mow.itu_zone == 29;
+		ok = ok && guess_cq_itu_zones("UA1ABC", "KP68", &r_ru_mmk) && r_ru_mmk.cq_zone == 16 && r_ru_mmk.itu_zone == 19;
+		ok = ok && guess_cq_itu_zones("UA9ABC", "MO06", &r_ru_ekb) && r_ru_ekb.cq_zone == 17 && r_ru_ekb.itu_zone == 30;
+		ok = ok && guess_cq_itu_zones("UA9ABC", "NO14", &r_ru_ovb) && r_ru_ovb.cq_zone == 18 && r_ru_ovb.itu_zone == 32;
+		ok = ok && guess_cq_itu_zones("UA0ABC", "PN53", &r_ru_vvo) && r_ru_vvo.cq_zone == 19 && r_ru_vvo.itu_zone == 34;
+
+		ok = ok && guess_cq_itu_zones("VK2XYZ", "OF78", &r_au_per) && r_au_per.cq_zone == 29 && r_au_per.itu_zone == 58;
+		ok = ok && guess_cq_itu_zones("VK2XYZ", "PH57", &r_au_drw) && r_au_drw.cq_zone == 29 && r_au_drw.itu_zone == 55;
+		ok = ok && guess_cq_itu_zones("VK2XYZ", "QG62", &r_au_bne) && r_au_bne.cq_zone == 30 && r_au_bne.itu_zone == 55;
+		ok = ok && guess_cq_itu_zones("VK2XYZ", "QF56", &r_au_syd) && r_au_syd.cq_zone == 30 && r_au_syd.itu_zone == 59;
+
+		ok = ok && guess_cq_itu_zones("BY1ABC", "OM89", &r_cn_e) && r_cn_e.cq_zone == 24 && r_cn_e.itu_zone == 44;
+		ok = ok && guess_cq_itu_zones("BY0ABC", "NL59", &r_cn_w) && r_cn_w.cq_zone == 23 && r_cn_w.itu_zone == 42;
+		ok = ok && guess_cq_itu_zones("PY1ABC", "GG87", &r_br_sp) && r_br_sp.cq_zone == 11 && r_br_sp.itu_zone == 15;
+		ok = ok && guess_cq_itu_zones("PY8ABC", "FI96", &r_br_am) && r_br_am.cq_zone == 11 && r_br_am.itu_zone == 12;
+
+		char detail[256];
+		snprintf(detail, sizeof(detail),
+			 "US=%d/%d,%d/%d,%d/%d,%d/%d CA=%d/%d,%d/%d,%d/%d,%d/%d,%d/%d CN=%d/%d,%d/%d BR=%d/%d,%d/%d",
+			 r_us_e.cq_zone, r_us_e.itu_zone, r_us_tx.cq_zone, r_us_tx.itu_zone,
+			 r_us_il.cq_zone, r_us_il.itu_zone, r_us_w.cq_zone, r_us_w.itu_zone,
+			 r_ca_bc.cq_zone, r_ca_bc.itu_zone, r_ca_ab.cq_zone, r_ca_ab.itu_zone,
+			 r_ca_on.cq_zone, r_ca_on.itu_zone, r_ca_qc.cq_zone, r_ca_qc.itu_zone,
+			 r_ca_ns.cq_zone, r_ca_ns.itu_zone, r_cn_e.cq_zone, r_cn_e.itu_zone,
+			 r_cn_w.cq_zone, r_cn_w.itu_zone, r_br_sp.cq_zone, r_br_sp.itu_zone,
+			 r_br_am.cq_zone, r_br_am.itu_zone);
+		record_result(ok, "Flerzonsländer (USA, Kanada, Ryssland, Australien, Kina, Brasilien) förfinas via lokator",
+			      ok ? NULL : detail);
+	}
+
+	/* 4. Portabelkörning utomlands utan prefix samt saknad/okänd anropssignal */
+	{
+		ZoneGuessResult r_port_ea8 = {0}, r_port_us = {0}, r_port_sm = {0};
+		ZoneGuessResult r_loc_sm = {0}, r_loc_oh = {0}, r_loc_mmk = {0};
+		ZoneGuessResult r_loc_us = {0}, r_unk_au = {0}, r_none = {0};
+		int ok = 1;
+
+		ok &= (guess_cq_itu_zones("SM5UEI", "IL18", &r_port_ea8) &&
+		       r_port_ea8.cq_zone == 33 && r_port_ea8.itu_zone == 36 &&
+		       r_port_ea8.source == ZONE_SRC_PORTABLE_LOCATOR);
+		ok &= (guess_cq_itu_zones("SM5UEI", "FN20", &r_port_us) &&
+		       r_port_us.cq_zone == 5 && r_port_us.itu_zone == 8 &&
+		       r_port_us.source == ZONE_SRC_PORTABLE_LOCATOR);
+		ok &= (guess_cq_itu_zones("W1AW", "JO89VJ", &r_port_sm) &&
+		       r_port_sm.cq_zone == 14 && r_port_sm.itu_zone == 18 &&
+		       r_port_sm.source == ZONE_SRC_PORTABLE_LOCATOR);
+
+		ok &= (guess_cq_itu_zones("", "JO89VJ", &r_loc_sm) &&
+		       r_loc_sm.cq_zone == 14 && r_loc_sm.itu_zone == 18 &&
+		       r_loc_sm.source == ZONE_SRC_LOCATOR_ONLY);
+		ok &= (guess_cq_itu_zones("", "KP20LE", &r_loc_oh) &&
+		       r_loc_oh.cq_zone == 15 && r_loc_oh.itu_zone == 18 &&
+		       r_loc_oh.source == ZONE_SRC_LOCATOR_ONLY);
+		ok &= (guess_cq_itu_zones("", "KP68", &r_loc_mmk) &&
+		       r_loc_mmk.cq_zone == 16 && r_loc_mmk.itu_zone == 19 &&
+		       r_loc_mmk.source == ZONE_SRC_LOCATOR_ONLY);
+		ok &= (guess_cq_itu_zones("", "DM13", &r_loc_us) &&
+		       r_loc_us.cq_zone == 3 && r_loc_us.itu_zone == 6 &&
+		       r_loc_us.source == ZONE_SRC_LOCATOR_ONLY);
+		ok &= (guess_cq_itu_zones("QQ9XYZ", "QF56", &r_unk_au) &&
+		       r_unk_au.cq_zone == 30 && r_unk_au.itu_zone == 59 &&
+		       r_unk_au.source == ZONE_SRC_LOCATOR_ONLY);
+		ok &= (guess_cq_itu_zones("", "", &r_none) == 0);
+		ok &= (guess_cq_itu_zones("", "INVALID", &r_none) == 0);
+
+		char detail[256];
+		snprintf(detail, sizeof(detail),
+			 "ea8=%d/%d(%d) us=%d/%d(%d) sm=%d/%d(%d) loc_oh=%d/%d(%d) loc_mmk=%d/%d(%d) unk=%d/%d(%d)",
+			 r_port_ea8.cq_zone, r_port_ea8.itu_zone, r_port_ea8.source,
+			 r_port_us.cq_zone, r_port_us.itu_zone, r_port_us.source,
+			 r_port_sm.cq_zone, r_port_sm.itu_zone, r_port_sm.source,
+			 r_loc_oh.cq_zone, r_loc_oh.itu_zone, r_loc_oh.source,
+			 r_loc_mmk.cq_zone, r_loc_mmk.itu_zone, r_loc_mmk.source,
+			 r_unk_au.cq_zone, r_unk_au.itu_zone, r_unk_au.source);
+		record_result(ok, "Portabel utomlands utan prefix och lokator-fallback vid saknad/okänd signal fungerar",
+			      ok ? NULL : detail);
+	}
+
+	/* 5. F12-kontrakt: fyll endast tomma fält, skriv aldrig över manuella värden, statusnotis */
+	{
+		StationSettings st;
+		char note[192] = "";
+		int auto_cq = 0, auto_itu = 0;
+
+		/* A: Båda tomma -> fylls automatiskt med tydlig svensk statusnotis */
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO89VJ");
+		int ch_a = autofill_station_zones(&st, &auto_cq, &auto_itu, 0, note, sizeof(note));
+		int ok_a = (ch_a == 1 && strcmp(st.cq_zone, "14") == 0 && strcmp(st.itu_zone, "18") == 0 &&
+			    auto_cq == 1 && auto_itu == 1 &&
+			    strstr(note, "Auto-ifyllde") != NULL && strstr(note, "14") != NULL && strstr(note, "18") != NULL);
+
+		/* B: Manuellt ifyllda fält får ALDRIG skrivas över */
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "99");
+		copy_str(st.itu_zone, sizeof(st.itu_zone), "88");
+		auto_cq = 0;
+		auto_itu = 0;
+		copy_str(note, sizeof(note), "Oförändrad");
+		int ch_b = autofill_station_zones(&st, &auto_cq, &auto_itu, 0, note, sizeof(note));
+		int ok_b = (ch_b == 0 && strcmp(st.cq_zone, "99") == 0 && strcmp(st.itu_zone, "88") == 0 &&
+			    strcmp(note, "Oförändrad") == 0);
+
+		/* C: Halvtomt (bara ITU tom) -> endast tomma ITU fylls i, manuell CQ bevaras */
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "OH2XYZ");
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "99");
+		auto_cq = 0;
+		auto_itu = 0;
+		note[0] = '\0';
+		int ch_c = autofill_station_zones(&st, &auto_cq, &auto_itu, 0, note, sizeof(note));
+		int ok_c = (ch_c == 1 && strcmp(st.cq_zone, "99") == 0 && strcmp(st.itu_zone, "18") == 0 &&
+			    auto_cq == 0 && auto_itu == 1 && strstr(note, "ITU 18") != NULL);
+
+		/* D: Live-förfining i F12 när signal följs av lokator (W1AW -> DM13 -> Rensa), respektera manuell överstyrning */
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "W1AW");
+		auto_cq = 0;
+		auto_itu = 0;
+		int ch_d1 = autofill_station_zones(&st, &auto_cq, &auto_itu, 1, note, sizeof(note));
+		int ok_d1 = (ch_d1 == 1 && strcmp(st.cq_zone, "5") == 0 && strcmp(st.itu_zone, "8") == 0);
+
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "DM13");
+		int ch_d2 = autofill_station_zones(&st, &auto_cq, &auto_itu, 1, note, sizeof(note));
+		int ok_d2 = (ch_d2 == 1 && strcmp(st.cq_zone, "3") == 0 && strcmp(st.itu_zone, "6") == 0);
+
+		/* Simulera att användaren ändrar CQ-zon manuellt -> får inte ändras av ny lokator */
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "4");
+		auto_cq = 0;
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "FN20");
+		int ch_d3 = autofill_station_zones(&st, &auto_cq, &auto_itu, 1, note, sizeof(note));
+		int ok_d3 = (ch_d3 == 1 && strcmp(st.cq_zone, "4") == 0 && strcmp(st.itu_zone, "8") == 0);
+
+		/* Rensa signal + lokator rensar bara auto-ifylld ITU-zon */
+		st.call[0] = '\0';
+		st.gridsquare[0] = '\0';
+		int ch_d4 = autofill_station_zones(&st, &auto_cq, &auto_itu, 1, note, sizeof(note));
+		int ok_d4 = (ch_d4 == 1 && strcmp(st.cq_zone, "4") == 0 && st.itu_zone[0] == '\0');
+
+		record_result(ok_a && ok_b && ok_c && ok_d1 && ok_d2 && ok_d3 && ok_d4,
+			      "F12-autofyll fyller endast tomma fält, skriver aldrig över manuella och ger statusnotis", NULL);
+	}
+
+	free_dxcc_db();
+}
+
+/* ========================================================================= */
+/* [24] Kapitalisering av Klubb (Plan 2.8)                                   */
+/* ========================================================================= */
+static void run_club_uppercase_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [24] Kapitalisering av Klubb (Plan 2.8) ===" ANSI_RESET "\n");
+
+	char cfg_p[256], db_p[256], cbr_p[256];
+	snprintf(cfg_p, sizeof(cfg_p), "/tmp/test_club_%ld.conf", (long)getpid());
+	snprintf(db_p, sizeof(db_p), "/tmp/test_club_%ld.sq3", (long)getpid());
+	snprintf(cbr_p, sizeof(cbr_p), "/tmp/test_club_%ld.cbr", (long)getpid());
+	unlink(cfg_p);
+	unlink(db_p);
+	unlink(cbr_p);
+
+	/* 1. station.conf sparar och läser in CLUB som versaler (t.ex. sk5lw -> SK5LW) */
+	StationSettings st;
+	memset(&st, 0, sizeof(st));
+	copy_str(st.call, sizeof(st.call), "SM5UEI");
+	copy_str(st.club, sizeof(st.club), "sk5lw");
+	int conf_ok = (save_station_settings(cfg_p, &st) == 0);
+
+	StationSettings loaded;
+	memset(&loaded, 0, sizeof(loaded));
+	load_station_settings(cfg_p, &loaded);
+	conf_ok = conf_ok && (strcmp(loaded.club, "SK5LW") == 0);
+
+	/* Extern redigering till gemener i station.conf kapitaliseras vid laddning */
+	FILE *cfp = fopen(cfg_p, "w");
+	if (cfp) {
+		fputs("CALL=sm5uei\nCLUB=sk5aa\n", cfp);
+		fclose(cfp);
+	}
+	memset(&loaded, 0, sizeof(loaded));
+	load_station_settings(cfg_p, &loaded);
+	conf_ok = conf_ok && (strcmp(loaded.club, "SK5AA") == 0);
+	unlink(cfg_p);
+
+	record_result(conf_ok, "station.conf sparar och läser in CLUB automatiskt i versaler", NULL);
+
+	/* 2. Cabrillo-defaults, contest_meta och .cbr-export skriver CLUB i versaler */
+	int cab_ok = (db_open(db_p) == 0);
+	CabrilloMeta meta;
+	copy_str(st.club, sizeof(st.club), "sk5lw");
+	cabrillo_meta_init_defaults(&meta, &st);
+	cab_ok = cab_ok && (strcmp(meta.club, "SK5LW") == 0);
+
+	copy_str(meta.club, sizeof(meta.club), "sk5sm");
+	cabrillo_meta_save_to_db(&meta);
+
+	CabrilloMeta meta_loaded;
+	cabrillo_meta_init_defaults(&meta_loaded, &st);
+	cab_ok = cab_ok && (strcmp(meta_loaded.club, "SK5SM") == 0);
+
+	QSO q;
+	memset(&q, 0, sizeof(q));
+	copy_str(q.call, sizeof(q.call), "OH2XYZ");
+	copy_str(q.date, sizeof(q.date), "2026-12-10");
+	copy_str(q.time_utc, sizeof(q.time_utc), "11:00");
+	copy_str(q.freq, sizeof(q.freq), "14.200");
+	copy_str(q.band, sizeof(q.band), "20 m");
+	copy_str(q.mode, sizeof(q.mode), "SSB");
+	QSOList list = { &q, 1, 1 };
+
+	copy_str(meta_loaded.club, sizeof(meta_loaded.club), "sk5lw");
+	cab_ok = cab_ok && (export_qsos_cabrillo(cbr_p, &list, &st, &meta_loaded) == 1);
+
+	FILE *rfp = fopen(cbr_p, "r");
+	if (rfp) {
+		char buf[1024];
+		size_t n = fread(buf, 1, sizeof(buf) - 1, rfp);
+		buf[n] = '\0';
+		fclose(rfp);
+		cab_ok = cab_ok && (strstr(buf, "CLUB: SK5LW") != NULL);
+	} else {
+		cab_ok = 0;
+	}
+
+	db_close();
+	unlink(db_p);
+	unlink(cbr_p);
+	char wal_p[300], shm_p[300];
+	snprintf(wal_p, sizeof(wal_p), "%s-wal", db_p);
+	snprintf(shm_p, sizeof(shm_p), "%s-shm", db_p);
+	unlink(wal_p);
+	unlink(shm_p);
+
+	record_result(cab_ok, "Cabrillo-meta, contest_meta och export skriver CLUB automatiskt i versaler", NULL);
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -4279,6 +4601,8 @@ int main(int argc, char *argv[])
 	run_mouse_hitbox_tests();
 	run_plan_regression_tests();
 	run_contest_mode_tests();
+	run_zone_guessing_tests();
+	run_club_uppercase_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

@@ -191,6 +191,25 @@ int clear_log_book(QSOList *log_list, const StationSettings *st);
 void build_default_export_csv_filename(char *out, size_t out_sz, const StationSettings *st, int only_new);
 
 /**
+ * @brief Fyller automatiskt i tomma CQ- och/eller ITU-zonfält utifrån signal och lokator.
+ *
+ * Skriver aldrig över manuellt ifyllda värden (där fältet är icke-tomt och
+ * motsvarande auto_*-flagga är 0). Om auto_*-flaggan är 1 kan värdet förfinas
+ * vid ändring av signal eller lokator, eller rensas om clear_if_unknown är satt.
+ *
+ * @param st               Stationsinställningar som uppdateras.
+ * @param auto_cq          In/ut-flagga: 1 om cq_zone auto-fyllts i sessionen (får vara NULL).
+ * @param auto_itu         In/ut-flagga: 1 om itu_zone auto-fyllts i sessionen (får vara NULL).
+ * @param clear_if_unknown 1 om tidigare auto-ifylld zon ska tömmas när gissning saknas.
+ * @param status_out       Valfri buffer för tydlig svensk statusnotis (får vara NULL).
+ * @param status_sz        Storlek på statusbuffert.
+ * @return 1 om minst ett zonfält ändrades, annars 0.
+ */
+int autofill_station_zones(StationSettings *st, int *auto_cq, int *auto_itu,
+			   int clear_if_unknown,
+			   char *status_out, size_t status_sz);
+
+/**
  * @brief Visar och hanterar inställningsdialogen (F12).
  * @param st Min stations inställningar.
  * @param qso Aktuellt QSO i formuläret.

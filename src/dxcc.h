@@ -14,6 +14,27 @@ extern "C" {
 #endif
 
 /**
+ * @brief Källa för automatiskt gissad CQ- och ITU-zon.
+ */
+typedef enum {
+	ZONE_SRC_NONE = 0,
+	ZONE_SRC_DXCC_CALL,
+	ZONE_SRC_DXCC_LOCATOR,
+	ZONE_SRC_PORTABLE_LOCATOR,
+	ZONE_SRC_LOCATOR_ONLY
+} ZoneGuessSource;
+
+/**
+ * @brief Resultat från offline-gissning av CQ-zon och ITU-zon.
+ */
+typedef struct {
+	int cq_zone;
+	int itu_zone;
+	ZoneGuessSource source;
+	char country[64];
+} ZoneGuessResult;
+
+/**
  * @brief Läser in DXCC-prefixdatabas från textfil (t.ex. dxcc.txt).
  * @param filename Sökväg till DXCC-filen.
  */
@@ -31,6 +52,21 @@ void free_dxcc_db(void);
  * @param out_sz Storlek på målbuffer.
  */
 void lookup_dxcc(const char *call_in, char *out, size_t out_sz);
+
+/**
+ * @brief Gissar CQ-zon och ITU-zon utifrån anropssignal och Maidenhead-lokator.
+ *
+ * Läser enzonsländer exakt från offline-@E:-metadata i dxcc.txt via anropssignalen,
+ * och förfinar med Maidenhead-lokatorn (locator_to_latlon()) för flerzonsländer,
+ * portabelkörning utomlands eller om anropssignal saknas/är okänd.
+ *
+ * @param call_in    Anropssignal (kan vara NULL eller tom sträng).
+ * @param gridsquare Maidenhead-lokator (kan vara NULL eller tom sträng).
+ * @param out        Resultatstruktur som fylls med zoner, källa och landsnamn.
+ * @return 1 om giltig CQ- och ITU-zon kunde bestämmas, annars 0.
+ */
+int guess_cq_itu_zones(const char *call_in, const char *gridsquare,
+		       ZoneGuessResult *out);
 
 #ifdef __cplusplus
 }

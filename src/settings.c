@@ -32,6 +32,14 @@
 #include <wchar.h>
 #include <wctype.h>
 
+static void copy_upper_str(char *dst, size_t dst_sz, const char *src)
+{
+	if (dst == NULL || dst_sz == 0) return;
+	copy_str(dst, dst_sz, src ? src : "");
+	trim_str(dst);
+	to_upper_str(dst);
+}
+
 /**
  * @brief Läser in stationsinställningar från station.conf vid programstart.
  * @param filename Sökväg till konfigurationsfilen (station.conf).
@@ -98,7 +106,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 		} else if (strcasecmp(key, "COUNTY") == 0) {
 			copy_str(st->county, sizeof(st->county), val);
 		} else if (strcasecmp(key, "CLUB") == 0) {
-			copy_str(st->club, sizeof(st->club), val);
+			copy_upper_str(st->club, sizeof(st->club), val);
 		} else if (strcasecmp(key, "EMAIL") == 0) {
 			copy_str(st->email, sizeof(st->email), val);
 		} else if (strcasecmp(key, "THEME") == 0) {
@@ -589,7 +597,9 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "STATE=%s\n", st->state);
 	fprintf(fp, "DISTRICT=%s\n", st->district);
 	fprintf(fp, "COUNTY=%s\n", st->county);
-	fprintf(fp, "CLUB=%s\n", st->club);
+	char club_up[sizeof(st->club)];
+	copy_upper_str(club_up, sizeof(club_up), st->club);
+	fprintf(fp, "CLUB=%s\n", club_up);
 	fprintf(fp, "EMAIL=%s\n", st->email);
 	fprintf(fp, "THEME=%d\n", st->theme);
 	fprintf(fp, "CUSTOM_THEME=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
@@ -1262,7 +1272,7 @@ void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st)
 		copy_str(meta->grid_locator, sizeof(meta->grid_locator), st->gridsquare);
 		to_upper_str(meta->grid_locator);
 		copy_str(meta->email, sizeof(meta->email), st->email);
-		copy_str(meta->club, sizeof(meta->club), st->club);
+		copy_upper_str(meta->club, sizeof(meta->club), st->club);
 		copy_str(meta->operators, sizeof(meta->operators), meta->callsign);
 	}
 
@@ -1285,7 +1295,7 @@ void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st)
 		if (db_get_meta("cabrillo_city", v, sizeof(v)) == 1 && v[0]) copy_str(meta->address_city, sizeof(meta->address_city), v);
 		if (db_get_meta("cabrillo_grid", v, sizeof(v)) == 1 && v[0]) copy_str(meta->grid_locator, sizeof(meta->grid_locator), v);
 		if (db_get_meta("cabrillo_email", v, sizeof(v)) == 1 && v[0]) copy_str(meta->email, sizeof(meta->email), v);
-		if (db_get_meta("cabrillo_club", v, sizeof(v)) == 1 && v[0]) copy_str(meta->club, sizeof(meta->club), v);
+		if (db_get_meta("cabrillo_club", v, sizeof(v)) == 1 && v[0]) copy_upper_str(meta->club, sizeof(meta->club), v);
 		if (db_get_meta("cabrillo_operators", v, sizeof(v)) == 1 && v[0]) copy_str(meta->operators, sizeof(meta->operators), v);
 		if (db_get_meta("cabrillo_cat_operator", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_operator, sizeof(meta->cat_operator), v);
 		if (db_get_meta("cabrillo_cat_band", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_band, sizeof(meta->cat_band), v);
@@ -1311,7 +1321,9 @@ void cabrillo_meta_save_to_db(const CabrilloMeta *meta)
 	db_set_meta("cabrillo_city", meta->address_city);
 	db_set_meta("cabrillo_grid", meta->grid_locator);
 	db_set_meta("cabrillo_email", meta->email);
-	db_set_meta("cabrillo_club", meta->club);
+	char club_up[sizeof(meta->club)];
+	copy_upper_str(club_up, sizeof(club_up), meta->club);
+	db_set_meta("cabrillo_club", club_up);
 	db_set_meta("cabrillo_operators", meta->operators);
 	db_set_meta("cabrillo_cat_operator", meta->cat_operator);
 	db_set_meta("cabrillo_cat_band", meta->cat_band);
@@ -1415,7 +1427,11 @@ int export_qsos_cabrillo(const char *filename, const QSOList *list,
 	if (meta->cat_station[0])     fprintf(fp, "CATEGORY-STATION: %s\r\n", meta->cat_station);
 	if (meta->cat_transmitter[0]) fprintf(fp, "CATEGORY-TRANSMITTER: %s\r\n", meta->cat_transmitter);
 	if (meta->claimed_score[0])   fprintf(fp, "CLAIMED-SCORE: %s\r\n", meta->claimed_score);
-	if (meta->club[0])            fprintf(fp, "CLUB: %s\r\n", meta->club);
+	if (meta->club[0]) {
+		char club_up[sizeof(meta->club)];
+		copy_upper_str(club_up, sizeof(club_up), meta->club);
+		if (club_up[0]) fprintf(fp, "CLUB: %s\r\n", club_up);
+	}
 	if (meta->email[0])           fprintf(fp, "EMAIL: %s\r\n", meta->email);
 	if (meta->grid_locator[0])    fprintf(fp, "GRID-LOCATOR: %s\r\n", meta->grid_locator);
 	if (meta->name[0])            fprintf(fp, "NAME: %s\r\n", meta->name);
@@ -3274,6 +3290,8 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 			to_upper_str(meta.contest);
 			to_upper_str(meta.callsign);
 			to_upper_str(meta.grid_locator);
+			trim_str(meta.club);
+			to_upper_str(meta.club);
 			to_upper_str(meta.operators);
 			cabrillo_meta_save_to_db(&meta);
 
@@ -3354,7 +3372,8 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 				cursor_pos = 0;
 			} else if (input_res == OK && wch >= 32 && wch != 127) {
 				if (active == CAB_CONTEST || active == CAB_CALLSIGN ||
-				    active == CAB_GRID || active == CAB_OPERATORS) {
+				    active == CAB_GRID || active == CAB_CLUB ||
+				    active == CAB_OPERATORS) {
 					wch = towupper(wch);
 				}
 				char u8[8];
@@ -3417,6 +3436,118 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 	return 0;
 }
 
+static const char *zone_source_label(ZoneGuessSource src)
+{
+	switch (src) {
+	case ZONE_SRC_DXCC_CALL:        return "signal";
+	case ZONE_SRC_DXCC_LOCATOR:     return "signal + lokator";
+	case ZONE_SRC_PORTABLE_LOCATOR: return "lokator (portabel utomlands)";
+	case ZONE_SRC_LOCATOR_ONLY:     return "lokator";
+	default:                        return "offline-data";
+	}
+}
+
+static int autofill_station_zones_masked(StationSettings *st,
+					 int allow_cq, int allow_itu,
+					 int *auto_cq, int *auto_itu,
+					 int clear_if_unknown,
+					 char *status_out, size_t status_sz)
+{
+	if (st == NULL) return 0;
+
+	char cq_trimmed[sizeof(st->cq_zone)];
+	char itu_trimmed[sizeof(st->itu_zone)];
+	copy_str(cq_trimmed, sizeof(cq_trimmed), st->cq_zone);
+	copy_str(itu_trimmed, sizeof(itu_trimmed), st->itu_zone);
+	trim_str(cq_trimmed);
+	trim_str(itu_trimmed);
+
+	int cq_empty = (cq_trimmed[0] == '\0');
+	int itu_empty = (itu_trimmed[0] == '\0');
+	int can_fill_cq = allow_cq && (cq_empty || (auto_cq != NULL && *auto_cq));
+	int can_fill_itu = allow_itu && (itu_empty || (auto_itu != NULL && *auto_itu));
+
+	if (!can_fill_cq && !can_fill_itu) return 0;
+
+	ZoneGuessResult guess;
+	int ok = guess_cq_itu_zones(st->call, st->gridsquare, &guess);
+	int changed = 0;
+
+	if (!ok) {
+		if (clear_if_unknown) {
+			if (!cq_empty && allow_cq && auto_cq && *auto_cq) {
+				st->cq_zone[0] = '\0';
+				*auto_cq = 0;
+				changed = 1;
+			}
+			if (!itu_empty && allow_itu && auto_itu && *auto_itu) {
+				st->itu_zone[0] = '\0';
+				*auto_itu = 0;
+				changed = 1;
+			}
+			if (changed && status_out && status_sz > 0) {
+				copy_str(status_out, status_sz,
+					 "Rensade auto-ifylld zon (signal/lokator saknar zonträff).");
+			}
+		}
+		return changed;
+	}
+
+	char cq_str[8], itu_str[8];
+	snprintf(cq_str, sizeof(cq_str), "%d", guess.cq_zone);
+	snprintf(itu_str, sizeof(itu_str), "%d", guess.itu_zone);
+
+	int updated_cq = 0, updated_itu = 0;
+	if (can_fill_cq) {
+		if (strcmp(cq_trimmed, cq_str) != 0) {
+			copy_str(st->cq_zone, sizeof(st->cq_zone), cq_str);
+			changed = 1;
+			updated_cq = 1;
+		}
+		if (auto_cq) *auto_cq = 1;
+	}
+	if (can_fill_itu) {
+		if (strcmp(itu_trimmed, itu_str) != 0) {
+			copy_str(st->itu_zone, sizeof(st->itu_zone), itu_str);
+			changed = 1;
+			updated_itu = 1;
+		}
+		if (auto_itu) *auto_itu = 1;
+	}
+
+	if (changed && status_out && status_sz > 0) {
+		const char *src_txt = zone_source_label(guess.source);
+		char ctry_sfx[80] = "";
+		if (guess.country[0] != '\0') {
+			snprintf(ctry_sfx, sizeof(ctry_sfx), " (%s)", guess.country);
+		}
+		if (updated_cq && updated_itu) {
+			snprintf(status_out, status_sz,
+				 "Auto-ifyllde CQ %s / ITU %s från %s%s.",
+				 cq_str, itu_str, src_txt, ctry_sfx);
+		} else if (updated_cq) {
+			snprintf(status_out, status_sz,
+				 "Auto-ifyllde CQ %s från %s%s.",
+				 cq_str, src_txt, ctry_sfx);
+		} else if (updated_itu) {
+			snprintf(status_out, status_sz,
+				 "Auto-ifyllde ITU %s från %s%s.",
+				 itu_str, src_txt, ctry_sfx);
+		}
+	}
+
+	return changed;
+}
+
+int autofill_station_zones(StationSettings *st, int *auto_cq, int *auto_itu,
+			   int clear_if_unknown,
+			   char *status_out, size_t status_sz)
+{
+	return autofill_station_zones_masked(st, 1, 1, auto_cq, auto_itu,
+					     clear_if_unknown,
+					     status_out, status_sz);
+}
+
 /**
  * @brief Sparar ändrade stationsinställningar till station.conf och applicerar databas-, tema-, mus- och CAT-ändringar.
  */
@@ -3430,6 +3561,8 @@ static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 	to_upper_str(edit->call);
 	to_upper_str(edit->gridsquare);
 	to_upper_str(edit->state);
+	trim_str(edit->club);
+	to_upper_str(edit->club);
 	trim_str(edit->cq_zone);
 	trim_str(edit->itu_zone);
 	trim_str(edit->district);
@@ -3473,6 +3606,27 @@ static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 	}
 }
 
+static void save_and_exit_settings(StationSettings *st, StationSettings *edit,
+				   const char *orig_db_name,
+				   QSO *qso, int *editing_index,
+				   QSOList *log_list, int *selected_log_pos,
+				   int *log_scroll_offset,
+				   int auto_cq, int auto_itu,
+				   const char *zone_notice,
+				   char *status_msg, size_t status_sz)
+{
+	save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
+				log_list, selected_log_pos, log_scroll_offset,
+				status_msg, status_sz);
+	if (status_msg && status_sz > 0 &&
+	    strcmp(status_msg, "Inställningar sparade.") == 0 &&
+	    (auto_cq || auto_itu) &&
+	    zone_notice && zone_notice[0] != '\0' &&
+	    (st->cq_zone[0] != '\0' || st->itu_zone[0] != '\0')) {
+		snprintf(status_msg, status_sz, "Inställningar sparade. %s", zone_notice);
+	}
+}
+
 /**
  * @brief Hanterar inställningsdialogen (F12) där användaren kan redigera min stations signal, namn, QTH,
  * lokator, tidszon, färgschema, databas, autofyll samt utföra import (F5), export (F6) och loggtömning.
@@ -3490,14 +3644,26 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			char *status_msg, size_t status_sz)
 {
 	StationSettings edit = *st;
+	trim_str(edit.club);
+	to_upper_str(edit.club);
 	normalize_db_name(edit.db_name, edit.db_name, sizeof(edit.db_name));
 	char orig_db_name[128];
 	copy_str(orig_db_name, sizeof(orig_db_name), edit.db_name);
 
 	int had_qrz_creds = (st->qrz_username[0] != '\0' && st->qrz_password[0] != '\0');
 	int user_changed_qrz_log = 0;
+	int auto_cq = 0;
+	int auto_itu = 0;
+	int user_cleared_cq = 0;
+	int user_cleared_itu = 0;
+	char zone_notice[192] = "";
 	int active = SET_FLD_CALL;
 	int cursor_pos = utf8_display_width(edit.call);
+
+	if (autofill_station_zones_masked(&edit, 1, 1, &auto_cq, &auto_itu, 0,
+					  zone_notice, sizeof(zone_notice))) {
+		copy_str(status_msg, status_sz, zone_notice);
+	}
 
 	while (1) {
 		int cur_y = 3, cur_x = 20;
@@ -3553,9 +3719,10 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		if (ch == ERR) {
 			continue;
 		} else if (ch == KEY_F(12) || ch == 27) {
-			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-						log_list, selected_log_pos, log_scroll_offset,
-						status_msg, status_sz);
+			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
+					       log_list, selected_log_pos, log_scroll_offset,
+					       auto_cq, auto_itu, zone_notice,
+					       status_msg, status_sz);
 			return;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(&edit, 5);
@@ -3703,9 +3870,10 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		} else if (active == SET_FLD_THEME && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			int ret = run_theme_dropdown(&edit, log_list, status_msg);
 			if (ret == 4) {
-				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-							log_list, selected_log_pos, log_scroll_offset,
-							status_msg, status_sz);
+				save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
+						       log_list, selected_log_pos, log_scroll_offset,
+						       auto_cq, auto_itu, zone_notice,
+						       status_msg, status_sz);
 				return;
 			} else if (ret > 0) {
 				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
@@ -3783,9 +3951,10 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						status_msg, status_sz);
 			continue;
 		} else if (ch == 19 || (is_settings_text_field(active) && (ch == '\n' || ch == '\r' || ch == KEY_ENTER))) {
-			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-						log_list, selected_log_pos, log_scroll_offset,
-						status_msg, status_sz);
+			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
+					       log_list, selected_log_pos, log_scroll_offset,
+					       auto_cq, auto_itu, zone_notice,
+					       status_msg, status_sz);
 			return;
 		} else if (ch == '\t' || ch == KEY_DOWN) {
 			active = (active + 1) % STATION_FIELD_COUNT;
@@ -3837,6 +4006,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					 (active == SET_FLD_QRZ_API) ? sizeof(edit.qrz_api_key) :
 					 (active == SET_FLD_DB_NAME) ? sizeof(edit.db_name) : 33;
 
+			int text_modified = 0;
 			if (ch == KEY_LEFT) {
 				if (cursor_pos > 0) cursor_pos--;
 			} else if (ch == KEY_RIGHT) {
@@ -3848,9 +4018,11 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				cursor_pos = utf8_display_width(buf);
 			} else if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
 				utf8_backspace_at(buf, &cursor_pos);
+				text_modified = 1;
 			} else if (ch == KEY_DC) {
 				buf[0] = '\0';
 				cursor_pos = 0;
+				text_modified = 1;
 			} else if (input_res == OK && wch >= 32 && wch != 127) {
 				if ((active == SET_FLD_QRZ_USER || active == SET_FLD_QRZ_PASS) && strlen(buf) >= 32) {
 					continue;
@@ -3862,17 +4034,39 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				if (active == SET_FLD_DB_NAME && (wch == '/' || wch == '\\')) {
 					continue;
 				}
-				if (active == SET_FLD_CALL || active == SET_FLD_GRID || active == SET_FLD_STATE) {
+				if (active == SET_FLD_CALL || active == SET_FLD_GRID ||
+				    active == SET_FLD_STATE || active == SET_FLD_CLUB) {
 					wch = towupper(wch);
 				}
 				char u8[8];
 				size_t u8_len = utf8_encode_wchar((wchar_t)wch, u8, sizeof(u8));
 				utf8_insert_char_at(buf, max_len, &cursor_pos, u8, u8_len);
+				text_modified = 1;
 				if ((active == SET_FLD_QRZ_USER || active == SET_FLD_QRZ_PASS) &&
 				    !had_qrz_creds && !user_changed_qrz_log &&
 				    edit.qrz_username[0] != '\0' && edit.qrz_password[0] != '\0' &&
 				    edit.qrz_log_enabled == QRZ_LOG_OFF) {
 					edit.qrz_log_enabled = QRZ_LOG_MANUAL;
+				}
+			}
+
+			if (text_modified) {
+				if (active == SET_FLD_CQ_ZONE) {
+					auto_cq = 0;
+					user_cleared_cq = (edit.cq_zone[0] == '\0');
+				} else if (active == SET_FLD_ITU_ZONE) {
+					auto_itu = 0;
+					user_cleared_itu = (edit.itu_zone[0] == '\0');
+				} else if (active == SET_FLD_CALL || active == SET_FLD_GRID) {
+					char znote[192] = "";
+					if (autofill_station_zones_masked(&edit,
+									  !user_cleared_cq,
+									  !user_cleared_itu,
+									  &auto_cq, &auto_itu, 1,
+									  znote, sizeof(znote))) {
+						copy_str(zone_notice, sizeof(zone_notice), znote);
+						copy_str(status_msg, status_sz, znote);
+					}
 				}
 			}
 		}
