@@ -30,6 +30,11 @@
 
 #ifdef HAVE_HAMLIB
 #include <hamlib/rig.h>
+/* Äldre Hamlib (< 4.5, t.ex. 4.3.1 i Ubuntu 22.04) har endast typedef long token_t,
+ * medan nyare Hamlib 4.x definierar hamlib_token_t samt #define token_t hamlib_token_t. */
+#if !defined(token_t) && !defined(hamlib_token_t)
+typedef token_t hamlib_token_t;
+#endif
 #endif
 
 /* Trådsäkert globalt tillstånd */
