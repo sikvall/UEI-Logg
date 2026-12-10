@@ -57,6 +57,14 @@ uppdatera den.
     - [x] Valbara Cabrillo-kategorier (`CATEGORY-OPERATOR`, `BAND`, `POWER`, `MODE`, `ASSISTED`, `STATION`, `TRANSMITTER`) samt `CLUB`, `EMAIL`, `CLAIMED-SCORE`, `SOAPBOX`.
     - [x] Sparar valda parametrar i databasens `contest_meta`-tabell före fildialog och export.
 
+### 2.7 **Automatisk gissning av CQ-zon och ITU-zon**
+    - [ ] Läs in CQ- och ITU-zoner från `@E:`-raderna i `dxcc.txt` (helt offline) och använd användarens anropssignal som exakt grund för enzonsländer.
+    - [ ] Använd Maidenhead-lokatorn (`locator_to_latlon()`) som förfining för flerzonsländer (t.ex. USA, Kanada, Ryssland, Australien), vid portabelkörning utomlands eller om signal saknas.
+    - [ ] Fyll endast i `CQ-zon` och `ITU-zon` automatiskt i `F12` när fälten är tomma (skriv aldrig över manuellt inmatade värden) med tydlig statusnotis.
+
+### 2.8 **Kapitalisering av Klubb (klubbsignal)**
+    - [ ] Kapitalisera fältet *Klubb* (`CLUB` i `station.conf`, `F12` och Cabrillo-exportdialogen) automatiskt till versaler på samma sätt som `Signal`, `Lokator` och `Län` (t.ex. `sk5lw` $\rightarrow$ `SK5LW`).
+
 ## 3. Övriga förbättringar
 
 - **Ökad portabilitet (macOS, FreeBSD/OpenBSD/NetBSD, Alpine/musl & ARM64)**:

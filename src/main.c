@@ -84,6 +84,37 @@ static int contest_step_field(int cur_field, int dir)
 }
 
 /**
+ * @brief Flyttar fokus från inmatningsrutan till QSO-listan om minst en loggrad finns synlig.
+ * @return 1 om fokus flyttades till FOCUS_LOG, annars 0.
+ */
+static int enter_log_focus_from_input(const QSOList *log_list, const StationSettings *station,
+				      const QSO *current_qso, const char *search_filter,
+				      int contest_enabled, FocusMode *focus_mode,
+				      int *selected_log_pos, int *log_scroll_offset,
+				      char *status_msg, size_t status_sz)
+{
+	if (!log_list || log_list->count == 0) {
+		return 0;
+	}
+	const char *cur_filter = (search_filter && search_filter[0] != '\0') ? search_filter :
+		(!contest_enabled && station && station->filter_log &&
+		 current_qso && current_qso->call[0] != '\0') ? current_qso->call : NULL;
+	int max_f = (int)log_list->count;
+	int *tmp = malloc((size_t)max_f * sizeof(int));
+	int f_cnt = tmp ? build_filtered_indices(log_list, cur_filter, tmp, max_f) : 0;
+	free(tmp);
+	if (f_cnt <= 0) {
+		return 0;
+	}
+	*focus_mode = FOCUS_LOG;
+	*selected_log_pos = 0;
+	*log_scroll_offset = 0;
+	copy_str(status_msg, status_sz,
+		 "Loggrader: w/s=Flytta, c=Färg, Ins=Märk, ^L=QRZ, F5=Hant/Ny, F6=Noter, F7=Alla, F8=Radera, Enter=Redigera.");
+	return 1;
+}
+
+/**
  * @brief Förbereder Sänt/Mott-buffertar och nästa löpnummer inför ett nytt Contest-QSO.
  */
 static void contest_prepare_new_entry(ContestState *cs, const StationSettings *st,
@@ -1257,7 +1288,15 @@ int main(int argc, char *argv[])
 			int f_cnt = f_idx ? build_filtered_indices(&log_list, cur_filter, f_idx, max_f) : 0;
 
 			if (ch == KEY_UP || ch == KEY_LEFT) {
-				if (selected_log_pos > 0) selected_log_pos--;
+				if (selected_log_pos > 0) {
+					selected_log_pos--;
+				} else if (ch == KEY_UP) {
+					focus_mode = FOCUS_INPUT;
+					edit_from_log = 0;
+					field_cursor_pos = 0;
+					field_fresh = 1;
+					copy_str(status_msg, sizeof(status_msg), "Åter i inmatningsfälten.");
+				}
 			} else if (ch == KEY_DOWN || ch == KEY_RIGHT) {
 				if (selected_log_pos + 1 < f_cnt) selected_log_pos++;
 			} else if (ch == KEY_HOME || ch == KEY_SHOME || ch == KEY_A1 || ch == KEY_CTRL_HOME) {
@@ -2026,6 +2065,20 @@ int main(int argc, char *argv[])
 				continue;
 			}
 			if (ch == KEY_DOWN) {
+				if (active_field == FLD_BAND || active_field == FLD_FREQ || active_field == FLD_MODE) {
+					if (active_field == FLD_FREQ || active_field == FLD_MODE) {
+						maybe_qsy_from_form(&current_qso, &station, active_field,
+								    editing_index, !field_fresh,
+								    status_msg, sizeof(status_msg));
+					}
+					if (enter_log_focus_from_input(&log_list, &station, &current_qso,
+								       search_filter, contest.enabled,
+								       &focus_mode, &selected_log_pos,
+								       &log_scroll_offset,
+								       status_msg, sizeof(status_msg))) {
+						continue;
+					}
+				}
 				active_field = contest_step_field(active_field, +1);
 				field_cursor_pos = (active_field == FLD_RSTS) ? contest_sent_cursor_after_nr : 0;
 				field_fresh = (active_field == FLD_RSTS || active_field == FLD_RSTR) ? 0 : 1;
@@ -2328,7 +2381,7 @@ int main(int argc, char *argv[])
 			field_cursor_pos = 0;
 			field_fresh = 1;
 		} else if (ch == KEY_DOWN) {
-			/* Pil ned går till fältet rakt under */
+			/* Pil ned går till fältet rakt under, eller till QSO-listan från nedersta raden */
 			band_selecting = 0;
 			apply_field_defaults_on_leave(&current_qso, active_field, &log_list, &station,
 						      last_lookup_call, sizeof(last_lookup_call),
@@ -2338,6 +2391,14 @@ int main(int argc, char *argv[])
 			maybe_qsy_from_form(&current_qso, &station, active_field,
 					    editing_index, !field_fresh,
 					    status_msg, sizeof(status_msg));
+			if (field_row_index(active_field) == 3 &&
+			    enter_log_focus_from_input(&log_list, &station, &current_qso,
+						       search_filter, contest.enabled,
+						       &focus_mode, &selected_log_pos,
+						       &log_scroll_offset,
+						       status_msg, sizeof(status_msg))) {
+				continue;
+			}
 			preferred_col = field_default_col(active_field);
 			active_field = step_field_vertical(active_field, +1, preferred_col);
 			field_cursor_pos = 0;

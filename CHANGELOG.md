@@ -2,6 +2,11 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.3.1] - 2026-12-10
+
+### Förbättringar & fixar
+- **AM-testen & manual**: Uppdaterade frekvensband för AM-testens `.contest`-regler samt utökad tävlingsdokumentation i användarmanualen.
+
 ## [1.3.0] - 2026-12-09
 
 ### Nyheter
