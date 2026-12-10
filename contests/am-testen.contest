@@ -1,0 +1,29 @@
+# =========================================================
+# AM-testen (Arboga Radioklubb & Arboga FRO-avdelning)
+# Tid: Första lördagen i februari och augusti, 09:00-11:00 SNT
+# Band: Enbart 80 m (3600-3750 kHz)
+# Mode: AM (max 100 W)
+# Utbyte: RS + förnamn + QTH
+# Poäng: 1 p fast station, 2 p /P-station (x2 vid egen /P)
+# =========================================================
+
+ID=AM-TESTEN
+NAME=AM-testen (Arboga Radioklubb)
+BANDS=80m
+MODES=AM
+DEFAULT_BAND=80m
+DEFAULT_MODE=AM
+
+# Nyckelord: RST, NR, GRID/LOC, QTH, NAME, CQZ, ITUZ, EXCH, LAN, KOMMUN, NOTE
+SENT=RST NAME QTH
+RCVD=RST NAME QTH
+MY_EXCH=
+
+# Dubblettregel: BAND_MODE | BAND | ONCE
+DUPE=BAND
+
+# Multiplikator: NONE | DXCC_BAND | GRID4 | EXCH_BAND | CQZ_BAND | DXCC_BAND+CQZ_BAND
+MULT=NONE
+
+# Poängmodell: NONE | QSO_ONLY | QSO_X_MULT | AM_TEST | CQWW | NAC_KM_GRID4 | SAC_SCAND | SMP_10KM_PWR
+SCORE=AM_TEST

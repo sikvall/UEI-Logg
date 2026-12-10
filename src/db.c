@@ -9,8 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define DB_BACKUP_COUNT 5
 
 static sqlite3 *s_db = NULL;
+static char s_db_path[PATH_MAX] = "";
 
 static const char *SCHEMA_SQL =
 	"PRAGMA journal_mode = WAL;\n"
@@ -33,12 +38,21 @@ static const char *SCHEMA_SQL =
 	"    distance TEXT,\n"
 	"    handled INTEGER DEFAULT 0,\n"
 	"    color INTEGER DEFAULT 0,\n"
-	"    qrz_logid TEXT DEFAULT ''\n"
+	"    qrz_logid TEXT DEFAULT '',\n"
+	"    stx TEXT DEFAULT '',\n"
+	"    srx TEXT DEFAULT '',\n"
+	"    cqz TEXT DEFAULT '',\n"
+	"    ituz TEXT DEFAULT '',\n"
+	"    contest_id TEXT DEFAULT ''\n"
 	");\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_call ON qsos(call);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_date_time ON qsos(qso_date, time_utc);\n"
 	"CREATE INDEX IF NOT EXISTS idx_qsos_band ON qsos(band);\n"
-	"CREATE INDEX IF NOT EXISTS idx_qsos_handled ON qsos(handled);\n";
+	"CREATE INDEX IF NOT EXISTS idx_qsos_handled ON qsos(handled);\n"
+	"CREATE TABLE IF NOT EXISTS contest_meta (\n"
+	"    key TEXT PRIMARY KEY,\n"
+	"    value TEXT NOT NULL\n"
+	");\n";
 
 /**
  * @brief Öppnar eller skapar en SQLite3-databas i WAL-läge, kör schemamigrering och UTF-8-sanering.
@@ -82,13 +96,19 @@ int db_open(const char *path)
 		return -1;
 	}
 
-	/* Säkerställ bakåtkompatibilitet för äldre databasfiler utan color- eller qrz_logid-kolumn */
+	/* Säkerställ bakåtkompatibilitet för äldre databasfiler */
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN color INTEGER DEFAULT 0;", NULL, NULL, NULL);
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN qrz_logid TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN stx TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN srx TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN cqz TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN ituz TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN contest_id TEXT DEFAULT '';", NULL, NULL, NULL);
 
 	/* Sanera och reparera eventuellt felaktigt kodade UTF-8- eller Latin-1-poster i databasen */
 	db_sanitize_all_utf8();
 
+	copy_str(s_db_path, sizeof(s_db_path), path);
 	return 0;
 }
 
@@ -101,6 +121,123 @@ void db_close(void)
 		sqlite3_close(s_db);
 		s_db = NULL;
 	}
+	s_db_path[0] = '\0';
+}
+
+/**
+ * @brief Skapar en WAL-säker backup av aktiv SQLite3-databas via SQLite Online Backup API
+ * och roterar upp till 5 versioner (.1 .. .5).
+ */
+int db_backup_rotate(const char *db_path)
+{
+	if (s_db == NULL) return -1;
+	const char *target = (db_path != NULL && db_path[0] != '\0') ? db_path : s_db_path;
+	if (target == NULL || target[0] == '\0') return -1;
+
+	char tmp_path[PATH_MAX];
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.bak.tmp.%ld", target, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) return -1;
+	unlink(tmp_path);
+
+	sqlite3 *dst_db = NULL;
+	if (sqlite3_open(tmp_path, &dst_db) != SQLITE_OK) {
+		if (dst_db != NULL) sqlite3_close(dst_db);
+		unlink(tmp_path);
+		return -1;
+	}
+
+	sqlite3_backup *bak = sqlite3_backup_init(dst_db, "main", s_db, "main");
+	if (bak == NULL) {
+		sqlite3_close(dst_db);
+		unlink(tmp_path);
+		return -1;
+	}
+
+	int step_rc = sqlite3_backup_step(bak, -1);
+	int fin_rc = sqlite3_backup_finish(bak);
+	int close_rc = sqlite3_close(dst_db);
+	if ((step_rc != SQLITE_DONE && step_rc != SQLITE_OK) ||
+	    fin_rc != SQLITE_OK || close_rc != SQLITE_OK) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(tmp_path, 0600);
+
+	/* Rotera befintliga backuper: .4 -> .5, .3 -> .4, .2 -> .3, .1 -> .2 */
+	char src_path[PATH_MAX];
+	char dst_path[PATH_MAX];
+	for (int i = DB_BACKUP_COUNT - 1; i >= 1; --i) {
+		int a = snprintf(src_path, sizeof(src_path), "%s.%d", target, i);
+		int b = snprintf(dst_path, sizeof(dst_path), "%s.%d", target, i + 1);
+		if (a < 0 || a >= (int)sizeof(src_path) ||
+		    b < 0 || b >= (int)sizeof(dst_path)) {
+			continue;
+		}
+		if (access(src_path, F_OK) == 0) {
+			(void)rename(src_path, dst_path);
+		}
+	}
+
+	/* Radera eventuell övertalig .6-fil om den skapats externt */
+	int n6 = snprintf(dst_path, sizeof(dst_path), "%s.%d", target, DB_BACKUP_COUNT + 1);
+	if (n6 > 0 && n6 < (int)sizeof(dst_path)) {
+		unlink(dst_path);
+	}
+
+	int n1 = snprintf(dst_path, sizeof(dst_path), "%s.1", target);
+	if (n1 < 0 || n1 >= (int)sizeof(dst_path)) {
+		unlink(tmp_path);
+		return -1;
+	}
+	if (rename(tmp_path, dst_path) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
+	(void)chmod(dst_path, 0600);
+	return 0;
+}
+
+/**
+ * @brief Hämtar ett sparat nyckel/värde-par ur databasens contest_meta-tabell.
+ */
+int db_get_meta(const char *key, char *out, size_t out_sz)
+{
+	if (out && out_sz > 0) out[0] = '\0';
+	if (s_db == NULL || key == NULL || key[0] == '\0') return -1;
+
+	const char *sql = "SELECT value FROM contest_meta WHERE key = ?;";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+	sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+
+	int found = 0;
+	if (sqlite3_step(stmt) == SQLITE_ROW) {
+		const unsigned char *val = sqlite3_column_text(stmt, 0);
+		if (val && out && out_sz > 0) {
+			copy_str(out, out_sz, (const char *)val);
+		}
+		found = 1;
+	}
+	sqlite3_finalize(stmt);
+	return found;
+}
+
+/**
+ * @brief Sparar eller uppdaterar ett nyckel/värde-par i databasens contest_meta-tabell.
+ */
+int db_set_meta(const char *key, const char *value)
+{
+	if (s_db == NULL || key == NULL || key[0] == '\0') return -1;
+
+	const char *sql = "INSERT OR REPLACE INTO contest_meta (key, value) VALUES (?, ?);";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+	sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 2, value ? value : "", -1, SQLITE_TRANSIENT);
+
+	int rc = sqlite3_step(stmt);
+	sqlite3_finalize(stmt);
+	return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
 /**
@@ -144,7 +281,8 @@ int db_load_all_qsos(QSOList *list)
 
 	const char *sql =
 		"SELECT id, call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
-		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid "
+		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
+		"stx, srx, cqz, ituz, contest_id "
 		"FROM qsos ORDER BY qso_date ASC, time_utc ASC, id ASC;";
 
 	sqlite3_stmt *stmt = NULL;
@@ -178,6 +316,11 @@ int db_load_all_qsos(QSOList *list)
 		q.handled = sqlite3_column_int(stmt, 15);
 		q.color = sqlite3_column_int(stmt, 16);
 		read_column_text(stmt, 17, q.qrz_logid, sizeof(q.qrz_logid));
+		read_column_text(stmt, 18, q.stx, sizeof(q.stx));
+		read_column_text(stmt, 19, q.srx, sizeof(q.srx));
+		read_column_text(stmt, 20, q.cqz, sizeof(q.cqz));
+		read_column_text(stmt, 21, q.ituz, sizeof(q.ituz));
+		read_column_text(stmt, 22, q.contest_id, sizeof(q.contest_id));
 		q.marked = 0;
 
 		qso_list_push(list, &q);
@@ -192,22 +335,26 @@ int db_load_all_qsos(QSOList *list)
 
 static const char *INSERT_SQL =
 	"INSERT INTO qsos (call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
-	"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid) "
-	"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+	"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
+	"stx, srx, cqz, ituz, contest_id) "
+	"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
 /**
- * @brief Binder alla 17 QSO-fält till ett förberett INSERT/UPDATE-uttryck med UTF-8-sanering.
+ * @brief Binder alla 22 QSO-fält till ett förberett INSERT/UPDATE-uttryck med UTF-8-sanering.
  */
 static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 {
 	char s_call[64], s_name[128], s_qth[128], s_comm[512], s_dxcc[128], s_grid[32];
-	char s_date[16], s_time[16];
+	char s_date[16], s_time[16], s_stx[128], s_srx[128], s_cid[128];
 	sanitize_to_utf8(qso->call, s_call, sizeof(s_call));
 	sanitize_to_utf8(qso->name, s_name, sizeof(s_name));
 	sanitize_to_utf8(qso->qth, s_qth, sizeof(s_qth));
 	sanitize_to_utf8(qso->comment, s_comm, sizeof(s_comm));
 	sanitize_to_utf8(qso->dxcc, s_dxcc, sizeof(s_dxcc));
 	sanitize_to_utf8(qso->gridsquare, s_grid, sizeof(s_grid));
+	sanitize_to_utf8(qso->stx, s_stx, sizeof(s_stx));
+	sanitize_to_utf8(qso->srx, s_srx, sizeof(s_srx));
+	sanitize_to_utf8(qso->contest_id, s_cid, sizeof(s_cid));
 	format_date_yyyy_mm_dd(qso->date, s_date, sizeof(s_date));
 	format_time_hh_mm(qso->time_utc, s_time, sizeof(s_time));
 
@@ -228,6 +375,11 @@ static int bind_qso_params(sqlite3_stmt *stmt, const QSO *qso)
 	sqlite3_bind_int(stmt, 15, qso->handled);
 	sqlite3_bind_int(stmt, 16, qso->color);
 	sqlite3_bind_text(stmt, 17, qso->qrz_logid, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 18, s_stx, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 19, s_srx, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 20, qso->cqz, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 21, qso->ituz, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmt, 22, s_cid, -1, SQLITE_TRANSIENT);
 	return SQLITE_OK;
 }
 
@@ -271,7 +423,8 @@ int db_update_qso(const QSO *qso)
 	const char *sql =
 		"UPDATE qsos SET call=?, name=?, qso_date=?, time_utc=?, gridsquare=?, "
 		"freq=?, band=?, mode=?, rst_sent=?, rst_rcvd=?, qth=?, dxcc=?, comment=?, "
-		"distance=?, handled=?, color=?, qrz_logid=? WHERE id=?;";
+		"distance=?, handled=?, color=?, qrz_logid=?, stx=?, srx=?, cqz=?, ituz=?, "
+		"contest_id=? WHERE id=?;";
 
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL);
@@ -281,7 +434,7 @@ int db_update_qso(const QSO *qso)
 	}
 
 	bind_qso_params(stmt, qso);
-	sqlite3_bind_int64(stmt, 18, qso->id);
+	sqlite3_bind_int64(stmt, 23, qso->id);
 
 	rc = sqlite3_step(stmt);
 	sqlite3_finalize(stmt);

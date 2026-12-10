@@ -897,6 +897,10 @@ void qrz_build_adif_record(const QSO *qso, const StationSettings *st, char *out,
 		append_adif_tag_buf(out, out_sz, &off, "MY_NAME", st->name);
 		append_adif_tag_buf(out, out_sz, &off, "MY_CITY", st->qth);
 		append_adif_tag_buf(out, out_sz, &off, "MY_GRIDSQUARE", st->gridsquare);
+		append_adif_tag_buf(out, out_sz, &off, "MY_CQ_ZONE", st->cq_zone);
+		append_adif_tag_buf(out, out_sz, &off, "MY_ITU_ZONE", st->itu_zone);
+		append_adif_tag_buf(out, out_sz, &off, "MY_STATE", st->state);
+		append_adif_tag_buf(out, out_sz, &off, "MY_CNTY", st->county);
 	}
 	if (off + 5 < out_sz) {
 		memcpy(out + off, "<EOR>", 6);

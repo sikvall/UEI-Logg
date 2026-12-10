@@ -37,12 +37,15 @@
 #define DEFAULT_ADIF_NAME "qsolog.adi"
 #define CONFIG_FILE_NAME  "station.conf"
 #define DXCC_FILE_NAME    "dxcc.txt"
+#define CONTESTS_DIR_NAME "contests"
 
 #ifndef SYSTEM_DATA_DIR
 #define SYSTEM_DATA_DIR "/usr/share/ueilogg"
 #endif
 #define SYSTEM_DXCC_FILE SYSTEM_DATA_DIR "/" DXCC_FILE_NAME
 #define LOCAL_SYSTEM_DXCC_FILE "/usr/local/share/ueilogg/" DXCC_FILE_NAME
+#define SYSTEM_CONTESTS_DIR SYSTEM_DATA_DIR "/" CONTESTS_DIR_NAME
+#define LOCAL_SYSTEM_CONTESTS_DIR "/usr/local/share/ueilogg/" CONTESTS_DIR_NAME
 
 const char *get_app_data_dir(void);
 int ensure_app_data_dir(void);
@@ -51,9 +54,11 @@ const char *get_default_log_file_path(void);
 const char *get_default_adif_file_path(void);
 const char *get_config_file_path(void);
 const char *get_dxcc_file_path(void);
+const char *get_contests_dir_path(void);
 void normalize_db_name(const char *input, char *out, size_t out_sz);
 void resolve_db_path(const char *name_or_path, char *out, size_t out_sz);
 int ensure_dxcc_file_seeded(void);
+int ensure_contests_seeded(void);
 
 #ifndef DEFAULT_LOG_FILE
 #define DEFAULT_LOG_FILE get_default_log_file_path()
@@ -73,7 +78,7 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 24
+#define STATION_FIELD_COUNT 36
 
 #ifndef KEY_CTRL_HOME
 #define KEY_CTRL_HOME 2001
@@ -201,6 +206,13 @@ typedef struct {
 	char qth[64];          /**< Eget QTH (ADIF: MY_CITY) */
 	char gridsquare[16];   /**< Egen lokator (ADIF: MY_GRIDSQUARE) */
 	char timezone[32];     /**< Lokal tidszon (t.ex. UTC+1, Europe/Stockholm) */
+	char cq_zone[8];       /**< Egen CQ-zon 1-40 (ADIF: MY_CQ_ZONE) */
+	char itu_zone[8];      /**< Egen ITU-zon 1-90 (ADIF: MY_ITU_ZONE) */
+	char state[32];        /**< Eget län (ADIF: MY_STATE, t.ex. AB, E, O, M) */
+	char district[16];     /**< Eget distrikt (t.ex. SM-distrikt 0-7) */
+	char county[64];       /**< Egen kommun (ADIF: MY_CNTY) */
+	char club[64];         /**< Radioklubb (Cabrillo: CLUB) */
+	char email[96];        /**< Operatörens e-postadress (Cabrillo: EMAIL) */
 	char qrz_username[36]; /**< QRZ.COM användarnamn */
 	char qrz_password[36]; /**< QRZ.COM lösenord */
 	char qrz_api_key[64];  /**< QRZ.COM Logbook API-nyckel (för logbook.qrz.com/api) */
@@ -248,6 +260,11 @@ typedef struct {
 	int  marked;         /**< 1 om raden är tillfälligt markerad med INS */
 	int  color;          /**< Radfärg: 0=Standard/Normal, 1=Grön, 2=Gul, 3=Röd */
 	char qrz_logid[32];  /**< QRZ.COM Logbook LOGID (ADIF: APP_QRZLOG_LOGID), tomt om ej känt */
+	char stx[64];        /**< Sänt tävlingsutbyte / löpnummer (ADIF: STX / STX_STRING) */
+	char srx[64];        /**< Mottaget tävlingsutbyte / meddelande (ADIF: SRX / SRX_STRING) */
+	char cqz[8];         /**< Mottagen CQ-zon (ADIF: CQZ) */
+	char ituz[8];        /**< Mottagen ITU-zon (ADIF: ITUZ) */
+	char contest_id[64]; /**< Tävlings-ID (ADIF: CONTEST_ID) */
 } QSO;
 
 /**

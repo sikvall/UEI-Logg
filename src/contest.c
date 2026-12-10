@@ -1,0 +1,1384 @@
+/**
+ * @file contest.c
+ * @brief Implementering av tävlingsmotorn (Contest Mode) för UEI-Logg.
+ *
+ * Ren C11-modul utan ncurses-beroende så att all tävlingslogik kan testas
+ * deterministiskt i bin/testing.
+ */
+
+#include "contest.h"
+#include "db.h"
+#include "qrb.h"
+#include "util.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+
+/**
+ * @brief Normaliserar bandnamn till kompakt format utan mellanslag och i gemener (t.ex. "20 m" -> "20m").
+ */
+static void normalize_band_key(const char *in, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!in) return;
+	size_t j = 0;
+	for (size_t i = 0; in[i] != '\0' && j + 1 < out_sz; ++i) {
+		if (!isspace((unsigned char)in[i])) {
+			out[j++] = (char)tolower((unsigned char)in[i]);
+		}
+	}
+	out[j] = '\0';
+}
+
+/**
+ * @brief Grupperar trafiksätt till bred kategori vid DUPE- och mode-jämförelse (USB/LSB -> SSB).
+ */
+static void normalize_mode_key(const char *in, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!in) return;
+	char tmp[16];
+	copy_str(tmp, sizeof(tmp), in);
+	trim_str(tmp);
+	to_upper_str(tmp);
+	if (strcmp(tmp, "USB") == 0 || strcmp(tmp, "LSB") == 0 || strcmp(tmp, "R-SSB") == 0) {
+		copy_str(out, out_sz, "SSB");
+	} else {
+		copy_str(out, out_sz, tmp);
+	}
+}
+
+/**
+ * @brief Kontrollerar om en sträng ser ut som en signalrapport (2-3 siffror, t.ex. 59 eller 599).
+ */
+static int looks_like_rst(const char *tok)
+{
+	if (!tok || tok[0] == '\0') return 0;
+	size_t len = strlen(tok);
+	if (len < 2 || len > 3) return 0;
+	for (size_t i = 0; i < len; ++i) {
+		if (!isdigit((unsigned char)tok[i])) return 0;
+	}
+	/* Första siffran (readability) 1-5, andra (strength) 1-9 */
+	if (tok[0] < '1' || tok[0] > '5') return 0;
+	if (tok[1] < '1' || tok[1] > '9') return 0;
+	if (len == 3 && (tok[2] < '1' || tok[2] > '9')) return 0;
+	return 1;
+}
+
+/**
+ * @brief Kontrollerar om en sträng är ett positivt heltal (för löpnummer).
+ */
+static int parse_positive_int(const char *s)
+{
+	if (!s || s[0] == '\0') return 0;
+	for (const char *p = s; *p != '\0'; ++p) {
+		if (!isdigit((unsigned char)*p)) return 0;
+	}
+	int v = atoi(s);
+	return (v > 0) ? v : 0;
+}
+
+/**
+ * @brief Delar en mellanslagsseparerad mallsträng i enskilda ord (tokens).
+ */
+static int split_tokens(const char *src, char tokens[][32], int max_tokens)
+{
+	if (!src || max_tokens <= 0) return 0;
+	int count = 0;
+	const char *p = src;
+	while (*p != '\0' && count < max_tokens) {
+		while (*p != '\0' && isspace((unsigned char)*p)) p++;
+		if (*p == '\0') break;
+		size_t j = 0;
+		while (*p != '\0' && !isspace((unsigned char)*p) && j + 1 < 32) {
+			tokens[count][j++] = *p++;
+		}
+		tokens[count][j] = '\0';
+		while (*p != '\0' && !isspace((unsigned char)*p)) p++;
+		count++;
+	}
+	return count;
+}
+
+/**
+ * @brief Kontrollerar om ett nyckelord i mallen är ett känt reserverat nyckelord.
+ */
+static int is_keyword(const char *tok, const char *kw)
+{
+	return (tok && kw && strcasecmp(tok, kw) == 0);
+}
+
+static int is_grid_kw(const char *tok)
+{
+	return is_keyword(tok, "GRID") || is_keyword(tok, "LOC");
+}
+
+static int is_rest_of_line_kw(const char *tok)
+{
+	return is_keyword(tok, "QTH") || is_keyword(tok, "NAME") ||
+	       is_keyword(tok, "EXCH") || is_keyword(tok, "NOTE");
+}
+
+/**
+ * @brief Initierar ContestState till säkra standardvärden (DX-mode).
+ */
+void contest_state_init(ContestState *cs)
+{
+	if (!cs) return;
+	memset(cs, 0, sizeof(*cs));
+	cs->enabled = 0;
+	cs->work_mode = CONTEST_WORK_RUN;
+	cs->next_nr = 1;
+	cs->overwrite_mode = 1;
+}
+
+/**
+ * @brief Returnerar standard-RST utifrån trafiksätt ("599" för CW/RTTY/DIGI, annars "59").
+ */
+const char *contest_default_rst_for_mode(const char *mode)
+{
+	if (!mode || mode[0] == '\0') return "59";
+	if (strcasecmp(mode, "CW") == 0 || strcasecmp(mode, "RTTY") == 0 ||
+	    strcasecmp(mode, "PSK31") == 0 || strcasecmp(mode, "DIGI") == 0 ||
+	    strcasecmp(mode, "FT8") == 0 || strcasecmp(mode, "FT4") == 0) {
+		return "599";
+	}
+	return "59";
+}
+
+/**
+ * @brief Läser in och validerar en .contest-regelfil från disk.
+ * @return 0 vid framgång, -1 vid fil- eller valideringsfel (meddelande i err_buf).
+ */
+int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, size_t err_sz)
+{
+	if (err_buf && err_sz > 0) err_buf[0] = '\0';
+	if (!path || !rule) {
+		if (err_buf) copy_str(err_buf, err_sz, "Ogiltig sökväg till regelfil");
+		return -1;
+	}
+
+	FILE *fp = fopen(path, "r");
+	if (!fp) {
+		if (err_buf) snprintf(err_buf, err_sz, "Kunde inte öppna '%s'", get_path_basename(path));
+		return -1;
+	}
+
+	memset(rule, 0, sizeof(*rule));
+	copy_str(rule->filename, sizeof(rule->filename), get_path_basename(path));
+	copy_str(rule->default_band, sizeof(rule->default_band), "20 m");
+	copy_str(rule->default_mode, sizeof(rule->default_mode), "SSB");
+	copy_str(rule->sent_tpl, sizeof(rule->sent_tpl), "NR RST");
+	copy_str(rule->rcvd_tpl, sizeof(rule->rcvd_tpl), "NR RST");
+	rule->dupe_rule = CONTEST_DUPE_BAND;
+	rule->mult_rule = CONTEST_MULT_NONE;
+	rule->score_model = CONTEST_SCORE_QSO_ONLY;
+
+	char line[256];
+	int lineno = 0;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		lineno++;
+		trim_str(line);
+		if (line[0] == '\0' || line[0] == '#' || line[0] == ';') continue;
+
+		char *eq = strchr(line, '=');
+		if (!eq) {
+			if (err_buf) {
+				snprintf(err_buf, err_sz, "%s:%d: saknar '='", rule->filename, lineno);
+			}
+			fclose(fp);
+			return -1;
+		}
+		*eq = '\0';
+		char *key = line;
+		char *val = eq + 1;
+		trim_str(key);
+		trim_str(val);
+
+		if (strcasecmp(key, "ID") == 0) {
+			copy_str(rule->id, sizeof(rule->id), val);
+		} else if (strcasecmp(key, "NAME") == 0) {
+			copy_str(rule->name, sizeof(rule->name), val);
+		} else if (strcasecmp(key, "BANDS") == 0) {
+			rule->band_count = 0;
+			char tmp[256];
+			copy_str(tmp, sizeof(tmp), val);
+			char *saveptr = NULL;
+			char *tok = strtok_r(tmp, ",;", &saveptr);
+			while (tok && rule->band_count < CONTEST_MAX_BANDS) {
+				trim_str(tok);
+				if (tok[0] != '\0') {
+					format_band_display(tok, rule->bands[rule->band_count],
+							    sizeof(rule->bands[0]));
+					rule->band_count++;
+				}
+				tok = strtok_r(NULL, ",;", &saveptr);
+			}
+		} else if (strcasecmp(key, "MODES") == 0) {
+			rule->mode_count = 0;
+			char tmp[256];
+			copy_str(tmp, sizeof(tmp), val);
+			char *saveptr = NULL;
+			char *tok = strtok_r(tmp, ",;", &saveptr);
+			while (tok && rule->mode_count < CONTEST_MAX_MODES) {
+				trim_str(tok);
+				if (tok[0] != '\0') {
+					to_upper_str(tok);
+					copy_str(rule->modes[rule->mode_count],
+						 sizeof(rule->modes[0]), tok);
+					rule->mode_count++;
+				}
+				tok = strtok_r(NULL, ",;", &saveptr);
+			}
+		} else if (strcasecmp(key, "DEFAULT_BAND") == 0) {
+			format_band_display(val, rule->default_band, sizeof(rule->default_band));
+		} else if (strcasecmp(key, "DEFAULT_MODE") == 0) {
+			copy_str(rule->default_mode, sizeof(rule->default_mode), val);
+			to_upper_str(rule->default_mode);
+		} else if (strcasecmp(key, "SENT") == 0) {
+			copy_str(rule->sent_tpl, sizeof(rule->sent_tpl), val);
+		} else if (strcasecmp(key, "RCVD") == 0) {
+			copy_str(rule->rcvd_tpl, sizeof(rule->rcvd_tpl), val);
+		} else if (strcasecmp(key, "MY_EXCH") == 0) {
+			copy_str(rule->my_exch, sizeof(rule->my_exch), val);
+		} else if (strcasecmp(key, "DUPE") == 0) {
+			if (strcasecmp(val, "BAND_MODE") == 0) rule->dupe_rule = CONTEST_DUPE_BAND_MODE;
+			else if (strcasecmp(val, "BAND") == 0) rule->dupe_rule = CONTEST_DUPE_BAND;
+			else if (strcasecmp(val, "ONCE") == 0) rule->dupe_rule = CONTEST_DUPE_ONCE;
+			else {
+				if (err_buf) {
+					snprintf(err_buf, err_sz, "%s:%d: okänd DUPE '%s'",
+						 rule->filename, lineno, val);
+				}
+				fclose(fp);
+				return -1;
+			}
+		} else if (strcasecmp(key, "MULT") == 0) {
+			if (strcasecmp(val, "NONE") == 0) rule->mult_rule = CONTEST_MULT_NONE;
+			else if (strcasecmp(val, "DXCC_BAND") == 0) rule->mult_rule = CONTEST_MULT_DXCC_BAND;
+			else if (strcasecmp(val, "GRID4") == 0) rule->mult_rule = CONTEST_MULT_GRID4;
+			else if (strcasecmp(val, "EXCH_BAND") == 0) rule->mult_rule = CONTEST_MULT_EXCH_BAND;
+			else if (strcasecmp(val, "CQZ_BAND") == 0) rule->mult_rule = CONTEST_MULT_CQZ_BAND;
+			else if (strcasecmp(val, "DXCC_BAND+CQZ_BAND") == 0) rule->mult_rule = CONTEST_MULT_DXCC_CQZ_BAND;
+			else {
+				if (err_buf) {
+					snprintf(err_buf, err_sz, "%s:%d: okänd MULT '%s'",
+						 rule->filename, lineno, val);
+				}
+				fclose(fp);
+				return -1;
+			}
+		} else if (strcasecmp(key, "SCORE") == 0) {
+			if (strcasecmp(val, "NONE") == 0) rule->score_model = CONTEST_SCORE_NONE;
+			else if (strcasecmp(val, "QSO_ONLY") == 0) rule->score_model = CONTEST_SCORE_QSO_ONLY;
+			else if (strcasecmp(val, "QSO_X_MULT") == 0) rule->score_model = CONTEST_SCORE_QSO_X_MULT;
+			else if (strcasecmp(val, "AM_TEST") == 0) rule->score_model = CONTEST_SCORE_AM_TEST;
+			else if (strcasecmp(val, "CQWW") == 0) rule->score_model = CONTEST_SCORE_CQWW;
+			else if (strcasecmp(val, "NAC_KM_GRID4") == 0) rule->score_model = CONTEST_SCORE_NAC_KM_GRID4;
+			else if (strcasecmp(val, "SAC_SCAND") == 0) rule->score_model = CONTEST_SCORE_SAC_SCAND;
+			else if (strcasecmp(val, "SMP_10KM_PWR") == 0) rule->score_model = CONTEST_SCORE_SMP_10KM_PWR;
+			else {
+				if (err_buf) {
+					snprintf(err_buf, err_sz, "%s:%d: okänd SCORE '%s'",
+						 rule->filename, lineno, val);
+				}
+				fclose(fp);
+				return -1;
+			}
+		}
+	}
+	fclose(fp);
+
+	if (rule->id[0] == '\0') {
+		copy_str(rule->id, sizeof(rule->id), rule->filename);
+		char *dot = strrchr(rule->id, '.');
+		if (dot) *dot = '\0';
+		to_upper_str(rule->id);
+	}
+	if (rule->name[0] == '\0') {
+		copy_str(rule->name, sizeof(rule->name), rule->id);
+	}
+
+	/* Skanna mallar för snabbflaggor */
+	char toks[CONTEST_MAX_TOKENS][32];
+	int n_sent = split_tokens(rule->sent_tpl, toks, CONTEST_MAX_TOKENS);
+	for (int i = 0; i < n_sent; ++i) {
+		if (is_keyword(toks[i], "NR")) rule->has_nr_sent = 1;
+	}
+	int n_rcvd = split_tokens(rule->rcvd_tpl, toks, CONTEST_MAX_TOKENS);
+	for (int i = 0; i < n_rcvd; ++i) {
+		if (is_grid_kw(toks[i])) rule->has_grid_rcvd = 1;
+		if (is_keyword(toks[i], "CQZ")) rule->has_cqz_rcvd = 1;
+	}
+	return 0;
+}
+
+static int cmp_rule_name(const void *a, const void *b)
+{
+	return strcasecmp((const char *)a, (const char *)b);
+}
+
+/**
+ * @brief Listar tillgängliga .contest-filer i ~/.ueilogg/contests/ (exkl. TEMPLATE.contest).
+ * @return Antal hittade regelfiler.
+ */
+int contest_list_rule_files(char names[][128], int max_names)
+{
+	if (!names || max_names <= 0) return 0;
+	ensure_contests_seeded();
+	const char *dir_path = get_contests_dir_path();
+	DIR *dir = opendir(dir_path);
+	if (!dir) return 0;
+
+	int count = 0;
+	struct dirent *ent;
+	while ((ent = readdir(dir)) != NULL && count < max_names) {
+		const char *n = ent->d_name;
+		if (n[0] == '.') continue;
+		size_t len = strlen(n);
+		if (len <= 8 || strcasecmp(n + len - 8, ".contest") != 0) continue;
+		if (strcasecmp(n, "TEMPLATE.contest") == 0) continue;
+		copy_str(names[count], 128, n);
+		count++;
+	}
+	closedir(dir);
+
+	if (count > 1) {
+		qsort(names, (size_t)count, 128, cmp_rule_name);
+	}
+	return count;
+}
+
+/**
+ * @brief Laddar ContestState från den öppna SQLite-databasens contest_meta-tabell.
+ * @return 1 om Contest Mode är aktivt, 0 om DX-mode.
+ */
+int contest_state_load_from_db(ContestState *cs, const QSOList *list)
+{
+	if (!cs) return 0;
+	contest_state_init(cs);
+	if (!db_is_open()) return 0;
+
+	char buf[128];
+	if (db_get_meta("contest_enabled", buf, sizeof(buf)) == 1 && atoi(buf) == 1) {
+		cs->enabled = 1;
+	}
+	if (db_get_meta("contest_rule", buf, sizeof(buf)) == 1) {
+		copy_str(cs->rule_file, sizeof(cs->rule_file), buf);
+	}
+	if (db_get_meta("contest_my_exch", buf, sizeof(buf)) == 1) {
+		copy_str(cs->my_exch, sizeof(cs->my_exch), buf);
+	}
+	if (db_get_meta("contest_work_mode", buf, sizeof(buf)) == 1) {
+		cs->work_mode = (atoi(buf) == CONTEST_WORK_SP) ? CONTEST_WORK_SP : CONTEST_WORK_RUN;
+	}
+	if (db_get_meta("contest_my_call", buf, sizeof(buf)) == 1) {
+		copy_str(cs->my_call, sizeof(cs->my_call), buf);
+	}
+	if (db_get_meta("contest_my_grid", buf, sizeof(buf)) == 1) {
+		copy_str(cs->my_grid, sizeof(cs->my_grid), buf);
+	}
+	if (db_get_meta("contest_my_qth", buf, sizeof(buf)) == 1) {
+		copy_str(cs->my_qth, sizeof(cs->my_qth), buf);
+	}
+
+	if (cs->rule_file[0] != '\0') {
+		ensure_contests_seeded();
+		char full_path[PATH_MAX];
+		snprintf(full_path, sizeof(full_path), "%s/%s",
+			 get_contests_dir_path(), cs->rule_file);
+		char err[128];
+		if (contest_rule_load_file(full_path, &cs->rule, err, sizeof(err)) != 0) {
+			cs->enabled = 0;
+		}
+	} else {
+		cs->enabled = 0;
+	}
+
+	cs->next_nr = contest_compute_next_nr(list);
+	return cs->enabled;
+}
+
+/**
+ * @brief Sparar aktivt ContestState till den öppna databasens contest_meta-tabell.
+ */
+int contest_state_save_to_db(const ContestState *cs)
+{
+	if (!cs || !db_is_open()) return -1;
+	db_set_meta("contest_enabled", cs->enabled ? "1" : "0");
+	db_set_meta("contest_rule", cs->rule_file);
+	db_set_meta("contest_my_exch", cs->my_exch);
+	db_set_meta("contest_work_mode", cs->work_mode == CONTEST_WORK_SP ? "1" : "0");
+	db_set_meta("contest_my_call", cs->my_call);
+	db_set_meta("contest_my_grid", cs->my_grid);
+	db_set_meta("contest_my_qth", cs->my_qth);
+	if (cs->rule.id[0] != '\0') {
+		db_set_meta("cab_contest", cs->rule.id);
+	}
+	return 0;
+}
+
+const char *contest_effective_call(const ContestState *cs, const StationSettings *st)
+{
+	if (cs && cs->my_call[0] != '\0') return cs->my_call;
+	if (st && st->call[0] != '\0') return st->call;
+	return "";
+}
+
+const char *contest_effective_grid(const ContestState *cs, const StationSettings *st)
+{
+	if (cs && cs->my_grid[0] != '\0') return cs->my_grid;
+	if (st && st->gridsquare[0] != '\0') return st->gridsquare;
+	return "";
+}
+
+const char *contest_effective_qth(const ContestState *cs, const StationSettings *st)
+{
+	if (cs && cs->my_qth[0] != '\0') return cs->my_qth;
+	if (st && st->qth[0] != '\0') return st->qth;
+	return "";
+}
+
+const char *contest_effective_exch(const ContestState *cs)
+{
+	if (cs && cs->my_exch[0] != '\0') return cs->my_exch;
+	if (cs && cs->rule.my_exch[0] != '\0') return cs->rule.my_exch;
+	return "";
+}
+
+/**
+ * @brief Returnerar 1 om angivet band är tillåtet i tävlingsregeln (eller om BANDS är tom).
+ */
+int contest_band_allowed(const ContestRule *rule, const char *band)
+{
+	if (!rule || rule->band_count <= 0 || !band || band[0] == '\0') return 1;
+	char target[16];
+	normalize_band_key(band, target, sizeof(target));
+	for (int i = 0; i < rule->band_count; ++i) {
+		char allowed[16];
+		normalize_band_key(rule->bands[i], allowed, sizeof(allowed));
+		if (strcmp(target, allowed) == 0) return 1;
+	}
+	return 0;
+}
+
+/**
+ * @brief Returnerar 1 om angivet trafiksätt är tillåtet i tävlingsregeln (eller om MODES är tom).
+ */
+int contest_mode_allowed(const ContestRule *rule, const char *mode)
+{
+	if (!rule || rule->mode_count <= 0 || !mode || mode[0] == '\0') return 1;
+	char target[16], target_grp[16];
+	copy_str(target, sizeof(target), mode);
+	trim_str(target);
+	to_upper_str(target);
+	normalize_mode_key(target, target_grp, sizeof(target_grp));
+
+	for (int i = 0; i < rule->mode_count; ++i) {
+		char allowed[16], allowed_grp[16];
+		copy_str(allowed, sizeof(allowed), rule->modes[i]);
+		to_upper_str(allowed);
+		normalize_mode_key(allowed, allowed_grp, sizeof(allowed_grp));
+		if (strcmp(target, allowed) == 0 || strcmp(target_grp, allowed_grp) == 0) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/**
+ * @brief Beräknar nästa löpnummer utifrån senast loggade QSO:ts löpnummer + 1.
+ * Gör att manuellt angivet löpnummer (både hopp uppåt och nedåt) styr efterföljande serie.
+ */
+int contest_compute_next_nr(const QSOList *list)
+{
+	if (!list || list->count == 0) return 1;
+	for (size_t i = list->count; i > 0; --i) {
+		const char *stx = list->items[i - 1].stx;
+		if (stx[0] == '\0') continue;
+		char toks[CONTEST_MAX_TOKENS][32];
+		int nt = split_tokens(stx, toks, CONTEST_MAX_TOKENS);
+		for (int t = 0; t < nt; ++t) {
+			int v = parse_positive_int(toks[t]);
+			if (v > 0 && v < 100000) {
+				return v + 1;
+			}
+		}
+	}
+	return 1;
+}
+
+/**
+ * @brief Förifyller fältet "Sänt" enligt regelfilens SENT-mall och beräknar markörposition efter NR.
+ */
+void contest_format_sent(const ContestState *cs, const StationSettings *st,
+			 const char *mode, int nr,
+			 char *out, size_t out_sz, int *cursor_after_nr)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (cursor_after_nr) *cursor_after_nr = 0;
+	if (!cs) return;
+
+	char toks[CONTEST_MAX_TOKENS][32];
+	int nt = split_tokens(cs->rule.sent_tpl, toks, CONTEST_MAX_TOKENS);
+	int nr_end_pos = -1;
+
+	for (int i = 0; i < nt; ++i) {
+		char piece[64] = "";
+		int is_nr = 0;
+		if (is_keyword(toks[i], "RST")) {
+			copy_str(piece, sizeof(piece), contest_default_rst_for_mode(mode));
+		} else if (is_keyword(toks[i], "NR")) {
+			snprintf(piece, sizeof(piece), "%03d", (nr > 0) ? nr : 1);
+			is_nr = 1;
+		} else if (is_grid_kw(toks[i])) {
+			copy_str(piece, sizeof(piece), contest_effective_grid(cs, st));
+			to_upper_str(piece);
+		} else if (is_keyword(toks[i], "QTH")) {
+			const char *q = contest_effective_qth(cs, st);
+			copy_str(piece, sizeof(piece), q[0] ? q : contest_effective_exch(cs));
+		} else if (is_keyword(toks[i], "NAME")) {
+			copy_str(piece, sizeof(piece), (st && st->name[0]) ? st->name : "");
+		} else if (is_keyword(toks[i], "CQZ")) {
+			const char *ex = contest_effective_exch(cs);
+			copy_str(piece, sizeof(piece), ex[0] ? ex : (st ? st->cq_zone : ""));
+		} else if (is_keyword(toks[i], "ITUZ")) {
+			const char *ex = contest_effective_exch(cs);
+			copy_str(piece, sizeof(piece), ex[0] ? ex : (st ? st->itu_zone : ""));
+		} else if (is_keyword(toks[i], "EXCH")) {
+			copy_str(piece, sizeof(piece), contest_effective_exch(cs));
+		} else if (is_keyword(toks[i], "LAN")) {
+			copy_str(piece, sizeof(piece), st ? st->state : "");
+		} else if (is_keyword(toks[i], "KOMMUN")) {
+			copy_str(piece, sizeof(piece), st ? st->county : "");
+		} else if (is_keyword(toks[i], "NOTE")) {
+			piece[0] = '\0';
+		} else {
+			/* Okänt ord i SENT står kvar ordagrant som fast text */
+			copy_str(piece, sizeof(piece), toks[i]);
+		}
+
+		if (piece[0] == '\0') continue;
+		if (out[0] != '\0' && strlen(out) + 1 < out_sz) {
+			strncat(out, " ", out_sz - strlen(out) - 1);
+		}
+		strncat(out, piece, out_sz - strlen(out) - 1);
+		if (is_nr) {
+			nr_end_pos = utf8_display_width(out);
+		}
+	}
+
+	if (cursor_after_nr) {
+		if (nr_end_pos >= 0) {
+			/* Placera markör direkt efter löpnumret (inkl. efterföljande mellanslag om det finns) */
+			int total_w = utf8_display_width(out);
+			*cursor_after_nr = (nr_end_pos < total_w) ? nr_end_pos + 1 : nr_end_pos;
+		} else {
+			*cursor_after_nr = utf8_display_width(out);
+		}
+	}
+}
+
+/**
+ * @brief Uppdaterar 59 <-> 599 i ett redan förifyllt Sänt-fält vid mode-byte, med bibehållet NR.
+ */
+void contest_update_sent_rst_for_mode(const ContestRule *rule, const char *mode,
+				      char *sent_buf, size_t buf_sz)
+{
+	if (!rule || !sent_buf || sent_buf[0] == '\0') return;
+	const char *want_rst = contest_default_rst_for_mode(mode);
+	char tpl_toks[CONTEST_MAX_TOKENS][32];
+	char val_toks[CONTEST_MAX_TOKENS][32];
+	int nt = split_tokens(rule->sent_tpl, tpl_toks, CONTEST_MAX_TOKENS);
+	int nv = split_tokens(sent_buf, val_toks, CONTEST_MAX_TOKENS);
+	if (nt <= 0 || nv <= 0) return;
+
+	int rst_idx = -1;
+	for (int i = 0; i < nt; ++i) {
+		if (is_keyword(tpl_toks[i], "RST")) {
+			rst_idx = i;
+			break;
+		}
+	}
+	if (rst_idx < 0 || rst_idx >= nv) return;
+	if (strcmp(val_toks[rst_idx], "59") == 0 || strcmp(val_toks[rst_idx], "599") == 0) {
+		copy_str(val_toks[rst_idx], sizeof(val_toks[0]), want_rst);
+		sent_buf[0] = '\0';
+		for (int i = 0; i < nv; ++i) {
+			if (i > 0) strncat(sent_buf, " ", buf_sz - strlen(sent_buf) - 1);
+			strncat(sent_buf, val_toks[i], buf_sz - strlen(sent_buf) - 1);
+		}
+	}
+}
+
+/**
+ * @brief Tolkar inmatat "Sänt"-fält enligt SENT-mallen till qso->rst_sent och qso->stx.
+ */
+void contest_parse_sent(const ContestRule *rule, const char *mode,
+			const char *sent_text, QSO *qso)
+{
+	if (!qso) return;
+	const char *def_rst = contest_default_rst_for_mode(mode);
+	qso->rst_sent[0] = '\0';
+	qso->stx[0] = '\0';
+
+	if (!sent_text || sent_text[0] == '\0') {
+		copy_str(qso->rst_sent, sizeof(qso->rst_sent), def_rst);
+		return;
+	}
+
+	char tpl_toks[CONTEST_MAX_TOKENS][32];
+	int nt = rule ? split_tokens(rule->sent_tpl, tpl_toks, CONTEST_MAX_TOKENS) : 0;
+	char val_toks[CONTEST_MAX_TOKENS][32];
+	int nv = split_tokens(sent_text, val_toks, CONTEST_MAX_TOKENS);
+
+	int rst_pos = -1;
+	for (int i = 0; i < nt; ++i) {
+		if (is_keyword(tpl_toks[i], "RST")) {
+			rst_pos = i;
+			break;
+		}
+	}
+
+	/* Om RST finns i mallen men användaren utelämnade den (färre ord än mallen) */
+	int rst_omitted = (rst_pos >= 0 &&
+			   (nv < nt || (rst_pos < nv && !looks_like_rst(val_toks[rst_pos]))));
+
+	int vi = 0;
+	for (int ti = 0; ti < nt; ++ti) {
+		if (is_keyword(tpl_toks[ti], "RST")) {
+			if (!rst_omitted && vi < nv && looks_like_rst(val_toks[vi])) {
+				copy_str(qso->rst_sent, sizeof(qso->rst_sent), val_toks[vi++]);
+			} else {
+				copy_str(qso->rst_sent, sizeof(qso->rst_sent), def_rst);
+			}
+		} else if (vi < nv) {
+			char piece[32];
+			if (is_keyword(tpl_toks[ti], "NR")) {
+				int v = parse_positive_int(val_toks[vi]);
+				if (v > 0 && v < 100000) {
+					snprintf(piece, sizeof(piece), "%03d", v);
+				} else {
+					copy_str(piece, sizeof(piece), val_toks[vi]);
+				}
+			} else {
+				copy_str(piece, sizeof(piece), val_toks[vi]);
+			}
+			vi++;
+			if (qso->stx[0] != '\0') {
+				strncat(qso->stx, " ", sizeof(qso->stx) - strlen(qso->stx) - 1);
+			}
+			strncat(qso->stx, piece, sizeof(qso->stx) - strlen(qso->stx) - 1);
+		}
+	}
+	/* Eventuella överskjutande ord sparas förlustfritt i stx */
+	while (vi < nv) {
+		if (qso->stx[0] != '\0') {
+			strncat(qso->stx, " ", sizeof(qso->stx) - strlen(qso->stx) - 1);
+		}
+		strncat(qso->stx, val_toks[vi++], sizeof(qso->stx) - strlen(qso->stx) - 1);
+	}
+	if (qso->rst_sent[0] == '\0') {
+		copy_str(qso->rst_sent, sizeof(qso->rst_sent), def_rst);
+	}
+}
+
+/**
+ * @brief Tolkar inmatat "Mott"-fält enligt RCVD-mallen till standardfält + qso->srx.
+ *
+ * Förlustfri tolkning:
+ * - Om RST utelämnas fylls standard-RST (59/599) i automatiskt.
+ * - Om mallen slutar med QTH, NAME, EXCH eller NOTE får det fältet hela resten av raden.
+ * - Allt utbyte utöver RST sparas i qso->srx så inget tappas bort.
+ * - Vid GRID/LOC beräknas QRB (distance) automatiskt mot my_grid.
+ */
+void contest_parse_rcvd(const ContestRule *rule, const char *mode,
+			const char *rcvd_text, QSO *qso, const char *my_grid)
+{
+	if (!qso) return;
+	const char *def_rst = contest_default_rst_for_mode(mode);
+	qso->rst_rcvd[0] = '\0';
+	qso->srx[0] = '\0';
+
+	if (!rcvd_text || rcvd_text[0] == '\0') {
+		copy_str(qso->rst_rcvd, sizeof(qso->rst_rcvd), def_rst);
+		return;
+	}
+
+	char tpl_toks[CONTEST_MAX_TOKENS][32];
+	int nt = rule ? split_tokens(rule->rcvd_tpl, tpl_toks, CONTEST_MAX_TOKENS) : 0;
+
+	/* Extrahera både tokens och deras startposition i originalsträngen för rest-av-raden */
+	const char *tok_starts[CONTEST_MAX_TOKENS];
+	char val_toks[CONTEST_MAX_TOKENS][32];
+	int nv = 0;
+	const char *p = rcvd_text;
+	while (*p != '\0' && nv < CONTEST_MAX_TOKENS) {
+		while (*p != '\0' && isspace((unsigned char)*p)) p++;
+		if (*p == '\0') break;
+		tok_starts[nv] = p;
+		size_t j = 0;
+		while (*p != '\0' && !isspace((unsigned char)*p) && j + 1 < 32) {
+			val_toks[nv][j++] = *p++;
+		}
+		val_toks[nv][j] = '\0';
+		while (*p != '\0' && !isspace((unsigned char)*p)) p++;
+		nv++;
+	}
+
+	int rst_pos = -1;
+	for (int i = 0; i < nt; ++i) {
+		if (is_keyword(tpl_toks[i], "RST")) {
+			rst_pos = i;
+			break;
+		}
+	}
+
+	int rst_omitted = 0;
+	if (rst_pos >= 0) {
+		if (nv < nt) {
+			/* Färre ord än mallen: RST är valfritt och har utelämnats (t.ex. "14" för "RST CQZ" eller "088" för "NR RST") */
+			rst_omitted = 1;
+		} else if (rst_pos < nv && !looks_like_rst(val_toks[rst_pos])) {
+			rst_omitted = 1;
+		}
+	}
+
+	int vi = 0;
+	for (int ti = 0; ti < nt; ++ti) {
+		const char *kw = tpl_toks[ti];
+		if (is_keyword(kw, "RST")) {
+			if (!rst_omitted && vi < nv && looks_like_rst(val_toks[vi])) {
+				copy_str(qso->rst_rcvd, sizeof(qso->rst_rcvd), val_toks[vi++]);
+			} else {
+				copy_str(qso->rst_rcvd, sizeof(qso->rst_rcvd), def_rst);
+			}
+			continue;
+		}
+		if (vi >= nv) break;
+
+		/* Om sista nyckelordet i mallen är QTH/NAME/EXCH/NOTE -> ta hela resten av raden */
+		char value[128];
+		int consumed_rest = 0;
+		if (ti == nt - 1 && is_rest_of_line_kw(kw)) {
+			copy_str(value, sizeof(value), tok_starts[vi]);
+			trim_str(value);
+			vi = nv;
+			consumed_rest = 1;
+		} else {
+			copy_str(value, sizeof(value), val_toks[vi++]);
+		}
+
+		if (is_grid_kw(kw)) {
+			to_upper_str(value);
+			copy_str(qso->gridsquare, sizeof(qso->gridsquare), value);
+			double lat1 = 0.0, lon1 = 0.0, lat2 = 0.0, lon2 = 0.0;
+			if (my_grid && my_grid[0] != '\0' &&
+			    is_valid_locator(my_grid) && is_valid_locator(qso->gridsquare) &&
+			    locator_to_latlon(my_grid, &lat1, &lon1) &&
+			    locator_to_latlon(qso->gridsquare, &lat2, &lon2)) {
+				double dist = calculate_distance_km(lat1, lon1, lat2, lon2);
+				if (dist >= 0.0) {
+					snprintf(qso->distance, sizeof(qso->distance), "%.0f", dist);
+				}
+			}
+		} else if (is_keyword(kw, "NR")) {
+			int v = parse_positive_int(value);
+			if (v > 0 && v < 100000) {
+				snprintf(value, sizeof(value), "%03d", v);
+			}
+		} else if (is_keyword(kw, "QTH")) {
+			copy_str(qso->qth, sizeof(qso->qth), value);
+		} else if (is_keyword(kw, "NAME")) {
+			copy_str(qso->name, sizeof(qso->name), value);
+		} else if (is_keyword(kw, "CQZ")) {
+			copy_str(qso->cqz, sizeof(qso->cqz), value);
+		} else if (is_keyword(kw, "ITUZ")) {
+			copy_str(qso->ituz, sizeof(qso->ituz), value);
+		} else if (is_keyword(kw, "NOTE")) {
+			copy_str(qso->comment, sizeof(qso->comment), value);
+		}
+
+		/* Spara även i srx (utom ren NOTE om den inte är enda fältet) */
+		if (!is_keyword(kw, "NOTE") || qso->srx[0] == '\0') {
+			size_t slen = strlen(qso->srx);
+			if (slen > 0 && slen + 1 < sizeof(qso->srx)) {
+				qso->srx[slen++] = ' ';
+				qso->srx[slen] = '\0';
+			}
+			if (slen + 1 < sizeof(qso->srx)) {
+				copy_str(qso->srx + slen, sizeof(qso->srx) - slen, value);
+			}
+		}
+		if (consumed_rest) break;
+	}
+
+	/* Överskjutande ord som inte matchade något nyckelord sparas förlustfritt i srx */
+	while (vi < nv) {
+		if (qso->srx[0] != '\0') {
+			strncat(qso->srx, " ", sizeof(qso->srx) - strlen(qso->srx) - 1);
+		}
+		strncat(qso->srx, val_toks[vi++], sizeof(qso->srx) - strlen(qso->srx) - 1);
+	}
+
+	if (qso->rst_rcvd[0] == '\0') {
+		copy_str(qso->rst_rcvd, sizeof(qso->rst_rcvd), def_rst);
+	}
+}
+
+/**
+ * @brief Slår ihop qso->rst_sent och qso->stx enligt SENT-mallen för visning i loggtabell/redigering.
+ */
+void contest_format_qso_sent(const ContestRule *rule, const QSO *qso, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!qso) return;
+
+	if (rule && rule->has_nr_sent) {
+		/* När NR står först (t.ex. SENT=NR RST) visa stx före rst_sent */
+		char toks[CONTEST_MAX_TOKENS][32];
+		int nt = split_tokens(rule->sent_tpl, toks, CONTEST_MAX_TOKENS);
+		if (nt >= 2 && is_keyword(toks[0], "NR")) {
+			if (qso->stx[0] && qso->rst_sent[0]) {
+				snprintf(out, out_sz, "%s %s", qso->stx, qso->rst_sent);
+			} else if (qso->stx[0]) {
+				copy_str(out, out_sz, qso->stx);
+			} else {
+				copy_str(out, out_sz, qso->rst_sent);
+			}
+			return;
+		}
+	}
+
+	if (qso->rst_sent[0] && qso->stx[0]) {
+		snprintf(out, out_sz, "%s %s", qso->rst_sent, qso->stx);
+	} else if (qso->stx[0]) {
+		copy_str(out, out_sz, qso->stx);
+	} else {
+		copy_str(out, out_sz, qso->rst_sent);
+	}
+}
+
+/**
+ * @brief Slår ihop qso->rst_rcvd och qso->srx enligt RCVD-mallen för visning i loggtabell/redigering.
+ */
+void contest_format_qso_rcvd(const ContestRule *rule, const QSO *qso, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!qso) return;
+
+	char toks[CONTEST_MAX_TOKENS][32];
+	int nt = rule ? split_tokens(rule->rcvd_tpl, toks, CONTEST_MAX_TOKENS) : 0;
+	if (nt >= 2 && is_keyword(toks[0], "NR")) {
+		if (qso->srx[0] && qso->rst_rcvd[0]) {
+			snprintf(out, out_sz, "%s %s", qso->srx, qso->rst_rcvd);
+		} else if (qso->srx[0]) {
+			copy_str(out, out_sz, qso->srx);
+		} else {
+			copy_str(out, out_sz, qso->rst_rcvd);
+		}
+		return;
+	}
+
+	if (qso->rst_rcvd[0] && qso->srx[0]) {
+		snprintf(out, out_sz, "%s %s", qso->rst_rcvd, qso->srx);
+	} else if (qso->srx[0]) {
+		copy_str(out, out_sz, qso->srx);
+	} else {
+		copy_str(out, out_sz, qso->rst_rcvd);
+	}
+}
+
+/**
+ * @brief Formaterar ordningshint utifrån en mall och nuvarande inmatning, med aktivt fält i [klamrar].
+ * Exempel: "Format: RST  [EXCH]  GRID"
+ */
+void contest_format_hint(const char *tpl, const char *current_input, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!tpl || tpl[0] == '\0') return;
+
+	char toks[CONTEST_MAX_TOKENS][32];
+	int nt = split_tokens(tpl, toks, CONTEST_MAX_TOKENS);
+	if (nt <= 0) return;
+
+	/* Räkna hur många ord som redan matats in + om sista tecknet är mellanslag */
+	int active_idx = 0;
+	if (current_input && current_input[0] != '\0') {
+		char in_toks[CONTEST_MAX_TOKENS][32];
+		int nv = split_tokens(current_input, in_toks, CONTEST_MAX_TOKENS);
+		size_t ilen = strlen(current_input);
+		int ends_space = (ilen > 0 && isspace((unsigned char)current_input[ilen - 1]));
+		active_idx = ends_space ? nv : (nv > 0 ? nv - 1 : 0);
+	}
+	if (active_idx >= nt) active_idx = nt - 1;
+
+	copy_str(out, out_sz, "Format: ");
+	for (int i = 0; i < nt; ++i) {
+		char part[40];
+		if (i == active_idx) {
+			snprintf(part, sizeof(part), "[%s]", toks[i]);
+		} else {
+			snprintf(part, sizeof(part), "%s", toks[i]);
+		}
+		if (i > 0) strncat(out, "  ", out_sz - strlen(out) - 1);
+		strncat(out, part, out_sz - strlen(out) - 1);
+	}
+}
+
+/**
+ * @brief Kontrollerar om ett QSO med given signal/band/mode är en dubblett enligt regeln.
+ */
+int contest_is_dupe(const ContestRule *rule, const QSOList *list,
+		    const char *call, const char *band, const char *mode, int64_t ignore_id)
+{
+	if (!rule || !list || !call || call[0] == '\0') return 0;
+	char b_key[16], m_key[16];
+	normalize_band_key(band, b_key, sizeof(b_key));
+	normalize_mode_key(mode, m_key, sizeof(m_key));
+
+	for (size_t i = 0; i < list->count; ++i) {
+		const QSO *q = &list->items[i];
+		if (ignore_id > 0 && q->id == ignore_id) continue;
+		if (strcasecmp(q->call, call) != 0) continue;
+
+		if (rule->dupe_rule == CONTEST_DUPE_ONCE) return 1;
+
+		char qb[16];
+		normalize_band_key(q->band, qb, sizeof(qb));
+		if (strcmp(qb, b_key) != 0) continue;
+
+		if (rule->dupe_rule == CONTEST_DUPE_BAND) return 1;
+
+		char qm[16];
+		normalize_mode_key(q->mode, qm, sizeof(qm));
+		if (strcmp(qm, m_key) == 0) return 1;
+	}
+	return 0;
+}
+
+/**
+ * @brief Kontrollerar om angiven station/utbyte ger en ny multiplikator i tävlingen.
+ */
+int contest_is_new_mult(const ContestRule *rule, const QSOList *list,
+			const char *call, const char *band, const char *dxcc,
+			const char *grid, const char *cqz, const char *srx)
+{
+	(void)call;
+	if (!rule || !list || rule->mult_rule == CONTEST_MULT_NONE) return 0;
+
+	char b_key[16];
+	normalize_band_key(band, b_key, sizeof(b_key));
+
+	if (rule->mult_rule == CONTEST_MULT_DXCC_BAND ||
+	    rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) {
+		if (dxcc && dxcc[0] != '\0') {
+			int seen = 0;
+			for (size_t i = 0; i < list->count; ++i) {
+				char qb[16];
+				normalize_band_key(list->items[i].band, qb, sizeof(qb));
+				if (strcmp(qb, b_key) == 0 &&
+				    strcasecmp(list->items[i].dxcc, dxcc) == 0) {
+					seen = 1;
+					break;
+				}
+			}
+			if (!seen) return 1;
+		}
+	}
+
+	if (rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
+	    rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) {
+		if (cqz && cqz[0] != '\0') {
+			int seen = 0;
+			for (size_t i = 0; i < list->count; ++i) {
+				char qb[16];
+				normalize_band_key(list->items[i].band, qb, sizeof(qb));
+				if (strcmp(qb, b_key) == 0 &&
+				    strcasecmp(list->items[i].cqz, cqz) == 0) {
+					seen = 1;
+					break;
+				}
+			}
+			if (!seen) return 1;
+		}
+	}
+
+	if (rule->mult_rule == CONTEST_MULT_GRID4) {
+		if (grid && strlen(grid) >= 4) {
+			int seen = 0;
+			for (size_t i = 0; i < list->count; ++i) {
+				if (strlen(list->items[i].gridsquare) >= 4 &&
+				    strncasecmp(list->items[i].gridsquare, grid, 4) == 0) {
+					seen = 1;
+					break;
+				}
+			}
+			if (!seen) return 1;
+		}
+	}
+
+	if (rule->mult_rule == CONTEST_MULT_EXCH_BAND) {
+		if (srx && srx[0] != '\0') {
+			int seen = 0;
+			for (size_t i = 0; i < list->count; ++i) {
+				char qb[16];
+				normalize_band_key(list->items[i].band, qb, sizeof(qb));
+				if (strcmp(qb, b_key) == 0 &&
+				    strcasecmp(list->items[i].srx, srx) == 0) {
+					seen = 1;
+					break;
+				}
+			}
+			if (!seen) return 1;
+		}
+	}
+
+	return 0;
+}
+
+/**
+ * @brief Auto-fill från tidigare band: förifyller fasta utbytesfält (GRID, QTH, NAME, CQZ, ITUZ, EXCH)
+ * i Mott, medan löpnummer (NR) alltid lämnas tomt.
+ * @return 1 om något fält förifylldes, annars 0.
+ */
+int contest_autofill(const ContestRule *rule, const QSOList *list,
+		     const char *call, const char *mode, char *rcvd_out, size_t rcvd_sz)
+{
+	if (!rcvd_out || rcvd_sz == 0) return 0;
+	rcvd_out[0] = '\0';
+	if (!rule || !list || !call || call[0] == '\0') return 0;
+
+	/* Leta bakifrån efter senaste QSO med denna signal */
+	const QSO *prev = NULL;
+	for (size_t i = list->count; i > 0; --i) {
+		if (strcasecmp(list->items[i - 1].call, call) == 0) {
+			prev = &list->items[i - 1];
+			break;
+		}
+	}
+	if (!prev) return 0;
+
+	char toks[CONTEST_MAX_TOKENS][32];
+	int nt = split_tokens(rule->rcvd_tpl, toks, CONTEST_MAX_TOKENS);
+	int filled_any = 0;
+
+	/* Om RCVD innehåller NR lämnar vi tomt (man måste höra nytt löpnummer) */
+	for (int i = 0; i < nt; ++i) {
+		if (is_keyword(toks[i], "NR")) return 0;
+	}
+
+	for (int i = 0; i < nt; ++i) {
+		const char *val = NULL;
+		if (is_keyword(toks[i], "RST")) {
+			val = contest_default_rst_for_mode(mode);
+		} else if (is_grid_kw(toks[i]) && prev->gridsquare[0]) {
+			val = prev->gridsquare;
+			filled_any = 1;
+		} else if (is_keyword(toks[i], "QTH") && prev->qth[0]) {
+			val = prev->qth;
+			filled_any = 1;
+		} else if (is_keyword(toks[i], "NAME") && prev->name[0]) {
+			val = prev->name;
+			filled_any = 1;
+		} else if (is_keyword(toks[i], "CQZ") && prev->cqz[0]) {
+			val = prev->cqz;
+			filled_any = 1;
+		} else if (is_keyword(toks[i], "ITUZ") && prev->ituz[0]) {
+			val = prev->ituz;
+			filled_any = 1;
+		} else if (is_keyword(toks[i], "EXCH") && prev->srx[0]) {
+			/* Ta första ordet i srx om fler fält följer i mallen (t.ex. RST EXCH GRID) */
+			if (i < nt - 1) {
+				char srx_toks[CONTEST_MAX_TOKENS][32];
+				if (split_tokens(prev->srx, srx_toks, CONTEST_MAX_TOKENS) > 0) {
+					if (rcvd_out[0] != '\0') {
+						strncat(rcvd_out, " ", rcvd_sz - strlen(rcvd_out) - 1);
+					}
+					strncat(rcvd_out, srx_toks[0], rcvd_sz - strlen(rcvd_out) - 1);
+					filled_any = 1;
+				}
+				continue;
+			}
+			val = prev->srx;
+			filled_any = 1;
+		}
+
+		if (val && val[0] != '\0') {
+			if (rcvd_out[0] != '\0') {
+				strncat(rcvd_out, " ", rcvd_sz - strlen(rcvd_out) - 1);
+			}
+			strncat(rcvd_out, val, rcvd_sz - strlen(rcvd_out) - 1);
+		}
+	}
+	if (!filled_any) rcvd_out[0] = '\0';
+	return filled_any;
+}
+
+/**
+ * @brief Söker partiella signalträffar (3+ tecken) och samlar vilka band exakt signal körts på.
+ */
+void contest_check_partial(const QSOList *list, const char *prefix, ContestCheckPartial *out)
+{
+	if (!out) return;
+	memset(out, 0, sizeof(*out));
+	if (!list || !prefix || strlen(prefix) < 2) return;
+
+	char up_pref[32];
+	copy_str(up_pref, sizeof(up_pref), prefix);
+	to_upper_str(up_pref);
+
+	for (size_t i = list->count; i > 0; --i) {
+		const QSO *q = &list->items[i - 1];
+		if (q->call[0] == '\0') continue;
+
+		char up_call[32];
+		copy_str(up_call, sizeof(up_call), q->call);
+		to_upper_str(up_call);
+
+		/* Exakt träff -> lägg till i worked_bands */
+		if (strcmp(up_call, up_pref) == 0 && q->band[0] != '\0') {
+			char bk[16];
+			normalize_band_key(q->band, bk, sizeof(bk));
+			if (strstr(out->worked_bands, bk) == NULL) {
+				if (out->worked_bands[0] != '\0') {
+					strncat(out->worked_bands, " ",
+						sizeof(out->worked_bands) - strlen(out->worked_bands) - 1);
+				}
+				strncat(out->worked_bands, bk,
+					sizeof(out->worked_bands) - strlen(out->worked_bands) - 1);
+			}
+		}
+
+		/* Partiell match (från 3 tecken) */
+		if (strlen(up_pref) >= 3 && strstr(up_call, up_pref) != NULL) {
+			int existing = -1;
+			for (int m = 0; m < out->match_count; ++m) {
+				if (strcasecmp(out->matches[m], up_call) == 0) {
+					existing = m;
+					break;
+				}
+			}
+			char bk[16];
+			normalize_band_key(q->band, bk, sizeof(bk));
+			if (existing >= 0) {
+				if (bk[0] != '\0' && strstr(out->match_bands[existing], bk) == NULL) {
+					if (out->match_bands[existing][0] != '\0') {
+						strncat(out->match_bands[existing], ",",
+							sizeof(out->match_bands[0]) - strlen(out->match_bands[existing]) - 1);
+					}
+					strncat(out->match_bands[existing], bk,
+						sizeof(out->match_bands[0]) - strlen(out->match_bands[existing]) - 1);
+				}
+			} else if (out->match_count < CONTEST_MAX_PARTIAL) {
+				copy_str(out->matches[out->match_count],
+					 sizeof(out->matches[0]), up_call);
+				copy_str(out->match_bands[out->match_count],
+					 sizeof(out->match_bands[0]), bk);
+				out->match_count++;
+			}
+		}
+	}
+}
+
+/**
+ * @brief Kontrollerar om en anropssignal slutar med /P (portabelstation).
+ */
+static int is_portable_call(const char *call)
+{
+	if (!call) return 0;
+	size_t len = strlen(call);
+	return (len >= 3 && strcasecmp(call + len - 2, "/P") == 0);
+}
+
+/**
+ * @brief Beräknar tidsstämpel (sekunder) från QSO-datum/tid för Rate 10m och Rate 60m.
+ */
+static time_t qso_to_utc_epoch(const QSO *q)
+{
+	if (!q || strlen(q->date) < 10 || strlen(q->time_utc) < 4) return 0;
+	struct tm tmv;
+	memset(&tmv, 0, sizeof(tmv));
+	int y = 0, mo = 0, d = 0, hh = 0, mm = 0;
+	if (sscanf(q->date, "%d-%d-%d", &y, &mo, &d) != 3) return 0;
+	if (sscanf(q->time_utc, "%d:%d", &hh, &mm) != 2) {
+		if (sscanf(q->time_utc, "%2d%2d", &hh, &mm) != 2) return 0;
+	}
+	tmv.tm_year = y - 1900;
+	tmv.tm_mon = mo - 1;
+	tmv.tm_mday = d;
+	tmv.tm_hour = hh;
+	tmv.tm_min = mm;
+	return timegm(&tmv);
+}
+
+static int add_unique_key(char keys[][96], int *count, int max_keys, const char *key)
+{
+	if (!key || key[0] == '\0' || *count >= max_keys) return 0;
+	for (int i = 0; i < *count; ++i) {
+		if (strcasecmp(keys[i], key) == 0) return 0;
+	}
+	copy_str(keys[*count], 96, key);
+	(*count)++;
+	return 1;
+}
+
+/**
+ * @brief Beräknar komplett realtidsstatistik (QSO, Mults, Poäng, Rate 10m/60m, bandfördelning).
+ */
+void contest_compute_stats(const ContestState *cs, const StationSettings *st,
+			   const QSOList *list, ContestStats *stats)
+{
+	if (!stats) return;
+	memset(stats, 0, sizeof(*stats));
+	if (!cs || !list) return;
+
+	const ContestRule *rule = &cs->rule;
+	stats->total_qsos = (int)list->count;
+
+	time_t now = time(NULL);
+	int r10 = 0, r60 = 0;
+
+	/* Unika multiplikatorer (dynamisk allokering för stora loggar) */
+	int max_mults = (int)(list->count * 2 + 16);
+	char (*mult_keys)[96] = calloc((size_t)max_mults, 96);
+	int mult_cnt = 0;
+
+	long long qso_pts = 0;
+	const char *my_call = contest_effective_call(cs, st);
+	int own_portable = is_portable_call(my_call);
+	const char *my_exch = contest_effective_exch(cs);
+	int pwr_class = atoi(my_exch);
+	if (pwr_class < 1 || pwr_class > 4) pwr_class = 1;
+
+	for (size_t i = 0; i < list->count; ++i) {
+		const QSO *q = &list->items[i];
+
+		/* Rate 10m och 60m */
+		time_t qt = qso_to_utc_epoch(q);
+		if (qt > 0 && now >= qt) {
+			double diff = difftime(now, qt);
+			if (diff <= 600.0) r10++;
+			if (diff <= 3600.0) r60++;
+		}
+
+		/* Bandfördelning */
+		char bk[16];
+		normalize_band_key(q->band, bk, sizeof(bk));
+		for (int b = 0; b < rule->band_count && b < CONTEST_MAX_BANDS; ++b) {
+			char rbk[16];
+			normalize_band_key(rule->bands[b], rbk, sizeof(rbk));
+			if (strcmp(bk, rbk) == 0) {
+				stats->band_qsos[b]++;
+				break;
+			}
+		}
+
+		/* Multiplikatorer */
+		if (mult_keys) {
+			char mk[96];
+			if ((rule->mult_rule == CONTEST_MULT_DXCC_BAND ||
+			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->dxcc[0]) {
+				snprintf(mk, sizeof(mk), "D:%s:%s", bk, q->dxcc);
+				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+			}
+			if ((rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
+			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->cqz[0]) {
+				snprintf(mk, sizeof(mk), "Z:%s:%s", bk, q->cqz);
+				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+			}
+			if (rule->mult_rule == CONTEST_MULT_GRID4 && strlen(q->gridsquare) >= 4) {
+				snprintf(mk, sizeof(mk), "G:%.4s", q->gridsquare);
+				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+			}
+			if (rule->mult_rule == CONTEST_MULT_EXCH_BAND && q->srx[0]) {
+				snprintf(mk, sizeof(mk), "E:%s:%s", bk, q->srx);
+				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+			}
+		}
+
+		/* Poäng per QSO */
+		switch (rule->score_model) {
+		case CONTEST_SCORE_AM_TEST: {
+			int pts = is_portable_call(q->call) ? 2 : 1;
+			if (own_portable) pts *= 2;
+			qso_pts += pts;
+			break;
+		}
+		case CONTEST_SCORE_CQWW: {
+			/* Förenklad CQ WW-poäng: 0 eget land, 1 samma kontinent (EU/SM), 3 DX */
+			if (q->dxcc[0] && strcasecmp(q->dxcc, "Sverige") == 0) {
+				qso_pts += 0;
+			} else if (q->cqz[0] && atoi(q->cqz) >= 14 && atoi(q->cqz) <= 16) {
+				qso_pts += 1;
+			} else {
+				qso_pts += 3;
+			}
+			break;
+		}
+		case CONTEST_SCORE_NAC_KM_GRID4: {
+			int km = atoi(q->distance);
+			qso_pts += (km > 0) ? km : 1;
+			break;
+		}
+		case CONTEST_SCORE_SAC_SCAND: {
+			/* 2 p EU, 3 p DX */
+			int pts = (q->cqz[0] && atoi(q->cqz) >= 14 && atoi(q->cqz) <= 16) ? 2 : 3;
+			qso_pts += pts;
+			break;
+		}
+		case CONTEST_SCORE_SMP_10KM_PWR: {
+			int km = atoi(q->distance);
+			int blocks = (km > 0) ? ((km + 9) / 10) : 1;
+			qso_pts += (long long)blocks * pwr_class;
+			break;
+		}
+		case CONTEST_SCORE_QSO_ONLY:
+		case CONTEST_SCORE_QSO_X_MULT:
+			qso_pts += 1;
+			break;
+		case CONTEST_SCORE_NONE:
+		default:
+			break;
+		}
+	}
+
+	free(mult_keys);
+
+	stats->total_mults = mult_cnt;
+	stats->rate_10m = r10 * 6; /* Extrapolerad timtakt */
+	stats->rate_60m = r60;
+
+	switch (rule->score_model) {
+	case CONTEST_SCORE_NAC_KM_GRID4:
+		stats->total_score = qso_pts + (long long)mult_cnt * 500;
+		break;
+	case CONTEST_SCORE_CQWW:
+	case CONTEST_SCORE_SAC_SCAND:
+	case CONTEST_SCORE_QSO_X_MULT:
+		stats->total_score = qso_pts * ((mult_cnt > 0) ? mult_cnt : 1);
+		break;
+	case CONTEST_SCORE_AM_TEST:
+	case CONTEST_SCORE_SMP_10KM_PWR:
+	case CONTEST_SCORE_QSO_ONLY:
+		stats->total_score = qso_pts;
+		break;
+	case CONTEST_SCORE_NONE:
+	default:
+		stats->total_score = 0;
+		break;
+	}
+}

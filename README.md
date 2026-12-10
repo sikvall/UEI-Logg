@@ -1,17 +1,17 @@
 # UEI-Logg
 
-**UEI-Logg** (`v1.2.2`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.3.1`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
 ## Vad du får
 
-- **Snabb QSO-loggning**: Kompakt 4-raders formulär med live UTC-klocka, automatiskt DXCC-uppslag samt beräkning av avstånd (QRB) och bäring (QUJ).
-- **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F8` i `F12`) och säker radering med bekräftelse (`F8`).
+- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, QRB/QUJ — samt komplett **Contest Mode** (`F12` -> *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
+- **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT)**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid och QSY:ar direkt från formulär och DX-kluster.
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
 - **Live-statistik & rymdväder**: Löpande loggstatistik överst och aktuella HF-konditioner längst ned.
-- **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/`, fullt stöd för ADIF och CSV (Excel/LibreOffice) samt 16 färgteman och egen färgprofilseditor.
+- **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/` (med automatisk backup), fullt stöd för ADIF 3.1.8, CSV (Excel/LibreOffice) och **Cabrillo 3.0** samt 16 färgteman och egen färgprofilseditor.
 - **Mus & tangentbord**: Klicka på fält, spots och loggrader eller styr allt snabbt från tangentbordet. Inbyggd hjälp finns alltid på **`F9`**.
 
 ---
@@ -57,6 +57,8 @@ Eller installera manuellt:
 make
 ```
 
+*(Vill du bygga en mer portabel binär med statiskt länkad ncurses/curl/sqlite3 men fortsatt Hamlib-stöd, kör `./configure --enable-partial-static` innan `make`.)*
+
 Detta skapar:
 - `bin/ueilogg` – själva loggboksprogrammet
 - `bin/dxcc` – verktyg för att uppdatera och slå upp i DXCC-listan
@@ -98,7 +100,7 @@ Du kan också starta med en egen databasfil direkt från terminalen:
    sudo usermod -aG dialout $USER
    newgrp dialout
    ```
-2. Öppna **`F12`** -> **`F4` (Radio/CAT)** (eller klicka på **`● CAT`** uppe i hörnet).
+2. Öppna **`F12`** -> **Radiostyrning (CAT)** (eller klicka på **`● CAT`** uppe i hörnet).
 3. Välj radiomodell med **`F3`** (t.ex. `Icom IC-7300`) och välj USB-port med **`F3`** på *Enhet/Adress*.
 4. Aktivera CAT – frekvens och band börjar uppdateras direkt och trafiken syns live i debugrutan.
 
@@ -122,7 +124,7 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F8** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM) |
 | **F9** | Öppna inbyggd hjälp |
 | **F10** / **Ctrl+Q** | Avsluta programmet |
-| **F12** | Inställningar (station, databas, QRZ, radio/CAT, teman, ADIF/CSV) |
+| **F12** | Inställningar (2 kolumner: station, databas/backup, QRZ, radio/CAT, teman, ADIF/CSV/Cabrillo) |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |
 | **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till DX-kluster / Bandfilter / Spotta aktiv station |
 | **Ctrl+Pilar** / **Ctrl+T** | Stega frekvens (`±1` / `±5 kHz`) / Starta ATU Tune |
@@ -148,7 +150,7 @@ Med hjälpverktyget `dxcc` kan du uppdatera din DXCC-databas eller slå upp pref
 
 Alla dina filer sparas samlat i **`~/.ueilogg/`**:
 - **`station.conf`** – dina inställningar (vid ändringar sparas automatiskt upp till 5 tidigare backuper, `station.conf.1`–`.5`, och en checksumma varnar om filen ändrats utanför programmet).
-- **`qsolog.sq3`** – din standardloggbok (du kan skapa och byta mellan flera loggböcker i `F12`).
+- **`qsolog.sq3`** – din standardloggbok (du kan skapa och byta mellan flera loggböcker i `F12`). Vid varje start tas automatiskt en säker backup med upp till 5 versioner (`qsolog.sq3.1`–`.5`), och du kan även ta backup manuellt via *Backup DB* i `F12`.
 - **`dxcc.txt`** – lokal DXCC-lista.
 
 ---

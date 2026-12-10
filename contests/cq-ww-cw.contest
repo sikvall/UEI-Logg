@@ -1,0 +1,21 @@
+# =========================================================
+# CQ World Wide DX Contest - CW
+# Tid: Sista hela helgen i november (48 timmar)
+# Band: 160m, 80m, 40m, 20m, 15m, 10m
+# Utbyte: RST + CQ-zon (t.ex. 599 14)
+# =========================================================
+
+ID=CQ-WW-CW
+NAME=CQ World Wide DX Contest (CW)
+BANDS=160m,80m,40m,20m,15m,10m
+MODES=CW
+DEFAULT_BAND=20m
+DEFAULT_MODE=CW
+
+SENT=RST CQZ
+RCVD=RST CQZ
+MY_EXCH=
+
+DUPE=BAND
+MULT=DXCC_BAND+CQZ_BAND
+SCORE=CQWW

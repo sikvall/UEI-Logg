@@ -2,6 +2,24 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.3.1] - 2026-12-10
+
+### Förbättringar & fixar
+- **AM-testen & manual**: Uppdaterade frekvensband för AM-testens `.contest`-regler samt utökad tävlingsdokumentation i användarmanualen.
+
+## [1.3.0] - 2026-12-09
+
+### Nyheter
+- **Automatisk databasbackup**: Vid varje start skapas en säker backup av din aktiva loggdatabas med 5 sparade versioner bakåt (`.1`–`.5`), och du kan även ta en backup när som helst inne i inställningarna.
+- **Ny, städad inställningssida (`F12`)**: Omarbetad till två överskådliga kolumner med tydliga grupper, fullt musstöd i båda kolumnerna och i rullgardinsmenyer samt utan plottriga F-genvägar.
+- **Utökade stationsdata**: Stöd för egen CQ-zon, ITU-zon, län, distrikt, kommun, klubb och e-post i inställningarna och i ADIF-export.
+- **Cabrillo 3.0-export**: Ny exportdialog i inställningarna som förifylls med dina stationsdata och sparar valda tävlingskategorier per databas.
+- **Contest Mode (Tävlingsläge)**: Komplett tävlingsläge knutet per databas med egna `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest m.fl.), 3-facksinmatning med överskrivningsläge, automatiska löpnummer, DUPE/Auto-fill/Check Partial, live-poäng, blink/pling vid ogiltigt band, `RUN`/`S&P` med VFO-wipe samt ADIF 3.1.8-stöd.
+
+### Förbättringar & fixar
+- **Uppdaterad dokumentation**: Onlinehjälp (`F9`), användarmanual (`manual.pdf`), man-sidor och `README.md` helt uppdaterade för v1.3.0.
+- **Stabilare inställningssida**: Förhindrar onödig backup-rotation vid navigering mellan textfält i `F12` och lägger till rullningsindikatorer för låga terminaler.
+
 ## [1.2.2] - 2026-12-08
 
 ### Nyheter

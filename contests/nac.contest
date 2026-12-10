@@ -1,0 +1,21 @@
+# =========================================================
+# Nordic Activity Contest (NAC) - VHF/UHF/SHF
+# Band: 6m, 4m, 2m, 70cm, 23cm
+# Utbyte: RST + 6-teckens Maidenhead-lokator
+# Poäng: 1 p/km + 500 p per ny 4-teckens storlokator
+# =========================================================
+
+ID=NAC
+NAME=Nordic Activity Contest (NAC)
+BANDS=6m,4m,2m,70cm,23cm
+MODES=SSB,USB,CW,FM
+DEFAULT_BAND=2m
+DEFAULT_MODE=SSB
+
+SENT=RST GRID
+RCVD=RST GRID
+MY_EXCH=
+
+DUPE=BAND
+MULT=GRID4
+SCORE=NAC_KM_GRID4
