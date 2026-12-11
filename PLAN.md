@@ -78,11 +78,7 @@ Provkör och bygg.
 
 ### 3.4.1 Poängberäkningsregler
 
-I contest-filerna som beskriver respektive contest ska vi lägga till
-reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt
-under contest beräkna poäng för varje rad, multiplier och liknande
-som vi får och hålla koll på poängen hela tiden, fylla i POINTS
-CLAIMED och liknande för cabrilloexport.
+I contest-filerna som beskriver respektive contest ska vi lägga till reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt under contest beräkna poäng för varje rad, multiplier och liknande som vi får och hålla koll på poängen hela tiden, fylla i POINTS CLAIMED och liknande för cabrilloexport.
 
 - [ ] Gå igenom regelfilerna och leta upp reglerna
 - [ ] Implementera reglerna för poängberäkning i filerna
@@ -107,5 +103,21 @@ Finns det fler som vi borde ha med här?
     - [ ] `cq-wpx.contest`, 
     - [ ] `iaru-hf.contest`, 
     - [ ] `ssa-mt.contest`, 
+
+## 3.5 Gui-förbättringar
+
+### 3.5.1 Lägga till en S-meter
+
+Först ska vi undersöka om detta går att implementera:
+
+Vi skulle kunna lägga till en S-meter kanske som läses från radion men bara visas om det finns en CAT-anslutning. Om det gör det, och det samtidigt går att läsa S-meterdata från radion så kan vi göra det. S-metern ska gå från S0-S9 och med röda markeringar för +10, +20, +40 och +60 dB över.
+
+Indikering ska visa ett kvarhängande maxvärde medan själva mätaren visar i realtid vad som tas mot.
+
+Om det går att implementera gör följande:
+
+    - [ ] Dynamisk S-meter som bara visas om CAT-anslutning finns och S-värde kan läsas från radion
+    - [ ] Graderas 0-9 samt 10, 20, 40 och 60 dB över som röda värden
+    - [ ] Placera mätaren vid inmatningsrutan, en ny rad under de andra raderna, ta bort raden helt om den inte kan visas, ingen CAT-förbindelse finns eller värdet inte kan läsas från radion.
 
 
