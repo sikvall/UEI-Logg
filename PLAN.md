@@ -76,15 +76,29 @@ Provkör och bygg.
 
 ## 3.4 Framtida utbyggnad av Contestläget
 
-### 3.4.1 EDI Export
+### 3.4.1 Poängberäkningsregler
+
+I contest-filerna som beskriver respektive contest ska vi lägga till
+reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt
+under contest beräkna poäng för varje rad, multiplier och liknande
+som vi får och hålla koll på poängen hela tiden, fylla i POINTS
+CLAIMED och liknande för cabrilloexport.
+
+- [ ] Gå igenom regelfilerna och leta upp reglerna
+- [ ] Implementera reglerna för poängberäkning i filerna
+- [ ] Implementera inläsning och automatiskt poängberäkning i contestläge
+- [ ] Visa vilken poäng vi skulle få för varje signal vi loggar i loggrutan
+- [ ] Visa poäng för varje rad i QSO-loggen
+
+### 3.4.2 EDI Export
 
 EDI (REG1TEST)-export (`.edi`): För nordiska och europeiska VHF/UHF-tester (som NAC). Se till att beskriva detta väl i mansida, onlinehjälp och manualen i LaTeX.
 
-### 3.4.2 Efterinmatningsläge (Post-contest)
+### 3.4.3 Efterinmatningsläge (Post-contest)
 
 Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
 
-### 3.4.3 Fler standardregelfiler i `contests/`
+### 3.4.4 Fler standardregelfiler i `contests/`
 
 Det finns förstås oräkneligt antal tester, se till att contestfilerna är så väldokumenterade att det är enkelt att skapa egna! Gå igenom regler för poängberäkning för de contests vi har och försök införa dem i regelfilerna så att det fungerar som tänktn.
 
