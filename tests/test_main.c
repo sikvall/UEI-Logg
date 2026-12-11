@@ -26,6 +26,7 @@
 #include "theme_editor.h"
 #include "dxcluster.h"
 #include "rig_cat.h"
+#include "stats_view.h"
 
 static int g_tests_run = 0;
 static int g_tests_passed = 0;
@@ -4560,6 +4561,383 @@ static void run_club_uppercase_tests(void)
 }
 
 /* ========================================================================= */
+/* 25. Särskilda SSB-inställningar (Plan 2.3) & Contest-poäng (CQWW / SAC)  */
+/* ========================================================================= */
+static void run_ssb_modes_and_scoring_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [25] Särskilda SSB-inställningar (Plan 2.3) & CQWW/SAC-poäng ===" ANSI_RESET "\n");
+
+	/* 1. CAT Logg -> Radio + Radio -> Logg (Smart-bevarande av LSB/USB/R-SSB) */
+	{
+		char r1[16], r2[16], r3[16], r4[16];
+		rig_cat_map_log_mode_to_rig("LSB", 14.200, r1, sizeof(r1));   /* alltid LSB */
+		rig_cat_map_log_mode_to_rig("USB",  3.700, r2, sizeof(r2));   /* alltid USB */
+		rig_cat_map_log_mode_to_rig("R-SSB", 5.357, r3, sizeof(r3));  /* 60m omvänt -> LSB */
+		rig_cat_map_log_mode_to_rig("SSB",  5.357, r4, sizeof(r4));   /* 60m standard -> USB */
+
+		char l1[16], l2[16], l3[16], l4[16], l5[16], l6[16];
+		rig_cat_map_hamlib_mode_to_log("LSB", "LSB", RIG_SYNC_MODE_SMART, l1, sizeof(l1));
+		rig_cat_map_hamlib_mode_to_log("USB", "USB", RIG_SYNC_MODE_SMART, l2, sizeof(l2));
+		rig_cat_map_hamlib_mode_to_log("USB", "R-SSB", RIG_SYNC_MODE_SMART, l3, sizeof(l3));
+		rig_cat_map_hamlib_mode_to_log("LSB", "R-SSB", RIG_SYNC_MODE_SMART, l4, sizeof(l4));
+		rig_cat_map_hamlib_mode_to_log("USB", "LSB", RIG_SYNC_MODE_SMART, l5, sizeof(l5));
+		rig_cat_map_hamlib_mode_to_log("LSB", "LSB", RIG_SYNC_MODE_DIRECT, l6, sizeof(l6));
+
+		int ok = (strcmp(r1, "LSB") == 0) &&
+			(strcmp(r2, "USB") == 0) &&
+			(strcmp(r3, "LSB") == 0) &&
+			(strcmp(r4, "USB") == 0) &&
+			(strcmp(l1, "LSB") == 0) &&
+			(strcmp(l2, "USB") == 0) &&
+			(strcmp(l3, "R-SSB") == 0) &&
+			(strcmp(l4, "R-SSB") == 0) &&
+			(strcmp(l5, "SSB") == 0) &&
+			(strcmp(l6, "SSB") == 0);
+		record_result(ok, "SSB/R-SSB/LSB/USB styrs korrekt och bevaras i Smart CAT-synk", NULL);
+	}
+
+	/* 2. ADIF 3.1.8-export och återimport av LSB, USB och R-SSB */
+	{
+		const char *adif_p = "/tmp/ueilogg_test_ssb_submode.adi";
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+
+		QSOList out_list = { 0 };
+		QSO q1, q2, q3;
+		memset(&q1, 0, sizeof(q1));
+		memset(&q2, 0, sizeof(q2));
+		memset(&q3, 0, sizeof(q3));
+		copy_str(q1.call, sizeof(q1.call), "SM0AAA");
+		copy_str(q1.date, sizeof(q1.date), "2026-12-11");
+		copy_str(q1.time_utc, sizeof(q1.time_utc), "12:00");
+		copy_str(q1.freq, sizeof(q1.freq), "14.200");
+		copy_str(q1.band, sizeof(q1.band), "20 m");
+		copy_str(q1.mode, sizeof(q1.mode), "LSB");
+		qso_list_push(&out_list, &q1);
+
+		copy_str(q2.call, sizeof(q2.call), "SM0BBB");
+		copy_str(q2.date, sizeof(q2.date), "2026-12-11");
+		copy_str(q2.time_utc, sizeof(q2.time_utc), "12:01");
+		copy_str(q2.freq, sizeof(q2.freq), "3.700");
+		copy_str(q2.band, sizeof(q2.band), "80 m");
+		copy_str(q2.mode, sizeof(q2.mode), "USB");
+		qso_list_push(&out_list, &q2);
+
+		copy_str(q3.call, sizeof(q3.call), "SM0CCC");
+		copy_str(q3.date, sizeof(q3.date), "2026-12-11");
+		copy_str(q3.time_utc, sizeof(q3.time_utc), "12:02");
+		copy_str(q3.freq, sizeof(q3.freq), "3.700");
+		copy_str(q3.band, sizeof(q3.band), "80 m");
+		copy_str(q3.mode, sizeof(q3.mode), "R-SSB");
+		qso_list_push(&out_list, &q3);
+
+		int wr_ok = (save_all_qsos_adif(adif_p, &out_list, &st) == 0);
+		FILE *fp = fopen(adif_p, "r");
+		char buf[4096] = "";
+		if (fp) {
+			size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+			buf[n] = '\0';
+			fclose(fp);
+		}
+		int has_submodes = (strstr(buf, "<MODE:3>SSB <SUBMODE:3>LSB") != NULL) &&
+				   (strstr(buf, "<MODE:3>SSB <SUBMODE:3>USB") != NULL) &&
+				   (strstr(buf, "<MODE:5>R-SSB") == NULL);
+
+		QSOList in_list = { 0 };
+		load_qsos_from_adif(adif_p, &in_list);
+		int rd_ok = (in_list.count == 3) &&
+			    (strcmp(in_list.items[0].mode, "LSB") == 0) &&
+			    (strcmp(in_list.items[1].mode, "USB") == 0) &&
+			    (strcmp(in_list.items[2].mode, "USB") == 0);
+		unlink(adif_p);
+		free(out_list.items);
+		free(in_list.items);
+		record_result(wr_ok && has_submodes && rd_ok,
+			      "ADIF 3.1.8 exporterar och importerar LSB/USB/R-SSB som MODE=SSB + SUBMODE", NULL);
+	}
+
+	/* 3. Contest-poängberäkning: CQWW (eget land=0p, EU=1p, DX=3p) & SAC (Norden=0p, EU=2p, DX=3p) */
+	{
+		load_dxcc_file("dxcc.txt");
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "14");
+
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.score_model = CONTEST_SCORE_CQWW;
+		cs.rule.mult_rule = CONTEST_MULT_NONE;
+
+		QSOList list = { 0 };
+		QSO q_sm, q_dl, q_k1;
+		memset(&q_sm, 0, sizeof(q_sm));
+		memset(&q_dl, 0, sizeof(q_dl));
+		memset(&q_k1, 0, sizeof(q_k1));
+
+		copy_str(q_sm.call, sizeof(q_sm.call), "SM7ABC");
+		copy_str(q_sm.dxcc, sizeof(q_sm.dxcc), "Sweden");
+		copy_str(q_sm.cqz, sizeof(q_sm.cqz), "14");
+		copy_str(q_sm.band, sizeof(q_sm.band), "20 m");
+		qso_list_push(&list, &q_sm);
+
+		copy_str(q_dl.call, sizeof(q_dl.call), "DL1ABC");
+		copy_str(q_dl.dxcc, sizeof(q_dl.dxcc), "Germany");
+		copy_str(q_dl.cqz, sizeof(q_dl.cqz), "14");
+		copy_str(q_dl.band, sizeof(q_dl.band), "20 m");
+		qso_list_push(&list, &q_dl);
+
+		copy_str(q_k1.call, sizeof(q_k1.call), "K1LZ");
+		copy_str(q_k1.dxcc, sizeof(q_k1.dxcc), "United States");
+		copy_str(q_k1.cqz, sizeof(q_k1.cqz), "05");
+		copy_str(q_k1.band, sizeof(q_k1.band), "20 m");
+		qso_list_push(&list, &q_k1);
+
+		ContestStats stats_cqww;
+		contest_compute_stats(&cs, &st, &list, &stats_cqww);
+		/* 0 (SM) + 1 (DL) + 3 (K1) = 4 */
+		int cqww_ok = (stats_cqww.total_score == 4);
+
+		/* SAC: töm q->cqz (utväxlas inte i SAC) -> ska ändå ge 0 (SM) + 2 (DL) + 3 (K1) = 5 */
+		list.items[0].cqz[0] = '\0';
+		list.items[1].cqz[0] = '\0';
+		list.items[2].cqz[0] = '\0';
+		cs.rule.score_model = CONTEST_SCORE_SAC_SCAND;
+		ContestStats stats_sac;
+		contest_compute_stats(&cs, &st, &list, &stats_sac);
+		int sac_ok = (stats_sac.total_score == 5);
+
+		free(list.items);
+		record_result(cqww_ok && sac_ok,
+			      "Contest-poäng för CQWW (Sweden=0p, EU=1p, DX=3p) och SAC (utan CQZ: Norden=0p, EU=2p, DX=3p)", NULL);
+	}
+}
+
+/* ========================================================================= */
+/* 26. Utökad statistikvy (Plan 2.2)                                         */
+/* ========================================================================= */
+static void run_extended_stats_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [26] Utökad statistikvy (Plan 2.2) ===" ANSI_RESET "\n");
+
+	/* 1. Veckodags- och ISO-veckoberäkning */
+	{
+		int wd_fri = stats_date_to_weekday_mon0("2026-12-11"); /* Fredag = 4 */
+		int wd_sun = stats_date_to_weekday_mon0("2026-12-13"); /* Söndag = 6 */
+		int wd_mon = stats_date_to_weekday_mon0("2026-12-14"); /* Måndag = 0 */
+		int wd_bad = stats_date_to_weekday_mon0("ogiltigt");
+
+		int y1 = 0, w1 = 0, y2 = 0, w2 = 0;
+		int ok1 = stats_date_to_iso_week("2026-12-11", &y1, &w1);
+		int ok2 = stats_date_to_iso_week("2025-12-29", &y2, &w2); /* Måndag i 2026-W01 */
+
+		int ok = (wd_fri == 4) && (wd_sun == 6) && (wd_mon == 0) && (wd_bad == -1) &&
+			 ok1 && (y1 == 2026 && w1 == 50) &&
+			 ok2 && (y2 == 2026 && w2 == 1);
+		record_result(ok, "stats_date_to_weekday_mon0 och stats_date_to_iso_week beräknar veckodag och ISO-vecka exakt", NULL);
+	}
+
+	/* 2. Band-/mode-matris, veckodagar, vecka/månad/år samt QRB och Topp-DXCC */
+	{
+		QSOList list = { 0 };
+		QSO q;
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM7AAA");
+		copy_str(q.date, sizeof(q.date), "2026-12-11"); /* Fre, W50 */
+		copy_str(q.time_utc, sizeof(q.time_utc), "18:30");
+		copy_str(q.band, sizeof(q.band), "80 m");
+		copy_str(q.mode, sizeof(q.mode), "AM");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Sweden");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "JO65FR");
+		copy_str(q.distance, sizeof(q.distance), "310");
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "DL1BBB");
+		copy_str(q.date, sizeof(q.date), "2026-12-11"); /* Fre, W50 */
+		copy_str(q.time_utc, sizeof(q.time_utc), "19:15");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "USB");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Germany");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "JO53AA");
+		copy_str(q.distance, sizeof(q.distance), "650");
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "K1CCC");
+		copy_str(q.date, sizeof(q.date), "2025-07-06"); /* Sön */
+		copy_str(q.time_utc, sizeof(q.time_utc), "21:00");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "CW");
+		copy_str(q.dxcc, sizeof(q.dxcc), "United States");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "FN42AA");
+		copy_str(q.distance, sizeof(q.distance), "6100");
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "DL2DDD");
+		copy_str(q.date, sizeof(q.date), "2026-11-02"); /* Mån */
+		copy_str(q.time_utc, sizeof(q.time_utc), "18:45");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "FT8");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Germany");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "JO53BB");
+		copy_str(q.distance, sizeof(q.distance), "640");
+		qso_list_push(&list, &q);
+
+		ExtendedLogStats st;
+		compute_extended_stats(&list, &st);
+
+		int band_ok = (st.band_count == 2) &&
+			      (strcmp(st.bands[0].band, "80 m") == 0) &&
+			      (st.bands[0].qsos == 1 && st.bands[0].dxcc == 1 && st.bands[0].modes[SMODE_AM] == 1) &&
+			      (strcmp(st.bands[1].band, "20 m") == 0) &&
+			      (st.bands[1].qsos == 3 && st.bands[1].dxcc == 2 &&
+			       st.bands[1].modes[SMODE_SSB] == 1 &&
+			       st.bands[1].modes[SMODE_CW] == 1 &&
+			       st.bands[1].modes[SMODE_FT8] == 1);
+
+		int time_ok = (st.best_weekday == 4) &&
+			      (st.weekday_qsos[4] == 2) &&
+			      (st.weekday_qsos[6] == 1) &&
+			      (st.weekday_qsos[0] == 1) &&
+			      (st.hour_qsos[18] == 2) &&
+			      (st.week_count == 3 && strcmp(st.weeks[0].label, "2026-W50") == 0 && st.weeks[0].qsos == 2) &&
+			      (st.month_count == 3 && strcmp(st.months[0].label, "2026-12") == 0 && st.months[0].qsos == 2) &&
+			      (st.year_count == 2 && strcmp(st.years[0].label, "2026") == 0 && st.years[0].qsos == 3 &&
+			       strcmp(st.years[1].label, "2025") == 0 && st.years[1].qsos == 1);
+
+		int extra_ok = (st.max_qrb_km == 6100 && strcmp(st.max_qrb_call, "K1CCC") == 0) &&
+			       (st.top_dxcc_count == 3 && strcmp(st.top_dxcc[0].dxcc, "Germany") == 0 && st.top_dxcc[0].qsos == 2);
+
+		free_extended_stats(&st);
+		free(list.items);
+
+		record_result(band_ok, "compute_extended_stats bygger band-/mode-matris (QSO, DXCC, AM/SSB/CW/FT8) i bandordning", NULL);
+		record_result(time_ok && extra_ok, "compute_extended_stats beräknar veckodagar, UTC-timmar, vecka/månad/år, QRB-rekord & Topp-DXCC", NULL);
+	}
+
+	/* 3. Diplom (WAZ, WAC, SM0-SM7), Streaks/bästa dag, loggstatus, års-/bandfilter & rapportexport */
+	{
+		load_dxcc_file("dxcc.txt");
+		QSOList list = { 0 };
+		QSO q;
+
+		/* 3 dagar i rad i dec 2026 (2026-12-09, 10, 11) + 2 QSO på 2026-12-11 (bästa dagen) */
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5AAA");
+		copy_str(q.date, sizeof(q.date), "2026-12-09");
+		copy_str(q.band, sizeof(q.band), "80 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Sweden");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "JO89AA");
+		copy_str(q.distance, sizeof(q.distance), "120");
+		copy_str(q.qrz_logid, sizeof(q.qrz_logid), "1001");
+		q.handled = 1;
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SA0BBB");
+		copy_str(q.date, sizeof(q.date), "2026-12-10");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "CW");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Sweden");
+		copy_str(q.qrz_logid, sizeof(q.qrz_logid), "1002");
+		q.handled = 1;
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "K1CCC");
+		copy_str(q.date, sizeof(q.date), "2026-12-11");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.dxcc, sizeof(q.dxcc), "United States");
+		copy_str(q.cqz, sizeof(q.cqz), "05");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "FN42AA");
+		copy_str(q.distance, sizeof(q.distance), "6100");
+		q.handled = 0;
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "JA1DDD");
+		copy_str(q.date, sizeof(q.date), "2026-12-11");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "FT8");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Japan");
+		copy_str(q.cqz, sizeof(q.cqz), "25");
+		q.handled = 0;
+		qso_list_push(&list, &q);
+
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "VK2EEE");
+		copy_str(q.date, sizeof(q.date), "2025-05-01");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Australia");
+		copy_str(q.cqz, sizeof(q.cqz), "30");
+		q.handled = 1;
+		qso_list_push(&list, &q);
+
+		ExtendedLogStats full, f_yr, f_bd;
+		compute_extended_stats(&list, &full);
+		compute_extended_stats_filtered(&list, "2026", NULL, &f_yr);
+		compute_extended_stats_filtered(&list, "2026", "20 m", &f_bd);
+
+		int awards_ok = (full.waz_count == 4) &&
+				(full.cqz_worked[14] && full.cqz_worked[5] && full.cqz_worked[25] && full.cqz_worked[30]) &&
+				(full.wac_count == 4) &&
+				(full.sm_district_count == 2 && full.sm_district_qsos[5] == 1 && full.sm_district_qsos[0] == 1);
+
+		int streak_ok = (full.active_days == 4) &&
+				(full.best_day_qsos == 2 && strcmp(full.best_day_date, "2026-12-11") == 0) &&
+				(full.longest_streak_days == 3 &&
+				 strcmp(full.longest_streak_start, "2026-12-09") == 0 &&
+				 strcmp(full.longest_streak_end, "2026-12-11") == 0);
+
+		int health_ok = (full.qrz_synced_qsos == 2) &&
+				(full.handled_qsos == 3) &&
+				(full.missing_grid_qsos == 3) &&
+				(full.missing_qrb_qsos == 3);
+
+		int filter_ok = (f_yr.total_qsos == 4) &&
+				(f_bd.total_qsos == 3 && f_bd.band_count == 1 && strcmp(f_bd.bands[0].band, "20 m") == 0);
+
+		/* Markdown-export */
+		const char *rep_p = "/tmp/ueilogg_test_stats_report.md";
+		StationSettings st_cfg;
+		memset(&st_cfg, 0, sizeof(st_cfg));
+		copy_str(st_cfg.call, sizeof(st_cfg.call), "SM5UEI");
+		copy_str(st_cfg.gridsquare, sizeof(st_cfg.gridsquare), "JO88FK");
+		int exp_ok = (export_statistics_report(rep_p, &f_bd, &st_cfg, "2026", "20 m") == 0);
+		char rbuf[4096] = "";
+		FILE *rfp = fopen(rep_p, "r");
+		if (rfp) {
+			size_t rn = fread(rbuf, 1, sizeof(rbuf) - 1, rfp);
+			rbuf[rn] = '\0';
+			fclose(rfp);
+		}
+		unlink(rep_p);
+		int rep_ok = exp_ok &&
+			     (strstr(rbuf, "Statistikrapport") != NULL) &&
+			     (strstr(rbuf, "År = 2026, Band = 20 m") != NULL) &&
+			     (strstr(rbuf, "WAZ (CQ-zoner)") != NULL);
+
+		free_extended_stats(&full);
+		free_extended_stats(&f_yr);
+		free_extended_stats(&f_bd);
+		free(list.items);
+
+		record_result(awards_ok && streak_ok && health_ok,
+			      "compute_extended_stats beräknar diplom (WAZ/WAC/SM0-SM7), streaks/bästa dag & loggstatus", NULL);
+		record_result(filter_ok && rep_ok,
+			      "Års-/bandfilter och Markdown-rapportexport för statistikskärmen fungerar", NULL);
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -4603,6 +4981,8 @@ int main(int argc, char *argv[])
 	run_contest_mode_tests();
 	run_zone_guessing_tests();
 	run_club_uppercase_tests();
+	run_ssb_modes_and_scoring_tests();
+	run_extended_stats_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

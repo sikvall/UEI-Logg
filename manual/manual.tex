@@ -29,7 +29,7 @@
 
 \title{
     \vspace{-1cm}
-    \LARGE\textbf{UEI-Logg v1.3.1}\\[0.3cm]
+    \LARGE\textbf{UEI-Logg v1.3.2}\\[0.3cm]
     \large Användarmanual och Teknisk Referens
 }
 \author{Täpp Anders Sikvall\\ SM5UEI}
@@ -179,7 +179,7 @@ Kör programmet direkt från terminalen (konfiguration, databas och \texttt{dxcc
 Huvudskärmen i UEI-Logg är indelad i fem tydliga komponenter uppifrån och ned:
 
 \subsection{Titelrad (Topbar)}
-Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.3.1 (2026-12-10)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
+Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.3.2 (2026-12-11)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
 
 \subsection{Statistikruta (Realtidsstatistik)}
 När terminalen har minst 30 rader och funktionen är påslagen i inställningarna visas en kompakt statuspanel:
@@ -191,6 +191,38 @@ När terminalen har minst 30 rader och funktionen är påslagen i inställningar
     \item \textbf{Bandland:} Antal unika kombinationer av DXCC-land och amatörband.
     \item \textbf{Rate:} Genomsnittlig QSO-takt (antal loggade kontakter senaste 60 minuterna).
 \end{itemize}
+
+För djupare analys finns dessutom en separat utökad statistikskärm, se avsnitt~\ref{sec:statsview}.
+
+\subsection{Utökad statistikskärm (\texttt{Ctrl+A})}
+\label{sec:statsview}
+En separat, flikbaserad helskärmsvy öppnas globalt med \texttt{Ctrl+A} (eller klick på \texttt{\^{}A Stat}/\texttt{\^{}A Statistik} i bottenraden). Statistiken beräknas direkt ur den aktiva databasen och innehåller fem flikar:
+\begin{itemize}
+    \item \textbf{[1] Band:} Band-/mode-matris med antal QSO, unika DXCC och fördelning på trafiksätt (\texttt{SSB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{FT8}, \texttt{FT4}, \texttt{RTTY}, övriga) per band.
+    \item \textbf{[2] Dagar:} Aktivitet per veckodag (måndag--söndag) och per UTC-timme med stapeldiagram.
+    \item \textbf{[3] Vecka/Mån:} Statistik per månad (\texttt{YYYY-MM}) och per ISO-vecka (\texttt{YYYY-Www}).
+    \item \textbf{[4] År/Rekord:} Statistik per år, aktivitetsrekord (bästa dag/vecka/månad), streaks (flest dagar i följd), QRB-rekord samt Topp 10 DXCC.
+    \item \textbf{[5] Diplom:} Framsteg mot \texttt{DXCC}, \texttt{WAZ} (40 CQ-zoner med zonkarta), \texttt{WAC} (6 kontinenter) och svenska distrikt \texttt{SM0}--\texttt{SM7}, samt logg- och QRZ-status.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Tangent} & \textbf{Funktion i statistikskärmen} \\
+\midrule
+\texttt{1}--\texttt{5}, \texttt{Tab}/\texttt{Shift+Tab}, \texttt{Pil V/H} & Byt flik (även musklick på flikraden) \\
+\texttt{Pil Upp/Ned}, \texttt{PgUp/PgDn}, \texttt{Home/End} & Rulla innehållet (även mushjul) \\
+\texttt{y} & Stega årsfilter (alla år $\rightarrow$ respektive år i loggen $\rightarrow$ alla år) \\
+\texttt{b} & Stega bandfilter (alla band $\rightarrow$ respektive band $\rightarrow$ alla band) \\
+\texttt{r} / \texttt{0} & Återställ filter (alla år, alla band) \\
+\texttt{e} & Exportera rapport i Markdown/text via fildialogen (förslag \texttt{ueilogg\_statistik\_<år>.md} eller \texttt{ueilogg\_statistik\_YYYY-MM-DD.md}); aktiva filter följer med \\
+\texttt{Esc} / \texttt{q} / \texttt{Ctrl+A} & Stäng statistikskärmen \\
+\bottomrule
+\end{tabularx}
+\caption{Tangenter i den utökade statistikskärmen.}
+\end{table}
 
 \subsection{Inmatningsruta (QSO-registrering)}
 Inmatningsfältet är ordnat på fyra rader:
@@ -249,7 +281,7 @@ När terminalen har minst 25 rader och funktionen är aktiverad i inställningar
 \end{itemize}
 
 \subsection{Snabbvalstangentrad}
-Längst ned på skärmen visas alltid tillgängliga funktionstangenter och deras innebörd.
+Längst ned på skärmen visas alltid tillgängliga funktionstangenter och deras innebörd. Alla poster är klickbara med musen, bland annat \texttt{\^{}A Stat} (\texttt{Statistik} i breda terminaler) som öppnar den utökade statistikskärmen.
 
 \section{Tangentbordsnavigering och Kortkommandon}
 \label{sec:keys}
@@ -285,6 +317,8 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{F7} & Inmatning & Ny beräkning av QRB och bäring (QUJ) för angiven lokator (föredras) eller QTH \\
 \texttt{F7} & Loggläge & Markera samtliga loggrader som hanterade (✓) \\
 \texttt{F8} & Loggläge & Radera vald / markerade rader efter bekräftelse (även på QRZ.COM vid Automatisk) \\
+\texttt{Ctrl+A} & Allmänt & Utökad statistikskärm (5 flikar, \texttt{y}=År, \texttt{b}=Band, \texttt{r}=Nollställ, \texttt{e}=Exportera) \\
+\texttt{Ctrl+W} & Inmatning & Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan \\
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
@@ -434,6 +468,13 @@ Via \textbf{Exp. Cabrillo} i inställningsmenyn (\texttt{F12}) öppnas en intera
 \subsection{Import av ADIF}
 Via \textbf{Imp. ADIF} i inställningsmenyn (\texttt{F12}) kan du läsa in externa ADIF-filer från WSJT-X, N1MM, Log4OM, MacLoggerDX eller andra loggprogram. Fält som signal, frekvens, band, mode, datum, tid, rapporter, namn, QTH och lokator importeras, kontrolleras mot dubbletter och sparas direkt i den aktiva SQLite3-databasen.
 
+\subsection{Sidband och undermoder i ADIF (\texttt{SSB}, \texttt{LSB}, \texttt{USB}, \texttt{R-SSB})}
+ADIF 3.1.8 känner bara till \texttt{MODE=SSB} med sidbandet i \texttt{SUBMODE}. UEI-Logg hanterar därför sidbanden förlustfritt:
+\begin{itemize}
+    \item \textbf{Export:} Ett QSO loggat som \texttt{LSB} eller \texttt{USB} skrivs som \texttt{<MODE>SSB} + \texttt{<SUBMODE>LSB}/\texttt{USB}. \texttt{R-SSB} (omvänt sidband) skrivs som \texttt{SSB} med det faktiskt använda sidbandet, dvs.\ \texttt{USB} under 9\,MHz och \texttt{LSB} från 9\,MHz (60\,m räknas som USB-band). Vanligt \texttt{SSB} exporteras oförändrat.
+    \item \textbf{Import:} \texttt{MODE=SSB} med \texttt{SUBMODE=LSB}/\texttt{USB} läses in som \texttt{LSB}/\texttt{USB} oavsett i vilken ordning taggarna står i posten (på samma sätt som \texttt{MFSK}/\texttt{FT4}).
+\end{itemize}
+
 
 \subsection{Beräkning och Lagring av QRB och QUJ}
 Programmet omvandlar Maidenhead-lokatorer (4 eller 6 tecken) till longitud och latitud. Därefter beräknas storcirkelavstånd ($d$) och kompassbäring ($\theta$) till motstationen med sfärisk trigonometri baserat på jordens medelradie ($R \approx 6371\,\text{km}$).
@@ -451,14 +492,17 @@ UEI-Logg har ett komplett, datadrivet tävlingsläge (\textbf{Contest Mode}) som
     \item \textbf{Välj tävlingsprofil:} Bläddra mellan tillgängliga \texttt{.contest}-filer i \texttt{\textasciitilde/.ueilogg/contests/} med \texttt{Vänster}/\texttt{Höger}. Programmet föreslår automatiskt ett databasnamn (t.ex.\ \texttt{sac-ssb\_2026-12.sq3}) och förifyller eventuellt \texttt{MY\_EXCH}.
     \item \textbf{Tillfälliga portabel-overrides:} Fälten \emph{Portabel signal} (t.ex.\ \texttt{SM5UEI/P}), \emph{Portabel lokator} och \emph{Portabelt QTH} sparas enbart i den aktuella databasens \texttt{contest\_meta}-tabell så att din vanliga \texttt{station.conf} aldrig behöver ändras vid fältkörning.
     \item \textbf{Redigera eller skapa regelfil direkt:} Med \texttt{E} på profilraden pausas TUI:t och regelfilen öppnas i \texttt{\$EDITOR} (\texttt{nano}/\texttt{vi}); när editorn stängs laddas och valideras filen automatiskt. Med \texttt{N} kopieras \texttt{TEMPLATE.contest} till en ny fil och öppnas direkt för redigering.
-    \item \textbf{Sömlös återgång till DX-mode:} Välj \emph{DX-mode} i dialogen (eller byt tillbaka till \texttt{qsolog.sq3}) för att se samtliga QSO i den vanliga DX-vyn med bästa möjliga match mot lagrad data. Extra tävlingsfält (\texttt{stx}, \texttt{srx}, \texttt{cqz}, \texttt{ituz}, \texttt{contest\_id}) bevaras intakt i databasen och exporteras korrekt till ADIF 3.1.8 och Cabrillo 3.0.
+    \item \textbf{Snabbväxling med \texttt{Ctrl+W}:} I inmatningsrutan växlar \texttt{Ctrl+W} direkt mellan DX-läge och Contest-läge för den aktiva databasen, utan att öppna \texttt{F12}. Valet sparas i databasens \texttt{contest\_meta}. Har databasen ingen tävlingsprofil ännu väljs den första tillgängliga \texttt{.contest}-filen; finns ingen alls visas en uppmaning att välja profil i \texttt{F12} $\rightarrow$ \emph{Tävling/Contest}. Vid växling till Contest-läge förifylls \texttt{Sänt} med nästa löpnummer (eller formateras om från QSO:t som redigeras).
+    \item \textbf{Sömlös återgång till DX-mode:} Välj \emph{DX-mode} i dialogen, tryck \texttt{Ctrl+W} (eller byt tillbaka till \texttt{qsolog.sq3}) för att se samtliga QSO i den vanliga DX-vyn med bästa möjliga match mot lagrad data. Extra tävlingsfält (\texttt{stx}, \texttt{srx}, \texttt{cqz}, \texttt{ituz}, \texttt{contest\_id}) bevaras intakt i databasen och exporteras korrekt till ADIF 3.1.8 och Cabrillo 3.0.
 \end{itemize}
 
 \subsection{Arbetsflöde och kortkommandon i Contest Mode}
-Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live-Poäng, Rate 10\,m/60\,m, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} och bandfördelning), en kompakt \textbf{3-facksinmatning} (\texttt{Signal}, \texttt{Sänt}, \texttt{Mott}) med Check-remsa/format-hint samt en förenklad \textbf{1-raders loggtabell} med senast loggade QSO överst:
+Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live-Poäng, Rate 10\,m/60\,m, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} och bandfördelning), en kompakt \textbf{3-facksinmatning} (\texttt{Signal}, \texttt{Sänt}, \texttt{Mott}) med en rad för \texttt{Band}, \texttt{Frekv}, \texttt{Mode} och \texttt{Tid} (UTC), Check-remsa/format-hint samt en förenklad \textbf{1-raders loggtabell} med senast loggade QSO överst. Kolumnerna \texttt{Sänt} och \texttt{Mottaget} i loggtabellen anpassar sin bredd efter det faktiska innehållet (ledigt utrymme samlas längst till höger, och \texttt{QRB} visas närmast efter när mallen innehåller \texttt{GRID}):
 \begin{itemize}
     \item \textbf{Överskrivningsläge (\texttt{OVR}) som standard:} I Contest Mode flyttar \texttt{Pil Vänster}/\texttt{Höger} markören inom aktivt fält och skriver över tecken direkt (\texttt{Insert} växlar till \texttt{INS} vid behov).
-    \item \textbf{\texttt{Space}, \texttt{Tab} och \texttt{Backspace}:} \texttt{Space} i \texttt{Signal} hoppar direkt till \texttt{Mott} (förbi auto-fyllda \texttt{Sänt}) och kör Auto-fill om stationen körts på annat band. \texttt{Tab}/\texttt{Shift+Tab} stegar genom \texttt{Signal} $\rightarrow$ \texttt{Sänt} $\rightarrow$ \texttt{Mott} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Frekv} $\rightarrow$ \texttt{Mode}. \texttt{Backspace} i ett tomt \texttt{Mott}-fält hoppar direkt tillbaka till slutet av \texttt{Signal}.
+    \item \textbf{\texttt{Space}, \texttt{Tab} och \texttt{Backspace}:} \texttt{Space} i \texttt{Signal} hoppar direkt till \texttt{Mott} (förbi auto-fyllda \texttt{Sänt}) och kör Auto-fill om stationen körts på annat band. \texttt{Tab}/\texttt{Shift+Tab} stegar genom samtliga synliga fält: \texttt{Signal} $\rightarrow$ \texttt{Sänt} $\rightarrow$ \texttt{Mott} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Frekv} $\rightarrow$ \texttt{Mode} $\rightarrow$ \texttt{Tid}. \texttt{Backspace} i ett tomt \texttt{Mott}-fält hoppar direkt tillbaka till slutet av \texttt{Signal}.
+    \item \textbf{Redigerbar tid (\texttt{Tid}):} UTC-tiden är ett eget fält även i Contest Mode och kan rättas direkt (\texttt{21:58} eller \texttt{2158}), t.ex.\ vid efterhandsloggning från papperslogg.
+    \item \textbf{Normalisering när fältet lämnas:} Oavsett om du lämnar ett fält med \texttt{Tab}, piltangenter, \texttt{Space} eller musklick kontrolleras och sparas innehållet direkt: \texttt{Signal} slår upp DXCC och kör Auto-fill av \texttt{Mott}; \texttt{Frekv} formateras till \texttt{MMMM.KKK} och sätter rätt \texttt{Band}; \texttt{Mode} skrivs med versaler och justerar \texttt{RST} i \texttt{Sänt} (\texttt{59}/\texttt{599}); \texttt{Tid} formateras till \texttt{HH:MM}. Manuellt ändrad frekvens eller mode skickas till radion via CAT när \emph{QSY från formulär} är aktiverat.
     \item \textbf{3-siffriga löpnummer (\texttt{NR}) och manuell ändring:} Både sänt och mottaget löpnummer nollutfylls automatiskt till tre siffror (\texttt{001}--\texttt{999}, och fyra siffror från \texttt{1000}). När \texttt{NR} står först i \texttt{SENT} placeras markören automatiskt \emph{efter} det förtryckta löpnumret när du tabbar in i \texttt{Sänt}. Du kan när som helst manuellt ändra löpnumret i \texttt{Sänt} (t.ex.\ hoppa upp till \texttt{050} eller ned till \texttt{012}) -- nästa QSO räknas alltid utifrån senast loggade QSO:ts löpnummer $+ 1$.
     \item \textbf{Snabbkorrigering (\texttt{Upp}-pil):} När \texttt{Signal} är tomt laddar \texttt{Upp}-pil direkt upp det senast loggade QSO:t för snabb rättning.
     \item \textbf{Frekvensbyte i \texttt{Signal}:} Skriv en ren frekvens i kHz eller MHz (t.ex.\ \texttt{3650} eller \texttt{14.215}) i \texttt{Signal} och tryck \texttt{Enter} för omedelbar QSY (inkl.\ CAT).
@@ -471,7 +515,7 @@ Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live
 \end{itemize}
 
 \subsection{Medföljande standardregelfiler}
-Vid första start kopieras 8 färdiga regelfiler automatiskt till \texttt{\textasciitilde/.ueilogg/contests/} (egna ändringar skrivs aldrig över):
+Vid första start kopieras 8 färdiga regelfiler automatiskt till \texttt{\textasciitilde/.ueilogg/contests/} (egna ändringar skrivs aldrig över). Regelfilerna ingår även i källkodstarbollen (\texttt{make dist}), releasepaketet (\texttt{make release}), \texttt{packaging/install.sh} och samtliga distributionspaket, och installeras systemvitt i \texttt{<prefix>/share/ueilogg/contests/} (t.ex.\ \texttt{/usr/share/ueilogg/contests/}):
 
 \begin{table}[htbp]
 \centering
@@ -484,8 +528,8 @@ Vid första start kopieras 8 färdiga regelfiler automatiskt till \texttt{\texta
 \texttt{cq-ww-ssb.contest} & 160--10m & SSB & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ-zon/band) \\
 \texttt{cq-ww-cw.contest} & 160--10m & CW & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ-zon/band) \\
 \texttt{nac.contest} & 6m--23cm & SSB/CW/FM & \texttt{RST GRID} & \texttt{NAC\_KM\_GRID4} (1\,p/km + 500\,p/ny 4-rutor) \\
-\texttt{sac-ssb.contest} & 80--10m & SSB & \texttt{NR RST} & \texttt{SAC\_SCAND} (EU/DX $\times$ DXCC/band) \\
-\texttt{sac-cw.contest} & 80--10m & CW & \texttt{NR RST} & \texttt{SAC\_SCAND} (EU/DX $\times$ DXCC/band) \\
+\texttt{sac-ssb.contest} & 80--10m & SSB & \texttt{NR RST} & \texttt{SAC\_SCAND} (0\,p Norden, 2\,p EU, 3\,p DX $\times$ DXCC/band) \\
+\texttt{sac-cw.contest} & 80--10m & CW & \texttt{NR RST} & \texttt{SAC\_SCAND} (0\,p Norden, 2\,p EU, 3\,p DX $\times$ DXCC/band) \\
 \texttt{ssa-portabel.contest} & 80m, 40m & CW/SSB & \texttt{RST EXCH GRID} & \texttt{SMP\_10KM\_PWR} (1\,p/påbörjad 10\,km $\times$ klass) \\
 \texttt{TEMPLATE.contest} & 80--10m & SSB/CW & \texttt{NR RST} & Mall och fusklapp för egna tävlingar \\
 \bottomrule
@@ -590,9 +634,9 @@ I både \texttt{SENT=} och \texttt{RCVD=} anger du fältordningen med mellanslag
         \item \texttt{QSO\_ONLY} -- 1 poäng per giltigt QSO.
         \item \texttt{QSO\_X\_MULT} -- antal QSO $\times$ antal multiplikatorer.
         \item \texttt{AM\_TEST} -- 1\,p fast station, 2\,p \texttt{/P}-station, hela summan $\times 2$ vid egen \texttt{/P}.
-        \item \texttt{CQWW} -- 0\,p eget land, 1\,p samma kontinent, 3\,p DX $\times$ (DXCC/band + CQ-zon/band).
+        \item \texttt{CQWW} -- 0\,p eget land, 1\,p samma kontinent (2\,p inom Nordamerika), 3\,p annan kontinent $\times$ (DXCC/band + CQ-zon/band). Eget DXCC-land slås upp dynamiskt från din (ev.\ portabla) signal och egen kontinent från CQ-zonen i \texttt{station.conf} (eller gissas från signal och lokator). Motstationens kontinent bestäms av mottagen CQ-zon, eller härleds automatiskt via \texttt{dxcc.txt}/lokator om zon saknas.
         \item \texttt{NAC\_KM\_GRID4} -- 1\,p per kilometer avstånd (QRB) $+ 500$\,p per ny 4-teckens storlokator.
-        \item \texttt{SAC\_SCAND} -- 2\,p EU, 3\,p DX $\times$ DXCC/band.
+        \item \texttt{SAC\_SCAND} -- 0\,p för QSO inom Norden (SM, LA, OZ, OH, OH0, OJ0, JW, JX, TF, OY, OX), 2\,p övriga Europa, 3\,p DX $\times$ DXCC/band. CQ-zon och kontinent härleds automatiskt via \texttt{dxcc.txt} (och lokator) när zonen inte finns i QSO:t.
         \item \texttt{SMP\_10KM\_PWR} -- 1\,p per påbörjad 10\,km $\times$ effektklass (\texttt{MY\_EXCH} 1--4).
     \end{itemize}
 \end{itemize}
@@ -659,6 +703,7 @@ UEI-Logg har inbyggt stöd för radiostyrning (CAT) via \textbf{Hamlib} och hant
 	\item \textbf{DX-Kluster $\rightarrow$ Radio:} Enkelklick eller \texttt{Enter} på en spot i DX-klustret skickar asynkron frekvens-QSY (exakt Hz till radion, \texttt{MMMM.KKK} i formuläret) utan att ändra trafiksätt. Så länge du inte har börjat skriva i formuläret kan du klicka vidare mellan nya spots direkt (bandbyte räknas inte som påbörjat QSO).
 	\item \textbf{Formulär $\rightarrow$ Radio, ATU, Frekvensstegning \& Spottning:} Manuell inmatning av frekvens, band eller mode i QSO-formuläret (via \texttt{Enter}, \texttt{Tab}, piltangenter eller bandväljare) styr radion när funktionen är aktiverad (aldrig vid redigering av ett befintligt QSO, och sprider aldrig \texttt{USB-D}/\texttt{DATA} vid vanligt band-/frekvensbyte). I inmatningsrutan stegar \texttt{Ctrl+Höger}/\texttt{Ctrl+Vänster} frekvensen $+1$/$-1$\,kHz och \texttt{Ctrl+Upp}/\texttt{Ctrl+Ned} $+5$/$-5$\,kHz (och uppdaterar radion via CAT). Valfri automatisk antennavstämning (\textbf{ATU vid bandbyte} via \texttt{RIG\_OP\_TUNE}, default \emph{Av}, med 300\,ms stabiliseringstid och upp till 3 automatiska omförsök) kan slås på i Radioinställningarna, och \texttt{Ctrl+T} i inmatningsrutan skickar ett manuellt ATU Tune-kommando när CAT är anslutet. Vid spottning med \texttt{Ctrl+S} används radions exakta 0,1\,kHz-frekvens när CAT är anslutet.
 	\item \textbf{Trafiksättsregler:} Explicita moder (\texttt{LSB}, \texttt{USB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{RTTY}) styr radion exakt. För \texttt{SSB} väljs \texttt{LSB} under 9\,MHz och \texttt{USB} från 9\,MHz, med undantag för \textbf{60\,m (5,25--5,45\,MHz)} som alltid har \texttt{USB} som standard. \textbf{\texttt{R-SSB}} vänder sidbandet (\texttt{USB} under 9\,MHz utom 60\,m $\rightarrow$ \texttt{LSB}, \texttt{LSB} från 9\,MHz). Digitala moder som \texttt{FT8}/\texttt{FT4} använder \texttt{PKTUSB} med \texttt{USB} som fallback.
+	\item \textbf{Smart mode-synk bevarar sidbandsval:} I synkläget \emph{Smart} översätts radions \texttt{USB}/\texttt{LSB} normalt till \texttt{SSB} i loggen. Har du däremot manuellt angett \texttt{LSB}, \texttt{USB} eller \texttt{R-SSB} i \texttt{Mode}-fältet behålls det valet, även när radion byter band (på samma sätt som \texttt{FT8}/\texttt{FT4} bevaras). I läget \emph{Direkt} skrivs mode alltid över från radion.
 	\item \textbf{Statusindikator \& robust USB-hotplug:} Översta statusraden visar alltid \texttt{● CAT} (grön plupp = ansluten, grå plupp = ej ansluten; klick öppnar Radioinställningarna). Vid urdragen USB-kabel släpps enheten direkt (pluppen blir grå) och återanslutning sker automatiskt varje sekund med \texttt{/dev/serial/by-id/}-fallback även om Linux byter \texttt{/dev/ttyUSB0} $\rightarrow$ \texttt{/dev/ttyUSB1}.
 \end{itemize}
 
@@ -744,7 +789,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 160 omfattande verifieringstester i 22 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 175 omfattande verifieringstester i 26 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -766,7 +811,8 @@ Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 160 o
     \item \textbf{Radiostyrning (CAT / Hamlib):} Enhets- och integrationstester för förvalsvärden, strikt \texttt{MMMM.KKK}-avrundning, \texttt{station.conf}-persistens för alla 20 \texttt{RIG\_*}-nycklar, tvåvägs mode-mappning (inkl. 9\,MHz-gräns, 60\,m=\texttt{USB}, \texttt{R-SSB}, \texttt{AM}/\texttt{FM} och \texttt{FT8}), tolkning av klusterkommentarer, debug-ringbuffert (\texttt{>}/\texttt{<}) samt live-integrationstest mot Hamlibs \texttt{RIG\_MODEL\_DUMMY}.
     \item \textbf{Musstyrning \& klickytor (Hitboxes):} Verifiering av \texttt{MOUSE\_ENABLED}-persistens (default \emph{På}) samt träfftestning (\texttt{tui\_hit\_test\_main}) för CAT-indikator, klocka, inmatningsfält, 2-raders klusterspots samt 1- och 2-raders loggrader med noteringar.
     \item \textbf{Regression, backup, utökade stationsdata \& Cabrillo 3.0:} Locale-oberoende decimaltolkning, atomär \texttt{station.conf} med 5-versionsbackup och checksumma/rollback, WAL-säker SQLite-backup (\texttt{.1}--\texttt{.5}), utökade stationsfält i ADIF, QRZ-radering via \texttt{LOGID} samt \texttt{contest\_meta} och Cabrillo 3.0-export.
-    \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning samt SQLite- och ADIF 3.1.8-rundtur.
+    \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning (inkl.\ AM-testen, CQ WW och SAC) samt SQLite- och ADIF 3.1.8-rundtur.
+    \item \textbf{Zon-gissning, Klubb, SSB-lägen \& Utökad statistikvy:} Offline-gissning av CQ/ITU-zon via \texttt{dxcc.txt} och lokator, automatisk kapitalisering av \texttt{CLUB}, Smart CAT-bevarande och ADIF 3.1.8 \texttt{SUBMODE} för \texttt{LSB}/\texttt{USB}/\texttt{R-SSB}, samt utökad statistikberäkning (band-/mode-matris, veckodagar, ISO-veckor, diplom, streaks, års-/bandfilter och Markdown-export).
 \end{itemize}
 
 Testsviten körs från kommandoraden med:
@@ -797,6 +843,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning, ADIF 3.1.8 import/export och CSV-export. \\
 		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}), \texttt{station.conf} (backup/checksumma), Cabrillo 3.0 samt Contest-guide. \\
 		\texttt{src/contest.c} / \texttt{contest.h} & \texttt{ncurses}-fri tävlingsmotor (\texttt{.contest}-parser, mallmotor, DUPE, Auto-fill, Check Partial och live-poäng). \\
+		\texttt{src/stats\_view.c} / \texttt{stats\_view.h} & Utökad statistikberäkning och separat 5-fliks statistikskärm (\texttt{Ctrl+A}) med års-/bandfilter och Markdown-export. \\
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
 		\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
@@ -809,7 +856,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (160 tester i 22 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (175 tester i 26 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\

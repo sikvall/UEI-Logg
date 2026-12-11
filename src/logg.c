@@ -322,7 +322,17 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 	write_adif_field(fp, "TIME_ON", clean_time);
 	write_adif_field(fp, "FREQ", clean_freq);
 	write_adif_field(fp, "BAND", clean_band);
-	write_adif_field(fp, "MODE", qso->mode);
+	if (strcasecmp(qso->mode, "LSB") == 0 || strcasecmp(qso->mode, "USB") == 0) {
+		write_adif_field(fp, "MODE", "SSB");
+		write_adif_field(fp, "SUBMODE", strcasecmp(qso->mode, "USB") == 0 ? "USB" : "LSB");
+	} else if (strcasecmp(qso->mode, "R-SSB") == 0 || strcasecmp(qso->mode, "RSSB") == 0) {
+		double mhz = parse_and_normalize_freq(clean_freq, NULL, 0);
+		int normal_usb = (mhz >= 9.0 || (mhz >= 5.25 && mhz <= 5.45)) ? 1 : 0;
+		write_adif_field(fp, "MODE", "SSB");
+		write_adif_field(fp, "SUBMODE", normal_usb ? "LSB" : "USB");
+	} else {
+		write_adif_field(fp, "MODE", qso->mode);
+	}
 	write_adif_field(fp, "RST_SENT", qso->rst_sent);
 	write_adif_field(fp, "RST_RCVD", qso->rst_rcvd);
 	write_adif_field(fp, "GRIDSQUARE", qso->gridsquare);
@@ -450,13 +460,19 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 	} else if (strcasecmp(tag, "BAND") == 0) {
 		format_band_display(val, qso->band, sizeof(qso->band));
 	} else if (strcasecmp(tag, "MODE") == 0) {
-		/* Bevara mer specifik SUBMODE (t.ex. FT4) om MODE=MFSK/DATA kommer efter SUBMODE */
-		if (qso->mode[0] == '\0' ||
-		    (strcasecmp(val, "MFSK") != 0 && strcasecmp(val, "DATA") != 0)) {
+		/* Bevara mer specifik SUBMODE (t.ex. FT4, LSB, USB) om generell MODE kommer efter SUBMODE */
+		int keep_sub = (strcasecmp(val, "MFSK") == 0 || strcasecmp(val, "DATA") == 0) ||
+			       (strcasecmp(val, "SSB") == 0 &&
+				(strcasecmp(qso->mode, "LSB") == 0 || strcasecmp(qso->mode, "USB") == 0));
+		if (qso->mode[0] == '\0' || !keep_sub) {
 			copy_str(qso->mode, sizeof(qso->mode), val);
 		}
 	} else if (strcasecmp(tag, "SUBMODE") == 0) {
-		if (val[0] != '\0' && (qso->mode[0] == '\0' || strcasecmp(qso->mode, "MFSK") == 0 || strcasecmp(qso->mode, "DATA") == 0)) {
+		if (val[0] != '\0' &&
+		    (qso->mode[0] == '\0' || strcasecmp(qso->mode, "MFSK") == 0 ||
+		     strcasecmp(qso->mode, "DATA") == 0 ||
+		     (strcasecmp(qso->mode, "SSB") == 0 &&
+		      (strcasecmp(val, "LSB") == 0 || strcasecmp(val, "USB") == 0)))) {
 			copy_str(qso->mode, sizeof(qso->mode), val);
 		}
 	} else if (strcasecmp(tag, "RST_SENT") == 0) {

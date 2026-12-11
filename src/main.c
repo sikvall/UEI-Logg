@@ -12,6 +12,7 @@
 #include "qrz.h"
 #include "settings.h"
 #include "space_weather.h"
+#include "stats_view.h"
 #include "dxcluster.h"
 #include "rig_cat.h"
 #include "rig_settings.h"
@@ -65,22 +66,71 @@ static int is_freq_shortcut_string(const char *s)
 }
 
 /**
- * @brief Returnerar nästa/föregående fält i Contest Modes 6-fältsordning.
+ * @brief Returnerar nästa/föregående fält i Contest Modes 7-fältsordning
+ * (alla synliga fält i inmatningsrutan: Signal, Sänt, Mott, Band, Frekv, Mode, Tid).
  */
 static int contest_step_field(int cur_field, int dir)
 {
-	static const int ORDER[6] = {
-		FLD_CALL, FLD_RSTS, FLD_RSTR, FLD_BAND, FLD_FREQ, FLD_MODE
+	static const int ORDER[7] = {
+		FLD_CALL, FLD_RSTS, FLD_RSTR, FLD_BAND, FLD_FREQ, FLD_MODE, FLD_TIME
 	};
 	int idx = 0;
-	for (int i = 0; i < 6; ++i) {
+	for (int i = 0; i < 7; ++i) {
 		if (ORDER[i] == cur_field) {
 			idx = i;
 			break;
 		}
 	}
-	idx = (idx + dir + 6) % 6;
+	idx = (idx + dir + 7) % 7;
 	return ORDER[idx];
+}
+
+static void maybe_qsy_from_form(const QSO *current_qso, const StationSettings *station,
+				int left_field, int editing_index, int field_was_edited,
+				char *status_msg, size_t status_sz);
+
+/**
+ * @brief Normaliserar, sparar och skickar ev. CAT-QSY när användaren lämnar ett fält i Contest Mode.
+ */
+static void contest_commit_field_on_leave(QSO *qso, int leaving_field, int field_was_edited,
+					  int editing_index, ContestState *cs,
+					  StationSettings *st, const QSOList *log_list,
+					  char *contest_sent, size_t sent_sz,
+					  char *contest_rcvd, size_t rcvd_sz,
+					  char *status_msg, size_t status_sz)
+{
+	if (!qso || !cs || !st) return;
+	if (leaving_field == FLD_CALL && qso->call[0] != '\0') {
+		lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
+		if (contest_rcvd && contest_rcvd[0] == '\0') {
+			contest_autofill(&cs->rule, log_list, qso->call,
+					 qso->mode, contest_rcvd, rcvd_sz);
+		}
+	} else if (leaving_field == FLD_FREQ && qso->freq[0] != '\0') {
+		char nf[32];
+		if (parse_and_normalize_freq(qso->freq, nf, sizeof(nf)) > 0.0) {
+			copy_str(qso->freq, sizeof(qso->freq), nf);
+		}
+		char nb[16];
+		resolve_band_from_freq(qso->freq, nb, sizeof(nb));
+		if (nb[0] != '\0') {
+			copy_str(qso->band, sizeof(qso->band), nb);
+		}
+		persist_qso_radio_settings(qso, st);
+		maybe_qsy_from_form(qso, st, FLD_FREQ, editing_index, field_was_edited,
+				    status_msg, status_sz);
+	} else if (leaving_field == FLD_MODE && qso->mode[0] != '\0') {
+		trim_str(qso->mode);
+		to_upper_str(qso->mode);
+		persist_qso_radio_settings(qso, st);
+		if (contest_sent && sent_sz > 0) {
+			contest_update_sent_rst_for_mode(&cs->rule, qso->mode, contest_sent, sent_sz);
+		}
+		maybe_qsy_from_form(qso, st, FLD_MODE, editing_index, field_was_edited,
+				    status_msg, status_sz);
+	} else if (leaving_field == FLD_TIME && qso->time_utc[0] != '\0') {
+		format_time_hh_mm(qso->time_utc, qso->time_utc, sizeof(qso->time_utc));
+	}
 }
 
 /**
@@ -1018,6 +1068,10 @@ int main(int argc, char *argv[])
 			snprintf(status_msg, sizeof(status_msg), "Noteringar i loggen: %s",
 				 station.show_notes ? "PÅ" : "AV");
 			continue;
+		} else if (ch == 1) {
+			/* Ctrl+A (^A): Utökad statistikskärm (globalt) */
+			show_statistics_view(&log_list, &station);
+			continue;
 		} else if (ch == KEY_F(9)) {
 			/* F9: Visa tangentbordshjälp */
 			run_help_modal(&station);
@@ -1111,6 +1165,61 @@ int main(int argc, char *argv[])
 					 current_qso.call, khz, station.cluster_host);
 			} else {
 				snprintf(status_msg, sizeof(status_msg), "Kunde inte spotta (klustret ej anslutet – F11/^D för att ansluta).");
+			}
+			continue;
+		} else if (ch == 23 && focus_mode == FOCUS_INPUT) {
+			/* Ctrl+W i inmatningsrutan: Växla sömlöst mellan DX-mode och Contest-mode */
+			band_selecting = 0;
+			if (contest.enabled) {
+				contest.enabled = 0;
+				contest_state_save_to_db(&contest);
+				snprintf(status_msg, sizeof(status_msg),
+					 "Växlade till DX-läge (Ctrl+W för att återgå till %s).",
+					 contest.rule.id[0] ? contest.rule.id : "Contest");
+			} else {
+				if (contest.rule_file[0] == '\0') {
+					char rnames[16][128];
+					int rcnt = contest_list_rule_files(rnames, 16);
+					if (rcnt > 0) {
+						copy_str(contest.rule_file, sizeof(contest.rule_file), rnames[0]);
+					}
+				}
+				if (contest.rule_file[0] == '\0') {
+					copy_str(status_msg, sizeof(status_msg),
+						 "Ingen tävlingsprofil hittades – välj i F12 -> Tävling.");
+					continue;
+				}
+				if (contest.rule.id[0] == '\0') {
+					char rpath[PATH_MAX], rerr[128] = "";
+					snprintf(rpath, sizeof(rpath), "%s/%s", get_contests_dir_path(), contest.rule_file);
+					if (contest_rule_load_file(rpath, &contest.rule, rerr, sizeof(rerr)) != 0) {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Kunde inte ladda %s: %s", contest.rule_file, rerr);
+						continue;
+					}
+				}
+				contest.enabled = 1;
+				contest_state_save_to_db(&contest);
+				if (editing_index >= 0) {
+					contest_format_qso_sent(&contest.rule, &current_qso, contest_sent, sizeof(contest_sent));
+					contest_format_qso_rcvd(&contest.rule, &current_qso, contest_rcvd, sizeof(contest_rcvd));
+				} else {
+					contest_prepare_new_entry(&contest, &station, &log_list, &current_qso,
+								  contest_sent, sizeof(contest_sent),
+								  contest_rcvd, sizeof(contest_rcvd),
+								  &contest_sent_cursor_after_nr);
+				}
+				if (active_field != FLD_CALL && active_field != FLD_RSTS &&
+				    active_field != FLD_RSTR && active_field != FLD_BAND &&
+				    active_field != FLD_FREQ && active_field != FLD_MODE &&
+				    active_field != FLD_TIME) {
+					active_field = FLD_CALL;
+					field_cursor_pos = 0;
+					field_fresh = 1;
+				}
+				snprintf(status_msg, sizeof(status_msg),
+					 "Växlade till Contest-läge (%s). Ctrl+W för DX-läge.",
+					 contest.rule.id[0] ? contest.rule.id : contest.rule_file);
 			}
 			continue;
 		} else if (ch == 18 && contest.enabled) {
@@ -2058,6 +2167,11 @@ int main(int argc, char *argv[])
 					snprintf(status_msg, sizeof(status_msg), "Snabbredigerar senaste QSO #%d (%s) – Enter sparar.",
 						 last_i + 1, current_qso.call);
 				} else {
+					contest_commit_field_on_leave(&current_qso, active_field, !field_fresh,
+								      editing_index, &contest, &station, &log_list,
+								      contest_sent, sizeof(contest_sent),
+								      contest_rcvd, sizeof(contest_rcvd),
+								      status_msg, sizeof(status_msg));
 					active_field = contest_step_field(active_field, -1);
 					field_cursor_pos = (active_field == FLD_RSTS) ? contest_sent_cursor_after_nr : 0;
 					field_fresh = (active_field == FLD_RSTS || active_field == FLD_RSTR) ? 0 : 1;
@@ -2065,12 +2179,13 @@ int main(int argc, char *argv[])
 				continue;
 			}
 			if (ch == KEY_DOWN) {
-				if (active_field == FLD_BAND || active_field == FLD_FREQ || active_field == FLD_MODE) {
-					if (active_field == FLD_FREQ || active_field == FLD_MODE) {
-						maybe_qsy_from_form(&current_qso, &station, active_field,
-								    editing_index, !field_fresh,
-								    status_msg, sizeof(status_msg));
-					}
+				if (active_field == FLD_BAND || active_field == FLD_FREQ ||
+				    active_field == FLD_MODE || active_field == FLD_TIME) {
+					contest_commit_field_on_leave(&current_qso, active_field, !field_fresh,
+								      editing_index, &contest, &station, &log_list,
+								      contest_sent, sizeof(contest_sent),
+								      contest_rcvd, sizeof(contest_rcvd),
+								      status_msg, sizeof(status_msg));
 					if (enter_log_focus_from_input(&log_list, &station, &current_qso,
 								       search_filter, contest.enabled,
 								       &focus_mode, &selected_log_pos,
@@ -2078,6 +2193,12 @@ int main(int argc, char *argv[])
 								       status_msg, sizeof(status_msg))) {
 						continue;
 					}
+				} else {
+					contest_commit_field_on_leave(&current_qso, active_field, !field_fresh,
+								      editing_index, &contest, &station, &log_list,
+								      contest_sent, sizeof(contest_sent),
+								      contest_rcvd, sizeof(contest_rcvd),
+								      status_msg, sizeof(status_msg));
 				}
 				active_field = contest_step_field(active_field, +1);
 				field_cursor_pos = (active_field == FLD_RSTS) ? contest_sent_cursor_after_nr : 0;
@@ -2086,16 +2207,11 @@ int main(int argc, char *argv[])
 			}
 			if (ch == '\t' || ch == KEY_BTAB) {
 				int dir = (ch == '\t') ? +1 : -1;
-				if (active_field == FLD_CALL && current_qso.call[0] != '\0') {
-					lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
-					if (contest_rcvd[0] == '\0') {
-						contest_autofill(&contest.rule, &log_list, current_qso.call,
-								 current_qso.mode, contest_rcvd, sizeof(contest_rcvd));
-					}
-				} else if (active_field == FLD_FREQ || active_field == FLD_MODE) {
-					maybe_qsy_from_form(&current_qso, &station, active_field,
-							    editing_index, !field_fresh, status_msg, sizeof(status_msg));
-				}
+				contest_commit_field_on_leave(&current_qso, active_field, !field_fresh,
+							      editing_index, &contest, &station, &log_list,
+							      contest_sent, sizeof(contest_sent),
+							      contest_rcvd, sizeof(contest_rcvd),
+							      status_msg, sizeof(status_msg));
 				active_field = contest_step_field(active_field, dir);
 				if (active_field == FLD_RSTS) {
 					field_cursor_pos = contest_sent_cursor_after_nr;
@@ -2189,9 +2305,12 @@ int main(int argc, char *argv[])
 					field_fresh = 1;
 					continue;
 				}
-				if (active_field == FLD_FREQ || active_field == FLD_MODE) {
-					maybe_qsy_from_form(&current_qso, &station, active_field,
-							    editing_index, !field_fresh, status_msg, sizeof(status_msg));
+				if (active_field == FLD_FREQ || active_field == FLD_MODE || active_field == FLD_TIME) {
+					contest_commit_field_on_leave(&current_qso, active_field, !field_fresh,
+								      editing_index, &contest, &station, &log_list,
+								      contest_sent, sizeof(contest_sent),
+								      contest_rcvd, sizeof(contest_rcvd),
+								      status_msg, sizeof(status_msg));
 					if (current_qso.call[0] == '\0') {
 						active_field = FLD_CALL;
 						field_cursor_pos = 0;

@@ -17,7 +17,7 @@ uppdatera den.
 
 ## 1. Buggar som ska åtgärdas
 
-### 1.1 Prio 0 - Otroligt viktia att lösa snabbt
+### 1.1 Prio 0 - Otroligt viktiga att lösa snabbt
 
 ### 1.2 Prio 1 - Viktiga att de löses inom kort
  
@@ -27,43 +27,16 @@ uppdatera den.
 
 ## 2. Planer för nya funktioner
 
-### 2.1 ~~**Automatisk backup av sqlite-databasen**~~ *(Klart)*
-    - [x] Automatisk WAL-säker SQLite-backup vid start (`.1`–`.5`, raderar `.6`) via SQLite Online Backup API
-    - [x] Manuell backup-funktion på inställningssidan (`F12` -> *Backup DB*)
+2.1 Enkla förbättringar
+    - [ ] Sömlöst gå mellan contest- och DX-mode, genom att använda
+          en funktionstangent (Ctrl+M)
 
-### 2.2 ~~Inställningssidan (`F12`)~~ *(Klart)*
-    - [x] Städa upp den så den blir snyggare, mer homogen och enklare
-    - [x] Ta bort alla F-tangenter som hoppar till olika fält, bara onödigt plottrigt
-    - [x] Gå att välja fält med musen
-    - [x] Gör den till två kolumner
-    - [x] Dela upp den i logiska undergrupper
 
-### 2.3 - **Stöd för fler loggtjänster**: Direktuppladdning eller smidig export mot t.ex. Club Log, eQSL och LoTW (via `tqsl`) som komplement till QRZ.COM.
-
-### 2.4 **Utökad statistikvy**: Separat statistikskärm med band-/mode-matris (antal QSO och körda DXCC per band och trafiksätt).
-
-### 2.5 ~~Stationsdata som saknas i stationsinställningarna~~ *(Klart)*
-    - [x] ITU zon (`MY_ITU_ZONE` i ADIF, t.ex. `18`)
-    - [x] CQ zon (`MY_CQ_ZONE` i ADIF, t.ex. `14`)
-    - [x] E-post (`EMAIL` i Cabrillo 3.0)
-    - [x] Klubb (`CLUB` i Cabrillo 3.0)
-    - [x] Län (`MY_STATE` i ADIF, t.ex. `AB`, `E`, `O`, `M`)
-    - [x] Distrikt (SM-distrikt `0`–`7`)
-    - [x] Kommun (`MY_CNTY` i ADIF, t.ex. för svenska diplom och tester)
-
-### 2.6 ~~**Export i Cabrillo 3.0-format (`.cbr` / `.log`)**~~ *(Klart)*
-    - [x] **Cabrillo 3.0** (`START-OF-LOG: 3.0`) med frekvens/band- och mode-mappning (`PH`/`CW`/`FM`/`RY`/`DG`).
-    - [x] Egen 2-kolumns exportdialog (`F12` $\rightarrow$ *Exp. Cabrillo*) förifylld från `station.conf` + `contest_meta`.
-    - [x] Valbara Cabrillo-kategorier (`CATEGORY-OPERATOR`, `BAND`, `POWER`, `MODE`, `ASSISTED`, `STATION`, `TRANSMITTER`) samt `CLUB`, `EMAIL`, `CLAIMED-SCORE`, `SOAPBOX`.
-    - [x] Sparar valda parametrar i databasens `contest_meta`-tabell före fildialog och export.
-
-### 2.7 ~~**Automatisk gissning av CQ-zon och ITU-zon**~~ *(Klart)*
-    - [x] Läs in CQ- och ITU-zoner från `@E:`-raderna i `dxcc.txt` (helt offline) och använd användarens anropssignal som exakt grund för enzonsländer.
-    - [x] Använd Maidenhead-lokatorn (`locator_to_latlon()`) som förfining för flerzonsländer (t.ex. USA, Kanada, Ryssland, Australien), vid portabelkörning utomlands eller om signal saknas.
-    - [x] Fyll endast i `CQ-zon` och `ITU-zon` automatiskt i `F12` när fälten är tomma (skriv aldrig över manuellt inmatade värden) med tydlig statusnotis.
-
-### 2.8 ~~**Kapitalisering av Klubb (klubbsignal)**~~ *(Klart)*
-    - [x] Kapitalisera fältet *Klubb* (`CLUB` i `station.conf`, `F12` och Cabrillo-exportdialogen) automatiskt till versaler på samma sätt som `Signal`, `Lokator` och `Län` (t.ex. `sk5lw` $\rightarrow$ `SK5LW`).
+### 2.x **Stöd för fler loggtjänster**: 
+- [ ] Direktuppladdning eller smidig export mot t.ex. 
+    - [ ] Club Log, 
+    - [ ] eQSL och 
+    - [ ] LoTW (via `tqsl`) 
 
 ## 3. Övriga förbättringar
 
@@ -279,7 +252,7 @@ I inställningsmenyn (`F12`) läggs ett enkelt tävlingsval in:
 - **Tester (`bin/testing`)**: Nytt avsnitt `[22] Contest Mode` som täcker inläsning & validering av `.contest`-filer, SQLite-migrering, `contest_meta`, mallmotor (`SENT`/`RCVD`, mellanslag i sista fält, icke-nyckelord, utelämnad RST), `NR`-uppräkning, DUPE, Auto-fill, Check Partial, QRB från `GRID`/`LOC`, live-poäng samt ADIF-rundtur.
 
 ### 4.9 Framtida utbyggnad (v2 – avvaktar)
-- ~~**Cabrillo 3.0-export (`.cbr`/`.log`)**~~ *(Klart i `2.6` – utökas automatiskt med `stx`/`srx` när Contest Mode införs).*
+- ~~**Cabrillo 3.0-export (`.cbr`/`.log`)**~~ *(Klart, inkl. `stx`/`srx` från Contest Mode).*
 - **EDI (REG1TEST)-export (`.edi`)**: För nordiska och europeiska VHF/UHF-tester (som NAC).
 - **CW-nyckling (`cwdaemon` / Winkeyer)**: Enkla F-knappsmakron (`CQ`, `599 TU` osv.) för CW-operatörer.
 - **Efterinmatningsläge (Post-contest)**: Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.

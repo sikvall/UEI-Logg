@@ -56,13 +56,13 @@ BIN_TARBALL = dist/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH).tar.gz
 RELEASE_DIR = release-$(APP_VERSION)
 RELEASE_TARBALL = release-$(APP_VERSION).tar.gz
 
-SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/contest.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c
+SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/contest.c src/stats_view.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c
 OBJS = $(SRCS:.c=.o)
 HEADERS = $(wildcard src/*.h)
 
 TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
-TEST_DEPS = src/db.o src/tui.o src/logg.o src/settings.o src/contest.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o
+TEST_DEPS = src/db.o src/tui.o src/logg.o src/settings.o src/contest.o src/stats_view.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o
 
 # Standardmål: Bygg huvudprogrammet, hjälpbinären, testbinären (och manualen om aktiverad)
 all: $(TARGET) $(TOOL_TARGET) $(TEST_TARGET) $(ALL_MANUAL)
@@ -152,7 +152,7 @@ dist:
 	rm -rf $(DIST_STAGE)
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION) dist
 	cp -a configure Makefile install_dependencies.sh dxcc.txt README.md CHANGELOG.md LICENSE $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
-	cp -a src tests packaging man $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
+	cp -a src tests packaging man contests $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
 	rm -f $(DIST_STAGE)/ueilogg-$(APP_VERSION)/src/*.o $(DIST_STAGE)/ueilogg-$(APP_VERSION)/tests/*.o
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual
 	cp -a manual/manual.tex $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual/
@@ -243,6 +243,10 @@ release: all check
 	fi
 	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
 	install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"
+	@if [ -d contests ]; then \
+		install -d "$(RELEASE_DIR)/share/contests" && \
+		install -m 644 contests/*.contest "$(RELEASE_DIR)/share/contests/"; \
+	fi
 	@if [ -f packaging/ueilogg.desktop ]; then \
 		install -m 644 packaging/ueilogg.desktop "$(RELEASE_DIR)/share/ueilogg.desktop"; \
 	fi

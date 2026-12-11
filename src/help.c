@@ -2,15 +2,16 @@
  * @file help.c
  * @brief Implementering av den interaktiva hjälpdialogen (F9) i UEI-Logg.
  *
- * Visar omfattande hjälp indelad i åtta informativa flikar:
+ * Visar omfattande hjälp indelad i nio informativa flikar:
  * 1. Globala snabbkommandon
- * 2. QSO-inmatning & fältrensning/redigeringsregler
+ * 2. QSO-inmatning, fältrensning/redigeringsregler & statistik (Ctrl+A)
  * 3. Uppslagsfunktioner (Logg -> QRZ.COM -> DXCC)
  * 4. Loggrader, redigering och statusmarkering
  * 5. DX-Kluster (DXSpider / W3LPL)
  * 6. Inställningar, fildialog och ADIF import/export
  * 7. Rymdväder, K-index och HF-konditioner
  * 8. Radiostyrning (CAT / Hamlib)
+ * 9. Contest Mode (Tävlingsläge) & regelfiler
  */
 
 #define _XOPEN_SOURCE 700
@@ -48,6 +49,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"F6           - Växla visning av noteringar i loggraderna (på/av)",
 			"F7           - Beräkna QRB på nytt i formuläret (lokator föredras, annars QTH)",
 			"F8           - Radera vald/markerade rader i loggen (med bekräftelse, även på QRZ)",
+			"Ctrl+A (^A)  - Utökad statistikskärm (5 flikar, filter y/b/r, e=Exportera)",
+			"Ctrl+W (^W)  - Växla mellan DX-läge och Contest-läge (i inmatningsrutan)",
 			"F9           - Denna hjälpdialog (i huvudfönstret, Inställningar F12 & Radio/CAT)",
 			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
@@ -68,7 +71,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		27
+		30
 	},
 	{
 		"[2] Inmatning",
@@ -82,6 +85,18 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Bandland: Antal unika kombinationer av DXCC och amatörband.",
 			"  * Rate: Antal loggade QSO de senaste 60 minuterna (uppdateras varje minut).",
 			"  * Vid skärmhöjd < 30 rader döljs statistikrutan för mer plats.",
+			"",
+			"Utökad statistikskärm (Ctrl+A eller klick på ^A Stat i bottenraden):",
+			"  * [1] Band: Band-/mode-matris med QSO, DXCC och trafiksätt per band.",
+			"  * [2] Dagar: Aktivitet per veckodag och UTC-timme med stapeldiagram.",
+			"  * [3] Vecka/Mån: Statistik per månad (YYYY-MM) och ISO-vecka (YYYY-Www).",
+			"  * [4] År/Rekord: Per år, aktivitetsrekord, streaks, QRB-rekord, Topp 10 DXCC.",
+			"  * [5] Diplom: DXCC, WAZ (40 CQ-zoner, zonkarta), WAC (6 kont.), SM0-SM7,",
+			"    samt logg-/QRZ-status (hanterade, nya, uppladdade).",
+			"  * 1-5 / Tab / Pil V-H: Byt flik. Pil U-N, PgUp/PgDn, Home/End: Rulla.",
+			"  * y: Stega årsfilter, b: Stega bandfilter, r (el. 0): Återställ filter.",
+			"  * e: Exportera rapport (Markdown/.txt), förslag ueilogg_statistik_<år>.md.",
+			"  * Esc, q eller Ctrl+A: Stäng och återgå till huvudskärmen.",
 			"",
 			"Markör och fältrensning:",
 			"  * När ett fält väljs ställs markören på det första tecknet (pos 0).",
@@ -101,9 +116,11 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * I Band-fältet: tryck Enter för interaktiv drop-down, eller 0-9 för snabbval.",
 			"  * QRB (avstånd) och QUJ (bäring) beräknas kontinuerligt mot egen lokator.",
 			"  * Auto-RST: sätter automatiskt 59 (telefoni/digi) eller 599 (CW) om aktiverat.",
+			"  * Mode: SSB, LSB, USB och R-SSB kan anges; LSB/USB/R-SSB bevaras i loggen och",
+			"    exporteras i ADIF som MODE=SSB + SUBMODE=LSB/USB.",
 			NULL
 		},
-		27
+		41
 	},
 	{
 		"[3] Uppslag",
@@ -132,7 +149,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * För QRZ.COM krävs giltigt användarnamn och lösenord.",
 			NULL
 		},
-		19
+		21
 	},
 	{
 		"[4] Logghantering",
@@ -165,7 +182,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
 			NULL
 		},
-		26
+		25
 	},
 	{
 		"[5] DX-Kluster",
@@ -199,7 +216,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
 			NULL
 		},
-		27
+		26
 	},
 	{
 		"[6] Inställningar",
@@ -281,7 +298,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Statistikrutan kan även stängas av helt via inställningsmenyn (F12).",
 			NULL
 		},
-		23
+		26
 	},
 	{
 		"[8] Radio",
@@ -312,8 +329,9 @@ static const HelpTopic HELP_TOPICS[] = {
 			" 10. Poll / Timeout   - Hur ofta radion läses av: 20 ms (Realtid), 50 ms",
 			"                        (Jättesnabb), 100 ms, 250 ms (Standard), 500/1000 ms.",
 			" 11. Extra conf       - Avancerade Hamlib nyckel=värde-par (som rigctl -C).",
-			" 12. Synka Mode       - Av (endast frekv/band), Smart (bevarar FT8/FT4 i loggen)",
-			"                        eller Direkt (skriver alltid över Mode från radion).",
+			" 12. Synka Mode       - Av (endast frekv/band), Smart (bevarar FT8/FT4 samt",
+			"                        manuellt angivna LSB/USB/R-SSB i loggen, även vid",
+			"                        bandbyte) eller Direkt (skriver alltid över Mode).",
 			" 13. QSY vid DX-spot  - På (Endast frekvens) eller Av. Klick/Enter i DX-klustret",
 			"                        skickar exakt frekvens till radion utan att ändra Mode.",
 			" 14. QSY från form.   - Manuell ändring av frekvens/band/mode i formuläret styr",
@@ -328,6 +346,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Ctrl+Pilar i inmatningsrutan: Stega ±1 kHz (vänster/höger) eller ±5 kHz (upp/ned).",
 			"  * Trafiksätt: LSB/USB/CW/AM/FM/RTTY styrs exakt; SSB väljer LSB <9 MHz",
 			"    (utom 60 m som alltid har USB som standard) och USB >=9 MHz. R-SSB vänder.",
+			"    I Smart-läge rapporterar radions USB/LSB som SSB, men står LSB, USB eller",
+			"    R-SSB redan i Mode-fältet behålls det valet.",
 			"  * Robust USB-hotplug: Upptäcker urdragen kabel direkt (● CAT blir grå) och",
 			"    återansluter varje sekund med /dev/serial/by-id/-fallback (ttyUSB0->ttyUSB1).",
 			"",
@@ -339,7 +359,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"      newgrp dialout",
 			NULL
 		},
-		50
+		53
 	},
 	{
 		"[9] Contest",
@@ -349,18 +369,32 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Välj regelfil (.contest), föreslagen databas och ev. portabel override.",
 			"  * Tryck E på profilen för att redigera filen i $EDITOR, eller N för ny mall.",
 			"  * Växla tillbaka till DX-mode när som helst — all loggdata visas som vanligt.",
+			"  * Ctrl+W i inmatningsrutan: Snabbväxla DX-läge <-> Contest-läge direkt (valet",
+			"    sparas per databas). Saknas vald profil tas första tillgängliga .contest.",
 			"",
 			"Färdiga regelfiler (~/.ueilogg/contests/*.contest):",
 			"  * am-testen, cq-ww-ssb, cq-ww-cw, nac, sac-ssb, sac-cw, ssa-portabel",
 			"  * TEMPLATE.contest fungerar som mall och fusklapp för egna tävlingar.",
+			"  * Filerna installeras även systemvitt i <prefix>/share/ueilogg/contests/.",
+			"",
+			"Live-poäng (urval):",
+			"  * CQWW: 0 p eget land, 1 p egen kontinent (2 p inom Nordamerika), 3 p DX.",
+			"    Eget land/kontinent slås upp från din signal, CQ-zon och lokator.",
+			"  * SAC_SCAND: 0 p Norden, 2 p övriga EU, 3 p DX x DXCC/band. Saknad CQ-zon",
+			"    härleds automatiskt via dxcc.txt (och lokator).",
 			"",
 			"Nyckelord i SENT / RCVD:",
 			"  * RST (59/599, valfritt i Mott), NR (automatiskt löpnummer), GRID/LOC (QRB),",
 			"    QTH, NAME, CQZ, ITUZ, EXCH (MY_EXCH), LAN, KOMMUN, NOTE.",
 			"",
-			"Snabbt tävlingsflöde (3 visuella fack: Signal, Sänt, Mott):",
+			"Snabbt tävlingsflöde (fack Signal, Sänt, Mott + rad Band/Frekv/Mode/Tid):",
 			"  * Space i Signal: Hoppar direkt till Mott (med Auto-fill från tidigare band).",
-			"  * Tab / Shift+Tab: Stegar fält; i Sänt placeras markören efter löpnumret (NR).",
+			"  * Tab / Shift+Tab: Signal -> Sänt -> Mott -> Band -> Frekv -> Mode -> Tid;",
+			"    i Sänt placeras markören efter löpnumret (NR).",
+			"  * Tid (UTC) kan rättas direkt (HH:MM eller HHMM) för efterhandsloggning.",
+			"  * När ett fält lämnas normaliseras det: Frekv formateras och sätter Band,",
+			"    Mode görs till versaler och uppdaterar RST i Sänt, Tid blir HH:MM, och",
+			"    ändrad Frekv/Mode skickas till radion via CAT (QSY från formulär).",
 			"  * Backspace i tomt Mott: Hoppar direkt tillbaka till slutet av Signal.",
 			"  * Pil V/H: Redigerar inne i fältet. Överskrivning (OVR) är default (INS växlar).",
 			"  * Upp-pil (tom Signal): Öppnar senast loggade QSO för snabbkorrigering.",
@@ -368,9 +402,11 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Ctrl+R: Växla RUN <-> S&P (S&P rensar Signal vid VFO-flytt >500 Hz).",
 			"  * Ogiltigt band/mode varnar med pling och blinkande röd varning.",
 			"  * DX-kluster i Contest Mode: DUPE tonas ned, nya multiplikatorer lyser grönt.",
+			"  * Loggtabellen anpassar bredden på Sänt/Mottaget efter innehållet; ledigt",
+			"    utrymme samlas till höger (QRB-kolumn visas vid GRID i mallen).",
 			NULL
 		},
-		25
+		39
 	}
 };
 

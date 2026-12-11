@@ -590,6 +590,19 @@ void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_lo
 	}
 
 	if (strcasecmp(raw_mode, "USB") == 0 || strcasecmp(raw_mode, "LSB") == 0) {
+		if (sync_mode_policy == RIG_SYNC_MODE_SMART &&
+		    current_log_mode != NULL && current_log_mode[0] != '\0') {
+			if (strcasecmp(current_log_mode, "R-SSB") == 0 ||
+			    strcasecmp(current_log_mode, "RSSB") == 0) {
+				copy_str(out_mode, out_sz, "R-SSB");
+				return;
+			}
+			if (strcasecmp(current_log_mode, raw_mode) == 0) {
+				copy_str(out_mode, out_sz,
+					 strcasecmp(raw_mode, "USB") == 0 ? "USB" : "LSB");
+				return;
+			}
+		}
 		copy_str(out_mode, out_sz, "SSB");
 	} else if (strcasecmp(raw_mode, "CW") == 0 || strcasecmp(raw_mode, "CWR") == 0) {
 		copy_str(out_mode, out_sz, "CW");

@@ -1,6 +1,6 @@
 # UEI-Logg
 
-**UEI-Logg** (`v1.3.1`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.3.2`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
@@ -10,7 +10,7 @@
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT)**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid och QSY:ar direkt från formulär och DX-kluster.
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
-- **Live-statistik & rymdväder**: Löpande loggstatistik överst och aktuella HF-konditioner längst ned.
+- **Live-statistik, utökad statistikvy (`Ctrl+A`) & rymdväder**: Löpande loggstatistik överst, separat 5-fliks statistikskärm med band-/mode-matris, veckodagar, vecka/månad/år, streaks, diplom (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filter (`y`/`b`) och Markdown-export (`e`), samt aktuella HF-konditioner längst ned.
 - **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/` (med automatisk backup), fullt stöd för ADIF 3.1.8, CSV (Excel/LibreOffice) och **Cabrillo 3.0** samt 16 färgteman och egen färgprofilseditor.
 - **Mus & tangentbord**: Klicka på fält, spots och loggrader eller styr allt snabbt från tangentbordet. Inbyggd hjälp finns alltid på **`F9`**.
 
@@ -125,6 +125,8 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F9** | Öppna inbyggd hjälp |
 | **F10** / **Ctrl+Q** | Avsluta programmet |
 | **F12** | Inställningar (2 kolumner: station, databas/backup, QRZ, radio/CAT, teman, ADIF/CSV/Cabrillo) |
+| **Ctrl+A** | Öppna separat utökad statistikskärm (5 flikar, `y`=År, `b`=Band, `e`=Exportera rapport) |
+| **Ctrl+W** | Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |
 | **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till DX-kluster / Bandfilter / Spotta aktiv station |
 | **Ctrl+Pilar** / **Ctrl+T** | Stega frekvens (`±1` / `±5 kHz`) / Starta ATU Tune |

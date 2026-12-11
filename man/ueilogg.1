@@ -1,5 +1,5 @@
 .\" Manpage för ueilogg(1)
-.TH UEILOGG 1 "2026-12-10" "UEI-Logg 1.3.1" "Användarmanual"
+.TH UEILOGG 1 "2026-12-11" "UEI-Logg 1.3.2" "Användarmanual"
 .SH NAME
 ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .SH SYNOPSIS
@@ -18,8 +18,10 @@ för radioamatörer.
 Programmet hanterar QSO-loggning i realtid med lokal SQLite3-databas (WAL-läge)
 och automatisk backup-rotation, automatisk avstånds- och bäringsberäkning (QRB/QUJ)
 via Maidenhead-lokator, DXCC-uppslag mot lokal prefixdatabas, hämtning av
-rymdväder (SFI, A-index, K-index och bandkonditioner), radiostyrning (CAT) via
-Hamlib, anpassningsbara färgteman samt import/export i ADIF 3.1.8, CSV och
+rymdväder (SFI, A-index, K-index och bandkonditioner), separat utökad
+statistikskärm (\fBCtrl+A\fR), radiostyrning (CAT) via
+Hamlib, anpassningsbara färgteman, datadrivet tävlingsläge (Contest Mode) med
+egna regelfiler samt import/export i ADIF 3.1.8, CSV och
 Cabrillo 3.0.
 .PP
 Valfri integration mot QRZ.COM (XML-uppslag och Logbook API) finns tillgänglig
@@ -85,6 +87,20 @@ I loggläge: markera samtliga loggrader som Hanterade.
 I loggläge: radera vald eller markerade rader efter bekräftelse. När automatisk
 direktloggning mot QRZ.COM är aktiv erbjuds även motsvarande radering online.
 .TP
+.B Ctrl+A
+Öppna den separata, flikbaserade statistikskärmen (5 flikar: Band/Mode-matris,
+Veckodagar & UTC-timmar, Vecka/Månad, År/Aktivitetsrekord/Streaks samt Diplom
+DXCC/WAZ/WAC/SM0\-SM7 & Logg-/QRZ-status). Se avsnittet
+.BR STATISTICS .
+.TP
+.B Ctrl+W
+I inmatningsrutan: växla sömlöst mellan DX-läge och Contest-läge för aktiv
+databas (sparas i databasens \fBcontest_meta\fR). Se avsnittet
+.BR "CONTEST MODE" .
+.TP
+.B Ctrl+R
+I Contest Mode: växla mellan \fBRUN\fR och \fBS&P\fR (Search & Pounce).
+.TP
 .B F9
 Öppna den inbyggda hjälpdialogen. Tillgänglig överallt: i huvudfönstret, i
 Inställningar (\fBF12\fR, öppnar fliken \fI[6] Inställningar\fR) samt i
@@ -119,7 +135,8 @@ och Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan.
 Avsluta programmet.
 .TP
 .BR Tab " / " Skift+Tab
-Stega framåt eller bakåt mellan inmatningsfälten.
+Stega framåt eller bakåt mellan inmatningsfälten. I Contest Mode stegas
+Signal, Sänt, Mott, Band, Frekv, Mode och Tid.
 .TP
 .BR Insert " (" INS )
 Markera eller avmarkera enskild rad i loggen för gruppåtgärder.
@@ -166,6 +183,67 @@ ADIF-fil för automatisk engångsmigrering om standarddatabasen saknas.
 .I ~/.ueilogg/dxcc.txt
 Lokal DXCC-databas (kopieras vid första start från systemets installerade
 \fIdxcc.txt\fR och uppdateras med \fBdxcc\fR(1)).
+.TP
+.I ~/.ueilogg/contests/*.contest
+Tävlingsregelfiler för Contest Mode (\fBNYCKEL=VÄRDE\fR-format). Vid första
+start kopieras de medföljande filerna dit; befintliga filer skrivs aldrig över.
+.TP
+.I <prefix>/share/ueilogg/contests/
+Systemvitt installerade standardregelfiler (am-testen, cq-ww-ssb, cq-ww-cw, nac,
+sac-ssb, sac-cw, ssa-portabel samt mallen \fITEMPLATE.contest\fR).
+.SH STATISTICS
+\fBCtrl+A\fR öppnar en separat statistikskärm som beräknas ur aktiv databas:
+.TP
+.B [1] Band
+Band-/mode-matris med QSO, unika DXCC och trafiksätt per band.
+.TP
+.B [2] Dagar
+Aktivitet per veckodag och per UTC-timme med stapeldiagram.
+.TP
+.B [3] Vecka/Mån
+Statistik per månad (YYYY-MM) och ISO-vecka (YYYY-Www).
+.TP
+.B [4] År/Rekord
+Statistik per år, aktivitetsrekord, streaks, QRB-rekord och Topp 10 DXCC.
+.TP
+.B [5] Diplom
+DXCC, WAZ (40 CQ-zoner med zonkarta), WAC (6 kontinenter), SM0\-SM7 samt
+logg-/QRZ-status.
+.PP
+I vyn byter \fB1\fR\-\fB5\fR, \fBTab\fR och vänster/höger pil flik; upp/ned pil,
+\fBPage Up\fR/\fBPage Down\fR och \fBHome\fR/\fBEnd\fR rullar. \fBy\fR stegar
+årsfilter, \fBb\fR stegar bandfilter, \fBr\fR (eller \fB0\fR) återställer filtren
+och \fBe\fR exporterar en rapport i Markdown/text (förslag
+\fIueilogg_statistik_<år>.md\fR). \fBEsc\fR, \fBq\fR eller \fBCtrl+A\fR stänger.
+.SH CONTEST MODE
+Tävlingsläget är knutet per databas och startas via \fBF12\fR \-> \fBTävling/Contest\fR
+(välj regelfil, föreslagen databas och ev. portabel signal/lokator/QTH) eller
+med \fBCtrl+W\fR i inmatningsrutan. Saknar databasen profil väljs den första
+tillgängliga regelfilen.
+.PP
+Inmatningen består av facken \fBSignal\fR, \fBSänt\fR och \fBMott\fR samt en rad
+med \fBBand\fR, \fBFrekv\fR, \fBMode\fR och \fBTid\fR (UTC, kan rättas som HH:MM
+eller HHMM). När ett fält lämnas normaliseras det: frekvensen formateras och
+sätter band, mode skrivs med versaler och justerar RST i Sänt, tiden blir HH:MM
+och ändrad frekvens/mode skickas till radion via CAT.
+\fBSpace\fR i Signal hoppar till Mott (med Auto-fill), \fBUpp\fR-pil i tom Signal
+öppnar senaste QSO och en frekvens i Signal följd av \fBEnter\fR gör QSY.
+Löpnummer (\fBNR\fR) räknas upp automatiskt och nollutfylls till tre siffror.
+Kolumnerna Sänt och Mottaget i loggtabellen anpassar bredden efter innehållet.
+.PP
+Live-poäng beräknas enligt regelfilens \fBSCORE\fR, t.ex. \fBCQWW\fR (0 p eget
+land, 1 p egen kontinent, 2 p inom Nordamerika, 3 p DX; eget land och kontinent
+slås upp från egen signal, CQ-zon och lokator) och \fBSAC_SCAND\fR (0 p Norden,
+2 p övriga Europa, 3 p DX). Saknad CQ-zon härleds automatiskt via
+\fIdxcc.txt\fR och lokator.
+.SH MODES
+Mode-fältet accepterar bl.a. \fBSSB\fR, \fBLSB\fR, \fBUSB\fR, \fBR-SSB\fR,
+\fBCW\fR, \fBAM\fR, \fBFM\fR, \fBRTTY\fR, \fBFT8\fR och \fBFT4\fR.
+Vid ADIF 3.1.8-export skrivs \fBLSB\fR/\fBUSB\fR som \fBMODE=SSB\fR +
+\fBSUBMODE=LSB\fR/\fBUSB\fR och \fBR-SSB\fR som SSB med det faktiskt använda
+sidbandet; vid import läses de tillbaka som \fBLSB\fR/\fBUSB\fR.
+I CAT-läget \fBSmart\fR bevaras manuellt angivna \fBLSB\fR, \fBUSB\fR och
+\fBR-SSB\fR (liksom FT8/FT4) även när radion byter band.
 .SH RADIO CONTROL (CAT)
 Radiostyrning konfigureras under \fBF12\fR -> \fBRadiostyrning\fR (eller genom
 att klicka på \fB● CAT\fR i översta statusraden, där grön plupp visar ansluten

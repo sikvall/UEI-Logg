@@ -8,6 +8,7 @@
 
 #include "contest.h"
 #include "db.h"
+#include "dxcc.h"
 #include "qrb.h"
 #include "util.h"
 
@@ -1236,6 +1237,69 @@ static int add_unique_key(char keys[][96], int *count, int max_keys, const char 
 	return 1;
 }
 
+typedef enum {
+	CONT_UNKNOWN = 0,
+	CONT_EU,
+	CONT_NA,
+	CONT_SA,
+	CONT_AF,
+	CONT_AS,
+	CONT_OC
+} ContestContinent;
+
+static ContestContinent cqz_to_continent(int cqz)
+{
+	if (cqz >= 14 && cqz <= 16) return CONT_EU;
+	if (cqz >= 1 && cqz <= 8) return CONT_NA;
+	if (cqz >= 9 && cqz <= 13) return CONT_SA;
+	if (cqz >= 33 && cqz <= 39) return CONT_AF;
+	if (cqz >= 17 && cqz <= 26) return CONT_AS;
+	if ((cqz >= 27 && cqz <= 32) || cqz == 40) return CONT_OC;
+	return CONT_UNKNOWN;
+}
+
+static int is_same_country_name(const char *a, const char *b)
+{
+	if (!a || !b || a[0] == '\0' || b[0] == '\0') return 0;
+	if (strcasecmp(a, b) == 0) return 1;
+	if ((strcasecmp(a, "Sweden") == 0 && strcasecmp(b, "Sverige") == 0) ||
+	    (strcasecmp(a, "Sverige") == 0 && strcasecmp(b, "Sweden") == 0)) {
+		return 1;
+	}
+	return 0;
+}
+
+static int is_scandinavian_dxcc(const char *dxcc)
+{
+	if (!dxcc || dxcc[0] == '\0') return 0;
+	return (strcasecmp(dxcc, "Sweden") == 0 ||
+		strcasecmp(dxcc, "Sverige") == 0 ||
+		strcasecmp(dxcc, "Norway") == 0 ||
+		strcasecmp(dxcc, "Denmark") == 0 ||
+		strcasecmp(dxcc, "Finland") == 0 ||
+		strcasecmp(dxcc, "Aland Islands") == 0 ||
+		strcasecmp(dxcc, "Market Reef") == 0 ||
+		strcasecmp(dxcc, "Svalbard") == 0 ||
+		strcasecmp(dxcc, "Jan Mayen") == 0 ||
+		strcasecmp(dxcc, "Iceland") == 0 ||
+		strcasecmp(dxcc, "Faroe Islands") == 0 ||
+		strcasecmp(dxcc, "Greenland") == 0);
+}
+
+static int resolve_qso_cqz(const QSO *q)
+{
+	if (!q) return 0;
+	if (q->cqz[0] != '\0') {
+		int z = atoi(q->cqz);
+		if (z >= 1 && z <= 40) return z;
+	}
+	ZoneGuessResult zr;
+	if (guess_cq_itu_zones(q->call, q->gridsquare, &zr) && zr.cq_zone >= 1 && zr.cq_zone <= 40) {
+		return zr.cq_zone;
+	}
+	return 0;
+}
+
 /**
  * @brief Beräknar komplett realtidsstatistik (QSO, Mults, Poäng, Rate 10m/60m, bandfördelning).
  */
@@ -1259,10 +1323,24 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 
 	long long qso_pts = 0;
 	const char *my_call = contest_effective_call(cs, st);
+	const char *my_grid = contest_effective_grid(cs, st);
 	int own_portable = is_portable_call(my_call);
 	const char *my_exch = contest_effective_exch(cs);
 	int pwr_class = atoi(my_exch);
 	if (pwr_class < 1 || pwr_class > 4) pwr_class = 1;
+
+	char my_dxcc[64] = "";
+	int my_cqz = (st && st->cq_zone[0] != '\0') ? atoi(st->cq_zone) : 0;
+	if (my_call && my_call[0] != '\0') {
+		lookup_dxcc(my_call, my_dxcc, sizeof(my_dxcc));
+	}
+	if (my_cqz < 1 || my_cqz > 40) {
+		ZoneGuessResult my_zr;
+		if (guess_cq_itu_zones(my_call, my_grid, &my_zr)) {
+			my_cqz = my_zr.cq_zone;
+		}
+	}
+	ContestContinent my_cont = (my_cqz >= 1 && my_cqz <= 40) ? cqz_to_continent(my_cqz) : CONT_EU;
 
 	for (size_t i = 0; i < list->count; ++i) {
 		const QSO *q = &list->items[i];
@@ -1319,11 +1397,18 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 			break;
 		}
 		case CONTEST_SCORE_CQWW: {
-			/* Förenklad CQ WW-poäng: 0 eget land, 1 samma kontinent (EU/SM), 3 DX */
-			if (q->dxcc[0] && strcasecmp(q->dxcc, "Sverige") == 0) {
+			char q_dxcc[64] = "";
+			if (q->dxcc[0] != '\0') {
+				copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
+			} else if (q->call[0] != '\0') {
+				lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
+			}
+			int q_cqz = resolve_qso_cqz(q);
+			ContestContinent q_cont = cqz_to_continent(q_cqz);
+			if (my_dxcc[0] != '\0' && is_same_country_name(q_dxcc, my_dxcc)) {
 				qso_pts += 0;
-			} else if (q->cqz[0] && atoi(q->cqz) >= 14 && atoi(q->cqz) <= 16) {
-				qso_pts += 1;
+			} else if (q_cont != CONT_UNKNOWN && q_cont == my_cont) {
+				qso_pts += (my_cont == CONT_NA) ? 2 : 1;
 			} else {
 				qso_pts += 3;
 			}
@@ -1335,9 +1420,20 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 			break;
 		}
 		case CONTEST_SCORE_SAC_SCAND: {
-			/* 2 p EU, 3 p DX */
-			int pts = (q->cqz[0] && atoi(q->cqz) >= 14 && atoi(q->cqz) <= 16) ? 2 : 3;
-			qso_pts += pts;
+			/* 0 p Norden, 2 p EU ej Norden, 3 p DX */
+			char q_dxcc[64] = "";
+			if (q->dxcc[0] != '\0') {
+				copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
+			} else if (q->call[0] != '\0') {
+				lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
+			}
+			if (is_scandinavian_dxcc(q_dxcc)) {
+				qso_pts += 0;
+			} else {
+				int q_cqz = resolve_qso_cqz(q);
+				int pts = (cqz_to_continent(q_cqz) == CONT_EU) ? 2 : 3;
+				qso_pts += pts;
+			}
 			break;
 		}
 		case CONTEST_SCORE_SMP_10KM_PWR: {
