@@ -6,7 +6,7 @@
 
 ## Vad du får
 
-- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ — samt komplett **Contest Mode** (`F12` -> *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
+- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ — samt komplett **Contest Mode** (`F12` → *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT)**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid och QSY:ar direkt från formulär och DX-kluster.
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
@@ -20,44 +20,46 @@
 
 ### 1. Installera byggpaket
 
-Enklast är att köra det medföljande skriptet som känner av din Linux-distribution:
+Enklast är att köra det medföljande skriptet som känner av din Linux-distribution och verifierar alla versioner och headers:
 
 ```bash
 ./install_dependencies.sh
 ```
 
-*(Lägg till `--latex -y` om du även vill kunna bygga PDF-manualen.)*
+*(Flaggor: `--latex -y` installerar även LaTeX inkl. `newpx` för PDF-manualen, `--static` lägger till paket för delvis statiska byggen, `--all` installerar allt och `--check` kontrollerar befintlig byggmiljö utan root.)*
 
 Eller installera manuellt:
 
 - **Ubuntu / Debian / Mint / Raspberry Pi OS**:
   ```bash
   sudo apt update
-  sudo apt install -y build-essential libncursesw5-dev libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
+  sudo apt install -y build-essential pkg-config ca-certificates libncurses-dev libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
   ```
 - **Fedora / RHEL / Rocky / AlmaLinux**:
   ```bash
-  sudo dnf install -y gcc make ncurses-devel libcurl-devel sqlite-devel hamlib-devel
+  sudo dnf install -y gcc make pkgconf-pkg-config ca-certificates ncurses-devel libcurl-devel sqlite-devel hamlib-devel
   ```
 - **Arch Linux / Manjaro**:
   ```bash
-  sudo pacman -Syu --needed base-devel ncurses curl sqlite hamlib
+  sudo pacman -Syu --needed base-devel pkgconf ca-certificates ncurses curl sqlite hamlib
   ```
 - **openSUSE**:
   ```bash
-  sudo zypper install -y gcc make ncurses-devel libcurl-devel sqlite3-devel hamlib-devel
+  sudo zypper install -y gcc make pkg-config ca-certificates ncurses-devel libcurl-devel sqlite3-devel hamlib-devel
   ```
 
-> **Obs**: Hamlib är valfritt – programmet bygger och fungerar utmärkt även utan radiostyrning.
+> **Versionskrav & Hamlib**: GCC ≥ 4.9 / Clang ≥ 3.6 (C11 + `<stdatomic.h>`), GNU Make ≥ 3.81, `ncursesw` ≥ 5.9 (rekommenderat ≥ 6.0), `libcurl` ≥ 7.32.0 med SSL/HTTPS samt `sqlite3` ≥ 3.7.0. Hamlib (`4.x`, `libhamlib.so.4`) är valfritt – programmet bygger och fungerar utmärkt även utan radiostyrning.
 
 ### 2. Kompilera
+
+`./configure` kontrollerar automatiskt kompilator, verktyg, biblioteksversioner, SSL/HTTPS-stöd, Hamlib 4.x ABI (`dlopen`) och eventuella LaTeX-paket:
 
 ```bash
 ./configure
 make
 ```
 
-*(Vill du bygga en mer portabel binär med statiskt länkad ncurses/curl/sqlite3 men fortsatt Hamlib-stöd, kör `./configure --enable-partial-static` innan `make`.)*
+*( Användbara flaggor till `./configure`: `--enable-partial-static` för statiskt länkad ncurses/curl/sqlite3 med bibehållet Hamlib-stöd, `--enable-hardening --enable-lto` för härdat och optimerat bygge, `--enable-debug --enable-sanitize --enable-werror` vid utveckling eller `--with-hamlib=DIR` för egen Hamlib-sökväg. Se `./configure --help` för alla alternativ. )*
 
 Detta skapar:
 - `bin/ueilogg` – själva loggboksprogrammet
@@ -100,7 +102,7 @@ Du kan också starta med en egen databasfil direkt från terminalen:
    sudo usermod -aG dialout $USER
    newgrp dialout
    ```
-2. Öppna **`F12`** -> **Radiostyrning (CAT)** (eller klicka på **`● CAT`** uppe i hörnet).
+2. Öppna **`F12`** → **Radiostyrning (CAT)** (eller klicka på **`● CAT`** uppe i hörnet).
 3. Välj radiomodell med **`F3`** (t.ex. `Icom IC-7300`) och välj USB-port med **`F3`** på *Enhet/Adress*.
 4. Aktivera CAT – frekvens och band börjar uppdateras direkt och trafiken syns live i debugrutan.
 

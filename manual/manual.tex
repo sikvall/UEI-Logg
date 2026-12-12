@@ -77,26 +77,33 @@ Programmets styrkor:
 UEI-Logg är skrivet i standard C (C11) och kompileras med GCC eller Clang på Linux.
 
 \subsection{Systemkrav och Nödvändiga Paket}
-För att kompilera och köra programmet krävs följande verktyg och utvecklingsbibliotek:
+För att kompilera och köra programmet krävs följande verktyg och utvecklingsbibliotek (samtliga versioner kontrolleras automatiskt av \texttt{./configure}):
 \begin{itemize}
-    \item \textbf{Kompilator och Make:} GCC (eller Clang) med C11-stöd samt GNU Make.
-    \item \textbf{ncursesw:} Terminalgränssnitt med bredtecken-/UTF-8-stöd (\texttt{libncursesw5-dev} eller \texttt{libncurses-dev}).
-    \item \textbf{libcurl:} cURL-klientbibliotek för HTTPS-anrop (\texttt{libcurl4-openssl-dev}).
-    \item \textbf{sqlite3:} Databasmotorn för lokal logglagring (\texttt{libsqlite3-dev}).
-    \item \textbf{Hamlib (valfritt, rekommenderas):} Radiostyrning (CAT) via \texttt{libhamlib-dev} / \texttt{libhamlib4}.
-    \item \textbf{pthread och libm:} Standard POSIX-trådar och matematikbibliotek (ingår i systemets C-standardbibliotek).
-    \item \textbf{pdfLaTeX (valfritt):} TeX Live för att bygga denna manual till PDF.
+    \item \textbf{Kompilator och Make:} GCC ($\ge 4.9$) eller Clang ($\ge 3.6$) med C11-stöd och \texttt{<stdatomic.h>} samt GNU Make ($\ge 3.81$).
+    \item \textbf{ncursesw ($\ge 5.9$, rekommenderat $\ge 6.0$):} Terminalgränssnitt med bredtecken-/UTF-8-stöd och ABI 6-musstöd (\texttt{libncurses-dev}).
+    \item \textbf{libcurl ($\ge 7.32.0$ med SSL/HTTPS):} cURL-klientbibliotek för HTTPS-anrop samt \texttt{ca-certificates} (\texttt{libcurl4-openssl-dev}).
+    \item \textbf{sqlite3 ($\ge 3.7.0$):} Databasmotorn för lokal logglagring i WAL-läge och Online Backup API (\texttt{libsqlite3-dev}).
+    \item \textbf{Hamlib $4.x$ ($\ge 4.0$, $< 5.0$; valfritt, rekommenderas):} Radiostyrning (CAT) via \texttt{libhamlib-dev} / \texttt{libhamlib4} (\texttt{libhamlib.so.4}).
+    \item \textbf{pthread, libm och libdl:} Standard POSIX-trådar, matematikbibliotek och dynamisk länkare (\texttt{dlopen}).
+    \item \textbf{pdfLaTeX (valfritt):} TeX Live inkl.\ \texttt{babel-swedish} och \texttt{newpxtext}/\texttt{newpxmath} (\texttt{texlive-fonts-extra}) för att bygga denna manual till PDF.
 \end{itemize}
 
 \subsection{Automatisk installation via hjälpskript}
-Projektet levereras med ett färdigt bash-skript, \texttt{install\_dependencies.sh}, som automatiskt känner av din Linux-distribution och installerar alla nödvändiga utvecklingspaket:
+Projektet levereras med ett färdigt bash-skript, \texttt{install\_dependencies.sh}, som automatiskt känner av din Linux-distribution, installerar alla nödvändiga paket och verifierar versioner, headers och länkning:
 
 \begin{verbatim}
-# Kör installationsskriptet
+# Kör installationsskriptet (interaktivt)
 ./install_dependencies.sh
 
-# För att installera allt automatiskt inkl. LaTeX för PDF-manualen:
+# Installera allt automatiskt inkl. LaTeX för PDF-manualen:
 ./install_dependencies.sh --latex -y
+
+# Installera även extra paket för delvis statiska byggen (--static),
+# eller rubbet (--all):
+./install_dependencies.sh --all -y
+
+# Kontrollera nuvarande byggmiljö utan att installera något (utan sudo):
+./install_dependencies.sh --check
 \end{verbatim}
 
 \subsection{Manuella installationskommandon för Ubuntu / Debian}
@@ -107,23 +114,32 @@ Alternativt kan paketen installeras manuellt med \texttt{apt}:
 sudo apt update
 
 # 2. Installera kompilator, byggverktyg och utvecklingsbibliotek
-sudo apt install -y build-essential libncursesw5-dev \
-    libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
+sudo apt install -y build-essential pkg-config ca-certificates \
+    libncurses-dev libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
 
 # 3. (Valfritt) Installera LaTeX-paket för att bygga PDF-manualen
-sudo apt install -y texlive-latex-base texlive-latex-extra \
-    texlive-lang-european
+sudo apt install -y texlive-latex-base texlive-latex-recommended \
+    texlive-latex-extra texlive-lang-european \
+    texlive-fonts-recommended texlive-fonts-extra
 \end{verbatim}
 
 \subsection{Konfigurering och kompilering med Make}
-Projektet har GNU-kompatibel konfigurering (\texttt{./configure}) och levereras med en \texttt{Makefile} där färdiga binärer placeras i katalogen \texttt{bin/}:
+Projektet har GNU-kompatibel konfigurering (\texttt{./configure}) med noggrann versions-, SSL/HTTPS- och ABI-kontroll samt en \texttt{Makefile} där färdiga binärer placeras i katalogen \texttt{bin/}:
 
 \begin{verbatim}
-# (Valfritt) Konfigurera installationsprefix, kompilator eller delvis statisk länkning
+# Standardkonfigurering (kontrollerar alla verktyg och biblioteksversioner)
 ./configure --prefix=/usr/local
-# Exempel på delvis statisk länkning (länkar ncurses/curl/sqlite3 statiskt,
+
+# Delvis statisk länkning (länkar ncurses/curl/sqlite3 statiskt,
 # men behåller glibc/libdl dynamiskt så Hamlib dlopen fungerar):
 ./configure --enable-partial-static
+
+# Härdat och LTO-optimerat bygge, eller felsökningsbygge med sanitizers:
+./configure --enable-hardening --enable-lto
+./configure --enable-debug --enable-sanitize --enable-werror
+
+# Egen sökväg till nyare Hamlib/bibliotek (se ./configure --help för allt):
+./configure --with-hamlib=/opt/hamlib-4.5
 
 # Bygg samtliga mål (bin/ueilogg, bin/dxcc, bin/testing och manual)
 make
@@ -861,8 +877,14 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
+<<<<<<< HEAD
 		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (175 tester i 26 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
+=======
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (169 tester i 24 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
+		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
+>>>>>>> 05a109c (Mer robust ./configure och byggsystem.)
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
 		\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
