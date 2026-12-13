@@ -2,6 +2,25 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.4.0] - 2026-12-13
+
+### Säkerhet & Prio 0-buggfixar
+- **Shell-fri editorstart (`contest_open_in_editor`)**: Ersatte `system()` med `fork()` + `execlp()` + `waitpid()` för att eliminera risk för shell-kommandoinjektion via filnamn eller `$EDITOR`/`$VISUAL`.
+- **Oinitierade bandbuffertar åtgärdade**: Nollställde lokala bandbuffertar så att ogiltiga frekvenser aldrig kan läsa oinitierat stackminne.
+- **Säker pekararitmetik i rymdvädersparsern**: Åtgärdade out-of-bounds-pekare (`html + 250`) på korta HTML-svar i `extract_card_value()`.
+- **Atomisk ADIF-sparning & skrivfelshantering**: `save_all_qsos_adif()` skriver nu till temporärfil och byter atomärt via `rename()`, och både `save_all_qsos_adif()` och `append_qso_adif()` kontrollerar `ferror()`/`fclose()`.
+- **Atomisk backup/uppdatering i `dxcc update`**: Skapar backup via hårdlänk/kopia innan atomär `rename()` så att befintlig `dxcc.txt` aldrig försvinner vid fel.
+
+### Prio 1 & Prio 2-buggfixar samt förbättringar
+- **Globala funktions- och snabbtangenter**: `Ctrl+Q`/`F10` (avsluta), `F9` (hjälp) och `F12` (inställningar) fungerar nu konsekvent från samtliga vyer och modaler i programmet.
+- **Färgprofilseditorn (19 zoner & isolerad förhandsgranskning)**: Editorn behåller nu aktivt läsbart färgtema för sina egna menyer medan högerpanelens live-förhandsgranskning ritas med egna isolerade färgpar. Utökad med 5 nya zoner: `Statusrad (Bakgrund)`, `Statusrad (Text)` samt `Grön`, `Gul` och `Röd QSO-rad (Bakgrund)` (bakåtkompatibel med äldre 14-fälts `CUSTOM_THEME=` i `station.conf`).
+- **Rensa alla färg- och radmarkeringar (`r` i loggraderna)**: Tryck `r` i `FOCUS_LOG` för att nollställa alla färgmarkeringar (`db_clear_all_colors()`) och vanliga `INS`-markeringar i hela loggen på en gång.
+- **Contest Mode – alla fält redigerbara & radpoäng i loggtabellen**: Utökade Contest-inmatningsrutan med `Datum` och `Not` (notering) så att alla fält kan ändras direkt (`Tab`/`Shift+Tab` stegar genom 9 fält), lade till `Home`/`End` inom fält samt `Pil Vänster`/`Höger` för bandbyte på `Band`, och lade till en högerställd `Poäng`-kolumn i Contest-loggtabellen som beräknar poäng per QSO enligt aktiv `.contest`-regelfil (dubbletter visas som `DUPE`).
+- **Huvudloop & Contest-flöde**: Tog bort blockerande per-tick Nominatim-anrop vid saknad bäring, skyddade S&P VFO-wipe mot programmatisk QSY och återställde `time_frozen`, rättade musklick i Contest-läge, F12-öppning/stängning, felhantering vid misslyckat QSO-sparande samt enhetlig `filter_log`-hantering.
+- **Contest-poäng, DXCC & Statistik**: Lade till svenska DXCC-namn i SAC-poäng, fixade CQ-zon 40 (ej Oceanien) och exakt DXCC-kontinentuppslag i både Contest och WAC-statistik, token-gränser i `contest_check_partial()` (`160m`/`60m`, `12m`/`2m`), CQZ-normalisering (`"05"` == `"5"`), dubblettexkludering i poängberäkning, `/B`- och `/R`-suffix i `dxcc.c` samt snedstrecksprefix/siffersuffix i `dxcc_tool.c`.
+- **Inställningar, TUI, CAT & Nätverk**: Rättade `orig_db_name`-synk och `KEY_CODE_YES` i F12, `Tab`-växling och ram/UTF-8 i fildialog och temaeditor, `O(N²)`-ADIF-inläsning, UTF-8-klippning i `sanitize_to_utf8()` och TUI, decimalpunkt i fraktionsband (`1.25 m`/`1.25 cm`), `log_h - 3` off-by-one och smal terminallayout, `active_port[256]` och `CLOCK_MONOTONIC` i CAT, portskanner-scroll och ringbuffert i CAT-debugrutan, dynamisk POST-buffert och HTTP-statuskontroll i QRZ Logbook, HTTPS-begränsade omdirigeringar i libcurl, tillståndsbaserad Telnet IAC/NUL-filtrering i DX-klustret samt `Makefile`/`configure`-fixar (`dxcc.txt`, `-DSYSTEM_DATA_DIR`, `LDFLAGS`).
+- **Doxygen-dokumentation**: Kompletterade saknade Doxygen-kommentarer i `contest.h`, `qsolog.h` och `rig_cat.h` samt rättade felaktiga `@return`-beskrivningar i `settings.h` och `logg.h`.
+
 ## [1.3.2] - 2026-12-11
 
 ### Nyheter

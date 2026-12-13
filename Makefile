@@ -151,7 +151,8 @@ dist:
 	@if [ -z "$(APP_VERSION)" ]; then echo "Fel: Kunde inte läsa APP_VERSION från src/version.h"; exit 1; fi
 	rm -rf $(DIST_STAGE)
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION) dist
-	cp -a configure Makefile install_dependencies.sh dxcc.txt README.md CHANGELOG.md LICENSE $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
+	cp -a configure Makefile install_dependencies.sh README.md CHANGELOG.md LICENSE $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
+	@if [ -f dxcc.txt ]; then cp -a dxcc.txt $(DIST_STAGE)/ueilogg-$(APP_VERSION)/; fi
 	cp -a src tests packaging man contests $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
 	rm -f $(DIST_STAGE)/ueilogg-$(APP_VERSION)/src/*.o $(DIST_STAGE)/ueilogg-$(APP_VERSION)/tests/*.o
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual
@@ -242,7 +243,7 @@ release: all check
 		echo "Notering: pdflatex saknas – hoppar över manual.pdf."; \
 	fi
 	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
-	install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"
+	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"; fi
 	@if [ -d contests ]; then \
 		install -d "$(RELEASE_DIR)/share/contests" && \
 		install -m 644 contests/*.contest "$(RELEASE_DIR)/share/contests/"; \

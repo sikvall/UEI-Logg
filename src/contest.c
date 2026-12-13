@@ -596,7 +596,7 @@ void contest_format_sent(const ContestState *cs, const StationSettings *st,
 void contest_update_sent_rst_for_mode(const ContestRule *rule, const char *mode,
 				      char *sent_buf, size_t buf_sz)
 {
-	if (!rule || !sent_buf || sent_buf[0] == '\0') return;
+	if (!rule || !sent_buf || buf_sz == 0 || sent_buf[0] == '\0') return;
 	const char *want_rst = contest_default_rst_for_mode(mode);
 	char tpl_toks[CONTEST_MAX_TOKENS][32];
 	char val_toks[CONTEST_MAX_TOKENS][32];
@@ -840,35 +840,65 @@ void contest_parse_rcvd(const ContestRule *rule, const char *mode,
 /**
  * @brief Slår ihop qso->rst_sent och qso->stx enligt SENT-mallen för visning i loggtabell/redigering.
  */
+static void format_qso_exchange_by_tpl(const char *tpl, const char *rst, const char *exch,
+				       char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+
+	char toks[CONTEST_MAX_TOKENS][32];
+	int nt = (tpl && tpl[0] != '\0') ? split_tokens(tpl, toks, CONTEST_MAX_TOKENS) : 0;
+	int rst_pos = -1;
+	for (int i = 0; i < nt; ++i) {
+		if (is_keyword(toks[i], "RST")) {
+			rst_pos = i;
+			break;
+		}
+	}
+
+	/* Om RST inte står först utan efter t.ex. NR (t.ex. NR RST GRID) infogas RST på sin mallposition */
+	if (rst_pos > 0 && rst && rst[0] != '\0' && exch && exch[0] != '\0') {
+		char etoks[CONTEST_MAX_TOKENS][32];
+		int ne = split_tokens(exch, etoks, CONTEST_MAX_TOKENS);
+		int e_idx = 0;
+		for (int i = 0; i < nt; ++i) {
+			const char *piece = NULL;
+			if (i == rst_pos) {
+				piece = rst;
+			} else if (e_idx < ne) {
+				piece = etoks[e_idx++];
+			}
+			if (piece && piece[0] != '\0') {
+				if (out[0] != '\0') {
+					strncat(out, " ", out_sz - strlen(out) - 1);
+				}
+				strncat(out, piece, out_sz - strlen(out) - 1);
+			}
+		}
+		while (e_idx < ne) {
+			if (out[0] != '\0') {
+				strncat(out, " ", out_sz - strlen(out) - 1);
+			}
+			strncat(out, etoks[e_idx++], out_sz - strlen(out) - 1);
+		}
+		return;
+	}
+
+	if (rst && rst[0] && exch && exch[0]) {
+		snprintf(out, out_sz, "%s %s", rst, exch);
+	} else if (exch && exch[0]) {
+		copy_str(out, out_sz, exch);
+	} else if (rst) {
+		copy_str(out, out_sz, rst);
+	}
+}
+
 void contest_format_qso_sent(const ContestRule *rule, const QSO *qso, char *out, size_t out_sz)
 {
 	if (!out || out_sz == 0) return;
 	out[0] = '\0';
 	if (!qso) return;
-
-	if (rule && rule->has_nr_sent) {
-		/* När NR står först (t.ex. SENT=NR RST) visa stx före rst_sent */
-		char toks[CONTEST_MAX_TOKENS][32];
-		int nt = split_tokens(rule->sent_tpl, toks, CONTEST_MAX_TOKENS);
-		if (nt >= 2 && is_keyword(toks[0], "NR")) {
-			if (qso->stx[0] && qso->rst_sent[0]) {
-				snprintf(out, out_sz, "%s %s", qso->stx, qso->rst_sent);
-			} else if (qso->stx[0]) {
-				copy_str(out, out_sz, qso->stx);
-			} else {
-				copy_str(out, out_sz, qso->rst_sent);
-			}
-			return;
-		}
-	}
-
-	if (qso->rst_sent[0] && qso->stx[0]) {
-		snprintf(out, out_sz, "%s %s", qso->rst_sent, qso->stx);
-	} else if (qso->stx[0]) {
-		copy_str(out, out_sz, qso->stx);
-	} else {
-		copy_str(out, out_sz, qso->rst_sent);
-	}
+	format_qso_exchange_by_tpl(rule ? rule->sent_tpl : NULL, qso->rst_sent, qso->stx, out, out_sz);
 }
 
 /**
@@ -879,27 +909,7 @@ void contest_format_qso_rcvd(const ContestRule *rule, const QSO *qso, char *out,
 	if (!out || out_sz == 0) return;
 	out[0] = '\0';
 	if (!qso) return;
-
-	char toks[CONTEST_MAX_TOKENS][32];
-	int nt = rule ? split_tokens(rule->rcvd_tpl, toks, CONTEST_MAX_TOKENS) : 0;
-	if (nt >= 2 && is_keyword(toks[0], "NR")) {
-		if (qso->srx[0] && qso->rst_rcvd[0]) {
-			snprintf(out, out_sz, "%s %s", qso->srx, qso->rst_rcvd);
-		} else if (qso->srx[0]) {
-			copy_str(out, out_sz, qso->srx);
-		} else {
-			copy_str(out, out_sz, qso->rst_rcvd);
-		}
-		return;
-	}
-
-	if (qso->rst_rcvd[0] && qso->srx[0]) {
-		snprintf(out, out_sz, "%s %s", qso->rst_rcvd, qso->srx);
-	} else if (qso->srx[0]) {
-		copy_str(out, out_sz, qso->srx);
-	} else {
-		copy_str(out, out_sz, qso->rst_rcvd);
-	}
+	format_qso_exchange_by_tpl(rule ? rule->rcvd_tpl : NULL, qso->rst_rcvd, qso->srx, out, out_sz);
 }
 
 /**
@@ -1003,13 +1013,14 @@ int contest_is_new_mult(const ContestRule *rule, const QSOList *list,
 
 	if (rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
 	    rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) {
-		if (cqz && cqz[0] != '\0') {
+		int target_z = (cqz && cqz[0] != '\0') ? atoi(cqz) : 0;
+		if (target_z >= 1 && target_z <= 40) {
 			int seen = 0;
 			for (size_t i = 0; i < list->count; ++i) {
 				char qb[16];
 				normalize_band_key(list->items[i].band, qb, sizeof(qb));
-				if (strcmp(qb, b_key) == 0 &&
-				    strcasecmp(list->items[i].cqz, cqz) == 0) {
+				int qz = (list->items[i].cqz[0] != '\0') ? atoi(list->items[i].cqz) : 0;
+				if (strcmp(qb, b_key) == 0 && qz == target_z) {
 					seen = 1;
 					break;
 				}
@@ -1132,6 +1143,23 @@ int contest_autofill(const ContestRule *rule, const QSOList *list,
 /**
  * @brief Söker partiella signalträffar (3+ tecken) och samlar vilka band exakt signal körts på.
  */
+static int band_list_contains(const char *list, char sep, const char *band)
+{
+	if (!list || !band || band[0] == '\0') return 0;
+	size_t blen = strlen(band);
+	const char *p = list;
+	while (*p) {
+		const char *end = strchr(p, sep);
+		size_t tlen = end ? (size_t)(end - p) : strlen(p);
+		if (tlen == blen && strncmp(p, band, blen) == 0) {
+			return 1;
+		}
+		if (!end) break;
+		p = end + 1;
+	}
+	return 0;
+}
+
 void contest_check_partial(const QSOList *list, const char *prefix, ContestCheckPartial *out)
 {
 	if (!out) return;
@@ -1154,7 +1182,7 @@ void contest_check_partial(const QSOList *list, const char *prefix, ContestCheck
 		if (strcmp(up_call, up_pref) == 0 && q->band[0] != '\0') {
 			char bk[16];
 			normalize_band_key(q->band, bk, sizeof(bk));
-			if (strstr(out->worked_bands, bk) == NULL) {
+			if (!band_list_contains(out->worked_bands, ' ', bk)) {
 				if (out->worked_bands[0] != '\0') {
 					strncat(out->worked_bands, " ",
 						sizeof(out->worked_bands) - strlen(out->worked_bands) - 1);
@@ -1176,7 +1204,7 @@ void contest_check_partial(const QSOList *list, const char *prefix, ContestCheck
 			char bk[16];
 			normalize_band_key(q->band, bk, sizeof(bk));
 			if (existing >= 0) {
-				if (bk[0] != '\0' && strstr(out->match_bands[existing], bk) == NULL) {
+				if (bk[0] != '\0' && !band_list_contains(out->match_bands[existing], ',', bk)) {
 					if (out->match_bands[existing][0] != '\0') {
 						strncat(out->match_bands[existing], ",",
 							sizeof(out->match_bands[0]) - strlen(out->match_bands[existing]) - 1);
@@ -1249,13 +1277,27 @@ typedef enum {
 
 static ContestContinent cqz_to_continent(int cqz)
 {
-	if (cqz >= 14 && cqz <= 16) return CONT_EU;
+	if ((cqz >= 14 && cqz <= 16) || cqz == 40) return CONT_EU;
 	if (cqz >= 1 && cqz <= 8) return CONT_NA;
 	if (cqz >= 9 && cqz <= 13) return CONT_SA;
 	if (cqz >= 33 && cqz <= 39) return CONT_AF;
 	if (cqz >= 17 && cqz <= 26) return CONT_AS;
-	if ((cqz >= 27 && cqz <= 32) || cqz == 40) return CONT_OC;
+	if (cqz >= 27 && cqz <= 32) return CONT_OC;
 	return CONT_UNKNOWN;
+}
+
+static ContestContinent resolve_call_continent(const char *call, int cqz)
+{
+	char cc[8] = "";
+	if (call && call[0] != '\0' && lookup_dxcc_continent(call, cc, sizeof(cc))) {
+		if (strcasecmp(cc, "EU") == 0) return CONT_EU;
+		if (strcasecmp(cc, "NA") == 0) return CONT_NA;
+		if (strcasecmp(cc, "SA") == 0) return CONT_SA;
+		if (strcasecmp(cc, "AF") == 0) return CONT_AF;
+		if (strcasecmp(cc, "AS") == 0) return CONT_AS;
+		if (strcasecmp(cc, "OC") == 0) return CONT_OC;
+	}
+	return cqz_to_continent(cqz);
 }
 
 static int is_same_country_name(const char *a, const char *b)
@@ -1275,15 +1317,24 @@ static int is_scandinavian_dxcc(const char *dxcc)
 	return (strcasecmp(dxcc, "Sweden") == 0 ||
 		strcasecmp(dxcc, "Sverige") == 0 ||
 		strcasecmp(dxcc, "Norway") == 0 ||
+		strcasecmp(dxcc, "Norge") == 0 ||
 		strcasecmp(dxcc, "Denmark") == 0 ||
+		strcasecmp(dxcc, "Danmark") == 0 ||
 		strcasecmp(dxcc, "Finland") == 0 ||
 		strcasecmp(dxcc, "Aland Islands") == 0 ||
+		strcasecmp(dxcc, "Åland") == 0 ||
 		strcasecmp(dxcc, "Market Reef") == 0 ||
+		strcasecmp(dxcc, "Märket") == 0 ||
 		strcasecmp(dxcc, "Svalbard") == 0 ||
+		strcasecmp(dxcc, "Bear Island") == 0 ||
+		strcasecmp(dxcc, "Björnön") == 0 ||
 		strcasecmp(dxcc, "Jan Mayen") == 0 ||
 		strcasecmp(dxcc, "Iceland") == 0 ||
+		strcasecmp(dxcc, "Island") == 0 ||
 		strcasecmp(dxcc, "Faroe Islands") == 0 ||
-		strcasecmp(dxcc, "Greenland") == 0);
+		strcasecmp(dxcc, "Färöarna") == 0 ||
+		strcasecmp(dxcc, "Greenland") == 0 ||
+		strcasecmp(dxcc, "Grönland") == 0);
 }
 
 static int resolve_qso_cqz(const QSO *q)
@@ -1298,6 +1349,159 @@ static int resolve_qso_cqz(const QSO *q)
 		return zr.cq_zone;
 	}
 	return 0;
+}
+
+typedef struct {
+	int own_portable;
+	int pwr_class;
+	char my_dxcc[64];
+	ContestContinent my_cont;
+} ContestScoreCtx;
+
+static void init_score_ctx(const ContestState *cs, const StationSettings *st,
+			   ContestScoreCtx *ctx)
+{
+	memset(ctx, 0, sizeof(*ctx));
+	const char *my_call = contest_effective_call(cs, st);
+	const char *my_grid = contest_effective_grid(cs, st);
+	ctx->own_portable = is_portable_call(my_call);
+	const char *my_exch = contest_effective_exch(cs);
+	ctx->pwr_class = atoi(my_exch);
+	if (ctx->pwr_class < 1 || ctx->pwr_class > 4) ctx->pwr_class = 1;
+
+	int my_cqz = (st && st->cq_zone[0] != '\0') ? atoi(st->cq_zone) : 0;
+	if (my_call && my_call[0] != '\0') {
+		lookup_dxcc(my_call, ctx->my_dxcc, sizeof(ctx->my_dxcc));
+	}
+	if (my_cqz < 1 || my_cqz > 40) {
+		ZoneGuessResult my_zr;
+		if (guess_cq_itu_zones(my_call, my_grid, &my_zr)) {
+			my_cqz = my_zr.cq_zone;
+		}
+	}
+	ctx->my_cont = resolve_call_continent(my_call, my_cqz);
+	if (ctx->my_cont == CONT_UNKNOWN) ctx->my_cont = CONT_EU;
+}
+
+/**
+ * @brief Beräknar poäng för ett enskilt (icke-dubblett) QSO enligt tävlingsregelns poängmodell.
+ */
+static int score_single_qso(const ContestRule *rule, const ContestScoreCtx *ctx, const QSO *q)
+{
+	if (!rule || !ctx || !q) return 0;
+	switch (rule->score_model) {
+	case CONTEST_SCORE_AM_TEST: {
+		int pts = is_portable_call(q->call) ? 2 : 1;
+		if (ctx->own_portable) pts *= 2;
+		return pts;
+	}
+	case CONTEST_SCORE_CQWW: {
+		char q_dxcc[64] = "";
+		if (q->dxcc[0] != '\0') {
+			copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
+		} else if (q->call[0] != '\0') {
+			lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
+		}
+		int q_cqz = resolve_qso_cqz(q);
+		ContestContinent q_cont = resolve_call_continent(q->call, q_cqz);
+		if (ctx->my_dxcc[0] != '\0' && is_same_country_name(q_dxcc, ctx->my_dxcc)) {
+			return 0;
+		}
+		if (q_cont != CONT_UNKNOWN && q_cont == ctx->my_cont) {
+			return (ctx->my_cont == CONT_NA) ? 2 : 1;
+		}
+		return 3;
+	}
+	case CONTEST_SCORE_NAC_KM_GRID4: {
+		int km = atoi(q->distance);
+		return (km > 0) ? km : 1;
+	}
+	case CONTEST_SCORE_SAC_SCAND: {
+		/* 0 p Norden, 2 p EU ej Norden, 3 p DX */
+		char q_dxcc[64] = "";
+		if (q->dxcc[0] != '\0') {
+			copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
+		} else if (q->call[0] != '\0') {
+			lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
+		}
+		if (is_scandinavian_dxcc(q_dxcc)) {
+			return 0;
+		}
+		int q_cqz = resolve_qso_cqz(q);
+		return (resolve_call_continent(q->call, q_cqz) == CONT_EU) ? 2 : 3;
+	}
+	case CONTEST_SCORE_SMP_10KM_PWR: {
+		int km = atoi(q->distance);
+		int blocks = (km > 0) ? ((km + 9) / 10) : 1;
+		return blocks * ctx->pwr_class;
+	}
+	case CONTEST_SCORE_QSO_ONLY:
+	case CONTEST_SCORE_QSO_X_MULT:
+		return 1;
+	case CONTEST_SCORE_NONE:
+	default:
+		return 0;
+	}
+}
+
+static void build_dupe_key(const ContestRule *rule, const QSO *q, const char *bk,
+			   char *dk, size_t dk_sz)
+{
+	char up_c[32];
+	copy_str(up_c, sizeof(up_c), q->call);
+	to_upper_str(up_c);
+	if (rule->dupe_rule == CONTEST_DUPE_ONCE) {
+		snprintf(dk, dk_sz, "%s", up_c);
+	} else if (rule->dupe_rule == CONTEST_DUPE_BAND) {
+		snprintf(dk, dk_sz, "%s|%s", up_c, bk);
+	} else {
+		char up_m[16];
+		copy_str(up_m, sizeof(up_m), q->mode);
+		to_upper_str(up_m);
+		snprintf(dk, dk_sz, "%s|%s|%s", up_c, bk, up_m);
+	}
+}
+
+void contest_compute_row_points(const ContestState *cs, const StationSettings *st,
+				const QSOList *list, int *points_out, int *is_dupe_out)
+{
+	if (!list || list->count == 0) return;
+	for (size_t i = 0; i < list->count; ++i) {
+		if (points_out) points_out[i] = 0;
+		if (is_dupe_out) is_dupe_out[i] = 0;
+	}
+	if (!cs) return;
+
+	const ContestRule *rule = &cs->rule;
+	ContestScoreCtx ctx;
+	init_score_ctx(cs, st, &ctx);
+
+	int max_dupes = (int)(list->count + 16);
+	char (*dupe_keys)[96] = calloc((size_t)max_dupes, 96);
+	int dupe_cnt = 0;
+
+	for (size_t i = 0; i < list->count; ++i) {
+		const QSO *q = &list->items[i];
+		char bk[16];
+		normalize_band_key(q->band, bk, sizeof(bk));
+
+		int is_dupe = 0;
+		if (dupe_keys && q->call[0] != '\0') {
+			char dk[96];
+			build_dupe_key(rule, q, bk, dk, sizeof(dk));
+			int prev_cnt = dupe_cnt;
+			add_unique_key(dupe_keys, &dupe_cnt, max_dupes, dk);
+			if (dupe_cnt == prev_cnt) {
+				is_dupe = 1;
+			}
+		}
+		if (is_dupe_out) is_dupe_out[i] = is_dupe;
+		if (points_out) {
+			points_out[i] = is_dupe ? 0 : score_single_qso(rule, &ctx, q);
+		}
+	}
+
+	free(dupe_keys);
 }
 
 /**
@@ -1316,31 +1520,18 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 	time_t now = time(NULL);
 	int r10 = 0, r60 = 0;
 
-	/* Unika multiplikatorer (dynamisk allokering för stora loggar) */
+	/* Unika multiplikatorer och dubblettnycklar (dynamisk allokering för stora loggar) */
 	int max_mults = (int)(list->count * 2 + 16);
 	char (*mult_keys)[96] = calloc((size_t)max_mults, 96);
 	int mult_cnt = 0;
 
-	long long qso_pts = 0;
-	const char *my_call = contest_effective_call(cs, st);
-	const char *my_grid = contest_effective_grid(cs, st);
-	int own_portable = is_portable_call(my_call);
-	const char *my_exch = contest_effective_exch(cs);
-	int pwr_class = atoi(my_exch);
-	if (pwr_class < 1 || pwr_class > 4) pwr_class = 1;
+	int max_dupes = (int)(list->count + 16);
+	char (*dupe_keys)[96] = calloc((size_t)max_dupes, 96);
+	int dupe_cnt = 0;
 
-	char my_dxcc[64] = "";
-	int my_cqz = (st && st->cq_zone[0] != '\0') ? atoi(st->cq_zone) : 0;
-	if (my_call && my_call[0] != '\0') {
-		lookup_dxcc(my_call, my_dxcc, sizeof(my_dxcc));
-	}
-	if (my_cqz < 1 || my_cqz > 40) {
-		ZoneGuessResult my_zr;
-		if (guess_cq_itu_zones(my_call, my_grid, &my_zr)) {
-			my_cqz = my_zr.cq_zone;
-		}
-	}
-	ContestContinent my_cont = (my_cqz >= 1 && my_cqz <= 40) ? cqz_to_continent(my_cqz) : CONT_EU;
+	long long qso_pts = 0;
+	ContestScoreCtx ctx;
+	init_score_ctx(cs, st, &ctx);
 
 	for (size_t i = 0; i < list->count; ++i) {
 		const QSO *q = &list->items[i];
@@ -1365,6 +1556,17 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 			}
 		}
 
+		/* Kontrollera dubblett enligt regelfilens DUPE_RULE (ger 0 poäng och inga nya mults) */
+		if (dupe_keys && q->call[0] != '\0') {
+			char dk[96];
+			build_dupe_key(rule, q, bk, dk, sizeof(dk));
+			int prev_dupe_cnt = dupe_cnt;
+			add_unique_key(dupe_keys, &dupe_cnt, max_dupes, dk);
+			if (dupe_cnt == prev_dupe_cnt) {
+				continue; /* Dubblett – räkna inte poäng eller multiplikator */
+			}
+		}
+
 		/* Multiplikatorer */
 		if (mult_keys) {
 			char mk[96];
@@ -1375,8 +1577,11 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 			}
 			if ((rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
 			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->cqz[0]) {
-				snprintf(mk, sizeof(mk), "Z:%s:%s", bk, q->cqz);
-				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+				int qz = atoi(q->cqz);
+				if (qz >= 1 && qz <= 40) {
+					snprintf(mk, sizeof(mk), "Z:%s:%d", bk, qz);
+					add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+				}
 			}
 			if (rule->mult_rule == CONTEST_MULT_GRID4 && strlen(q->gridsquare) >= 4) {
 				snprintf(mk, sizeof(mk), "G:%.4s", q->gridsquare);
@@ -1389,70 +1594,11 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		}
 
 		/* Poäng per QSO */
-		switch (rule->score_model) {
-		case CONTEST_SCORE_AM_TEST: {
-			int pts = is_portable_call(q->call) ? 2 : 1;
-			if (own_portable) pts *= 2;
-			qso_pts += pts;
-			break;
-		}
-		case CONTEST_SCORE_CQWW: {
-			char q_dxcc[64] = "";
-			if (q->dxcc[0] != '\0') {
-				copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
-			} else if (q->call[0] != '\0') {
-				lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
-			}
-			int q_cqz = resolve_qso_cqz(q);
-			ContestContinent q_cont = cqz_to_continent(q_cqz);
-			if (my_dxcc[0] != '\0' && is_same_country_name(q_dxcc, my_dxcc)) {
-				qso_pts += 0;
-			} else if (q_cont != CONT_UNKNOWN && q_cont == my_cont) {
-				qso_pts += (my_cont == CONT_NA) ? 2 : 1;
-			} else {
-				qso_pts += 3;
-			}
-			break;
-		}
-		case CONTEST_SCORE_NAC_KM_GRID4: {
-			int km = atoi(q->distance);
-			qso_pts += (km > 0) ? km : 1;
-			break;
-		}
-		case CONTEST_SCORE_SAC_SCAND: {
-			/* 0 p Norden, 2 p EU ej Norden, 3 p DX */
-			char q_dxcc[64] = "";
-			if (q->dxcc[0] != '\0') {
-				copy_str(q_dxcc, sizeof(q_dxcc), q->dxcc);
-			} else if (q->call[0] != '\0') {
-				lookup_dxcc(q->call, q_dxcc, sizeof(q_dxcc));
-			}
-			if (is_scandinavian_dxcc(q_dxcc)) {
-				qso_pts += 0;
-			} else {
-				int q_cqz = resolve_qso_cqz(q);
-				int pts = (cqz_to_continent(q_cqz) == CONT_EU) ? 2 : 3;
-				qso_pts += pts;
-			}
-			break;
-		}
-		case CONTEST_SCORE_SMP_10KM_PWR: {
-			int km = atoi(q->distance);
-			int blocks = (km > 0) ? ((km + 9) / 10) : 1;
-			qso_pts += (long long)blocks * pwr_class;
-			break;
-		}
-		case CONTEST_SCORE_QSO_ONLY:
-		case CONTEST_SCORE_QSO_X_MULT:
-			qso_pts += 1;
-			break;
-		case CONTEST_SCORE_NONE:
-		default:
-			break;
-		}
+		qso_pts += score_single_qso(rule, &ctx, q);
 	}
 
 	free(mult_keys);
+	free(dupe_keys);
 
 	stats->total_mults = mult_cnt;
 	stats->rate_10m = r10 * 6; /* Extrapolerad timtakt */

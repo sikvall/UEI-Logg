@@ -9,7 +9,9 @@
  *   - help   : Visar användarinstruktioner
  */
 
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
+#endif
 
 #include "util.h"
 #include "version.h"
@@ -618,11 +620,29 @@ static int cmd_update(const char *source_url)
 	char time_str[64];
 	strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
 
+	/* Räkna deduplicerat antal regler så att filhuvudet stämmer exakt med innehållet */
+	size_t unique_pfx = 0;
+	for (size_t i = 0; i < prefixes.count; ++i) {
+		if (i > 0 && strcmp(prefixes.items[i].key, prefixes.items[i - 1].key) == 0 &&
+		    strcmp(prefixes.items[i].country, prefixes.items[i - 1].country) == 0) {
+			continue;
+		}
+		unique_pfx++;
+	}
+	size_t unique_exact = 0;
+	for (size_t i = 0; i < exacts.count; ++i) {
+		if (i > 0 && strcmp(exacts.items[i].key, exacts.items[i - 1].key) == 0 &&
+		    strcmp(exacts.items[i].country, exacts.items[i - 1].country) == 0) {
+			continue;
+		}
+		unique_exact++;
+	}
+
 	fprintf(fp, "# DXCC-prefixdatabas för UEI-Logg\n");
 	fprintf(fp, "# Uppdaterad: %s\n", time_str);
 	fprintf(fp, "# Källa: Country Files (AD1C) - %s\n", url);
 	fprintf(fp, "# Entiteter: %d | Prefix: %zu | Undantag: %zu | Totalt antal regler: %zu\n",
-		entity_count, prefixes.count, exacts.count, prefixes.count + exacts.count);
+		entity_count, unique_pfx, unique_exact, unique_pfx + unique_exact);
 	fprintf(fp, "#\n");
 	fprintf(fp, "# Format:\n");
 	fprintf(fp, "#   PREFIX;DXCC-land\n");
@@ -676,14 +696,41 @@ static int cmd_update(const char *source_url)
 		return 1;
 	}
 
-	/* 5. Skapa backup av befintlig dxcc.txt och byt atomiskt in nya filen */
+	/* 5. Skapa backup av befintlig dxcc.txt utan att flytta bort den, byt sedan in atomiskt */
 	struct stat st;
 	if (stat(dxcc_file, &st) == 0) {
 		char bak_name[PATH_MAX];
-		snprintf(bak_name, sizeof(bak_name), "%s.bak", dxcc_file);
-		unlink(bak_name);
-		if (rename(dxcc_file, bak_name) == 0) {
-			printf("Skapade backup: %s -> %s\n", dxcc_file, bak_name);
+		int bn = snprintf(bak_name, sizeof(bak_name), "%s.bak", dxcc_file);
+		if (bn > 0 && (size_t)bn < sizeof(bak_name)) {
+			unlink(bak_name);
+			int bak_ok = (link(dxcc_file, bak_name) == 0);
+			if (!bak_ok) {
+				/* Fallback för filsystem utan hårdlänkar (t.ex. FAT/exFAT) */
+				FILE *src_fp = fopen(dxcc_file, "rb");
+				FILE *dst_fp = src_fp ? fopen(bak_name, "wb") : NULL;
+				if (src_fp && dst_fp) {
+					char cbuf[8192];
+					size_t r;
+					int cerr = 0;
+					while ((r = fread(cbuf, 1, sizeof(cbuf), src_fp)) > 0) {
+						if (fwrite(cbuf, 1, r, dst_fp) != r) {
+							cerr = 1;
+							break;
+						}
+					}
+					if (ferror(src_fp) || ferror(dst_fp)) cerr = 1;
+					if (fclose(dst_fp) != 0) cerr = 1;
+					fclose(src_fp);
+					if (!cerr) bak_ok = 1;
+					else unlink(bak_name);
+				} else {
+					if (src_fp) fclose(src_fp);
+					if (dst_fp) fclose(dst_fp);
+				}
+			}
+			if (bak_ok) {
+				printf("Skapade backup: %s -> %s\n", dxcc_file, bak_name);
+			}
 		}
 	}
 	if (rename(tmp_name, dxcc_file) != 0) {
@@ -1138,23 +1185,43 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 	copy_str(lookup_cand, sizeof(lookup_cand), lookup_call);
 	char *sl = strchr(lookup_cand, '/');
 	if (sl != NULL) {
-		char p1[32], p2[32];
-		size_t l1 = (size_t)(sl - lookup_cand);
-		if (l1 >= sizeof(p1)) l1 = sizeof(p1) - 1;
-		memcpy(p1, lookup_cand, l1);
-		p1[l1] = '\0';
-		copy_str(p2, sizeof(p2), sl + 1);
-		char *sl2 = strchr(p2, '/');
-		if (sl2) *sl2 = '\0';
-		int is_mod = (strcasecmp(p2, "P") == 0 || strcasecmp(p2, "M") == 0 ||
-			      strcasecmp(p2, "MM") == 0 || strcasecmp(p2, "AM") == 0 ||
-			      strcasecmp(p2, "QRP") == 0 || strcasecmp(p2, "LH") == 0 ||
-			      strcasecmp(p2, "A") == 0 || strcasecmp(p2, "B") == 0);
-		if (is_mod) {
-			copy_str(lookup_cand, sizeof(lookup_cand), p1);
-		} else {
-			copy_str(lookup_cand, sizeof(lookup_cand),
-				 (strlen(p1) <= strlen(p2) && strlen(p1) >= 1) ? p1 : p2);
+		/* Kontrollera först om hela signalen matchar en snedstrecksregel (t.ex. 3D2/R, VP8/G, HK0/M) */
+		int slash_rule_hit = 0;
+		for (size_t i = 0; i < rules.count; ++i) {
+			if (strchr(rules.items[i].key, '/') == NULL) continue;
+			size_t klen = strlen(rules.items[i].key);
+			if (rules.items[i].is_exact) {
+				if (strcasecmp(rules.items[i].key, lookup_call) == 0) {
+					slash_rule_hit = 1;
+					break;
+				}
+			} else if (klen > 0 && strncasecmp(lookup_call, rules.items[i].key, klen) == 0) {
+				slash_rule_hit = 1;
+				break;
+			}
+		}
+		if (!slash_rule_hit) {
+			char p1[32], p2[32];
+			size_t l1 = (size_t)(sl - lookup_cand);
+			if (l1 >= sizeof(p1)) l1 = sizeof(p1) - 1;
+			memcpy(p1, lookup_cand, l1);
+			p1[l1] = '\0';
+			copy_str(p2, sizeof(p2), sl + 1);
+			char *sl2 = strchr(p2, '/');
+			if (sl2) *sl2 = '\0';
+			int is_mod = (strcasecmp(p2, "P") == 0 || strcasecmp(p2, "M") == 0 ||
+				      strcasecmp(p2, "MM") == 0 || strcasecmp(p2, "AM") == 0 ||
+				      strcasecmp(p2, "QRP") == 0 || strcasecmp(p2, "LH") == 0 ||
+				      strcasecmp(p2, "A") == 0 || strcasecmp(p2, "B") == 0 ||
+				      strcasecmp(p2, "R") == 0 || strcasecmp(p2, "T") == 0 ||
+				      strcasecmp(p2, "J") == 0 ||
+				      (isdigit((unsigned char)p2[0]) && p2[1] == '\0'));
+			if (is_mod) {
+				copy_str(lookup_cand, sizeof(lookup_cand), p1);
+			} else {
+				copy_str(lookup_cand, sizeof(lookup_cand),
+					 (strlen(p1) <= strlen(p2) && strlen(p1) >= 1) ? p1 : p2);
+			}
 		}
 	}
 	size_t cand_len = strlen(lookup_cand);

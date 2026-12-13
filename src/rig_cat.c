@@ -301,7 +301,7 @@ void rig_cat_debug_feed_hamlib_line(const char *line)
 		flush_parsed_packet_locked();
 		int exp = atoi(tx_pos + 3);
 		g_parse_dir = RIG_DIR_TX;
-		g_parse_expected = (exp > 0 && exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : 0;
+		g_parse_expected = (exp > 0) ? ((exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : sizeof(g_parse_buf)) : 0;
 		g_parse_len = 0;
 		pthread_mutex_unlock(&g_dbg_mutex);
 		return;
@@ -311,7 +311,7 @@ void rig_cat_debug_feed_hamlib_line(const char *line)
 		flush_parsed_packet_locked();
 		int exp = atoi(rx_pos + 3);
 		g_parse_dir = RIG_DIR_RX;
-		g_parse_expected = (exp > 0 && exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : 0;
+		g_parse_expected = (exp > 0) ? ((exp <= (int)sizeof(g_parse_buf)) ? (size_t)exp : sizeof(g_parse_buf)) : 0;
 		g_parse_len = 0;
 		pthread_mutex_unlock(&g_dbg_mutex);
 		return;
@@ -546,7 +546,7 @@ int rig_cat_user_in_dialout(void)
 void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz)
 {
 	if (!out || out_sz == 0) return;
-	if (freq_hz <= 0.0) {
+	if (!isfinite(freq_hz) || freq_hz <= 0.0) {
 		out[0] = '\0';
 		return;
 	}
@@ -1091,7 +1091,7 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
 			hexbuf[hi] = '\0';
 			char *endp = NULL;
 			unsigned long addr = strtoul(hexbuf, &endp, 16);
-			if (endp != hexbuf && addr > 0 && addr <= 0xFF) {
+			if (endp != hexbuf && *endp == '\0' && addr > 0 && addr <= 0xFF) {
 				char civ_norm[16];
 				snprintf(civ_norm, sizeof(civ_norm), "0x%02lX", addr);
 				apply_conf_str(rig, "civaddr", civ_norm);
@@ -1205,8 +1205,8 @@ static void *rig_cat_thread_fn(void *arg)
 	long long suppress_poll_until_ms = 0;
 	long long last_khz = -1;
 	char last_raw_mode[16] = "";
-	char active_port[128] = "";
-	char fallback_by_id[128] = "";
+	char active_port[sizeof(local_cfg.port)] = "";
+	char fallback_by_id[sizeof(local_cfg.port)] = "";
 	dev_t active_rdev = 0;
 	int have_active_rdev = 0;
 	int logged_port_missing = 0;
@@ -1263,14 +1263,20 @@ static void *rig_cat_thread_fn(void *arg)
 			have_active_rdev = 0;
 			logged_port_missing = 0;
 
+			pthread_mutex_lock(&g_rig_mutex);
+			g_rig_snap.freq_hz = 0.0;
+			g_rig_snap.freq_mhz_str[0] = '\0';
+			g_rig_snap.band[0] = '\0';
+			g_rig_snap.raw_mode[0] = '\0';
+			g_rig_snap.log_mode[0] = '\0';
+			g_rig_snap.passband_hz = 0;
 			if (!local_cfg.enabled || !g_hl.loaded) {
-				pthread_mutex_lock(&g_rig_mutex);
 				g_rig_snap.state = RIG_CONN_DISABLED;
-				g_rig_snap.seq++;
 				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
 					 g_hl.loaded ? "Avstängd" : "Hamlib saknas");
-				pthread_mutex_unlock(&g_rig_mutex);
 			}
+			g_rig_snap.seq++;
+			pthread_mutex_unlock(&g_rig_mutex);
 		}
 
 		/* Kontrollera omedelbart om USB/serieporten dragits ur så fd:n släpps direkt */
@@ -1549,7 +1555,7 @@ static void *rig_cat_thread_fn(void *arg)
 		int wait_ms = (rig != NULL) ? ((local_cfg.poll_ms >= 20) ? local_cfg.poll_ms : 250) :
 			      1000;
 		struct timespec ts;
-		clock_gettime(CLOCK_REALTIME, &ts);
+		clock_gettime(CLOCK_MONOTONIC, &ts);
 		ts.tv_sec += wait_ms / 1000;
 		ts.tv_nsec += (long)(wait_ms % 1000) * 1000000L;
 		if (ts.tv_nsec >= 1000000000L) {
@@ -1577,6 +1583,16 @@ static void *rig_cat_thread_fn(void *arg)
  */
 void rig_cat_init(void)
 {
+	static int s_cond_inited = 0;
+	if (!s_cond_inited) {
+		pthread_condattr_t cattr;
+		if (pthread_condattr_init(&cattr) == 0) {
+			pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
+			pthread_cond_init(&g_rig_cond, &cattr);
+			pthread_condattr_destroy(&cattr);
+			s_cond_inited = 1;
+		}
+	}
 	pthread_mutex_lock(&g_rig_mutex);
 	rig_config_init_defaults(&g_rig_cfg);
 	memset(&g_rig_snap, 0, sizeof(g_rig_snap));
@@ -1654,6 +1670,13 @@ void rig_cat_stop(void)
 		pthread_mutex_lock(&g_rig_mutex);
 		g_rig_thread_started = 0;
 		g_rig_snap.state = RIG_CONN_DISABLED;
+		g_rig_snap.freq_hz = 0.0;
+		g_rig_snap.freq_mhz_str[0] = '\0';
+		g_rig_snap.band[0] = '\0';
+		g_rig_snap.raw_mode[0] = '\0';
+		g_rig_snap.log_mode[0] = '\0';
+		g_rig_snap.passband_hz = 0;
+		g_rig_snap.seq++;
 		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Avstängd");
 		pthread_mutex_unlock(&g_rig_mutex);
 	}

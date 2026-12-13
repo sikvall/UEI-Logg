@@ -155,9 +155,6 @@ void load_dxcc_file(const char *filename)
 	if (fp == NULL) {
 		fp = fopen(LOCAL_SYSTEM_DXCC_FILE, "r");
 	}
-	if (fp == NULL) {
-		fp = fopen("/home/anders/Documents/UEI-Logg/dxcc.txt", "r");
-	}
 	if (fp == NULL) return;
 
 	char line[512];
@@ -239,7 +236,9 @@ static int is_modifier_suffix(const char *s)
 	if (strcasecmp(s, "P") == 0 || strcasecmp(s, "M") == 0 ||
 	    strcasecmp(s, "MM") == 0 || strcasecmp(s, "AM") == 0 ||
 	    strcasecmp(s, "QRP") == 0 || strcasecmp(s, "A") == 0 ||
-	    strcasecmp(s, "LH") == 0 || strcasecmp(s, "J") == 0) {
+	    strcasecmp(s, "B") == 0 || strcasecmp(s, "R") == 0 ||
+	    strcasecmp(s, "T") == 0 || strcasecmp(s, "LH") == 0 ||
+	    strcasecmp(s, "J") == 0) {
 		return 1;
 	}
 	if (isdigit((unsigned char)s[0]) && s[1] == '\0') {
@@ -382,6 +381,24 @@ static const DxccEntity *find_entity_for_rule(const DxccRule *rule)
 		if (!name_hit) name_hit = e;
 	}
 	return prefix_hit ? prefix_hit : name_hit;
+}
+
+/**
+ * @brief Slår upp kontinentkod (EU, NA, SA, AF, AS, OC) för en anropssignal via offline-@E:-metadata.
+ */
+int lookup_dxcc_continent(const char *call_in, char *cont_out, size_t out_sz)
+{
+	if (cont_out == NULL || out_sz == 0) return 0;
+	cont_out[0] = '\0';
+	const DxccRule *rule = lookup_dxcc_rule(call_in);
+	if (rule == NULL) return 0;
+
+	const DxccEntity *ent = find_entity_for_rule(rule);
+	if (ent != NULL && ent->cont[0] != '\0') {
+		copy_str(cont_out, out_sz, ent->cont);
+		return 1;
+	}
+	return 0;
 }
 
 static const DxccEntity *find_entity_by_adif(int adif)

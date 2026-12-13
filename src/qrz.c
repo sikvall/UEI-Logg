@@ -396,6 +396,12 @@ static int qrz_login_fetch_key(const char *username, const char *password,
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 6L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 
 	CURLcode res = curl_easy_perform(curl);
 	curl_easy_cleanup(curl);
@@ -465,6 +471,12 @@ static int qrz_query_call(const char *session_key, const char *call,
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 6L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 
 	CURLcode res = curl_easy_perform(curl);
 	curl_easy_cleanup(curl);
@@ -608,16 +620,25 @@ int qrz_lookup(const char *username, const char *password, const char *call_in,
 	/* Om sessionen hade gått ut (-2), logga in på nytt och försök en gång till */
 	if (status == -2) {
 		pthread_mutex_lock(&g_qrz_login_mutex);
+		int login_ok = 0;
 		pthread_mutex_lock(&g_qrz_mutex);
-		g_qrz_session_key[0] = '\0';
+		if (g_qrz_session_key[0] != '\0' && strcmp(g_qrz_session_key, active_key) != 0) {
+			/* En annan tråd har redan förnyat sessionsnyckeln – återanvänd den */
+			copy_str(active_key, sizeof(active_key), g_qrz_session_key);
+			login_ok = 1;
+		} else {
+			g_qrz_session_key[0] = '\0';
+		}
 		pthread_mutex_unlock(&g_qrz_mutex);
 
-		char err[128] = "";
-		int login_ok = qrz_login_fetch_key(username, password, active_key, sizeof(active_key), err, sizeof(err));
-		if (login_ok) {
-			pthread_mutex_lock(&g_qrz_mutex);
-			copy_str(g_qrz_session_key, sizeof(g_qrz_session_key), active_key);
-			pthread_mutex_unlock(&g_qrz_mutex);
+		if (!login_ok) {
+			char err[128] = "";
+			login_ok = qrz_login_fetch_key(username, password, active_key, sizeof(active_key), err, sizeof(err));
+			if (login_ok) {
+				pthread_mutex_lock(&g_qrz_mutex);
+				copy_str(g_qrz_session_key, sizeof(g_qrz_session_key), active_key);
+				pthread_mutex_unlock(&g_qrz_mutex);
+			}
 		}
 		pthread_mutex_unlock(&g_qrz_login_mutex);
 
@@ -835,14 +856,14 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
  */
 static void append_adif_tag_buf(char *buf, size_t buf_sz, size_t *offset, const char *tag, const char *val)
 {
-	if (!buf || !offset || *offset >= buf_sz - 1 || !tag || !val || val[0] == '\0') return;
-	int written = snprintf(buf + *offset, buf_sz - *offset, "<%s:%zu>%s ", tag, strlen(val), val);
-	if (written > 0) {
-		if (*offset + (size_t)written < buf_sz) {
-			*offset += (size_t)written;
-		} else {
-			*offset = buf_sz - 1;
-		}
+	/* Reservera alltid 6 byte för avslutande "<EOR>" + NUL så att taggar aldrig klipps mitt itu */
+	if (!buf || !offset || buf_sz <= 6 || *offset >= buf_sz - 6 || !tag || !val || val[0] == '\0') return;
+	size_t avail = (buf_sz - 6) - *offset;
+	int needed = snprintf(NULL, 0, "<%s:%zu>%s ", tag, strlen(val), val);
+	if (needed <= 0 || (size_t)needed >= avail) return;
+	int written = snprintf(buf + *offset, avail, "<%s:%zu>%s ", tag, strlen(val), val);
+	if (written > 0 && (size_t)written < avail) {
+		*offset += (size_t)written;
 	}
 }
 
@@ -1089,7 +1110,7 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 		return 0;
 	}
 
-	char adif_buf[1024];
+	char adif_buf[2048];
 	qrz_build_adif_record(qso, st, adif_buf, sizeof(adif_buf));
 
 	CURL *curl = curl_easy_init();
@@ -1105,11 +1126,20 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 	char *enc_key = curl_easy_escape(curl, clean_key, 0);
 	char *enc_adif = curl_easy_escape(curl, adif_buf, 0);
 
-	char post_fields[2560];
-	snprintf(post_fields, sizeof(post_fields),
+	const char *k_str = enc_key ? enc_key : clean_key;
+	const char *a_str = enc_adif ? enc_adif : adif_buf;
+	size_t post_sz = strlen(k_str) + strlen(a_str) + 64;
+	char *post_fields = malloc(post_sz);
+	if (!post_fields) {
+		if (enc_key) curl_free(enc_key);
+		if (enc_adif) curl_free(enc_adif);
+		curl_easy_cleanup(curl);
+		if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Minnesbrist vid QRZ-uppladdning");
+		return 0;
+	}
+	snprintf(post_fields, post_sz,
 		 "KEY=%s&ACTION=INSERT&OPTION=REPLACE&ADIF=%s",
-		 enc_key ? enc_key : clean_key,
-		 enc_adif ? enc_adif : adif_buf);
+		 k_str, a_str);
 
 	if (enc_key) curl_free(enc_key);
 	if (enc_adif) curl_free(enc_adif);
@@ -1127,9 +1157,16 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 
 	CURLcode res = curl_easy_perform(curl);
 	curl_easy_cleanup(curl);
+	free(post_fields);
 
 	if (res != CURLE_OK || resp.data == NULL) {
 		if (resp.data) free(resp.data);
@@ -1259,6 +1296,12 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
 		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
 		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 
 		CURLcode res = curl_easy_perform(curl);
 		curl_easy_cleanup(curl);
@@ -1336,14 +1379,28 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 
 	CURLcode res = curl_easy_perform(curl);
+	long http_code = 0;
+	if (res == CURLE_OK) {
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+	}
 
-	if (res != CURLE_OK || resp.data == NULL) {
+	if (res != CURLE_OK || resp.data == NULL || (http_code != 0 && http_code != 200)) {
 		curl_easy_cleanup(curl);
 		if (resp.data) free(resp.data);
 		if (err_out && err_sz > 0) {
-			copy_str(err_out, err_sz, "Nätverksfel vid kontakt med QRZ.COM");
+			if (res == CURLE_OK && http_code != 200) {
+				snprintf(err_out, err_sz, "HTTP-fel %ld från QRZ.COM", http_code);
+			} else {
+				copy_str(err_out, err_sz, "Nätverksfel vid kontakt med QRZ.COM");
+			}
 		}
 		return 0;
 	}
@@ -1370,7 +1427,12 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 		adif_start = p_data + 5;
 	} else if (p_adif != NULL) {
 		adif_start = p_adif + 5;
-	} else {
+	} else if (strcasestr(resp.data, "<EOH>") != NULL ||
+		   strcasestr(resp.data, "<EOR>") != NULL ||
+		   strcasestr(resp.data, "<CALL:") != NULL ||
+		   strcasestr(resp.data, "&lt;EOH&gt;") != NULL ||
+		   strcasestr(resp.data, "&lt;EOR&gt;") != NULL ||
+		   strcasestr(resp.data, "&lt;CALL:") != NULL) {
 		adif_start = strchr(resp.data, '<');
 		if (!adif_start) {
 			adif_start = strstr(resp.data, "&lt;");
@@ -1382,6 +1444,12 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 			/* Inga QSO fanns på QRZ */
 			if (adif_out) {
 				*adif_out = strdup("");
+				if (!*adif_out) {
+					if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Minnesbrist");
+					free(resp.data);
+					curl_easy_cleanup(curl);
+					return 0;
+				}
 			}
 			if (adif_sz) *adif_sz = 0;
 			free(resp.data);
@@ -1418,17 +1486,22 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 		final_len = strlen(adif_start);
 	}
 
-	/* QRZ Logbook API returnerar ADIF XML/HTML-entitetskodat (&lt;...&gt;) */
-	if (final_adif) {
-		xml_unescape_str(final_adif);
-		final_len = strlen(final_adif);
+	if (!final_adif) {
+		if (err_out && err_sz > 0) copy_str(err_out, err_sz, "Minnesbrist vid ADIF-inläsning");
+		curl_easy_cleanup(curl);
+		free(resp.data);
+		return 0;
 	}
+
+	/* QRZ Logbook API returnerar ADIF XML/HTML-entitetskodat (&lt;...&gt;) */
+	xml_unescape_str(final_adif);
+	final_len = strlen(final_adif);
 
 	curl_easy_cleanup(curl);
 	free(resp.data);
 
 	if (adif_out) *adif_out = final_adif;
-	else if (final_adif) free(final_adif);
+	else free(final_adif);
 
 	if (adif_sz) *adif_sz = final_len;
 	return 1;

@@ -17,6 +17,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <unistd.h>
 
 static LogStats s_cached_stats;
 static size_t s_cached_count = (size_t)-1;
@@ -404,12 +405,13 @@ int append_qso_adif(const char *filename, const QSO *qso, const StationSettings 
 	}
 
 	write_qso_record_adif(fp, qso, st);
-	fclose(fp);
+	int werr = ferror(fp);
+	if (fclose(fp) != 0 || werr) return -1;
 	return 0;
 }
 
 /**
- * @brief Sparar samtliga QSO i en lista till en ADIF-fil (skriver över befintlig fil).
+ * @brief Sparar samtliga QSO i en lista till en ADIF-fil atomiskt via temporärfil.
  * @param filename Sökväg till filen.
  * @param list Listan med QSO:n.
  * @param st Stationsinställningar.
@@ -417,7 +419,14 @@ int append_qso_adif(const char *filename, const QSO *qso, const StationSettings 
  */
 int save_all_qsos_adif(const char *filename, const QSOList *list, const StationSettings *st)
 {
-	FILE *fp = fopen(filename, "w");
+	if (filename == NULL || filename[0] == '\0' || list == NULL) return -1;
+
+	char tmp_path[PATH_MAX];
+	int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld",
+			 filename, (long)getpid());
+	if (n < 0 || (size_t)n >= sizeof(tmp_path)) return -1;
+
+	FILE *fp = fopen(tmp_path, "w");
 	if (fp == NULL) return -1;
 
 	write_adif_header(fp);
@@ -426,7 +435,15 @@ int save_all_qsos_adif(const char *filename, const QSOList *list, const StationS
 		write_qso_record_adif(fp, &list->items[i], st);
 	}
 
-	fclose(fp);
+	int werr = ferror(fp);
+	if (fclose(fp) != 0 || werr) {
+		unlink(tmp_path);
+		return -1;
+	}
+	if (rename(tmp_path, filename) != 0) {
+		unlink(tmp_path);
+		return -1;
+	}
 	return 0;
 }
 
@@ -953,7 +970,7 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 		if (norm_freq[0] != '\0') {
 			copy_str(qso->freq, sizeof(qso->freq), norm_freq);
 		}
-		char calc_band[16];
+		char calc_band[16] = "";
 		resolve_band_from_freq(qso->freq, calc_band, sizeof(calc_band));
 		if (calc_band[0] != '\0') {
 			copy_str(qso->band, sizeof(qso->band), calc_band);
@@ -1038,7 +1055,7 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		if (norm_freq[0] != '\0') {
 			copy_str(qso->freq, sizeof(qso->freq), norm_freq);
 		}
-		char calc_band[16];
+		char calc_band[16] = "";
 		resolve_band_from_freq(qso->freq, calc_band, sizeof(calc_band));
 		if (calc_band[0] != '\0') {
 			copy_str(qso->band, sizeof(qso->band), calc_band);
@@ -1080,7 +1097,8 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 
 	if (*editing_index >= 0 && (size_t)(*editing_index) < log_list->count) {
 		int idx = *editing_index;
-		qso->id = log_list->items[idx].id;
+		QSO prev = log_list->items[idx];
+		qso->id = prev.id;
 		qso->handled = 0;
 		log_list->items[idx] = *qso;
 		invalidate_log_stats_cache();
@@ -1094,6 +1112,8 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			snprintf(status_msg, status_sz, "Uppdaterade QSO #%d med %s", idx + 1, qso->call);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
 		} else {
+			log_list->items[idx] = prev;
+			invalidate_log_stats_cache();
 			copy_str(status_msg, status_sz, "Fel: Kunde inte spara ändring!");
 		}
 	} else {

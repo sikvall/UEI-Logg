@@ -88,7 +88,7 @@ void load_qsos_from_adif(const char *filename, QSOList *list);
  * @param filename Sökväg till ADIF-filen.
  * @param list Pekare till QSO-listan.
  * @param st Min stations inställningar.
- * @return 1 vid framgång, 0 vid skrivfel.
+ * @return 0 vid framgång, -1 vid skrivfel.
  */
 int save_all_qsos_adif(const char *filename, const QSOList *list, const StationSettings *st);
 
@@ -97,7 +97,7 @@ int save_all_qsos_adif(const char *filename, const QSOList *list, const StationS
  * @param filename Sökväg till ADIF-filen.
  * @param qso Det QSO som ska sparas.
  * @param st Min stations inställningar.
- * @return 1 vid framgång, 0 vid skrivfel.
+ * @return 0 vid framgång, -1 vid skrivfel.
  */
 int append_qso_adif(const char *filename, const QSO *qso, const StationSettings *st);
 

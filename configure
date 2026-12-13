@@ -30,7 +30,7 @@ fi
 
 PACKAGE_VERSION="$(sed -n 's/^#define[[:space:]]\{1,\}APP_VERSION[[:space:]]\{1,\}"\([^"]*\)".*/\1/p' "$srcdir/src/version.h")"
 if [ -z "$PACKAGE_VERSION" ]; then
-    PACKAGE_VERSION="1.3.2"
+    PACKAGE_VERSION="1.4.0"
 fi
 
 # ------------------------------------------------------------------------------
@@ -484,7 +484,7 @@ for _cf in $NCURSES_CFLAGS $CURL_CFLAGS $SQLITE_CFLAGS $HAMLIB_CFLAGS; do
     esac
 done
 
-FINAL_CFLAGS="-Wall -Wextra ${CFG_WERROR} -std=c11 ${CFG_OPT_CFLAGS} -D_DEFAULT_SOURCE -D_XOPEN_SOURCE_EXTENDED -Isrc -pthread ${CPPFLAGS:-} ${EXTRA_PKG_CFLAGS}"
+FINAL_CFLAGS="-Wall -Wextra ${CFG_WERROR} -std=c11 ${CFG_OPT_CFLAGS} -D_DEFAULT_SOURCE -D_XOPEN_SOURCE_EXTENDED -DSYSTEM_DATA_DIR=\\\"${app_datadir}\\\" -Isrc -pthread ${CPPFLAGS:-} ${EXTRA_PKG_CFLAGS}"
 # Ta bort dubbla mellanslag snyggt
 FINAL_CFLAGS="$(printf '%s' "$FINAL_CFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"
 
@@ -493,8 +493,8 @@ partial_static_list=""
 
 if [ "$enable_static" = "yes" ]; then
     STATIC_CURL_LIBS="-Llib -Wl,--start-group -lcurl -lssl -lcrypto -lz -lbrotlidec -lbrotlicommon -Wl,--end-group"
-    FINAL_LDFLAGS="-static ${NCURSES_LIBS} -ltinfo ${STATIC_CURL_LIBS} ${SQLITE_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
-    FINAL_TOOL_LDFLAGS="-static ${STATIC_CURL_LIBS} -lm -pthread -ldl ${LDFLAGS:-}"
+    FINAL_LDFLAGS="-static ${LDFLAGS:-} ${NCURSES_LIBS} -ltinfo ${STATIC_CURL_LIBS} ${SQLITE_LIBS} -lm -pthread -ldl"
+    FINAL_TOOL_LDFLAGS="-static ${LDFLAGS:-} ${STATIC_CURL_LIBS} -lm -pthread -ldl"
 else
     if [ "$enable_static_ncurses" = "yes" ]; then
         partial_static="yes"
@@ -524,8 +524,8 @@ else
         SQLITE_LINK_FLAGS="${SQLITE_LIBS}"
     fi
 
-    FINAL_LDFLAGS="${NCURSES_LINK_FLAGS} ${CURL_LINK_FLAGS} ${SQLITE_LINK_FLAGS} -lm -pthread -ldl ${LDFLAGS:-}"
-    FINAL_TOOL_LDFLAGS="${CURL_LINK_FLAGS} -lm -pthread -ldl ${LDFLAGS:-}"
+    FINAL_LDFLAGS="${LDFLAGS:-} ${NCURSES_LINK_FLAGS} ${CURL_LINK_FLAGS} ${SQLITE_LINK_FLAGS} -lm -pthread -ldl"
+    FINAL_TOOL_LDFLAGS="${LDFLAGS:-} ${CURL_LINK_FLAGS} -lm -pthread -ldl"
 fi
 FINAL_LDFLAGS="$(printf '%s' "$FINAL_LDFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"
 FINAL_TOOL_LDFLAGS="$(printf '%s' "$FINAL_TOOL_LDFLAGS" | tr -s ' ' | sed 's/^ //; s/ $//')"

@@ -54,6 +54,15 @@ void free_dxcc_db(void);
 void lookup_dxcc(const char *call_in, char *out, size_t out_sz);
 
 /**
+ * @brief Slår upp tvåbokstavskod för kontinent (EU, NA, SA, AF, AS, OC) via DXCC-databasen.
+ * @param call_in Inkommande anropssignal.
+ * @param cont_out Utdatabuffer för kontinentkod (minst 3 byte).
+ * @param out_sz Storlek på utdatabuffert.
+ * @return 1 om kontinent hittades, annars 0.
+ */
+int lookup_dxcc_continent(const char *call_in, char *cont_out, size_t out_sz);
+
+/**
  * @brief Gissar CQ-zon och ITU-zon utifrån anropssignal och Maidenhead-lokator.
  *
  * Läser enzonsländer exakt från offline-@E:-metadata i dxcc.txt via anropssignalen,

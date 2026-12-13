@@ -4938,6 +4938,562 @@ static void run_extended_stats_tests(void)
 }
 
 /* ========================================================================= */
+/* 27. Regressionstester för Prio 0-buggfixar (v1.4.0)                       */
+/* ========================================================================= */
+static void run_prio0_regression_tests(void)
+{
+	printf("\n=== [27] Regressionstester för Prio 0-buggfixar (v1.4.0) ===\n");
+
+	/* 27.1 Ogiltig frekvens får aldrig skriva skräp till qso->band */
+	{
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+
+		QSOList list = {0};
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5ABC");
+		copy_str(q.freq, sizeof(q.freq), "abc");
+		copy_str(q.band, sizeof(q.band), "40 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+
+		char last_call[32] = "";
+		char status[128] = "";
+		char qrb[32] = "";
+		char quj[32] = "";
+		apply_field_defaults_on_leave(&q, FLD_FREQ, &list, &st,
+					      last_call, sizeof(last_call),
+					      status, sizeof(status),
+					      qrb, sizeof(qrb),
+					      quj, sizeof(quj));
+		int ok_leave = (strcmp(q.band, "40 m") == 0);
+
+		/* Även vid sparning med ogiltig frekvens ska befintligt band bevaras */
+		char adif_path[PATH_MAX];
+		snprintf(adif_path, sizeof(adif_path), "%s/prio0_band_test.adi", get_app_data_dir());
+		unlink(adif_path);
+		copy_str(g_log_filename, sizeof(g_log_filename), adif_path);
+
+		int ed_idx = -1;
+		int frozen = 0;
+		int active_f = FLD_CALL;
+		int cur_pos = 0;
+		try_save_current_qso(&q, &frozen, &active_f, &cur_pos, &ed_idx,
+				     &st, &list, last_call,
+				     status, sizeof(status), qrb, quj);
+		int ok_save = (list.count == 1 && strcmp(list.items[0].band, "40 m") == 0);
+
+		free(list.items);
+		unlink(adif_path);
+		record_result(ok_leave && ok_save,
+			      "Ogiltig frekvens korrumperar aldrig qso->band via oinitierad buffert", NULL);
+	}
+
+	/* 27.2 Kort HTML (< 250 byte) i parse_space_weather_html utan UB */
+	{
+		SpaceWeatherData sw;
+		memset(&sw, 0, sizeof(sw));
+		const char *short_html = "whitespace-nowrap\">11,6 MHz</div>>MUF</div>";
+		int parsed = parse_space_weather_html(short_html, &sw);
+		record_result(parsed == 1 && strcmp(sw.muf, "11,6 MHz") == 0,
+			      "parse_space_weather_html hanterar kort HTML (<250 byte) säkert", NULL);
+	}
+
+	/* 27.3 Atomisk ADIF-sparning och felkontroll i save_all_qsos_adif / append_qso_adif */
+	{
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+
+		QSOList list = {0};
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.date, sizeof(q.date), "2026-12-13");
+		copy_str(q.time_utc, sizeof(q.time_utc), "09:30");
+		copy_str(q.call, sizeof(q.call), "SA5XYZ");
+		copy_str(q.freq, sizeof(q.freq), "14.200");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		qso_list_push(&list, &q);
+
+		char adif_path[PATH_MAX];
+		snprintf(adif_path, sizeof(adif_path), "%s/prio0_atomic.adi", get_app_data_dir());
+		unlink(adif_path);
+
+		int rc_save = save_all_qsos_adif(adif_path, &list, &st);
+		int rc_append = append_qso_adif(adif_path, &q, &st);
+		int rc_bad_save = save_all_qsos_adif("/nonexistent_dir_uei/test.adi", &list, &st);
+		int rc_bad_append = append_qso_adif("/nonexistent_dir_uei/test.adi", &q, &st);
+
+		char tmp_check[PATH_MAX + 32];
+		snprintf(tmp_check, sizeof(tmp_check), "%s.tmp.%ld", adif_path, (long)getpid());
+		struct stat st_tmp;
+		int no_leftover_tmp = (stat(tmp_check, &st_tmp) != 0);
+
+		QSOList loaded = {0};
+		load_qsos_from_adif(adif_path, &loaded);
+		int ok_count = (loaded.count == 2);
+
+		free(list.items);
+		free(loaded.items);
+		unlink(adif_path);
+		record_result(rc_save == 0 && rc_append == 0 &&
+			      rc_bad_save == -1 && rc_bad_append == -1 &&
+			      no_leftover_tmp && ok_count,
+			      "save_all_qsos_adif sparar atomiskt utan .tmp-rester och rapporterar fel", NULL);
+	}
+}
+
+/* ========================================================================= */
+/* 28. Regressionstester för Prio 1-buggfixar (v1.4.0)                       */
+/* ========================================================================= */
+static void run_prio1_regression_tests(void)
+{
+	printf("\n=== [28] Regressionstester för Prio 1-buggfixar (v1.4.0) ===\n");
+
+	/* 28.1 Fraktionsband 1.25 m / 1.25 cm behåller decimalpunkten */
+	{
+		char disp1[32], adif1[32], disp2[32], adif2[32];
+		format_band_display("1.25 m", disp1, sizeof(disp1));
+		normalize_band_adif("1.25 m", adif1, sizeof(adif1));
+		format_band_display("1.25 cm", disp2, sizeof(disp2));
+		normalize_band_adif("1.25 cm", adif2, sizeof(adif2));
+		record_result(strcmp(disp1, "1.25 m") == 0 && strcmp(adif1, "1.25M") == 0 &&
+			      strcmp(disp2, "1.25 cm") == 0 && strcmp(adif2, "1.25CM") == 0,
+			      "format_band_display/normalize_band_adif bevarar decimalpunkt i 1.25 m och 1.25 cm", NULL);
+	}
+
+	/* 28.2 sanitize_to_utf8 kapar aldrig mitt i UTF-8-tecken (idempotent) */
+	{
+		char small1[6], small2[6];
+		/* "ÅÄÖ" är 6 byte -> buffert på 6 byte rymmer max 5 byte = 2 tecken ("ÅÄ" = 4 byte) */
+		sanitize_to_utf8("ÅÄÖ", small1, sizeof(small1));
+		sanitize_to_utf8(small1, small2, sizeof(small2));
+		record_result(strcmp(small1, "ÅÄ") == 0 && strcmp(small1, small2) == 0,
+			      "sanitize_to_utf8 trunkerar vid UTF-8-teckengräns utan mojibake", NULL);
+	}
+
+	/* 28.3 contest_check_partial skiljer 160m från 60m och 12m från 2m */
+	{
+		QSOList list = {0};
+		QSO q1;
+		memset(&q1, 0, sizeof(q1));
+		copy_str(q1.call, sizeof(q1.call), "SM5TEST");
+		copy_str(q1.band, sizeof(q1.band), "160 m");
+		qso_list_push(&list, &q1);
+		copy_str(q1.band, sizeof(q1.band), "60 m");
+		qso_list_push(&list, &q1);
+		copy_str(q1.band, sizeof(q1.band), "12 m");
+		qso_list_push(&list, &q1);
+		copy_str(q1.band, sizeof(q1.band), "2 m");
+		qso_list_push(&list, &q1);
+
+		ContestCheckPartial cp;
+		contest_check_partial(&list, "SM5TEST", &cp);
+		free(list.items);
+		record_result(strcmp(cp.worked_bands, "2m 12m 60m 160m") == 0,
+			      "contest_check_partial skiljer 160m/60m och 12m/2m på token-gräns", NULL);
+	}
+
+	/* 28.4 SAC svenska DXCC-namn, CQZ 05==5, dubblettexkludering & CQZ 40 ej Oceanien */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND;
+		cs.rule.mult_rule = CONTEST_MULT_CQZ_BAND;
+		cs.rule.score_model = CONTEST_SCORE_SAC_SCAND;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.cq_zone, sizeof(st.cq_zone), "14");
+
+		QSOList list = {0};
+		QSO q;
+		/* 1. Norge (svenskt DXCC-namn) -> 0p i SAC */
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "LA1ABC");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Norge");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "CW");
+		copy_str(q.cqz, sizeof(q.cqz), "14");
+		qso_list_push(&list, &q);
+		/* 2. K1ABC (DX, zon "05") -> 3p */
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "K1ABC");
+		copy_str(q.dxcc, sizeof(q.dxcc), "USA");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "CW");
+		copy_str(q.cqz, sizeof(q.cqz), "05");
+		qso_list_push(&list, &q);
+		/* 3. Dubblett K1ABC på 20 m -> 0p */
+		qso_list_push(&list, &q);
+		/* 4. K2DEF (DX, zon "5") -> samma zon som "05" (ingen ny mult), +3p */
+		copy_str(q.call, sizeof(q.call), "K2DEF");
+		copy_str(q.cqz, sizeof(q.cqz), "5");
+		qso_list_push(&list, &q);
+
+		ContestStats stats;
+		contest_compute_stats(&cs, &st, &list, &stats);
+
+		/* WAC: CQ-zon 40 (TF) får inte räknas som Oceanien */
+		QSOList wac_list = {0};
+		memset(&q, 0, sizeof(q));
+		copy_str(q.date, sizeof(q.date), "2026-12-13");
+		copy_str(q.time_utc, sizeof(q.time_utc), "10:00");
+		copy_str(q.call, sizeof(q.call), "TF3CW");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "CW");
+		copy_str(q.cqz, sizeof(q.cqz), "40");
+		qso_list_push(&wac_list, &q);
+		ExtendedLogStats es;
+		compute_extended_stats(&wac_list, &es);
+		int no_oc_for_z40 = (es.wac_qsos[SWAC_OC] == 0 && es.wac_qsos[SWAC_EU] == 1);
+		free_extended_stats(&es);
+		free(wac_list.items);
+		free(list.items);
+
+		record_result(stats.total_score == 12 && stats.total_mults == 2 && no_oc_for_z40,
+			      "Contest SAC/CQZ/dupe-poäng och WAC zon 40 (ej Oceanien) beräknas korrekt", NULL);
+	}
+
+	/* 28.5 /B och /R i dxcc.c behåller hemmaprefixet */
+	{
+		char d_b[64] = "", d_r[64] = "";
+		lookup_dxcc("SM5UEI/B", d_b, sizeof(d_b));
+		lookup_dxcc("SM5UEI/R", d_r, sizeof(d_r));
+		record_result(strcasecmp(d_b, "Sverige") == 0 && strcasecmp(d_r, "Sverige") == 0,
+			      "lookup_dxcc behandlar /B och /R som modifieringssuffix (ej Kina/Ryssland)", NULL);
+	}
+}
+
+/* ========================================================================= */
+/* 29. Regressionstester för Prio 2-buggfixar & global navigering (v1.4.0)   */
+/* ========================================================================= */
+static void run_prio2_regression_tests(void)
+{
+	printf("\n=== [29] Regressionstester för Prio 2-buggfixar (v1.4.0) ===\n");
+
+	/* 29.1 parse_double_c stöder både punkt och komma */
+	{
+		char *end1 = NULL, *end2 = NULL;
+		double v1 = parse_double_c("14.200", &end1);
+		double v2 = parse_double_c("14,200", &end2);
+		record_result(fabs(v1 - 14.2) < 1e-6 && fabs(v2 - 14.2) < 1e-6 &&
+			      end1 && *end1 == '\0' && end2 && *end2 == '\0',
+			      "parse_double_c tolkar både decimalpunkt och decimalkomma", NULL);
+	}
+
+	/* 29.2 db_batch_insert returnerar -1 när databasen är stängd */
+	{
+		db_close();
+		QSO dummy;
+		memset(&dummy, 0, sizeof(dummy));
+		int rc = db_batch_insert(&dummy, 1);
+		record_result(rc == -1,
+			      "db_batch_insert returnerar -1 när databasen inte är öppen", NULL);
+	}
+
+	/* 29.3 format_qrb_display på icke-numerisk distance & format_quj_display vid 0 km */
+	{
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.distance, sizeof(q.distance), "abc");
+		copy_str(q.gridsquare, sizeof(q.gridsquare), "JO88FK");
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO88FK");
+
+		char qrb_out[16], quj_out[16];
+		format_qrb_display(&q, qrb_out, sizeof(qrb_out));
+		format_quj_display(&st, &q, quj_out, sizeof(quj_out));
+		record_result(strcmp(qrb_out, "-") == 0 && strcmp(quj_out, "-") == 0,
+			      "format_qrb_display/format_quj_display hanterar ogiltig distance och 0 km som '-'", NULL);
+	}
+
+	/* 29.4 contest_format_qso_sent placerar RST rätt i NR RST GRID-mall */
+	{
+		ContestRule r;
+		memset(&r, 0, sizeof(r));
+		copy_str(r.sent_tpl, sizeof(r.sent_tpl), "NR RST GRID");
+		r.has_nr_sent = 1;
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.rst_sent, sizeof(q.rst_sent), "59");
+		copy_str(q.stx, sizeof(q.stx), "001 JO88FK");
+
+		char out[64];
+		contest_format_qso_sent(&r, &q, out, sizeof(out));
+		record_result(strcmp(out, "001 59 JO88FK") == 0,
+			      "contest_format_qso_sent placerar RST på sin mallposition vid NR-först-mallar", NULL);
+	}
+
+	/* 29.5 Globala F12-begäran (tui_request_settings / tui_consume_settings_request) */
+	{
+		tui_request_settings();
+		int first = tui_consume_settings_request();
+		int second = tui_consume_settings_request();
+		record_result(first == 1 && second == 0,
+			      "Global F12-begäran (tui_request_settings) konsumeras exakt en gång", NULL);
+	}
+
+	/* 29.6 CustomTheme 19 fält (statusrad + grön/gul/röd QSO-rad) sparas och laddas */
+	{
+		char cfg_path[PATH_MAX];
+		snprintf(cfg_path, sizeof(cfg_path), "%s/custom_theme_19.conf", get_app_data_dir());
+		StationSettings s1, s2;
+		memset(&s1, 0, sizeof(s1));
+		custom_theme_init_defaults(&s1.custom_theme);
+		s1.custom_theme.status_bar_bg = 5;
+		s1.custom_theme.status_bar_fg = 14;
+		s1.custom_theme.row_green_bg = 10;
+		s1.custom_theme.row_yellow_bg = 14;
+		s1.custom_theme.row_red_bg = 17;
+		save_station_settings(cfg_path, &s1);
+		load_station_settings(cfg_path, &s2);
+		unlink(cfg_path);
+		record_result(s2.custom_theme.status_bar_bg == 5 &&
+			      s2.custom_theme.status_bar_fg == 14 &&
+			      s2.custom_theme.row_green_bg == 10 &&
+			      s2.custom_theme.row_yellow_bg == 14 &&
+			      s2.custom_theme.row_red_bg == 17,
+			      "CustomTheme persisterar statusrad och grön/gul/röd QSO-rad i station.conf", NULL);
+	}
+
+	/* 29.7 db_clear_all_colors nollställer alla färgmarkeringar i databasen */
+	{
+		char db_p[PATH_MAX];
+		snprintf(db_p, sizeof(db_p), "%s/clear_colors_test.sq3", get_app_data_dir());
+		unlink(db_p);
+		int ok = 0;
+		if (db_open(db_p) == 0) {
+			QSO q;
+			memset(&q, 0, sizeof(q));
+			copy_str(q.date, sizeof(q.date), "2026-12-13");
+			copy_str(q.time_utc, sizeof(q.time_utc), "10:30");
+			copy_str(q.call, sizeof(q.call), "SM5CLR");
+			copy_str(q.band, sizeof(q.band), "20 m");
+			copy_str(q.mode, sizeof(q.mode), "SSB");
+			q.color = LOG_COLOR_RED;
+			db_insert_qso(&q);
+			q.color = LOG_COLOR_GREEN;
+			db_insert_qso(&q);
+			int rc = db_clear_all_colors();
+			QSOList loaded = {0};
+			db_load_all_qsos(&loaded);
+			ok = (rc == 0 && loaded.count == 2 &&
+			      loaded.items[0].color == LOG_COLOR_NORMAL &&
+			      loaded.items[1].color == LOG_COLOR_NORMAL);
+			free(loaded.items);
+			db_close();
+		}
+		unlink(db_p);
+		record_result(ok, "db_clear_all_colors nollställer samtliga färgmarkeringar i SQLite", NULL);
+	}
+}
+
+/* ========================================================================= */
+/* [30] Tester för Contest-radpoäng (PLAN 3.1)                               */
+/* ========================================================================= */
+static void run_contest_row_points_tests(void)
+{
+	printf("\n--- [30] Tester för Contest-radpoäng (PLAN 3.1) ---\n");
+
+	/* 1. AM-testen: fast (5 p), portabel /P (10 p), dubblett (DUPE / 0 p), annat band (5 p) */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.score_model = CONTEST_SCORE_AM_TEST;
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND_MODE;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5ABC");
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO89VJ");
+
+		QSOList list = {0};
+		QSO q1 = {0}, q2 = {0}, q3 = {0}, q4 = {0};
+		copy_str(q1.call, sizeof(q1.call), "SM5DEF");
+		copy_str(q1.band, sizeof(q1.band), "80 m");
+		copy_str(q1.mode, sizeof(q1.mode), "AM");
+		copy_str(q1.date, sizeof(q1.date), "2026-12-13");
+		copy_str(q1.time_utc, sizeof(q1.time_utc), "10:00");
+
+		copy_str(q2.call, sizeof(q2.call), "SM5GHI/P");
+		copy_str(q2.band, sizeof(q2.band), "80 m");
+		copy_str(q2.mode, sizeof(q2.mode), "AM");
+		copy_str(q2.date, sizeof(q2.date), "2026-12-13");
+		copy_str(q2.time_utc, sizeof(q2.time_utc), "10:05");
+
+		/* Dubblett av SM5DEF på 80m AM */
+		q3 = q1;
+		copy_str(q3.time_utc, sizeof(q3.time_utc), "10:10");
+
+		/* Samma signal på 40m AM (ej dubblett) */
+		q4 = q1;
+		copy_str(q4.band, sizeof(q4.band), "40 m");
+		copy_str(q4.time_utc, sizeof(q4.time_utc), "10:15");
+
+		qso_list_push(&list, &q1);
+		qso_list_push(&list, &q2);
+		qso_list_push(&list, &q3);
+		qso_list_push(&list, &q4);
+
+		int pts[4] = {0}, dupe[4] = {0};
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+
+		ContestStats stats;
+		contest_compute_stats(&cs, &st, &list, &stats);
+		long long sum = (long long)pts[0] + pts[1] + pts[2] + pts[3];
+
+		int ok = (pts[0] == 1 && dupe[0] == 0) &&
+			 (pts[1] == 2 && dupe[1] == 0) &&
+			 (pts[2] == 0 && dupe[2] == 1) &&
+			 (pts[3] == 1 && dupe[3] == 0) &&
+			 (stats.total_score == sum);
+		record_result(ok, "AM-testen: fast=1p, /P=2p, DUPE=0p (is_dupe=1), nytt band=1p och summa == total_score", NULL);
+
+		/* Egen station portabel (/P) dubblar poängen (2p fast, 4p /P) */
+		copy_str(cs.my_call, sizeof(cs.my_call), "SM5ABC/P");
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int port_ok = (pts[0] == 2 && dupe[0] == 0 && pts[1] == 4 && pts[2] == 0 && dupe[2] == 1 && pts[3] == 2);
+		record_result(port_ok, "AM-testen med egen /P-signal ger 2p/4p per giltigt QSO och 0p på DUPE", NULL);
+		free(list.items);
+	}
+
+	/* 2. CQ WW: samma land (0p), EU (1p), DX (3p), dubblett (DUPE) */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.score_model = CONTEST_SCORE_CQWW;
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5ABC");
+
+		QSOList list = {0};
+		QSO q1 = {0}, q2 = {0}, q3 = {0}, q4 = {0};
+		copy_str(q1.call, sizeof(q1.call), "SM5XYZ");
+		copy_str(q1.band, sizeof(q1.band), "20 m");
+		copy_str(q1.mode, sizeof(q1.mode), "SSB");
+
+		copy_str(q2.call, sizeof(q2.call), "DL1ABC");
+		copy_str(q2.band, sizeof(q2.band), "20 m");
+		copy_str(q2.mode, sizeof(q2.mode), "SSB");
+
+		copy_str(q3.call, sizeof(q3.call), "K1ABC");
+		copy_str(q3.band, sizeof(q3.band), "20 m");
+		copy_str(q3.mode, sizeof(q3.mode), "SSB");
+
+		q4 = q3; /* DUPE på 20m */
+
+		qso_list_push(&list, &q1);
+		qso_list_push(&list, &q2);
+		qso_list_push(&list, &q3);
+		qso_list_push(&list, &q4);
+
+		int pts[4] = {0}, dupe[4] = {0};
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int ok = (pts[0] == 0 && dupe[0] == 0) &&
+			 (pts[1] == 1 && dupe[1] == 0) &&
+			 (pts[2] == 3 && dupe[2] == 0) &&
+			 (pts[3] == 0 && dupe[3] == 1);
+		record_result(ok, "CQ WW radpoäng: SM=0p, EU(DL)=1p, DX(K1)=3p, DUPE=0p (is_dupe=1)", NULL);
+		free(list.items);
+	}
+
+	/* 3. SAC: Nordisk station -> EU=2p, DX=3p */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.score_model = CONTEST_SCORE_SAC_SCAND;
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5ABC");
+
+		QSOList list = {0};
+		QSO q1 = {0}, q2 = {0};
+		copy_str(q1.call, sizeof(q1.call), "DL1ABC");
+		copy_str(q1.band, sizeof(q1.band), "20 m");
+		copy_str(q1.mode, sizeof(q1.mode), "CW");
+
+		copy_str(q2.call, sizeof(q2.call), "K1ABC");
+		copy_str(q2.band, sizeof(q2.band), "20 m");
+		copy_str(q2.mode, sizeof(q2.mode), "CW");
+
+		qso_list_push(&list, &q1);
+		qso_list_push(&list, &q2);
+
+		int pts[2] = {0}, dupe[2] = {0};
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int ok = (pts[0] == 2 && pts[1] == 3 && dupe[0] == 0 && dupe[1] == 0);
+		record_result(ok, "SAC radpoäng (nordisk station): EU=2p, DX=3p", NULL);
+		free(list.items);
+	}
+
+	/* 4. NAC (km) & SSA Portabeltest (ceil(km/10) * effektklass) + NULL-säkerhet */
+	{
+		ContestState cs;
+		contest_state_init(&cs);
+		cs.enabled = 1;
+		cs.rule.score_model = CONTEST_SCORE_NAC_KM_GRID4;
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND_MODE;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5ABC");
+		copy_str(st.gridsquare, sizeof(st.gridsquare), "JO89VJ");
+
+		QSOList list = {0};
+		QSO q1 = {0}, q2 = {0}, q3 = {0};
+		copy_str(q1.call, sizeof(q1.call), "SM6AAA");
+		copy_str(q1.band, sizeof(q1.band), "2 m");
+		copy_str(q1.mode, sizeof(q1.mode), "SSB");
+		copy_str(q1.distance, sizeof(q1.distance), "150");
+
+		copy_str(q2.call, sizeof(q2.call), "SM7BBB");
+		copy_str(q2.band, sizeof(q2.band), "2 m");
+		copy_str(q2.mode, sizeof(q2.mode), "SSB");
+		copy_str(q2.distance, sizeof(q2.distance), "0"); /* min 1 km */
+
+		q3 = q1; /* DUPE */
+
+		qso_list_push(&list, &q1);
+		qso_list_push(&list, &q2);
+		qso_list_push(&list, &q3);
+
+		int pts[3] = {0}, dupe[3] = {0};
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int nac_ok = (pts[0] == 150 && dupe[0] == 0 && pts[1] == 1 && dupe[1] == 0 && pts[2] == 0 && dupe[2] == 1);
+		record_result(nac_ok, "NAC radpoäng: 150 km=150p, min 1p samt DUPE=0p (is_dupe=1)", NULL);
+
+		/* SSA Portabeltest: 45 km -> ceil(45/10)=5 * pwr_class */
+		cs.rule.score_model = CONTEST_SCORE_SMP_10KM_PWR;
+		copy_str(cs.my_exch, sizeof(cs.my_exch), "2"); /* 10W = x2 */
+		copy_str(list.items[0].distance, sizeof(list.items[0].distance), "45");
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int port2_ok = (pts[0] == 10);
+		copy_str(cs.my_exch, sizeof(cs.my_exch), "3"); /* 5W = x3 */
+		contest_compute_row_points(&cs, &st, &list, pts, dupe);
+		int port3_ok = (pts[0] == 15);
+		/* NULL-säkerhet */
+		contest_compute_row_points(NULL, &st, &list, pts, dupe);
+		contest_compute_row_points(&cs, &st, NULL, pts, dupe);
+		record_result(port2_ok && port3_ok, "SSA Portabeltest radpoäng: ceil(45/10)*2=10p och *3=15p + NULL-säkerhet", NULL);
+		free(list.items);
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -4983,6 +5539,10 @@ int main(int argc, char *argv[])
 	run_club_uppercase_tests();
 	run_ssb_modes_and_scoring_tests();
 	run_extended_stats_tests();
+	run_prio0_regression_tests();
+	run_prio1_regression_tests();
+	run_prio2_regression_tests();
+	run_contest_row_points_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

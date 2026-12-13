@@ -83,7 +83,7 @@ static int extract_card_value(const char *html, const char *card_name, char *val
 	if (pos == NULL) return 0;
 
 	/* Sök bakåt upp till 250 tecken efter 'whitespace-nowrap">' */
-	const char *search_start = (pos > html + 250) ? (pos - 250) : html;
+	const char *search_start = ((size_t)(pos - html) > 250) ? (pos - 250) : html;
 	const char *val_tag = "whitespace-nowrap\">";
 	const char *val_start = NULL;
 
@@ -369,6 +369,12 @@ static int fetch_space_weather_online(SpaceWeatherData *out)
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, APP_PROGRAM_ID "-uei/" APP_VERSION " (amateur radio log; space weather reader)");
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 	curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
 	curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 12L);
@@ -414,12 +420,13 @@ static void *space_weather_worker_thread(void *arg)
 		pthread_mutex_lock(&g_sw_mutex);
 		if (!g_sw_trigger && atomic_load(&g_sw_running)) {
 			struct timespec ts;
-			clock_gettime(CLOCK_REALTIME, &ts);
-			int sleep_sec = (g_sw_data.has_data) ? SW_REFRESH_INTERVAL_SEC : 30;
-			ts.tv_sec += sleep_sec;
-			while (!g_sw_trigger && atomic_load(&g_sw_running)) {
-				int rc = pthread_cond_timedwait(&g_sw_cond, &g_sw_mutex, &ts);
-				if (rc == ETIMEDOUT) break;
+			if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+				int sleep_sec = (g_sw_data.has_data) ? SW_REFRESH_INTERVAL_SEC : 30;
+				ts.tv_sec += sleep_sec;
+				while (!g_sw_trigger && atomic_load(&g_sw_running)) {
+					int rc = pthread_cond_timedwait(&g_sw_cond, &g_sw_mutex, &ts);
+					if (rc != 0) break;
+				}
 			}
 		}
 		g_sw_trigger = 0;

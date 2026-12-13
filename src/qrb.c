@@ -189,13 +189,19 @@ static void store_qth_cache(const char *qth, double lat, double lon, int valid)
 			return;
 		}
 	}
-	if (g_qth_cache_count < sizeof(g_qth_cache) / sizeof(g_qth_cache[0])) {
-		copy_str(g_qth_cache[g_qth_cache_count].qth, sizeof(g_qth_cache[0].qth), qth);
-		g_qth_cache[g_qth_cache_count].lat = lat;
-		g_qth_cache[g_qth_cache_count].lon = lon;
-		g_qth_cache[g_qth_cache_count].valid = valid;
-		g_qth_cache_count++;
+	static size_t g_qth_cache_next = 0;
+	size_t cap = sizeof(g_qth_cache) / sizeof(g_qth_cache[0]);
+	size_t slot;
+	if (g_qth_cache_count < cap) {
+		slot = g_qth_cache_count++;
+	} else {
+		slot = g_qth_cache_next;
+		g_qth_cache_next = (g_qth_cache_next + 1) % cap;
 	}
+	copy_str(g_qth_cache[slot].qth, sizeof(g_qth_cache[0].qth), qth);
+	g_qth_cache[slot].lat = lat;
+	g_qth_cache[slot].lon = lon;
+	g_qth_cache[slot].valid = valid;
 }
 
 /**
@@ -349,7 +355,11 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 		if (dist_km < 0.05) {
 			copy_str(quj_out, quj_sz, "-");
 		} else {
-			double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
+			if (calculate_distance_km(my_lat, my_lon, tg_lat, tg_lon) < 0.05) {
+		return;
+	}
+
+	double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
 			long deg = ((long)(b + 0.5)) % 360;
 			if (deg < 0) deg += 360;
 			snprintf(quj_out, quj_sz, "%ld°", deg);
@@ -460,8 +470,9 @@ void format_qrb_display(const QSO *qso, char *out, size_t out_sz)
 	if (qso == NULL) return;
 
 	if (qso->distance[0] != '\0' && strcmp(qso->distance, "-") != 0) {
-		long d = atol(qso->distance);
-		if (d >= 0) {
+		char *endp = NULL;
+		long d = strtol(qso->distance, &endp, 10);
+		if (endp != qso->distance && d >= 0) {
 			snprintf(out, out_sz, "%ld", d);
 		}
 	}
@@ -497,6 +508,10 @@ void format_quj_display(const StationSettings *my_st, const QSO *qso, char *out,
 		have_tg_pos = 1;
 	}
 	if (!have_tg_pos) return;
+
+	if (calculate_distance_km(my_lat, my_lon, tg_lat, tg_lon) < 0.05) {
+		return;
+	}
 
 	double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
 	long deg = ((long)(b + 0.5)) % 360;

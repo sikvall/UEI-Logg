@@ -162,7 +162,7 @@ double parse_double_c(const char *str, char **endptr)
 		p++;
 	}
 
-	if (*p == '.') {
+	if (*p == '.' || *p == ',') {
 		p++;
 		double scale = 0.1;
 		while (*p >= '0' && *p <= '9') {
@@ -322,16 +322,20 @@ size_t utf8_encode_wchar(wchar_t wch, char *out, size_t out_sz)
 	if (out == NULL || out_sz < 2) return 0;
 	mbstate_t ps;
 	memset(&ps, 0, sizeof(ps));
-	if (out_sz >= (size_t)MB_CUR_MAX + 1) {
-		size_t u8_len = wcrtomb(out, wch, &ps);
-		if (u8_len != (size_t)-1 && u8_len > 0 && u8_len < out_sz) {
-			out[u8_len] = '\0';
-			return u8_len;
-		}
+	char tmp[MB_LEN_MAX + 1];
+	size_t u8_len = wcrtomb(tmp, wch, &ps);
+	if (u8_len != (size_t)-1 && u8_len > 0) {
+		if (u8_len >= out_sz) return 0;
+		memcpy(out, tmp, u8_len);
+		out[u8_len] = '\0';
+		return u8_len;
 	}
-	out[0] = (char)wch;
-	out[1] = '\0';
-	return 1;
+	if (wch >= 0 && wch < 128) {
+		out[0] = (char)wch;
+		out[1] = '\0';
+		return 1;
+	}
+	return 0;
 }
 
 /**
@@ -577,7 +581,7 @@ double parse_and_normalize_freq(const char *in, char *norm_out, size_t out_sz)
 	}
 
 	if (norm_out && out_sz > 0) {
-		if (mhz > 0.0) {
+		if (mhz > 0.0 && mhz < 1e12) {
 			unsigned long whole = (unsigned long)mhz;
 			unsigned long frac = (unsigned long)((mhz - (double)whole) * 1000.0 + 0.5);
 			if (frac >= 1000) {
@@ -648,6 +652,7 @@ const char *guess_band_from_mhz(double f)
 	/* Beräkna våglängd: lambda = 300 / f_MHz */
 	static _Thread_local char s_calc_band[32];
 	double lambda_m = 300.0 / f;
+	if (lambda_m >= 1e12) return NULL;
 
 	if (lambda_m >= 1.0) {
 		long wl = (long)(lambda_m + 0.5);
@@ -750,7 +755,7 @@ double parse_and_normalize_freq_adif(const char *in, char *norm_out, size_t out_
 	}
 
 	if (norm_out && out_sz > 0) {
-		if (mhz > 0.0) {
+		if (mhz > 0.0 && mhz < 1e12) {
 			unsigned long whole = (unsigned long)mhz;
 			unsigned long frac = (unsigned long)((mhz - (double)whole) * 1000.0 + 0.5);
 			if (frac >= 1000) {
@@ -922,7 +927,7 @@ void format_band_display(const char *in, char *out, size_t out_sz)
 	char unit[16] = "";
 	size_t dj = 0, uj = 0;
 	for (const char *p = in; *p != '\0'; ++p) {
-		if (isdigit((unsigned char)*p)) {
+		if (isdigit((unsigned char)*p) || (*p == '.' && dj > 0 && strchr(digits, '.') == NULL)) {
 			if (dj < sizeof(digits) - 1) digits[dj++] = *p;
 		} else if (isalpha((unsigned char)*p)) {
 			if (uj < sizeof(unit) - 1) unit[uj++] = (char)tolower((unsigned char)*p);
@@ -1129,6 +1134,28 @@ void get_utc_strings(char *date_buf, size_t date_sz,
 /**
  * @brief Sanerar en sträng till giltig UTF-8 och lagar dubbelkodad UTF-8 samt Latin-1-bytes.
  */
+static void trim_trailing_incomplete_utf8(char *buf, size_t *len_inout)
+{
+	if (!buf || !len_inout || *len_inout == 0) return;
+	size_t len = *len_inout;
+	size_t back = 0;
+	while (back < len && back < 3 && ((unsigned char)buf[len - 1 - back] & 0xC0) == 0x80) {
+		back++;
+	}
+	if (back < len) {
+		unsigned char lead = (unsigned char)buf[len - 1 - back];
+		size_t need = 1;
+		if ((lead & 0xE0) == 0xC0) need = 2;
+		else if ((lead & 0xF0) == 0xE0) need = 3;
+		else if ((lead & 0xF8) == 0xF0) need = 4;
+		if (need > 1 && (back + 1) < need) {
+			len -= (back + 1);
+			buf[len] = '\0';
+			*len_inout = len;
+		}
+	}
+}
+
 void sanitize_to_utf8(const char *src, char *dest, size_t dest_sz)
 {
 	if (dest == NULL || dest_sz == 0) return;
@@ -1137,9 +1164,16 @@ void sanitize_to_utf8(const char *src, char *dest, size_t dest_sz)
 
 	char temp[512];
 	size_t slen = strlen(src);
-	if (slen >= sizeof(temp)) slen = sizeof(temp) - 1;
+	int truncated_src = 0;
+	if (slen >= sizeof(temp)) {
+		slen = sizeof(temp) - 1;
+		truncated_src = 1;
+	}
 	memcpy(temp, src, slen);
 	temp[slen] = '\0';
+	if (truncated_src) {
+		trim_trailing_incomplete_utf8(temp, &slen);
+	}
 
 	char buf2[512];
 	size_t b2_idx = 0;
@@ -1212,12 +1246,18 @@ void sanitize_to_utf8(const char *src, char *dest, size_t dest_sz)
 
 	if (is_valid_utf8) {
 		copy_str(dest, dest_sz, buf2);
+		size_t dlen = strlen(dest);
+		if (dlen < b2_idx) {
+			trim_trailing_incomplete_utf8(dest, &dlen);
+		}
 		return;
 	}
 
 	size_t d_idx = 0;
-	for (size_t i = 0; i < b2_idx && d_idx + 4 < dest_sz; ++i) {
+	for (size_t i = 0; i < b2_idx; ++i) {
 		unsigned char b = (unsigned char)buf2[i];
+		size_t need = (b < 0x80) ? 1 : 2;
+		if (d_idx + need >= dest_sz) break;
 		if (b < 0x80) {
 			dest[d_idx++] = (char)b;
 		} else {
@@ -1299,8 +1339,7 @@ size_t adif_extract_field_value(const char *val_start, int declared_len, char *o
 		return 0;
 	}
 
-	size_t avail = strlen(val_start);
-	size_t byte_len = (size_t)declared_len <= avail ? (size_t)declared_len : avail;
+	size_t byte_len = strnlen(val_start, (size_t)declared_len);
 
 	/* Beräkna längd om fältlängden räknades i UTF-8-tecken (vanligt i QRZ.COM ADIF)
 	samt om dubbelkodad UTF-8 (4 bytes per tecken) räknades som 1 logiskt tecken. */
@@ -1461,7 +1500,7 @@ void format_rst_combined(const char *rst_sent, const char *rst_rcvd, char *out, 
  */
 static const char *resolve_home_dir(void)
 {
-	static char s_home_buf[PATH_MAX];
+	static _Thread_local char s_home_buf[PATH_MAX];
 	const char *env_home = getenv("HOME");
 	if (env_home != NULL && env_home[0] != '\0') {
 		copy_str(s_home_buf, sizeof(s_home_buf), env_home);
@@ -1516,7 +1555,7 @@ static int mkdir_p(const char *path, mode_t mode)
  */
 const char *get_app_data_dir(void)
 {
-	static char s_dir[PATH_MAX];
+	static _Thread_local char s_dir[PATH_MAX];
 	char home[PATH_MAX];
 	copy_str(home, sizeof(home), resolve_home_dir());
 	size_t hlen = strlen(home);
@@ -1560,7 +1599,7 @@ void build_app_data_path(const char *filename, char *out, size_t out_sz)
  */
 const char *get_default_log_file_path(void)
 {
-	static char s_path[PATH_MAX];
+	static _Thread_local char s_path[PATH_MAX];
 	build_app_data_path(DEFAULT_LOG_NAME, s_path, sizeof(s_path));
 	return s_path;
 }
@@ -1570,7 +1609,7 @@ const char *get_default_log_file_path(void)
  */
 const char *get_default_adif_file_path(void)
 {
-	static char s_path[PATH_MAX];
+	static _Thread_local char s_path[PATH_MAX];
 	build_app_data_path(DEFAULT_ADIF_NAME, s_path, sizeof(s_path));
 	return s_path;
 }
@@ -1580,7 +1619,7 @@ const char *get_default_adif_file_path(void)
  */
 const char *get_config_file_path(void)
 {
-	static char s_path[PATH_MAX];
+	static _Thread_local char s_path[PATH_MAX];
 	build_app_data_path(CONFIG_FILE_NAME, s_path, sizeof(s_path));
 	return s_path;
 }
@@ -1590,7 +1629,7 @@ const char *get_config_file_path(void)
  */
 const char *get_dxcc_file_path(void)
 {
-	static char s_path[PATH_MAX];
+	static _Thread_local char s_path[PATH_MAX];
 	build_app_data_path(DXCC_FILE_NAME, s_path, sizeof(s_path));
 	return s_path;
 }
@@ -1649,8 +1688,12 @@ static int copy_file_contents(const char *src, const char *dst)
 {
 	FILE *in = fopen(src, "rb");
 	if (!in) return -1;
-	char tmp_dst[PATH_MAX + 8];
-	snprintf(tmp_dst, sizeof(tmp_dst), "%s.tmp", dst);
+	char tmp_dst[PATH_MAX + 32];
+	int tn = snprintf(tmp_dst, sizeof(tmp_dst), "%s.tmp.%ld", dst, (long)getpid());
+	if (tn < 0 || (size_t)tn >= sizeof(tmp_dst)) {
+		fclose(in);
+		return -1;
+	}
 	FILE *out = fopen(tmp_dst, "wb");
 	if (!out) {
 		fclose(in);
@@ -1704,14 +1747,13 @@ int ensure_dxcc_file_seeded(void)
 		}
 	}
 
-	const char *candidates[5] = {
+	const char *candidates[4] = {
 		exe_dxcc[0] ? exe_dxcc : NULL,
 		DXCC_FILE_NAME,
 		SYSTEM_DXCC_FILE,
-		LOCAL_SYSTEM_DXCC_FILE,
-		"/home/anders/Documents/UEI-Logg/dxcc.txt"
+		LOCAL_SYSTEM_DXCC_FILE
 	};
-	for (int i = 0; i < 5; ++i) {
+	for (int i = 0; i < 4; ++i) {
 		if (candidates[i] != NULL && access(candidates[i], R_OK) == 0) {
 			if (copy_file_contents(candidates[i], dst) == 0) {
 				return 1;
@@ -1726,7 +1768,7 @@ int ensure_dxcc_file_seeded(void)
  */
 const char *get_contests_dir_path(void)
 {
-	static char contests_path[PATH_MAX];
+	static _Thread_local char contests_path[PATH_MAX];
 	build_app_data_path(CONTESTS_DIR_NAME, contests_path, sizeof(contests_path));
 	return contests_path;
 }

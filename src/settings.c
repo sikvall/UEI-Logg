@@ -20,6 +20,7 @@
 #include "version.h"
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <ncurses.h>
 #include <stdio.h>
@@ -27,6 +28,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -76,7 +78,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	}
 
 	int has_qrz_log_setting = 0;
-	char line[256];
+	char line[1024];
 	while (fgets(line, sizeof(line), fp) != NULL) {
 		trim_newline(line);
 		char *eq = strchr(line, '=');
@@ -116,28 +118,37 @@ void load_station_settings(const char *filename, StationSettings *st)
 			}
 		} else if (strcasecmp(key, "CUSTOM_THEME") == 0) {
 			CustomTheme ct_tmp;
-			if (sscanf(val, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-				   &ct_tmp.bg_main,
-				   &ct_tmp.fg_text,
-				   &ct_tmp.border,
-				   &ct_tmp.border_active,
-				   &ct_tmp.title,
-				   &ct_tmp.label,
-				   &ct_tmp.field_act_bg,
-				   &ct_tmp.field_act_fg,
-				   &ct_tmp.sel_bg,
-				   &ct_tmp.sel_fg,
-				   &ct_tmp.topbar_bg,
-				   &ct_tmp.topbar_fg,
-				   &ct_tmp.status_ok,
-				   &ct_tmp.status_warn) == 14) {
-				int *fields[14] = {
+			custom_theme_init_defaults(&ct_tmp);
+			int parsed = sscanf(val, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+					    &ct_tmp.bg_main,
+					    &ct_tmp.fg_text,
+					    &ct_tmp.border,
+					    &ct_tmp.border_active,
+					    &ct_tmp.title,
+					    &ct_tmp.label,
+					    &ct_tmp.field_act_bg,
+					    &ct_tmp.field_act_fg,
+					    &ct_tmp.sel_bg,
+					    &ct_tmp.sel_fg,
+					    &ct_tmp.topbar_bg,
+					    &ct_tmp.topbar_fg,
+					    &ct_tmp.status_ok,
+					    &ct_tmp.status_warn,
+					    &ct_tmp.status_bar_bg,
+					    &ct_tmp.status_bar_fg,
+					    &ct_tmp.row_green_bg,
+					    &ct_tmp.row_yellow_bg,
+					    &ct_tmp.row_red_bg);
+			if (parsed == 14 || parsed == 19) {
+				int *fields[19] = {
 					&ct_tmp.bg_main, &ct_tmp.fg_text, &ct_tmp.border, &ct_tmp.border_active,
 					&ct_tmp.title, &ct_tmp.label, &ct_tmp.field_act_bg, &ct_tmp.field_act_fg,
 					&ct_tmp.sel_bg, &ct_tmp.sel_fg, &ct_tmp.topbar_bg, &ct_tmp.topbar_fg,
-					&ct_tmp.status_ok, &ct_tmp.status_warn
+					&ct_tmp.status_ok, &ct_tmp.status_warn, &ct_tmp.status_bar_bg,
+					&ct_tmp.status_bar_fg, &ct_tmp.row_green_bg, &ct_tmp.row_yellow_bg,
+					&ct_tmp.row_red_bg
 				};
-				for (int ci = 0; ci < 14; ++ci) {
+				for (int ci = 0; ci < 19; ++ci) {
 					if (*fields[ci] < 0 || *fields[ci] >= CUSTOM_PALETTE_SIZE) {
 						*fields[ci] = 0;
 					}
@@ -602,7 +613,7 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "CLUB=%s\n", club_up);
 	fprintf(fp, "EMAIL=%s\n", st->email);
 	fprintf(fp, "THEME=%d\n", st->theme);
-	fprintf(fp, "CUSTOM_THEME=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+	fprintf(fp, "CUSTOM_THEME=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
 		st->custom_theme.bg_main,
 		st->custom_theme.fg_text,
 		st->custom_theme.border,
@@ -616,7 +627,12 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		st->custom_theme.topbar_bg,
 		st->custom_theme.topbar_fg,
 		st->custom_theme.status_ok,
-		st->custom_theme.status_warn);
+		st->custom_theme.status_warn,
+		st->custom_theme.status_bar_bg,
+		st->custom_theme.status_bar_fg,
+		st->custom_theme.row_green_bg,
+		st->custom_theme.row_yellow_bg,
+		st->custom_theme.row_red_bg);
 	fprintf(fp, "QRZ_USER=%s\n", st->qrz_username);
 	fprintf(fp, "QRZ_PASS=%s\n", st->qrz_password);
 	fprintf(fp, "QRZ_API_KEY=%s\n", st->qrz_api_key);
@@ -944,6 +960,9 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		qsort(list->items, list->count, sizeof(QSO), cmp_qso_chronological);
 		if (db_is_open()) {
 			if (db_replace_all_qsos(list->items, list->count) < 0) {
+				if (unescaped_copy != NULL) {
+					free(unescaped_copy);
+				}
 				return -1;
 			}
 		} else {
@@ -1190,7 +1209,8 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
 		fputs("\r\n", fp);
 	}
 
-	fclose(fp);
+	int werr = ferror(fp);
+	if (fclose(fp) != 0 || werr) return -1;
 	return count;
 }
 
@@ -2318,7 +2338,7 @@ static int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, co
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
@@ -2455,8 +2475,11 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 						items = tmp;
 						cap = ncap;
 					}
-					items[count++] = strdup(name);
-					if (strcmp(name, DEFAULT_LOG_NAME) == 0) has_default = 1;
+					char *dup = strdup(name);
+					if (dup) {
+						items[count++] = dup;
+						if (strcmp(name, DEFAULT_LOG_NAME) == 0) has_default = 1;
+					}
 				}
 			}
 		}
@@ -2473,7 +2496,8 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 			}
 		}
 		if (count < cap) {
-			items[count++] = strdup(DEFAULT_LOG_NAME);
+			char *dup = strdup(DEFAULT_LOG_NAME);
+			if (dup) items[count++] = dup;
 		}
 	}
 	if (count > 1) {
@@ -2492,8 +2516,11 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 	}
 	int create_idx = -1;
 	if (count < cap) {
-		create_idx = count;
-		items[count++] = strdup(new_label);
+		char *dup = strdup(new_label);
+		if (dup) {
+			create_idx = count;
+			items[count++] = dup;
+		}
 	}
 
 	int sel_idx = 0;
@@ -2547,7 +2574,7 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
@@ -2795,6 +2822,22 @@ static void run_export_dialog(const StationSettings *edit, QSO *qso, const int *
 /**
  * @brief Öppnar en .contest-fil i extern terminal-editor ($EDITOR / nano / vi) och återställer TUI.
  */
+static int run_editor_exec(const char *editor, const char *file_path)
+{
+	pid_t pid = fork();
+	if (pid < 0) return -1;
+	if (pid == 0) {
+		execlp(editor, editor, file_path, (char *)NULL);
+		_exit(127);
+	}
+	int status = 0;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR) return -1;
+	}
+	if (WIFEXITED(status)) return WEXITSTATUS(status);
+	return -1;
+}
+
 static void contest_open_in_editor(const char *file_path)
 {
 	if (!file_path || file_path[0] == '\0') return;
@@ -2802,17 +2845,11 @@ static void contest_open_in_editor(const char *file_path)
 	if (!ed || ed[0] == '\0') ed = getenv("VISUAL");
 	if (!ed || ed[0] == '\0') ed = "nano";
 
-	char cmd[PATH_MAX + 64];
-	snprintf(cmd, sizeof(cmd), "%s '%s'", ed, file_path);
-
 	def_prog_mode();
 	endwin();
-	int rc = system(cmd);
+	int rc = run_editor_exec(ed, file_path);
 	if (rc != 0 && strcmp(ed, "vi") != 0) {
-		snprintf(cmd, sizeof(cmd), "vi '%s'", file_path);
-		if (system(cmd) != 0) {
-			/* ignorera felkod från fallback-editor */
-		}
+		(void)run_editor_exec("vi", file_path);
 	}
 	reset_prog_mode();
 	refresh();
@@ -2834,7 +2871,7 @@ static void suggest_contest_db_name(const char *rule_file, char *out, size_t out
 	snprintf(out, out_sz, "%s_%04d-%02d.sq3", base, tm_u.tm_year + 1900, tm_u.tm_mon + 1);
 }
 
-static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
+static int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 				    const char *orig_db_name, QSO *qso, int *editing_index,
 				    QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
 				    char *status_msg, size_t status_sz);
@@ -2963,7 +3000,14 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 		int res = get_wch(&wch);
 		int ch = (res == ERR) ? ERR : ((res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
-		if (ch == 27) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			return 0;
+		} else if (ch == KEY_F(9)) {
+			run_help_modal_topic(edit, 2);
+			if (tui_quit_requested()) return 0;
+			continue;
+		} else if (ch == 27 || ch == KEY_F(12)) {
 			return 0;
 		} else if (ch == KEY_UP || ch == KEY_BTAB) {
 			active = (active + CS_COUNT - 1) % CS_COUNT;
@@ -2972,6 +3016,7 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			active = (active + 1) % CS_COUNT;
 			cursor_pos = 0;
 		} else if (active == CS_RULE && (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ')) {
+			if (rule_count <= 0) continue;
 			int step = (ch == KEY_LEFT) ? -1 : +1;
 			rule_idx = (rule_idx + step + rule_count) % rule_count;
 			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
@@ -2979,6 +3024,7 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
 			copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
 		} else if (active == CS_RULE && (ch == 'e' || ch == 'E')) {
+			if (rule_count <= 0) continue;
 			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
 			contest_open_in_editor(full_p);
 			if (contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err)) == 0) {
@@ -2986,10 +3032,13 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			}
 		} else if (active == CS_RULE && (ch == 'n' || ch == 'N')) {
 			char new_name[64];
-			snprintf(new_name, sizeof(new_name), "egen-tavling-%d.contest", rule_count + 1);
 			char src_tpl[PATH_MAX + 64], dst_new[PATH_MAX + 96];
 			snprintf(src_tpl, sizeof(src_tpl), "%s/TEMPLATE.contest", get_contests_dir_path());
-			snprintf(dst_new, sizeof(dst_new), "%s/%s", get_contests_dir_path(), new_name);
+			int seq_n = rule_count + 1;
+			do {
+				snprintf(new_name, sizeof(new_name), "egen-tavling-%d.contest", seq_n++);
+				snprintf(dst_new, sizeof(dst_new), "%s/%s", get_contests_dir_path(), new_name);
+			} while (access(dst_new, F_OK) == 0 && seq_n < 10000);
 			FILE *in = fopen(src_tpl, "r");
 			FILE *out = in ? fopen(dst_new, "w") : NULL;
 			if (in && out) {
@@ -3000,6 +3049,11 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				fclose(in);
 				contest_open_in_editor(dst_new);
 				rule_count = contest_list_rule_files(rule_files, 32);
+				if (rule_count <= 0) {
+					copy_str(modal_note, sizeof(modal_note), "Inga regelfiler hittades.");
+					continue;
+				}
+				if (rule_idx >= rule_count) rule_idx = 0;
 				for (int i = 0; i < rule_count; ++i) {
 					if (strcasecmp(rule_files[i], new_name) == 0) {
 						rule_idx = i;
@@ -3009,6 +3063,7 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
 				contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
 				suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
+				copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
 				snprintf(modal_note, sizeof(modal_note), "Skapade & laddade %s.", new_name);
 			} else {
 				if (in) fclose(in);
@@ -3020,7 +3075,7 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				active = CS_START;
 				continue;
 			}
-			if (load_err[0] != '\0') {
+			if (rule_count <= 0 || load_err[0] != '\0') {
 				snprintf(modal_note, sizeof(modal_note), "Åtgärda fel i regelfilen först.");
 				continue;
 			}
@@ -3028,9 +3083,12 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			if (db_name[0] != '\0') {
 				normalize_db_name(db_name, edit->db_name, sizeof(edit->db_name));
 			}
-			save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
-						log_list, selected_log_pos, log_scroll_offset,
-						status_msg, status_sz);
+			if (save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
+						    log_list, selected_log_pos, log_scroll_offset,
+						    status_msg, status_sz) != 0) {
+				snprintf(modal_note, sizeof(modal_note), "Kunde inte byta till databas %.80s.", edit->db_name);
+				continue;
+			}
 			ContestState new_cs;
 			contest_state_init(&new_cs);
 			new_cs.enabled = 1;
@@ -3044,9 +3102,12 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			copy_str(new_cs.my_qth, sizeof(new_cs.my_qth), my_qth);
 			contest_state_save_to_db(&new_cs);
 			snprintf(status_msg, status_sz, "Contest Mode aktiverat: %s (%s)",
-				 sel_rule.id, edit->db_name);
+				 sel_rule.id, st->db_name);
 			return 1;
 		} else if (active == CS_DX && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
+						log_list, selected_log_pos, log_scroll_offset,
+						status_msg, status_sz);
 			cur_cs.enabled = 0;
 			contest_state_save_to_db(&cur_cs);
 			copy_str(status_msg, status_sz, "Växlade tillbaka till DX-mode.");
@@ -3233,7 +3294,13 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 			}
 		}
 
-		mvprintw(LINES - 3, 3, "Pilar/Tab/Mus: Välj fält  |  Vänster/Höger/Space: Byt kategori  |  F12: Exportera  |  Esc: Avbryt");
+		{
+			char fclip[160];
+			utf8_pad_or_clip(fclip, sizeof(fclip),
+					 "Pilar/Tab/Mus: Välj fält  |  Vänster/Höger/Space: Byt kategori  |  F12: Exportera  |  Esc: Avbryt",
+					 (COLS > 6) ? (COLS - 6) : 1, 0);
+			mvprintw(LINES - 3, 3, "%s", fclip);
+		}
 		draw_bottom_fkey_bar(1, FOCUS_INPUT, NULL, 0);
 		curs_set(active < 10 ? 1 : 0);
 		move(cur_y, cur_x);
@@ -3241,7 +3308,7 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 
 		if (ch == KEY_MOUSE) {
@@ -3551,7 +3618,7 @@ int autofill_station_zones(StationSettings *st, int *auto_cq, int *auto_itu,
 /**
  * @brief Sparar ändrade stationsinställningar till station.conf och applicerar databas-, tema-, mus- och CAT-ändringar.
  */
-static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
+static int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 				    const char *orig_db_name,
 				    QSO *qso, int *editing_index,
 				    QSOList *log_list, int *selected_log_pos,
@@ -3595,14 +3662,23 @@ static void save_and_apply_settings(StationSettings *st, StationSettings *edit,
 		int rc = switch_station_database(st, qso, editing_index, log_list,
 						 selected_log_pos, log_scroll_offset,
 						 target_db, status_msg, status_sz);
-		save_station_settings(CONFIG_FILE, st);
+		int save_rc = save_station_settings(CONFIG_FILE, st);
 		if (rc == 0 && status_msg && status_sz > 0) {
-			snprintf(status_msg, status_sz, "Inställningar sparade. Bytte databas till %s (%zu QSO).",
-				 st->db_name, log_list ? log_list->count : 0);
+			if (save_rc != 0) {
+				copy_str(status_msg, status_sz, "Varning: Bytte databas men kunde inte spara station.conf.");
+			} else {
+				snprintf(status_msg, status_sz, "Inställningar sparade. Bytte databas till %s (%zu QSO).",
+					 st->db_name, log_list ? log_list->count : 0);
+			}
 		}
+		return rc;
 	} else {
-		save_station_settings(CONFIG_FILE, st);
-		copy_str(status_msg, status_sz, "Inställningar sparade.");
+		if (save_station_settings(CONFIG_FILE, st) != 0) {
+			copy_str(status_msg, status_sz, "Fel: Kunde inte spara station.conf!");
+		} else {
+			copy_str(status_msg, status_sz, "Inställningar sparade.");
+		}
+		return 0;
 	}
 }
 
@@ -3666,13 +3742,24 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 	}
 
 	while (1) {
+		if (tui_quit_requested()) {
+			return;
+		}
 		int cur_y = 3, cur_x = 20;
 		draw_settings_dialog_view(&edit, active, cursor_pos, log_list, status_msg, &cur_y, &cur_x);
 		refresh();
 
 		wint_t wch = 0;
 		int input_res = get_wch(&wch);
-		int ch = (input_res == ERR) ? ERR : (int)wch;
+		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
+		if (ch == KEY_F(10) || ch == 17) {
+			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
+					       log_list, selected_log_pos, log_scroll_offset,
+					       auto_cq, auto_itu, zone_notice,
+					       status_msg, status_sz);
+			tui_request_quit();
+			return;
+		}
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
 			if (getmouse(&mev) == OK) {
@@ -3767,6 +3854,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 							log_list, selected_log_pos, log_scroll_offset,
 							status_msg, status_sz);
+				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 				copy_str(status_msg, status_sz, "Egen färgprofil sparad och aktiverad!");
 			} else {
 				apply_color_theme(edit.theme);
@@ -3879,6 +3967,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 							log_list, selected_log_pos, log_scroll_offset,
 							status_msg, status_sz);
+				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 				if (ret == 2) {
 					active = (active + 1) % STATION_FIELD_COUNT;
 				} else if (ret == 3) {
@@ -3915,16 +4004,20 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				}
 			}
 			if (confirm) {
-				clear_log_book(log_list, st);
-				if (editing_index) *editing_index = -1;
-				if (selected_log_pos) *selected_log_pos = 0;
-				if (log_scroll_offset) *log_scroll_offset = 0;
+				if (clear_log_book(log_list, st) == 0) {
+					if (qso) qso->id = 0;
+					if (editing_index) *editing_index = -1;
+					if (selected_log_pos) *selected_log_pos = 0;
+					if (log_scroll_offset) *log_scroll_offset = 0;
+					copy_str(status_msg, status_sz, "Loggboken har tömts!");
+				} else {
+					copy_str(status_msg, status_sz, "Fel: Kunde inte tömma loggboken!");
+				}
 				apply_color_theme(st->theme);
 				tui_set_mouse_enabled(st->mouse_enabled);
-				copy_str(status_msg, status_sz, "Loggboken har tömts!");
 				return;
 			} else {
-				apply_color_theme(st->theme);
+				apply_color_theme(edit.theme);
 				tui_set_mouse_enabled(st->mouse_enabled);
 			}
 			continue;
@@ -3949,6 +4042,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 						log_list, selected_log_pos, log_scroll_offset,
 						status_msg, status_sz);
+			copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 			continue;
 		} else if (ch == 19 || (is_settings_text_field(active) && (ch == '\n' || ch == '\r' || ch == KEY_ENTER))) {
 			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,

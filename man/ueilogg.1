@@ -1,5 +1,5 @@
 .\" Manpage för ueilogg(1)
-.TH UEILOGG 1 "2026-12-11" "UEI-Logg 1.3.2" "Användarmanual"
+.TH UEILOGG 1 "2026-12-13" "UEI-Logg 1.4.0" "Användarmanual"
 .SH NAME
 ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .SH SYNOPSIS
@@ -128,11 +128,16 @@ I inmatningsläge: stega frekvensen \fB-1 kHz\fR / \fB+1 kHz\fR (vänster/höger
 Öppna inställningssidan i två kolumner med tydliga grupper och fullt musstöd:
 Min Station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb och e-post),
 databasbyte och manuell SQLite-backup (\fBBackup DB\fR), Radiostyrning (CAT),
-QRZ.COM, 16 färgteman och egen färgprofilseditor, import/export av ADIF, CSV
-och Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan.
+QRZ.COM, 16 färgteman och egen 19-zoners färgprofilseditor (inkl. statusrad och
+grön/gul/röd QSO-rad), import/export av ADIF, CSV och Cabrillo 3.0
+(\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan. Fungerar från
+samtliga vyer i programmet.
+.TP
+.BR F9
+Öppna den inbyggda hjälpdialogen (fungerar överallt i programmet).
 .TP
 .BR F10 " / " Ctrl+Q
-Avsluta programmet.
+Avsluta programmet säkert (fungerar överallt i programmet).
 .TP
 .BR Tab " / " Skift+Tab
 Stega framåt eller bakåt mellan inmatningsfälten. I Contest Mode stegas
@@ -140,6 +145,11 @@ Signal, Sänt, Mott, Band, Frekv, Mode och Tid.
 .TP
 .BR Insert " (" INS )
 Markera eller avmarkera enskild rad i loggen för gruppåtgärder.
+.TP
+.BR c " / " r " (i loggläge)"
+\fBc\fR cyklar bakgrundsfärg på vald eller markerade loggrader (Standard, Grön,
+Gul, Röd). \fBr\fR rensar \fBalla\fR färgmarkeringar och vanliga
+\fBINS\fR-markeringar i hela loggboken.
 .TP
 .BR Delete " (" DEL )
 Töm hela det aktiva inmatningsfältet.
@@ -221,15 +231,20 @@ Tävlingsläget är knutet per databas och startas via \fBF12\fR \-> \fBTävling
 med \fBCtrl+W\fR i inmatningsrutan. Saknar databasen profil väljs den första
 tillgängliga regelfilen.
 .PP
-Inmatningen består av facken \fBSignal\fR, \fBSänt\fR och \fBMott\fR samt en rad
-med \fBBand\fR, \fBFrekv\fR, \fBMode\fR och \fBTid\fR (UTC, kan rättas som HH:MM
-eller HHMM). När ett fält lämnas normaliseras det: frekvensen formateras och
-sätter band, mode skrivs med versaler och justerar RST i Sänt, tiden blir HH:MM
-och ändrad frekvens/mode skickas till radion via CAT.
+Inmatningen består av facken \fBSignal\fR, \fBSänt\fR och \fBMott\fR, en rad
+med \fBBand\fR, \fBFrekv\fR, \fBMode\fR, \fBDatum\fR och \fBTid\fR (UTC, kan
+rättas som HH:MM eller HHMM) samt en rad för \fBNot\fR (notering) och QRB/DXCC.
+På \fBBand\fR stegar \fBPil Vänster/Höger\fR direkt mellan band och \fBHome/End\fR
+flyttar markören till början/slutet av aktivt fält. När ett fält lämnas
+normaliseras det: frekvensen formateras och sätter band, mode skrivs med versaler
+och justerar RST i Sänt, datum och tid normaliseras och ändrad frekvens/mode/band
+skickas till radion via CAT.
 \fBSpace\fR i Signal hoppar till Mott (med Auto-fill), \fBUpp\fR-pil i tom Signal
 öppnar senaste QSO och en frekvens i Signal följd av \fBEnter\fR gör QSY.
 Löpnummer (\fBNR\fR) räknas upp automatiskt och nollutfylls till tre siffror.
-Kolumnerna Sänt och Mottaget i loggtabellen anpassar bredden efter innehållet.
+Kolumnerna Sänt och Mottaget i loggtabellen anpassar bredden efter innehållet,
+och när tävlingen har en poängmodell visas en högerställd \fBPoäng\fR-kolumn
+per QSO-rad (dubbletter markeras som \fBDUPE\fR).
 .PP
 Live-poäng beräknas enligt regelfilens \fBSCORE\fR, t.ex. \fBCQWW\fR (0 p eget
 land, 1 p egen kontinent, 2 p inom Nordamerika, 3 p DX; eget land och kontinent
