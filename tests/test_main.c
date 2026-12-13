@@ -5635,8 +5635,8 @@ static void run_smeter_tests(void)
 		rig_cat_format_smeter_dbm(0, -73, 0, d1, sizeof(d1));
 		rig_cat_format_smeter_dbm(20, -73, 0, d2, sizeof(d2));
 		rig_cat_format_smeter_dbm(-54, -93, 1, d3, sizeof(d3));
-		int dbm_ok = (strcmp(d1, "-73 dBm") == 0 &&
-			      strcmp(d2, "-53 dBm") == 0 &&
+		int dbm_ok = (strcmp(d1, " -73 dBm") == 0 &&
+			      strcmp(d2, " -53 dBm") == 0 &&
 			      strcmp(d3, "-147dBm") == 0);
 		record_result(ok && dbm_ok, "S-meter-kalibrering & dBm-format (3/6 dB/S, HF -73 / VHF -93 dBm)",
 			      (ok && dbm_ok) ? "" : "Fel i S-meter-kalibrering/dBm");

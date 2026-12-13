@@ -644,9 +644,9 @@ void rig_cat_format_smeter_dbm(int db_rel_s9, int s9_ref_dbm, int compact, char 
 	if (s9_ref_dbm < -120 || s9_ref_dbm > -40) s9_ref_dbm = RIG_SMETER_IARU_S9_HF_DBM;
 	int dbm = s9_ref_dbm + db_rel_s9;
 	if (compact) {
-		snprintf(out, out_sz, "%ddBm", dbm);
+		snprintf(out, out_sz, "%4ddBm", dbm);
 	} else {
-		snprintf(out, out_sz, "%d dBm", dbm);
+		snprintf(out, out_sz, "%4d dBm", dbm);
 	}
 }
 
