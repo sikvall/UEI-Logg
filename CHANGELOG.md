@@ -2,7 +2,7 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
-## [Osläppt – bughunt] - 2026-12-13
+## [1.5.2] - 2026-12-13
 
 ### Buggfixar
 - **Inställningar & gränssnitt**: `Esc` i `F12` ångrar nu osparade ändringar (i stället för att spara), `F12 -> Radiostyrning` skriver inte längre över osparade fält, `w`/`s` loggradsflytt sparas i databasen, temaeditorns snabbval `1–8` uppdaterar förhandsgranskningen, `UEI-tema` behåller sina radfärger, och modaler hanterar fönsterändring, Unicode och musklick utan frysningar.
