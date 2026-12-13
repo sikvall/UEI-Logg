@@ -99,6 +99,7 @@ typedef struct {
 	int  smeter_db_per_s;     /* Kalibrering: dB per S-steg (6 = IARU-standard, eller 3) */
 	int  smeter_s9_hf_dbm;    /* Kalibrering: S9-referens på HF (<30 MHz) i dBm (default -73) */
 	int  smeter_s9_vhf_dbm;   /* Kalibrering: S9-referens på VHF/UHF (>=30 MHz) i dBm (default -93) */
+	int  smeter_decay_db_sec; /* Peak-hold återgångshastighet i dB/s (3 = standard, eller 6) */
 } RigConfig;
 
 typedef struct {
@@ -113,6 +114,7 @@ typedef struct {
 	int          smeter_valid;     /* 1 om aktuellt S-värde är giltigt */
 	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */
 	int          smeter_s9_ref_dbm; /* Aktiv S9-referens i dBm (-73 HF / -93 VHF eller egen) */
+	int          smeter_decay_db_sec; /* Aktiv peak-hold återgångshastighet (3 eller 6 dB/s) */
 	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
 	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
 	int          tx_active;        /* 1 om radion sänder just nu (PTT aktiv) */

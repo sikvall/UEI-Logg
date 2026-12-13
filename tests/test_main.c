@@ -5615,17 +5615,20 @@ static void run_smeter_tests(void)
 		load_station_settings(tmp_conf, &st);
 		int def_cal_ok = (st.rig.smeter_db_per_s == 6 &&
 				  st.rig.smeter_s9_hf_dbm == -73 &&
-				  st.rig.smeter_s9_vhf_dbm == -93);
+				  st.rig.smeter_s9_vhf_dbm == -93 &&
+				  st.rig.smeter_decay_db_sec == 3);
 		st.rig.smeter_db_per_s = 3;
 		st.rig.smeter_s9_hf_dbm = -79;
 		st.rig.smeter_s9_vhf_dbm = -90;
+		st.rig.smeter_decay_db_sec = 6;
 		save_station_settings(tmp_conf, &st);
 		StationSettings loaded;
 		load_station_settings(tmp_conf, &loaded);
 		unlink(tmp_conf);
 		int pers_cal_ok = (loaded.rig.smeter_db_per_s == 3 &&
 				   loaded.rig.smeter_s9_hf_dbm == -79 &&
-				   loaded.rig.smeter_s9_vhf_dbm == -90);
+				   loaded.rig.smeter_s9_vhf_dbm == -90 &&
+				   loaded.rig.smeter_decay_db_sec == 6);
 
 		int ok = (hf_std == 0 && vhf_std == -12 && hf_adj == 0 && vhf_un == -6 &&
 			  strcmp(t_s0, "S0") == 0 && strcmp(t_s5, "S5") == 0 && strcmp(t_s9, "S9") == 0 &&

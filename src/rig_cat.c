@@ -504,6 +504,7 @@ void rig_config_init_defaults(RigConfig *cfg)
 	cfg->smeter_db_per_s     = RIG_SMETER_DEFAULT_DB_PER_S;
 	cfg->smeter_s9_hf_dbm    = RIG_SMETER_IARU_S9_HF_DBM;
 	cfg->smeter_s9_vhf_dbm   = RIG_SMETER_IARU_S9_VHF_DBM;
+	cfg->smeter_decay_db_sec = RIG_SMETER_DECAY_DB_SEC;
 }
 
 /**
@@ -581,6 +582,14 @@ static int64_t rig_now_ms(void)
 static int norm_db_per_s(int db_per_s)
 {
 	return (db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+}
+
+/**
+ * @brief Normaliserar peak-hold återgångshastighet till 3 eller 6 dB/s.
+ */
+static int norm_decay_db_sec(int decay_db_sec)
+{
+	return (decay_db_sec == 6) ? 6 : RIG_SMETER_DECAY_DB_SEC;
 }
 
 /**
@@ -1457,7 +1466,9 @@ static void *rig_cat_thread_fn(void *arg)
 	int smeter_probe_state = 0; /* 0 = ej kontrollerad, 1 = stöds, -1 = stöds ej */
 	int ptt_probe_state = 0;    /* 0 = ej kontrollerad, 1 = stöds, -1 = stöds ej */
 	int tx_pwr_mode = 0;        /* 0 = ingen, 1 = RFPOWER_METER_WATTS, 2 = RFPOWER_METER (0..1) */
+	int tx_pwr_confirmed = 0;   /* 1 när minst en lyckad TX-effektläsning gjorts */
 	int prev_tx_active = 0;
+	rmode_t last_rmode = RIG_MODE_NONE;
 	float tx_max_w_cached = 100.0f;
 	RigTxPowerAvg tx_pwr_avg;
 	rig_cat_tx_avg_reset(&tx_pwr_avg);
@@ -1517,7 +1528,9 @@ static void *rig_cat_thread_fn(void *arg)
 			smeter_probe_state = 0;
 			ptt_probe_state = 0;
 			tx_pwr_mode = 0;
+			tx_pwr_confirmed = 0;
 			prev_tx_active = 0;
+			last_rmode = RIG_MODE_NONE;
 			tx_max_w_cached = 100.0f;
 			rig_cat_tx_avg_reset(&tx_pwr_avg);
 			last_raw_mode[0] = '\0';
@@ -1538,6 +1551,7 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.smeter_valid = 0;
 			g_rig_snap.smeter_db_per_s = norm_db_per_s(local_cfg.smeter_db_per_s);
 			g_rig_snap.smeter_s9_ref_dbm = local_cfg.smeter_s9_hf_dbm;
+			g_rig_snap.smeter_decay_db_sec = norm_decay_db_sec(local_cfg.smeter_decay_db_sec);
 			g_rig_snap.smeter_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_rig_snap.smeter_peak_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_smeter_peak_hold_until_ms = 0;
@@ -1575,7 +1589,9 @@ static void *rig_cat_thread_fn(void *arg)
 				smeter_probe_state = 0;
 				ptt_probe_state = 0;
 				tx_pwr_mode = 0;
+				tx_pwr_confirmed = 0;
 				prev_tx_active = 0;
+				last_rmode = RIG_MODE_NONE;
 				last_smeter_freq_hz = 0.0;
 				logged_port_missing = 1;
 				pthread_mutex_lock(&g_rig_mutex);
@@ -1662,7 +1678,9 @@ static void *rig_cat_thread_fn(void *arg)
 					}
 					ptt_probe_state = (g_hl.rig_get_ptt != NULL) ? 0 : -1;
 					tx_pwr_mode = 0;
+					tx_pwr_confirmed = 0;
 					prev_tx_active = 0;
+					last_rmode = RIG_MODE_NONE;
 					tx_max_w_cached = 100.0f;
 					if (g_hl.rig_get_level != NULL && g_hl.rig_has_get_level != NULL) {
 						if (g_hl.rig_has_get_level(rig, RIG_LEVEL_RFPOWER_METER_WATTS) != 0) {
@@ -1744,14 +1762,6 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.freq_hz = cmd_freq;
 					copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
 					if (band) copy_str(g_rig_snap.band, sizeof(g_rig_snap.band), band);
-					if (last_smeter_freq_hz > 0.0 && fabs(cmd_freq - last_smeter_freq_hz) > 5000.0) {
-						int min_db = -9 * norm_db_per_s(local_cfg.smeter_db_per_s);
-						g_rig_snap.smeter_db = min_db;
-						g_rig_snap.smeter_peak_db = min_db;
-						g_smeter_peak_hold_until_ms = 0;
-						g_smeter_peak_last_decay_ms = 0;
-						last_smeter_freq_hz = cmd_freq;
-					}
 					g_rig_snap.seq++;
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
@@ -1812,6 +1822,11 @@ static void *rig_cat_thread_fn(void *arg)
 		}
 
 		/* Polla frekvens och mode om ansluten och ej i debounce-fönster */
+		double meter_freq_hz = 0.0;
+		pthread_mutex_lock(&g_rig_mutex);
+		meter_freq_hz = g_rig_snap.freq_hz;
+		pthread_mutex_unlock(&g_rig_mutex);
+
 		if (rig != NULL && now_ms() >= suppress_poll_until_ms) {
 			freq_t freq = 0.0;
 			rmode_t rmode = RIG_MODE_NONE;
@@ -1819,7 +1834,11 @@ static void *rig_cat_thread_fn(void *arg)
 			int frc = g_hl.rig_get_freq(rig, RIG_VFO_CURR, &freq);
 			if (frc == RIG_OK && freq > 0.0) {
 				consec_errors = 0;
+				meter_freq_hz = (double)freq;
 				int mrc = g_hl.rig_get_mode(rig, RIG_VFO_CURR, &rmode, &width);
+				if (mrc == RIG_OK && rmode != RIG_MODE_NONE) {
+					last_rmode = rmode;
+				}
 				const char *mstr = (mrc == RIG_OK && rmode != RIG_MODE_NONE) ?
 						   g_hl.rig_strrmode(rmode) : NULL;
 
@@ -1851,155 +1870,6 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.seq++;
 				}
 				pthread_mutex_unlock(&g_rig_mutex);
-
-				/* Kontrollera PTT för TX-uteffektsmätning (om radion stöder både PTT och effektmätare) */
-				int is_tx = 0;
-				if (ptt_probe_state >= 0 && tx_pwr_mode > 0 && g_hl.rig_get_ptt != NULL) {
-					ptt_t ptt = RIG_PTT_OFF;
-					int prc = g_hl.rig_get_ptt(rig, RIG_VFO_CURR, &ptt);
-					if (prc == RIG_OK) {
-						ptt_probe_state = 1;
-						is_tx = (ptt != RIG_PTT_OFF) ? 1 : 0;
-					} else if (prc == -RIG_ENIMPL || prc == -RIG_ENAVAIL || prc == -RIG_EINVAL) {
-						ptt_probe_state = -1;
-					}
-				}
-
-				if (is_tx && tx_pwr_mode > 0 && g_hl.rig_get_level != NULL) {
-					value_t pval;
-					memset(&pval, 0, sizeof(pval));
-					setting_t lvl = (tx_pwr_mode == 1) ?
-							RIG_LEVEL_RFPOWER_METER_WATTS :
-							RIG_LEVEL_RFPOWER_METER;
-					int lrc = g_hl.rig_get_level(rig, RIG_VFO_CURR, lvl, &pval);
-					if (lrc == RIG_OK) {
-						float cur_w = 0.0f;
-						int is_pct = 0;
-						float max_w = tx_max_w_cached;
-						if (g_hl.rig_power2mW != NULL && rmode != RIG_MODE_NONE) {
-							unsigned int max_mw = 0;
-							if (g_hl.rig_power2mW(rig, &max_mw, 1.0f, freq, rmode) == RIG_OK && max_mw >= 1000U) {
-								max_w = rig_cat_snap_tx_max_watts((float)max_mw / 1000.0f);
-								tx_max_w_cached = max_w;
-							}
-						}
-						if (tx_pwr_mode == 1) {
-							cur_w = (isfinite(pval.f) && pval.f > 0.0f) ? pval.f : 0.0f;
-							if (cur_w > max_w) {
-								max_w = rig_cat_snap_tx_max_watts(cur_w);
-								tx_max_w_cached = max_w;
-							}
-						} else {
-							float frac = (isfinite(pval.f) && pval.f > 0.0f) ? pval.f : 0.0f;
-							if (frac > 1.0f) frac = 1.0f;
-							unsigned int mw = 0;
-							if (g_hl.rig_power2mW != NULL && rmode != RIG_MODE_NONE &&
-							    g_hl.rig_power2mW(rig, &mw, frac, freq, rmode) == RIG_OK) {
-								cur_w = (float)mw / 1000.0f;
-							} else {
-								cur_w = frac * 100.0f;
-								max_w = 100.0f;
-								is_pct = 1;
-							}
-						}
-						int64_t tnow = rig_now_ms();
-						int reset_tx_peak = (!prev_tx_active);
-						if (reset_tx_peak) {
-							rig_cat_tx_avg_reset(&tx_pwr_avg);
-						}
-						float avg_w = rig_cat_tx_avg_push(&tx_pwr_avg, cur_w);
-						prev_tx_active = 1;
-
-						pthread_mutex_lock(&g_rig_mutex);
-						g_rig_snap.tx_active = 1;
-						g_rig_snap.tx_power_supported = 1;
-						g_rig_snap.tx_power_valid = 1;
-						g_rig_snap.tx_power_is_pct = is_pct;
-						g_rig_snap.tx_power_w = avg_w;
-						g_rig_snap.tx_power_max_w = max_w;
-						if (reset_tx_peak) {
-							g_rig_snap.tx_power_peak_w = avg_w;
-							g_tx_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
-							g_tx_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
-						} else {
-							rig_cat_tx_peak_update(avg_w, max_w,
-									       &g_rig_snap.tx_power_peak_w,
-									       &g_tx_peak_hold_until_ms,
-									       &g_tx_peak_last_decay_ms,
-									       tnow,
-									       RIG_SMETER_PEAK_HOLD_MS);
-						}
-						pthread_mutex_unlock(&g_rig_mutex);
-					} else if (lrc == -RIG_ENIMPL || lrc == -RIG_ENAVAIL || lrc == -RIG_EINVAL) {
-						if (tx_pwr_mode == 1 && g_hl.rig_has_get_level != NULL &&
-						    g_hl.rig_has_get_level(rig, RIG_LEVEL_RFPOWER_METER) != 0) {
-							tx_pwr_mode = 2;
-						} else {
-							tx_pwr_mode = 0;
-						}
-					}
-				} else {
-					if (prev_tx_active) {
-						prev_tx_active = 0;
-						rig_cat_tx_avg_reset(&tx_pwr_avg);
-						pthread_mutex_lock(&g_rig_mutex);
-						g_rig_snap.tx_active = 0;
-						g_rig_snap.tx_power_w = 0.0f;
-						g_rig_snap.tx_power_peak_w = 0.0f;
-						g_tx_peak_hold_until_ms = 0;
-						g_tx_peak_last_decay_ms = 0;
-						pthread_mutex_unlock(&g_rig_mutex);
-					}
-
-					/* Polla S-meter (RIG_LEVEL_STRENGTH) under RX om radion stöder det (stegar ej seq) */
-					if (smeter_probe_state >= 0 && g_hl.rig_get_level != NULL) {
-						value_t sval;
-						memset(&sval, 0, sizeof(sval));
-						int src = g_hl.rig_get_level(rig, RIG_VFO_CURR, RIG_LEVEL_STRENGTH, &sval);
-						if (src == RIG_OK) {
-							int step = norm_db_per_s(local_cfg.smeter_db_per_s);
-							int cur_db = rig_cat_calibrate_smeter_db(sval.i, (double)freq,
-												 step,
-												 local_cfg.smeter_s9_hf_dbm,
-												 local_cfg.smeter_s9_vhf_dbm);
-							int64_t tnow = rig_now_ms();
-							int reset_peak = (smeter_probe_state == 0) ||
-									 (last_smeter_freq_hz > 0.0 &&
-									  fabs((double)freq - last_smeter_freq_hz) > 5000.0);
-							last_smeter_freq_hz = (double)freq;
-							smeter_probe_state = 1;
-
-							pthread_mutex_lock(&g_rig_mutex);
-							g_rig_snap.smeter_supported = 1;
-							g_rig_snap.smeter_valid = 1;
-							g_rig_snap.smeter_db_per_s = step;
-							g_rig_snap.smeter_s9_ref_dbm = ((double)freq >= RIG_SMETER_VHF_FREQ_HZ) ?
-										       local_cfg.smeter_s9_vhf_dbm :
-										       local_cfg.smeter_s9_hf_dbm;
-							g_rig_snap.smeter_db = cur_db;
-							if (reset_peak) {
-								g_rig_snap.smeter_peak_db = cur_db;
-								g_smeter_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
-								g_smeter_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
-							} else {
-								rig_cat_smeter_peak_update(cur_db,
-											   &g_rig_snap.smeter_peak_db,
-											   &g_smeter_peak_hold_until_ms,
-											   &g_smeter_peak_last_decay_ms,
-											   tnow,
-											   RIG_SMETER_PEAK_HOLD_MS,
-											   RIG_SMETER_DECAY_DB_SEC);
-							}
-							pthread_mutex_unlock(&g_rig_mutex);
-						} else if (src == -RIG_ENIMPL || src == -RIG_ENAVAIL || src == -RIG_EINVAL) {
-							smeter_probe_state = -1;
-							pthread_mutex_lock(&g_rig_mutex);
-							g_rig_snap.smeter_supported = 0;
-							g_rig_snap.smeter_valid = 0;
-							pthread_mutex_unlock(&g_rig_mutex);
-						}
-					}
-				}
 			} else {
 				/* Hårt I/O-fel (urdragen USB/död fd) kopplar ned omedelbart;
 				 * vanliga timeouts (t.ex. under TX/PTT) tolereras upp till 3 gånger. */
@@ -2019,7 +1889,9 @@ static void *rig_cat_thread_fn(void *arg)
 					smeter_probe_state = 0;
 					ptt_probe_state = 0;
 					tx_pwr_mode = 0;
+					tx_pwr_confirmed = 0;
 					prev_tx_active = 0;
+					last_rmode = RIG_MODE_NONE;
 					last_smeter_freq_hz = 0.0;
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.state = RIG_CONN_ERROR;
@@ -2040,6 +1912,163 @@ static void *rig_cat_thread_fn(void *arg)
 					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
 						 "Tappade kontakt – återansluter...");
 					pthread_mutex_unlock(&g_rig_mutex);
+				}
+			}
+		}
+
+		/* Polla PTT + TX-effekt eller S-meter kontinuerligt (även under QSY/ATU-debounce) */
+		if (rig != NULL) {
+			int is_tx = 0;
+			if (ptt_probe_state >= 0 && tx_pwr_mode > 0 && g_hl.rig_get_ptt != NULL) {
+				ptt_t ptt = RIG_PTT_OFF;
+				int prc = g_hl.rig_get_ptt(rig, RIG_VFO_CURR, &ptt);
+				if (prc == RIG_OK) {
+					ptt_probe_state = 1;
+					is_tx = (ptt != RIG_PTT_OFF) ? 1 : 0;
+				} else if (ptt_probe_state == 0 &&
+					   (prc == -RIG_ENIMPL || prc == -RIG_ENAVAIL || prc == -RIG_EINVAL)) {
+					ptt_probe_state = -1;
+				}
+			}
+
+			if (is_tx && tx_pwr_mode > 0 && g_hl.rig_get_level != NULL) {
+				value_t pval;
+				memset(&pval, 0, sizeof(pval));
+				setting_t lvl = (tx_pwr_mode == 1) ?
+						RIG_LEVEL_RFPOWER_METER_WATTS :
+						RIG_LEVEL_RFPOWER_METER;
+				int lrc = g_hl.rig_get_level(rig, RIG_VFO_CURR, lvl, &pval);
+				if (lrc == RIG_OK) {
+					tx_pwr_confirmed = 1;
+					float cur_w = 0.0f;
+					int is_pct = 0;
+					float max_w = tx_max_w_cached;
+					if (g_hl.rig_power2mW != NULL && last_rmode != RIG_MODE_NONE && meter_freq_hz > 0.0) {
+						unsigned int max_mw = 0;
+						if (g_hl.rig_power2mW(rig, &max_mw, 1.0f, (freq_t)meter_freq_hz, last_rmode) == RIG_OK && max_mw >= 1000U) {
+							max_w = rig_cat_snap_tx_max_watts((float)max_mw / 1000.0f);
+							tx_max_w_cached = max_w;
+						}
+					}
+					if (tx_pwr_mode == 1) {
+						cur_w = (isfinite(pval.f) && pval.f > 0.0f) ? pval.f : 0.0f;
+						if (cur_w > max_w) {
+							max_w = rig_cat_snap_tx_max_watts(cur_w);
+							tx_max_w_cached = max_w;
+						}
+					} else {
+						float frac = (isfinite(pval.f) && pval.f > 0.0f) ? pval.f : 0.0f;
+						if (frac > 1.0f) frac = 1.0f;
+						unsigned int mw = 0;
+						if (g_hl.rig_power2mW != NULL && last_rmode != RIG_MODE_NONE && meter_freq_hz > 0.0 &&
+						    g_hl.rig_power2mW(rig, &mw, frac, (freq_t)meter_freq_hz, last_rmode) == RIG_OK) {
+							cur_w = (float)mw / 1000.0f;
+						} else {
+							cur_w = frac * 100.0f;
+							max_w = 100.0f;
+							is_pct = 1;
+						}
+					}
+					int64_t tnow = rig_now_ms();
+					int reset_tx_peak = (!prev_tx_active);
+					if (reset_tx_peak) {
+						rig_cat_tx_avg_reset(&tx_pwr_avg);
+					}
+					float avg_w = rig_cat_tx_avg_push(&tx_pwr_avg, cur_w);
+					prev_tx_active = 1;
+
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.tx_active = 1;
+					g_rig_snap.tx_power_supported = 1;
+					g_rig_snap.tx_power_valid = 1;
+					g_rig_snap.tx_power_is_pct = is_pct;
+					g_rig_snap.tx_power_w = avg_w;
+					g_rig_snap.tx_power_max_w = max_w;
+					if (reset_tx_peak) {
+						g_rig_snap.tx_power_peak_w = avg_w;
+						g_tx_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+						g_tx_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+					} else {
+						rig_cat_tx_peak_update(avg_w, max_w,
+								       &g_rig_snap.tx_power_peak_w,
+								       &g_tx_peak_hold_until_ms,
+								       &g_tx_peak_last_decay_ms,
+								       tnow,
+								       RIG_SMETER_PEAK_HOLD_MS);
+					}
+					pthread_mutex_unlock(&g_rig_mutex);
+				} else if (!tx_pwr_confirmed &&
+					   (lrc == -RIG_ENIMPL || lrc == -RIG_ENAVAIL || lrc == -RIG_EINVAL)) {
+					if (tx_pwr_mode == 1 && g_hl.rig_has_get_level != NULL &&
+					    g_hl.rig_has_get_level(rig, RIG_LEVEL_RFPOWER_METER) != 0) {
+						tx_pwr_mode = 2;
+					} else {
+						tx_pwr_mode = 0;
+					}
+				}
+			} else {
+				if (prev_tx_active) {
+					prev_tx_active = 0;
+					rig_cat_tx_avg_reset(&tx_pwr_avg);
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.tx_active = 0;
+					g_rig_snap.tx_power_w = 0.0f;
+					g_rig_snap.tx_power_peak_w = 0.0f;
+					g_tx_peak_hold_until_ms = 0;
+					g_tx_peak_last_decay_ms = 0;
+					pthread_mutex_unlock(&g_rig_mutex);
+				}
+
+				/* Polla S-meter (RIG_LEVEL_STRENGTH) under RX om radion stöder det (stegar ej seq) */
+				if (smeter_probe_state >= 0 && g_hl.rig_get_level != NULL) {
+					value_t sval;
+					memset(&sval, 0, sizeof(sval));
+					int src = g_hl.rig_get_level(rig, RIG_VFO_CURR, RIG_LEVEL_STRENGTH, &sval);
+					if (src == RIG_OK) {
+						int step = norm_db_per_s(local_cfg.smeter_db_per_s);
+						int cur_db = rig_cat_calibrate_smeter_db(sval.i, meter_freq_hz,
+											 step,
+											 local_cfg.smeter_s9_hf_dbm,
+											 local_cfg.smeter_s9_vhf_dbm);
+						int64_t tnow = rig_now_ms();
+						int reset_peak = (smeter_probe_state == 0) ||
+								 (last_smeter_freq_hz > 0.0 && meter_freq_hz > 0.0 &&
+								  fabs(meter_freq_hz - last_smeter_freq_hz) > 5000.0);
+						if (meter_freq_hz > 0.0) last_smeter_freq_hz = meter_freq_hz;
+						smeter_probe_state = 1;
+
+						int decay_sec = norm_decay_db_sec(local_cfg.smeter_decay_db_sec);
+						pthread_mutex_lock(&g_rig_mutex);
+						g_rig_snap.smeter_supported = 1;
+						g_rig_snap.smeter_valid = 1;
+						g_rig_snap.smeter_db_per_s = step;
+						g_rig_snap.smeter_s9_ref_dbm = (meter_freq_hz >= RIG_SMETER_VHF_FREQ_HZ) ?
+									       local_cfg.smeter_s9_vhf_dbm :
+									       local_cfg.smeter_s9_hf_dbm;
+						g_rig_snap.smeter_decay_db_sec = decay_sec;
+						g_rig_snap.smeter_db = cur_db;
+						if (reset_peak) {
+							g_rig_snap.smeter_peak_db = cur_db;
+							g_smeter_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+							g_smeter_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+						} else {
+							rig_cat_smeter_peak_update(cur_db,
+										   &g_rig_snap.smeter_peak_db,
+										   &g_smeter_peak_hold_until_ms,
+										   &g_smeter_peak_last_decay_ms,
+										   tnow,
+										   RIG_SMETER_PEAK_HOLD_MS,
+										   decay_sec);
+						}
+						pthread_mutex_unlock(&g_rig_mutex);
+					} else if (smeter_probe_state == 0 &&
+						   (src == -RIG_ENIMPL || src == -RIG_ENAVAIL || src == -RIG_EINVAL)) {
+						smeter_probe_state = -1;
+						pthread_mutex_lock(&g_rig_mutex);
+						g_rig_snap.smeter_supported = 0;
+						g_rig_snap.smeter_valid = 0;
+						pthread_mutex_unlock(&g_rig_mutex);
+					}
 				}
 			}
 		}
@@ -2092,6 +2121,7 @@ void rig_cat_init(void)
 	g_rig_snap.state = RIG_CONN_DISABLED;
 	g_rig_snap.smeter_db_per_s = RIG_SMETER_DEFAULT_DB_PER_S;
 	g_rig_snap.smeter_s9_ref_dbm = RIG_SMETER_IARU_S9_HF_DBM;
+	g_rig_snap.smeter_decay_db_sec = RIG_SMETER_DECAY_DB_SEC;
 	g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
 	g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 	g_smeter_peak_hold_until_ms = 0;
@@ -2256,7 +2286,7 @@ void rig_cat_get_snapshot(RigSnapshot *out)
 						   &g_smeter_peak_last_decay_ms,
 						   tnow,
 						   RIG_SMETER_PEAK_HOLD_MS,
-						   RIG_SMETER_DECAY_DB_SEC);
+						   norm_decay_db_sec(g_rig_snap.smeter_decay_db_sec));
 		}
 	}
 	*out = g_rig_snap;

@@ -279,6 +279,9 @@ void load_station_settings(const char *filename, StationSettings *st)
 		} else if (strcasecmp(key, "RIG_SMETER_S9_VHF_DBM") == 0) {
 			int dbm = atoi(val);
 			if (dbm >= -120 && dbm <= -40) st->rig.smeter_s9_vhf_dbm = dbm;
+		} else if (strcasecmp(key, "RIG_SMETER_DECAY_DB_SEC") == 0) {
+			int dec = atoi(val);
+			st->rig.smeter_decay_db_sec = (dec == 6) ? 6 : RIG_SMETER_DECAY_DB_SEC;
 		}
 	}
 	fclose(fp);
@@ -693,6 +696,8 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		(st->rig.smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S);
 	fprintf(fp, "RIG_SMETER_S9_HF_DBM=%d\n", st->rig.smeter_s9_hf_dbm);
 	fprintf(fp, "RIG_SMETER_S9_VHF_DBM=%d\n", st->rig.smeter_s9_vhf_dbm);
+	fprintf(fp, "RIG_SMETER_DECAY_DB_SEC=%d\n",
+		(st->rig.smeter_decay_db_sec == 6) ? 6 : RIG_SMETER_DECAY_DB_SEC);
 
 	/* Beräkna och lägg till CHECKSUM-rad sist i filen */
 	uint64_t checksum = 0;

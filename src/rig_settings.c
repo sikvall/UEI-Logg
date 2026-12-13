@@ -24,7 +24,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
-#define RIG_SETTINGS_FIELDS 18
+#define RIG_SETTINGS_FIELDS 19
 
 static const int BAUD_OPTIONS[] = { 0, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
 #define BAUD_OPTION_COUNT 9
@@ -761,7 +761,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 		} else {
 			dbg_x = 2;
 			dbg_w = COLS - 4;
-			dbg_y = 20;
+			dbg_y = 21;
 			dbg_h = LINES - dbg_y - 3;
 		}
 
@@ -870,6 +870,10 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 					    sm_hf_str, active == 16, &cur_y, &cur_x);
 			draw_rig_toggle_row(r0 + 17, colon_col, fcol, val_w, "S9 ref VHF/UHF",
 					    sm_vhf_str, active == 17, &cur_y, &cur_x);
+			int cur_dec = (edit->rig.smeter_decay_db_sec == 6) ? 6 : RIG_SMETER_DECAY_DB_SEC;
+			draw_rig_toggle_row(r0 + 18, colon_col, fcol, val_w, "S-meter återgång",
+					    (cur_dec == 6) ? "6 dB/s (Snabb)" : "3 dB/s (Standard)",
+					    active == 18, &cur_y, &cur_x);
 
 			/* Permanent dialout-påminnelse (varningsfärg om användaren saknas i dialout) */
 			const char *usr = getenv("USER");
@@ -1191,6 +1195,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				edit->rig.smeter_s9_vhf_dbm += step;
 				if (edit->rig.smeter_s9_vhf_dbm < -120) edit->rig.smeter_s9_vhf_dbm = -120;
 				if (edit->rig.smeter_s9_vhf_dbm > -40) edit->rig.smeter_s9_vhf_dbm = -40;
+				break;
+			case 18:
+				edit->rig.smeter_decay_db_sec = (edit->rig.smeter_decay_db_sec == 6) ? 3 : 6;
 				break;
 			default:
 				break;
