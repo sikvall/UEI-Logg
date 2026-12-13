@@ -416,8 +416,10 @@ int utf8_contains_ci(const char *haystack, const char *needle)
 	size_t nlen = strlen(needle);
 	if (nlen > hlen) return 0;
 
-	wchar_t *w_hay = malloc((hlen + 1) * sizeof(wchar_t));
-	wchar_t *w_ndl = malloc((nlen + 1) * sizeof(wchar_t));
+	wchar_t hay_stack[256];
+	wchar_t ndl_stack[128];
+	wchar_t *w_hay = (hlen + 1 <= 256) ? hay_stack : malloc((hlen + 1) * sizeof(wchar_t));
+	wchar_t *w_ndl = (nlen + 1 <= 128) ? ndl_stack : malloc((nlen + 1) * sizeof(wchar_t));
 	if (w_hay != NULL && w_ndl != NULL) {
 		size_t w_hlen = mbstowcs(w_hay, haystack, hlen + 1);
 		size_t w_nlen = mbstowcs(w_ndl, needle, nlen + 1);
@@ -425,13 +427,13 @@ int utf8_contains_ci(const char *haystack, const char *needle)
 			for (size_t i = 0; i < w_hlen; ++i) w_hay[i] = towlower(w_hay[i]);
 			for (size_t i = 0; i < w_nlen; ++i) w_ndl[i] = towlower(w_ndl[i]);
 			int found = (wcsstr(w_hay, w_ndl) != NULL);
-			free(w_hay);
-			free(w_ndl);
+			if (w_hay != hay_stack) free(w_hay);
+			if (w_ndl != ndl_stack) free(w_ndl);
 			return found;
 		}
 	}
-	free(w_hay);
-	free(w_ndl);
+	if (w_hay != hay_stack) free(w_hay);
+	if (w_ndl != ndl_stack) free(w_ndl);
 
 	/* Reservfall för ren ASCII eller om bredteckenkonvertering fallerar */
 	for (size_t i = 0; i <= hlen - nlen; ++i) {

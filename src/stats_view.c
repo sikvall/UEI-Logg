@@ -1237,15 +1237,28 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 	curs_set(0);
 	timeout(-1);
 
+	StatsLineBuf cached_lb = { 0 };
+	int cached_tab = -1;
+	int cached_inner_w = -1;
+	int cached_year_idx = -2;
+	int cached_band_idx = -2;
+
 	while (1) {
 		if (LINES < 12 || COLS < 40) {
 			erase();
 			mvprintw(0, 0, "Fönstret för litet (%dx%d). Förstora eller Esc.", COLS, LINES);
 			refresh();
-			int sch = getch();
-			if (sch == 27 || sch == 'q' || sch == 'Q' || sch == KEY_F(10) || sch == 17) break;
+			wint_t swch = 0;
+			int sres = tui_poll_get_wch(-1, &swch);
+			int sch = (sres == ERR) ? ERR : ((sres == KEY_CODE_YES || swch < 256) ? (int)swch : -2);
+			if (sch == KEY_F(10) || sch == 17) {
+				tui_request_quit();
+				break;
+			}
+			if (sch == 27 || sch == 'q' || sch == 'Q') break;
 			continue;
 		}
+		erase();
 		int dialog_h = LINES - 2;
 		int dialog_w = COLS - 4;
 		if (dialog_h < 18) dialog_h = LINES;
@@ -1322,27 +1335,36 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		mvprintw(sep_y + 1, left_x + 3, "%s", title_clip);
 		attroff(COLOR_PAIR(info_msg[0] ? CP_STATUS_OK : CP_STATUS_WARN) | A_BOLD);
 
-		/* Bygg innehållsrader för aktuell flik */
-		StatsLineBuf lb = { 0 };
+		/* Bygg (eller återanvänd cachade) innehållsrader för aktuell flik */
 		int inner_w = dialog_w - 6;
 		if (inner_w < 20) inner_w = 20;
-		build_tab_lines(current_tab, &stats, inner_w, &lb);
+		if (cached_tab != current_tab || cached_inner_w != inner_w ||
+		    cached_year_idx != year_idx || cached_band_idx != band_idx) {
+			free(cached_lb.items);
+			memset(&cached_lb, 0, sizeof(cached_lb));
+			build_tab_lines(current_tab, &stats, inner_w, &cached_lb);
+			cached_tab = current_tab;
+			cached_inner_w = inner_w;
+			cached_year_idx = year_idx;
+			cached_band_idx = band_idx;
+		}
+		StatsLineBuf *lbp = &cached_lb;
 
 		int avail_rows = dialog_h - 7;
 		if (avail_rows < 1) avail_rows = 1;
-		if (scroll_offset + avail_rows > lb.count) {
-			scroll_offset = lb.count - avail_rows;
+		if (scroll_offset + avail_rows > lbp->count) {
+			scroll_offset = lbp->count - avail_rows;
 		}
 		if (scroll_offset < 0) scroll_offset = 0;
 
 		for (int i = 0; i < avail_rows; ++i) {
 			int idx = scroll_offset + i;
 			int row_y = sep_y + 2 + i;
-			if (idx < lb.count) {
+			if (idx < lbp->count) {
 				char clip[256];
-				utf8_pad_or_clip(clip, sizeof(clip), lb.items[idx].text, inner_w, 0);
+				utf8_pad_or_clip(clip, sizeof(clip), lbp->items[idx].text, inner_w, 0);
 				int attr = COLOR_PAIR(CP_LOG_ROW);
-				switch (lb.items[idx].style) {
+				switch (lbp->items[idx].style) {
 				case SLINE_SECTION:
 					attr = COLOR_PAIR(CP_TITLE) | A_BOLD;
 					break;
@@ -1385,19 +1407,20 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		mvprintw(bot_line_y + 1, left_x + 3, "%s", footer_clip);
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
-		if (lb.count > avail_rows) {
-			int pct = (int)((double)(scroll_offset + avail_rows) / (double)lb.count * 100.0);
+		if (lbp->count > avail_rows) {
+			int pct = (int)((double)(scroll_offset + avail_rows) / (double)lbp->count * 100.0);
 			if (pct > 100) pct = 100;
 			attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 			mvprintw(bot_line_y + 1, left_x + dialog_w - 10, "[%3d%%]", pct);
 			attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 		}
 
-		int total_lines = lb.count;
-		free(lb.items);
+		int total_lines = lbp->count;
 		refresh();
 
-		int ch = getch();
+		wint_t wch = 0;
+		int ires = tui_poll_get_wch(-1, &wch);
+		int ch = (ires == ERR) ? ERR : ((ires == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		info_msg[0] = '\0';
 
@@ -1550,5 +1573,6 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 
 	timeout(250);
 	curs_set(1);
+	free(cached_lb.items);
 	free_extended_stats(&stats);
 }

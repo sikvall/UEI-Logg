@@ -84,6 +84,11 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 				char *current_qrb, size_t qrb_sz);
 
 /**
+ * @brief Signalerar QRZ-bakgrundstråden att avbryta (icke-blockerande, för parallell nedstängning).
+ */
+void qrz_signal_stop(void);
+
+/**
  * @brief Avbryter pågående QRZ-bakgrundstrådar och städar upp resurser.
  */
 void qrz_cleanup(void);

@@ -51,20 +51,12 @@ typedef struct {
 static DxccDatabase g_dxcc_db;
 
 /**
- * @brief Jämförelsefunktion för qsort som sorterar prefix fallande efter längd (längst prefix matchas först).
- * @param a Pekare till första regeln.
- * @param b Pekare till andra regeln.
- * @return Negativt om a är längre än b, positivt om b är längre än a.
+ * @brief Jämförelsefunktion för qsort som sorterar regler alfabetiskt för O(log N) bsearch.
  */
-static int cmp_dxcc_prefix_desc(const void *a, const void *b)
+static int cmp_dxcc_key_asc(const void *a, const void *b)
 {
 	const DxccRule *pa = (const DxccRule *)a;
 	const DxccRule *pb = (const DxccRule *)b;
-	size_t la = strlen(pa->key);
-	size_t lb = strlen(pb->key);
-	if (la != lb) {
-		return (lb > la) ? 1 : -1;
-	}
 	return strcmp(pa->key, pb->key);
 }
 
@@ -210,7 +202,10 @@ void load_dxcc_file(const char *filename)
 	fclose(fp);
 
 	if (g_dxcc_db.prefix_count > 1) {
-		qsort(g_dxcc_db.prefixes, g_dxcc_db.prefix_count, sizeof(DxccRule), cmp_dxcc_prefix_desc);
+		qsort(g_dxcc_db.prefixes, g_dxcc_db.prefix_count, sizeof(DxccRule), cmp_dxcc_key_asc);
+	}
+	if (g_dxcc_db.exact_count > 1) {
+		qsort(g_dxcc_db.exacts, g_dxcc_db.exact_count, sizeof(DxccRule), cmp_dxcc_key_asc);
 	}
 }
 
@@ -247,37 +242,73 @@ static int is_modifier_suffix(const char *s)
 	return 0;
 }
 
+static int cmp_dxcc_key_bsearch(const void *key_ptr, const void *elem_ptr)
+{
+	const char *k = (const char *)key_ptr;
+	const DxccRule *r = (const DxccRule *)elem_ptr;
+	return strcmp(k, r->key);
+}
+
 /**
- * @brief Söker efter en exakt signalmatchning i tabellen med DXCC-undantag.
+ * @brief Söker efter en exakt signalmatchning i tabellen med DXCC-undantag (O(log N)).
  * @param call Anropssignal i versaler.
  * @return Pekare till matchande regel om den finns, annars NULL.
  */
 static const DxccRule *match_exact_dxcc_rule(const char *call)
 {
-	for (size_t i = 0; i < g_dxcc_db.exact_count; ++i) {
-		if (strcasecmp(g_dxcc_db.exacts[i].key, call) == 0) {
-			return &g_dxcc_db.exacts[i];
-		}
-	}
-	return NULL;
+	if (g_dxcc_db.exact_count == 0 || call == NULL || call[0] == '\0') return NULL;
+	return (const DxccRule *)bsearch(call, g_dxcc_db.exacts, g_dxcc_db.exact_count,
+					 sizeof(DxccRule), cmp_dxcc_key_bsearch);
 }
 
 /**
- * @brief Matchar en anropssignal mot DXCC-prefixlistan (längst prefix matchas först).
+ * @brief Matchar en anropssignal mot DXCC-prefixlistan (längst prefix matchas först, O(L log P)).
  * @param call Anropssignal i versaler.
  * @return Pekare till matchande regel om den finns, annars NULL.
  */
 static const DxccRule *match_prefix_dxcc_rule(const char *call)
 {
+	if (g_dxcc_db.prefix_count == 0 || call == NULL || call[0] == '\0') return NULL;
 	size_t clen = strlen(call);
-	for (size_t i = 0; i < g_dxcc_db.prefix_count; ++i) {
-		const char *pfx = g_dxcc_db.prefixes[i].key;
-		size_t plen = strlen(pfx);
-		if (plen <= clen && strncmp(call, pfx, plen) == 0) {
-			return &g_dxcc_db.prefixes[i];
-		}
+	if (clen >= sizeof(g_dxcc_db.prefixes[0].key)) {
+		clen = sizeof(g_dxcc_db.prefixes[0].key) - 1;
+	}
+	char buf[sizeof(g_dxcc_db.prefixes[0].key)];
+	memcpy(buf, call, clen);
+	for (size_t len = clen; len >= 1; --len) {
+		buf[len] = '\0';
+		const DxccRule *hit = (const DxccRule *)bsearch(buf, g_dxcc_db.prefixes,
+								g_dxcc_db.prefix_count,
+								sizeof(DxccRule),
+								cmp_dxcc_key_bsearch);
+		if (hit != NULL) return hit;
 	}
 	return NULL;
+}
+
+/**
+ * @brief Bygger om prefixet för en signal med ensiffrigt distriktssuffix (t.ex. OH2ABC/0 -> OH0, UA1ABC/0 -> UA0).
+ */
+static int build_digit_override_prefix(const char *base_call, char digit, char *out, size_t out_sz)
+{
+	if (!base_call || !isdigit((unsigned char)digit) || out_sz < 4) return 0;
+	/* Hitta sista siffran i basprefixet (t.ex. '2' i OH2ABC, '1' i UA1ABC, '5' i 3DA0...) */
+	size_t len = strlen(base_call);
+	int digit_pos = -1;
+	for (size_t i = 0; i < len; ++i) {
+		if (isdigit((unsigned char)base_call[i])) {
+			/* Första siffergruppens sista siffra efter minst 1 bokstav */
+			if (i > 0 && isalpha((unsigned char)base_call[i - 1])) {
+				digit_pos = (int)i;
+				break;
+			}
+		}
+	}
+	if (digit_pos < 1 || (size_t)digit_pos + 2 > out_sz) return 0;
+	memcpy(out, base_call, (size_t)digit_pos);
+	out[digit_pos] = digit;
+	out[digit_pos + 1] = '\0';
+	return 1;
 }
 
 /**
@@ -329,6 +360,14 @@ static const DxccRule *lookup_dxcc_rule(const char *call_in)
 
 		if (is_modifier_suffix(part2)) {
 			if (strlen(part1) >= 1) {
+				/* Ensiffrigt distriktssuffix (t.ex. OH2ABC/0 -> OH0 Åland, UA1ABC/0 -> UA0) */
+				if (isdigit((unsigned char)part2[0]) && part2[1] == '\0') {
+					char ovr_pfx[32];
+					if (build_digit_override_prefix(part1, part2[0], ovr_pfx, sizeof(ovr_pfx))) {
+						const DxccRule *ro = match_prefix_dxcc_rule(ovr_pfx);
+						if (ro != NULL) return ro;
+					}
+				}
 				const DxccRule *r1 = match_exact_dxcc_rule(part1);
 				if (!r1) r1 = match_prefix_dxcc_rule(part1);
 				return r1;
@@ -336,7 +375,25 @@ static const DxccRule *lookup_dxcc_rule(const char *call_in)
 			return NULL;
 		}
 
-		const char *cand = (strlen(part1) <= strlen(part2) && strlen(part1) >= 1) ? part1 : part2;
+		size_t l1 = strlen(part1);
+		size_t l2 = strlen(part2);
+		const char *cand = part1;
+		if (l1 == 0) {
+			cand = part2;
+		} else if (l1 < l2) {
+			cand = part1;
+		} else if (l2 < l1) {
+			cand = part2;
+		} else {
+			/* Likalånga delar (t.ex. K1A/KH6 vs KH6/K1A): portabelprefix slutar oftast med siffra */
+			int p1_end_dig = isdigit((unsigned char)part1[l1 - 1]);
+			int p2_end_dig = isdigit((unsigned char)part2[l2 - 1]);
+			if (p2_end_dig && !p1_end_dig) {
+				cand = part2;
+			} else {
+				cand = part1;
+			}
+		}
 		const DxccRule *rc = match_exact_dxcc_rule(cand);
 		if (!rc) rc = match_prefix_dxcc_rule(cand);
 		if (rc != NULL) return rc;

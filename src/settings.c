@@ -603,7 +603,8 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	}
 
 	char tmp_path[PATH_MAX];
-	snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", filename, (long)getpid());
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", filename, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) return -1;
 	unlink(tmp_path);
 	int fd = open(tmp_path, O_RDWR | O_CREAT | O_EXCL, 0600);
 	if (fd < 0) return -1;
@@ -859,8 +860,101 @@ static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming)
 	}
 }
 
+static uint32_t import_qso_hash(const QSO *q)
+{
+	uint32_t h = 2166136261u;
+	for (const unsigned char *p = (const unsigned char *)q->call; *p; ++p) {
+		h ^= (uint32_t)toupper(*p); h *= 16777619u;
+	}
+	h ^= 0xFFu; h *= 16777619u;
+	for (const unsigned char *p = (const unsigned char *)q->date; *p; ++p) {
+		h ^= *p; h *= 16777619u;
+	}
+	h ^= 0xFFu; h *= 16777619u;
+	for (const unsigned char *p = (const unsigned char *)q->time_utc; *p; ++p) {
+		h ^= *p; h *= 16777619u;
+	}
+	return h;
+}
+
+typedef struct {
+	size_t *buckets;
+	size_t mask;
+	size_t count;
+} ImportHash;
+
+static int import_hash_init(ImportHash *ih, size_t expected)
+{
+	size_t cap = 64;
+	while (cap < expected * 2 + 16) cap <<= 1;
+	ih->buckets = (size_t *)malloc(cap * sizeof(size_t));
+	if (!ih->buckets) {
+		ih->mask = 0;
+		ih->count = 0;
+		return 0;
+	}
+	for (size_t i = 0; i < cap; ++i) ih->buckets[i] = (size_t)-1;
+	ih->mask = cap - 1;
+	ih->count = 0;
+	return 1;
+}
+
+static void import_hash_insert(ImportHash *ih, const QSOList *list, size_t idx)
+{
+	if (!ih->buckets) return;
+	if ((ih->count + 1) * 2 > ih->mask + 1) {
+		size_t ncap = (ih->mask + 1) * 2;
+		size_t *nb = (size_t *)malloc(ncap * sizeof(size_t));
+		if (!nb) return;
+		for (size_t i = 0; i < ncap; ++i) nb[i] = (size_t)-1;
+		size_t nmask = ncap - 1;
+		for (size_t i = 0; i <= ih->mask; ++i) {
+			if (ih->buckets[i] != (size_t)-1) {
+				size_t pos = (size_t)import_qso_hash(&list->items[ih->buckets[i]]) & nmask;
+				while (nb[pos] != (size_t)-1) pos = (pos + 1) & nmask;
+				nb[pos] = ih->buckets[i];
+			}
+		}
+		free(ih->buckets);
+		ih->buckets = nb;
+		ih->mask = nmask;
+	}
+	size_t pos = (size_t)import_qso_hash(&list->items[idx]) & ih->mask;
+	while (ih->buckets[pos] != (size_t)-1) pos = (pos + 1) & ih->mask;
+	ih->buckets[pos] = idx;
+	ih->count++;
+}
+
+static int import_hash_find_dup_and_backfill(const ImportHash *ih, QSOList *list,
+					     const QSO *incoming, int *backfilled_out)
+{
+	if (!ih->buckets) {
+		if (qso_is_duplicate(list, incoming)) {
+			backfill_qrz_logid_if_missing(list, incoming);
+			return 1;
+		}
+		return 0;
+	}
+	size_t pos = (size_t)import_qso_hash(incoming) & ih->mask;
+	while (ih->buckets[pos] != (size_t)-1) {
+		QSO *ex = &list->items[ih->buckets[pos]];
+		if (strcasecmp(ex->call, incoming->call) == 0 &&
+		    strcmp(ex->date, incoming->date) == 0 &&
+		    strcmp(ex->time_utc, incoming->time_utc) == 0 &&
+		    strcasecmp(ex->band, incoming->band) == 0) {
+			if (ex->qrz_logid[0] == '\0' && incoming->qrz_logid[0] != '\0') {
+				copy_str(ex->qrz_logid, sizeof(ex->qrz_logid), incoming->qrz_logid);
+				if (backfilled_out) *backfilled_out = 1;
+			}
+			return 1;
+		}
+		pos = (pos + 1) & ih->mask;
+	}
+	return 0;
+}
+
 /**
- * @brief Importerar ADIF-poster ur en minnesbuffer till logglistan med dubblettkontroll och QRZ LOGID-backfill.
+ * @brief Importerar ADIF-poster ur en minnesbuffer till logglistan med O(N+M) dubblettkontroll och QRZ LOGID-backfill.
  * @return Antal nyimporterade poster, eller -1 vid fel.
  */
 int import_qsos_from_memory(const char *content, size_t content_len, QSOList *list,
@@ -890,6 +984,13 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		cursor++;
 	}
 	if (p == NULL) p = content;
+
+	ImportHash ih = { NULL, 0, 0 };
+	import_hash_init(&ih, list->count + 64);
+	for (size_t i = 0; i < list->count; ++i) {
+		import_hash_insert(&ih, list, i);
+	}
+	int any_backfilled = 0;
 
 	int imported_count = 0;
 	QSO current;
@@ -930,11 +1031,10 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 				if (mark_as_handled) {
 					current.handled = 1;
 				}
-				if (!qso_is_duplicate(list, &current)) {
+				if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
 					qso_list_push(list, &current);
+					import_hash_insert(&ih, list, list->count - 1);
 					imported_count++;
-				} else {
-					backfill_qrz_logid_if_missing(list, &current);
 				}
 			}
 			memset(&current, 0, sizeof(current));
@@ -964,11 +1064,23 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		if (mark_as_handled) {
 			current.handled = 1;
 		}
-		if (!qso_is_duplicate(list, &current)) {
+		if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
 			qso_list_push(list, &current);
+			import_hash_insert(&ih, list, list->count - 1);
 			imported_count++;
-		} else {
-			backfill_qrz_logid_if_missing(list, &current);
+		}
+	}
+	free(ih.buckets);
+
+	if (any_backfilled && imported_count == 0 && db_is_open()) {
+		int in_tx = (db_begin_transaction() == 0);
+		for (size_t i = 0; i < list->count; ++i) {
+			if (list->items[i].id > 0 && list->items[i].qrz_logid[0] != '\0') {
+				db_set_qrz_logid(list->items[i].id, list->items[i].qrz_logid);
+			}
+		}
+		if (in_tx) {
+			if (db_commit_transaction() != 0) db_rollback_transaction();
 		}
 	}
 
@@ -1086,7 +1198,8 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 		return -1;
 	}
 
-	/* Markera rader som hanterade först efter att filskrivningen lyckats */
+	/* Markera rader som hanterade inom en enda SQLite-transaktion */
+	int in_tx = (db_is_open() && db_begin_transaction() == 0);
 	for (size_t i = 0; i < list->count; ++i) {
 		int should_export = 0;
 		if (export_mode == EXPORT_MODE_MARKED) {
@@ -1102,6 +1215,9 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 				db_set_handled(list->items[i].id, 1);
 			}
 		}
+	}
+	if (in_tx) {
+		if (db_commit_transaction() != 0) db_rollback_transaction();
 	}
 
 	/* Spara loggen om databas inte är öppen (fallback till ADIF) */
@@ -1599,18 +1715,27 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 			if (logid_buf[0] != '\0') {
 				copy_str(log_list->items[i].qrz_logid, sizeof(log_list->items[i].qrz_logid), logid_buf);
 			}
-			if (db_is_open() && log_list->items[i].id > 0) {
-				db_set_handled(log_list->items[i].id, 1);
-				if (logid_buf[0] != '\0') {
-					db_set_qrz_logid(log_list->items[i].id, logid_buf);
-				}
-			}
 			ok_cnt++;
 		} else {
 			fail_cnt++;
 			if (last_err[0] == '\0' && err_buf[0] != '\0') {
 				copy_str(last_err, sizeof(last_err), err_buf);
 			}
+		}
+	}
+
+	if (ok_cnt > 0 && db_is_open()) {
+		int in_tx = (db_begin_transaction() == 0);
+		for (size_t i = 0; i < log_list->count; ++i) {
+			if (log_list->items[i].handled && log_list->items[i].id > 0) {
+				db_set_handled(log_list->items[i].id, 1);
+				if (log_list->items[i].qrz_logid[0] != '\0') {
+					db_set_qrz_logid(log_list->items[i].id, log_list->items[i].qrz_logid);
+				}
+			}
+		}
+		if (in_tx) {
+			if (db_commit_transaction() != 0) db_rollback_transaction();
 		}
 	}
 
@@ -2303,28 +2428,26 @@ static int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, co
 	}
 	int sel_idx = orig_theme;
 
-	int list_w = 35;
-	int pop_x = (COLS >= 92) ? (COLS / 2 + 4) : (COLS - list_w) / 2;
-	if (pop_x + list_w >= COLS) {
-		pop_x = COLS - list_w - 1;
-	}
-	if (pop_x < 1) pop_x = 1;
-
-	int avail_h = LINES - 6;
-	int visible_items = THEME_COUNT;
-	if (visible_items + 2 > avail_h) {
-		visible_items = avail_h - 2;
-		if (visible_items < 4) visible_items = 4;
-		if (visible_items > THEME_COUNT) visible_items = THEME_COUNT;
-	}
-	int list_h = visible_items + 2;
-	int pop_y = (LINES - list_h) / 2;
-	if (pop_y < 2) pop_y = 2;
-
 	int scroll_offset = 0;
 	curs_set(0);
 
 	while (1) {
+		int list_w = 35;
+		int pop_x = (COLS >= 92) ? (COLS / 2 + 4) : (COLS - list_w) / 2;
+		if (pop_x + list_w >= COLS) pop_x = COLS - list_w - 1;
+		if (pop_x < 1) pop_x = 1;
+
+		int avail_h = LINES - 6;
+		int visible_items = THEME_COUNT;
+		if (visible_items + 2 > avail_h) {
+			visible_items = avail_h - 2;
+			if (visible_items < 4) visible_items = 4;
+			if (visible_items > THEME_COUNT) visible_items = THEME_COUNT;
+		}
+		int list_h = visible_items + 2;
+		int pop_y = (LINES - list_h) / 2;
+		if (pop_y < 2) pop_y = 2;
+
 		if (sel_idx < scroll_offset) {
 			scroll_offset = sel_idx;
 		} else if (sel_idx >= scroll_offset + visible_items) {
@@ -2372,7 +2495,7 @@ static int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, co
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
@@ -2566,22 +2689,22 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 		}
 	}
 
-	int list_w = 38;
-	int pop_x = (COLS >= 92) ? 4 : (COLS - list_w) / 2;
-	if (pop_x + list_w >= COLS) pop_x = COLS - list_w - 1;
-	if (pop_x < 1) pop_x = 1;
-	int max_vis = LINES - 6;
-	if (max_vis < 4) max_vis = 4;
-	int visible_items = (count < max_vis) ? count : max_vis;
-	int list_h = visible_items + 2;
-	int pop_y = (LINES - list_h) / 2;
-	if (pop_y < 2) pop_y = 2;
-
 	int scroll_offset = 0;
 	int result = 0;
 	curs_set(0);
 
 	while (1) {
+		int list_w = 38;
+		int pop_x = (COLS >= 92) ? 4 : (COLS - list_w) / 2;
+		if (pop_x + list_w >= COLS) pop_x = COLS - list_w - 1;
+		if (pop_x < 1) pop_x = 1;
+		int max_vis = LINES - 6;
+		if (max_vis < 4) max_vis = 4;
+		int visible_items = (count < max_vis) ? count : max_vis;
+		int list_h = visible_items + 2;
+		int pop_y = (LINES - list_h) / 2;
+		if (pop_y < 2) pop_y = 2;
+
 		if (sel_idx < scroll_offset) scroll_offset = sel_idx;
 		else if (sel_idx >= scroll_offset + visible_items) scroll_offset = sel_idx - visible_items + 1;
 
@@ -2608,7 +2731,7 @@ static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
@@ -2776,7 +2899,14 @@ static void run_export_dialog(const StationSettings *edit, QSO *qso, const int *
 			attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 			refresh();
 
-			int k = getch();
+			wint_t kwch = 0;
+			int kres = tui_poll_get_wch(-1, &kwch);
+			int k = (kres == ERR) ? ERR : ((kres == KEY_CODE_YES || kwch < 256) ? (int)kwch : -2);
+			if (k == KEY_MOUSE) {
+				MEVENT mev;
+				(void)getmouse(&mev);
+				continue;
+			}
 			if (k == 'n' || k == 'N' || k == '\n' || k == '\r' || k == KEY_ENTER) {
 				choice = 1;
 				break;
@@ -3032,14 +3162,20 @@ static int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 		refresh();
 
 		wint_t wch = 0;
-		int res = get_wch(&wch);
+		int res = tui_poll_get_wch(-1, &wch);
 		int ch = (res == ERR) ? ERR : ((res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
 		if (ch == KEY_F(10) || ch == 17) {
 			tui_request_quit();
 			return 0;
 		} else if (ch == KEY_F(9)) {
-			run_help_modal_topic(edit, 2);
+			run_help_modal_topic(edit, 8);
+			(void)tui_consume_settings_request();
 			if (tui_quit_requested()) return 0;
 			continue;
 		} else if (ch == 27 || ch == KEY_F(12)) {
@@ -3342,7 +3478,7 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 
@@ -3785,7 +3921,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == KEY_F(10) || ch == 17) {
 			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
@@ -3840,14 +3976,24 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 
 		if (ch == ERR) {
 			continue;
-		} else if (ch == KEY_F(12) || ch == 27) {
+		} else if (ch == KEY_F(12)) {
 			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
 					       log_list, selected_log_pos, log_scroll_offset,
 					       auto_cq, auto_itu, zone_notice,
 					       status_msg, status_sz);
+			(void)tui_consume_settings_request();
+			return;
+		} else if (ch == 27) {
+			/* Esc avbryter utan att spara osparade ändringar i edit */
+			apply_color_theme(st->theme);
+			if (status_msg && status_sz > 0) {
+				copy_str(status_msg, status_sz, "Inställningar stängda utan att spara.");
+			}
+			(void)tui_consume_settings_request();
 			return;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(&edit, 5);
+			(void)tui_consume_settings_request();
 			apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_DB_PICK && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -3984,10 +4130,15 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			if (!rig_cat_has_hamlib()) {
 				copy_str(status_msg, status_sz,
 					 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
-			} else if (run_rig_settings_editor(&edit, status_msg, status_sz)) {
-				st->rig = edit.rig;
-				save_station_settings(CONFIG_FILE, st);
+			} else {
+				StationSettings rig_st = *st;
+				rig_st.rig = edit.rig;
+				if (run_rig_settings_editor(&rig_st, status_msg, status_sz)) {
+					st->rig = rig_st.rig;
+					edit.rig = rig_st.rig;
+				}
 			}
+			(void)tui_consume_settings_request();
 			apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_THEME && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -4029,7 +4180,14 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 				refresh();
 
-				int cch = getch();
+				wint_t cwch = 0;
+				int cres = tui_poll_get_wch(-1, &cwch);
+				int cch = (cres == ERR) ? ERR : ((cres == KEY_CODE_YES || cwch < 256) ? (int)cwch : -2);
+				if (cch == KEY_MOUSE) {
+					MEVENT mev;
+					(void)getmouse(&mev);
+					continue;
+				}
 				if (cch == 'j' || cch == 'J') {
 					confirm = 1;
 					break;

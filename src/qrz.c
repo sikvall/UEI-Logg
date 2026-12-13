@@ -29,13 +29,17 @@ typedef struct {
 
 static QrzCacheEntry g_qrz_cache[128];
 static size_t g_qrz_cache_count = 0;
+static size_t g_qrz_cache_next = 0;
 static pthread_mutex_t g_qrz_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_qrz_login_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t  g_qrz_done_cond = PTHREAD_COND_INITIALIZER;
-static int             g_qrz_active_threads = 0;
+static pthread_cond_t  g_qrz_work_cond = PTHREAD_COND_INITIALIZER;
+static pthread_t       g_qrz_worker_thr;
+static int             g_qrz_worker_started = 0;
 
-/* Sparad aktiv sessionsnyckel */
+/* Sparad aktiv sessionsnyckel samt tillhörande inloggningsuppgifter */
 static char g_qrz_session_key[64] = "";
+static char g_qrz_session_user[36] = "";
+static char g_qrz_session_pass[36] = "";
 
 /* Tillstånd för asynkront QRZ-uppslag i bakgrundstråd */
 typedef struct {
@@ -60,6 +64,8 @@ typedef struct {
 } QrzWorkerArg;
 
 static QrzAsyncState g_qrz_async;
+static QrzWorkerArg  g_qrz_pending_job;
+static int           g_qrz_has_pending_job = 0;
 static _Atomic int g_qrz_abort = 0;
 
 /**
@@ -76,17 +82,34 @@ static int qrz_xferinfo_cb(void *clientp, curl_off_t dltotal, curl_off_t dlnow,
 	return atomic_load(&g_qrz_abort) ? 1 : 0;
 }
 
-/**
- * @brief Avbryter eventuella pågående bakgrundstrådar och väntar in dem före curl_global_cleanup().
- */
-void qrz_cleanup(void)
+void qrz_signal_stop(void)
 {
 	atomic_store(&g_qrz_abort, 1);
 	pthread_mutex_lock(&g_qrz_mutex);
-	while (g_qrz_active_threads > 0) {
-		pthread_cond_wait(&g_qrz_done_cond, &g_qrz_mutex);
-	}
+	pthread_cond_broadcast(&g_qrz_work_cond);
 	pthread_mutex_unlock(&g_qrz_mutex);
+}
+
+/**
+ * @brief Avbryter bakgrundstråden och väntar in avslut före curl_global_cleanup().
+ */
+void qrz_cleanup(void)
+{
+	qrz_signal_stop();
+	pthread_t thr;
+	int started = 0;
+	pthread_mutex_lock(&g_qrz_mutex);
+	if (g_qrz_worker_started) {
+		thr = g_qrz_worker_thr;
+		g_qrz_worker_started = 0;
+		started = 1;
+	}
+	g_qrz_has_pending_job = 0;
+	pthread_mutex_unlock(&g_qrz_mutex);
+	if (started) {
+		pthread_join(thr, NULL);
+	}
+	atomic_store(&g_qrz_abort, 0);
 }
 
 /**
@@ -340,15 +363,20 @@ void store_qrz_cache(const char *call_in, const char *name, const char *qth, con
 		}
 	}
 
-	if (g_qrz_cache_count < sizeof(g_qrz_cache) / sizeof(g_qrz_cache[0])) {
-		size_t idx = g_qrz_cache_count++;
-		copy_str(g_qrz_cache[idx].call, sizeof(g_qrz_cache[idx].call), call_in);
-		to_upper_str(g_qrz_cache[idx].call);
-		g_qrz_cache[idx].found = found;
-		copy_str(g_qrz_cache[idx].name, sizeof(g_qrz_cache[idx].name), name ? name : "");
-		copy_str(g_qrz_cache[idx].qth,  sizeof(g_qrz_cache[idx].qth),  qth ? qth : "");
-		copy_str(g_qrz_cache[idx].grid, sizeof(g_qrz_cache[idx].grid), grid ? grid : "");
+	size_t cap = sizeof(g_qrz_cache) / sizeof(g_qrz_cache[0]);
+	size_t idx;
+	if (g_qrz_cache_count < cap) {
+		idx = g_qrz_cache_count++;
+	} else {
+		idx = g_qrz_cache_next;
+		g_qrz_cache_next = (g_qrz_cache_next + 1) % cap;
 	}
+	copy_str(g_qrz_cache[idx].call, sizeof(g_qrz_cache[idx].call), call_in);
+	to_upper_str(g_qrz_cache[idx].call);
+	g_qrz_cache[idx].found = found;
+	copy_str(g_qrz_cache[idx].name, sizeof(g_qrz_cache[idx].name), name ? name : "");
+	copy_str(g_qrz_cache[idx].qth,  sizeof(g_qrz_cache[idx].qth),  qth ? qth : "");
+	copy_str(g_qrz_cache[idx].grid, sizeof(g_qrz_cache[idx].grid), grid ? grid : "");
 	pthread_mutex_unlock(&g_qrz_mutex);
 }
 
@@ -371,7 +399,7 @@ static int qrz_login_fetch_key(const char *username, const char *password,
 	}
 
 	CURL *curl = curl_easy_init();
-	if (!curl) return 0;
+	if (!curl) return -1;
 
 	char *enc_user = curl_easy_escape(curl, username, 0);
 	char *enc_pass = curl_easy_escape(curl, password, 0);
@@ -451,7 +479,7 @@ static int qrz_query_call(const char *session_key, const char *call,
 	}
 
 	CURL *curl = curl_easy_init();
-	if (!curl) return 0;
+	if (!curl) return -1;
 
 	char *enc_call = curl_easy_escape(curl, call, 0);
 	char url[512];
@@ -590,6 +618,13 @@ int qrz_lookup(const char *username, const char *password, const char *call_in,
 
 	char active_key[64] = "";
 	pthread_mutex_lock(&g_qrz_mutex);
+	if (strcmp(g_qrz_session_user, username) != 0 ||
+	    strcmp(g_qrz_session_pass, password) != 0) {
+		/* Inloggningsuppgifter har ändrats: kassera gammal sessionsnyckel */
+		g_qrz_session_key[0] = '\0';
+		copy_str(g_qrz_session_user, sizeof(g_qrz_session_user), username);
+		copy_str(g_qrz_session_pass, sizeof(g_qrz_session_pass), password);
+	}
 	copy_str(active_key, sizeof(active_key), g_qrz_session_key);
 	pthread_mutex_unlock(&g_qrz_mutex);
 
@@ -666,54 +701,51 @@ int qrz_lookup(const char *username, const char *password, const char *call_in,
 }
 
 /**
- * @brief Trådfunktion för bakgrundssökning mot QRZ.COM.
+ * @brief Återanvändbar bakgrundstråd för QRZ.COM-uppslag (högst en tråd åt gången).
  */
 static void *qrz_worker_thread(void *raw_arg)
 {
-	QrzWorkerArg *warg = (QrzWorkerArg *)raw_arg;
-	if (!warg) {
+	(void)raw_arg;
+	while (!atomic_load(&g_qrz_abort)) {
+		QrzWorkerArg job;
+		memset(&job, 0, sizeof(job));
 		pthread_mutex_lock(&g_qrz_mutex);
-		if (g_qrz_active_threads > 0) g_qrz_active_threads--;
-		pthread_cond_broadcast(&g_qrz_done_cond);
+		while (!atomic_load(&g_qrz_abort) && !g_qrz_has_pending_job) {
+			pthread_cond_wait(&g_qrz_work_cond, &g_qrz_mutex);
+		}
+		if (atomic_load(&g_qrz_abort)) {
+			pthread_mutex_unlock(&g_qrz_mutex);
+			break;
+		}
+		job = g_qrz_pending_job;
+		g_qrz_has_pending_job = 0;
 		pthread_mutex_unlock(&g_qrz_mutex);
-		return NULL;
-	}
 
-	char user[36], pass[36], call[32];
-	int req_id = warg->req_id;
-	copy_str(user, sizeof(user), warg->user);
-	copy_str(pass, sizeof(pass), warg->pass);
-	copy_str(call, sizeof(call), warg->call);
-	free(warg);
+		char name[64] = "", qth[64] = "", grid[16] = "";
+		int hit = 0;
+		if (!atomic_load(&g_qrz_abort)) {
+			hit = qrz_lookup(job.user, job.pass, job.call,
+					 name, sizeof(name), qth, sizeof(qth), grid, sizeof(grid));
+		}
 
-	char name[64] = "", qth[64] = "", grid[16] = "";
-	int hit = 0;
-	if (!atomic_load(&g_qrz_abort)) {
-		hit = qrz_lookup(user, pass, call, name, sizeof(name), qth, sizeof(qth), grid, sizeof(grid));
+		pthread_mutex_lock(&g_qrz_mutex);
+		if (!atomic_load(&g_qrz_abort) && g_qrz_async.req_id == job.req_id) {
+			g_qrz_async.res_id = job.req_id;
+			g_qrz_async.res_found = hit;
+			copy_str(g_qrz_async.res_call, sizeof(g_qrz_async.res_call), job.call);
+			copy_str(g_qrz_async.res_name, sizeof(g_qrz_async.res_name), name);
+			copy_str(g_qrz_async.res_qth,  sizeof(g_qrz_async.res_qth),  qth);
+			copy_str(g_qrz_async.res_grid, sizeof(g_qrz_async.res_grid), grid);
+			g_qrz_async.has_result = 1;
+			g_qrz_async.active = 0;
+		}
+		pthread_mutex_unlock(&g_qrz_mutex);
 	}
-
-	pthread_mutex_lock(&g_qrz_mutex);
-	if (!atomic_load(&g_qrz_abort) && g_qrz_async.req_id == req_id) {
-		g_qrz_async.res_id = req_id;
-		g_qrz_async.res_found = hit;
-		copy_str(g_qrz_async.res_call, sizeof(g_qrz_async.res_call), call);
-		copy_str(g_qrz_async.res_name, sizeof(g_qrz_async.res_name), name);
-		copy_str(g_qrz_async.res_qth,  sizeof(g_qrz_async.res_qth),  qth);
-		copy_str(g_qrz_async.res_grid, sizeof(g_qrz_async.res_grid), grid);
-		g_qrz_async.has_result = 1;
-		g_qrz_async.active = 0;
-	}
-	if (g_qrz_active_threads > 0) g_qrz_active_threads--;
-	pthread_cond_broadcast(&g_qrz_done_cond);
-	pthread_mutex_unlock(&g_qrz_mutex);
 	return NULL;
 }
 
 /**
- * @brief Startar en asynkron bakgrundssökning mot QRZ.COM.
- * @param username QRZ-användarnamn.
- * @param password QRZ-lösenord.
- * @param call_in Signalen som efterfrågas.
+ * @brief Köar en asynkron bakgrundssökning mot QRZ.COM på en återanvändbar arbetstråd.
  */
 void start_qrz_background_lookup(const char *username, const char *password, const char *call_in)
 {
@@ -721,13 +753,9 @@ void start_qrz_background_lookup(const char *username, const char *password, con
 	if (username == NULL || username[0] == '\0' || password == NULL || password[0] == '\0') return;
 	if (call_in == NULL || call_in[0] == '\0') return;
 
-	QrzWorkerArg *warg = calloc(1, sizeof(*warg));
-	if (!warg) return;
-
 	pthread_mutex_lock(&g_qrz_mutex);
 	if (g_qrz_async.active && strcasecmp(g_qrz_async.req_call, call_in) == 0) {
 		pthread_mutex_unlock(&g_qrz_mutex);
-		free(warg);
 		return;
 	}
 
@@ -737,23 +765,21 @@ void start_qrz_background_lookup(const char *username, const char *password, con
 	g_qrz_async.has_result = 0;
 	g_qrz_async.active = 1;
 
-	warg->req_id = g_qrz_async.req_id;
-	copy_str(warg->user, sizeof(warg->user), username);
-	copy_str(warg->pass, sizeof(warg->pass), password);
-	copy_str(warg->call, sizeof(warg->call), g_qrz_async.req_call);
-	g_qrz_active_threads++;
+	g_qrz_pending_job.req_id = g_qrz_async.req_id;
+	copy_str(g_qrz_pending_job.user, sizeof(g_qrz_pending_job.user), username);
+	copy_str(g_qrz_pending_job.pass, sizeof(g_qrz_pending_job.pass), password);
+	copy_str(g_qrz_pending_job.call, sizeof(g_qrz_pending_job.call), g_qrz_async.req_call);
+	g_qrz_has_pending_job = 1;
 
-	pthread_t tid;
-	pthread_attr_t attr;
-	pthread_attr_init(&attr);
-	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-	if (pthread_create(&tid, &attr, qrz_worker_thread, warg) != 0) {
-		g_qrz_async.active = 0;
-		g_qrz_active_threads--;
-		pthread_cond_broadcast(&g_qrz_done_cond);
-		free(warg);
+	if (!g_qrz_worker_started) {
+		if (pthread_create(&g_qrz_worker_thr, NULL, qrz_worker_thread, NULL) == 0) {
+			g_qrz_worker_started = 1;
+		} else {
+			g_qrz_async.active = 0;
+			g_qrz_has_pending_job = 0;
+		}
 	}
-	pthread_attr_destroy(&attr);
+	pthread_cond_signal(&g_qrz_work_cond);
 	pthread_mutex_unlock(&g_qrz_mutex);
 }
 
@@ -1067,9 +1093,13 @@ int qrz_parse_delete_response(const char *resp, int *deleted_count_out,
 
 	if (strcasecmp(result, "OK") == 0 || strcasecmp(result, "PARTIAL") == 0 ||
 	    (result[0] == '\0' && strcasecmp(status, "OK") == 0)) {
-		if (deleted_count_out && count_str[0] != '\0') {
-			int c = atoi(count_str);
-			if (c > 0) *deleted_count_out = c;
+		if (deleted_count_out) {
+			if (count_str[0] != '\0') {
+				int c = atoi(count_str);
+				*deleted_count_out = (c >= 0) ? c : 0;
+			} else {
+				*deleted_count_out = -1; /* COUNT saknas i svaret */
+			}
 		}
 		return 1;
 	}
@@ -1151,6 +1181,8 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_fields);
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, qrz_xferinfo_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&resp);
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, QRZ_AGENT);
@@ -1290,6 +1322,8 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 		curl_easy_setopt(curl, CURLOPT_POST, 1L);
 		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_fields);
 		curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+		curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, qrz_xferinfo_cb);
 		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
 		curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&resp);
 		curl_easy_setopt(curl, CURLOPT_USERAGENT, QRZ_AGENT);
@@ -1315,14 +1349,14 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 			return 0;
 		}
 
-		int chunk_del = 0;
+		int chunk_del = -1;
 		int ok = qrz_parse_delete_response(resp.data, &chunk_del, err_out, err_sz);
 		free(resp.data);
 		if (!ok) {
 			free(valid_ids);
 			return 0;
 		}
-		total_deleted += (chunk_del > 0) ? chunk_del : (int)(end - start);
+		total_deleted += (chunk_del >= 0) ? chunk_del : (int)(end - start);
 	}
 
 	free(valid_ids);
@@ -1373,6 +1407,8 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_fields);
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, qrz_xferinfo_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&resp);
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, QRZ_AGENT);
@@ -1419,10 +1455,22 @@ int qrz_logbook_fetch(const char *api_key, char **adif_out, size_t *adif_sz,
 		return 0;
 	}
 
-	/* Lokalisera ADIF-innehållet i svaret */
+	/* Lokalisera ADIF-innehållet i svaret med strikt nyckelgräns (start, '&' eller radbrytning) */
 	const char *adif_start = NULL;
-	const char *p_data = strstr(resp.data, "DATA=");
-	const char *p_adif = strstr(resp.data, "ADIF=");
+	const char *p_data = NULL;
+	for (const char *s = resp.data; (s = strstr(s, "DATA=")) != NULL; s += 5) {
+		if (s == resp.data || s[-1] == '&' || s[-1] == '\n' || s[-1] == '\r') {
+			p_data = s;
+			break;
+		}
+	}
+	const char *p_adif = NULL;
+	for (const char *s = resp.data; (s = strstr(s, "ADIF=")) != NULL; s += 5) {
+		if (s == resp.data || s[-1] == '&' || s[-1] == '\n' || s[-1] == '\r') {
+			p_adif = s;
+			break;
+		}
+	}
 	if (p_data != NULL) {
 		adif_start = p_data + 5;
 	} else if (p_adif != NULL) {

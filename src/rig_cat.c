@@ -39,10 +39,12 @@ typedef token_t hamlib_token_t;
 
 /* Trådsäkert globalt tillstånd */
 static pthread_mutex_t g_rig_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t  g_rig_cond  = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t  g_rig_cond;
+static int             g_rig_cond_inited = 0;
+static int             g_rig_cond_monotonic = 0;
 static pthread_t       g_rig_thread;
 static int             g_rig_thread_started = 0;
-static int             g_rig_running = 0;
+static _Atomic int     g_rig_running = 0;
 #ifdef HAVE_HAMLIB
 static int             g_rig_reconfigure = 0;
 #endif
@@ -1368,9 +1370,13 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
 	apply_extra_conf(rig, cfg->extra_conf);
 
 	int rc = g_hl.rig_open(rig);
+	int saved_errno = errno;
 	if (rc != RIG_OK) {
 		const char *hl_err = g_hl.rigerror ? g_hl.rigerror(rc) : "rig_open fel";
-		if (rc == -RIG_EIO && errno == EACCES) {
+		if (rc == -RIG_EIO &&
+		    (saved_errno == EACCES ||
+		     (cfg->conn_type == RIG_CONN_TYPE_SERIAL && cfg->port[0] == '/' &&
+		      access(cfg->port, R_OK | W_OK) != 0 && errno == EACCES))) {
 			if (perm_denied_out) *perm_denied_out = 1;
 		}
 		snprintf(err_buf, err_sz, "Kunde inte öppna radio (%.40s): %.56s",
@@ -1421,19 +1427,32 @@ static void find_by_id_for_port(const char *port, char *out, size_t out_sz)
 	closedir(d);
 }
 
+static int rig_sleep_interruptible_ms(int total_ms)
+{
+	int rem = total_ms;
+	while (rem > 0) {
+		if (!atomic_load(&g_rig_running)) return 0;
+		int step = (rem > 25) ? 25 : rem;
+		usleep((useconds_t)step * 1000U);
+		rem -= step;
+	}
+	return atomic_load(&g_rig_running) ? 1 : 0;
+}
+
 /**
  * @brief Skickar ATU Tune (RIG_OP_TUNE) till radion efter stabiliseringstid med upp till 3 försök.
  */
 static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
 {
 	if (!rig || !g_hl.rig_vfo_op) return -1;
-	if (settle_ms > 0) {
-		usleep((useconds_t)settle_ms * 1000U);
+	if (settle_ms > 0 && !rig_sleep_interruptible_ms(settle_ms)) {
+		return -RIG_EINTERNAL;
 	}
 	int trc = -RIG_EINTERNAL;
 	for (int attempt = 0; attempt < 3; ++attempt) {
-		if (attempt > 0) {
-			usleep(250000);
+		if (!atomic_load(&g_rig_running)) return -RIG_EINTERNAL;
+		if (attempt > 0 && !rig_sleep_interruptible_ms(250)) {
+			return -RIG_EINTERNAL;
 		}
 		trc = g_hl.rig_vfo_op(rig, RIG_VFO_CURR, RIG_OP_TUNE);
 		if (trc == RIG_OK) {
@@ -1459,6 +1478,7 @@ static void *rig_cat_thread_fn(void *arg)
 	(void)arg;
 	RIG *rig = NULL;
 	RigConfig local_cfg;
+	memset(&local_cfg, 0, sizeof(local_cfg));
 	int consec_errors = 0;
 	long long suppress_poll_until_ms = 0;
 	long long last_khz = -1;
@@ -1470,6 +1490,10 @@ static void *rig_cat_thread_fn(void *arg)
 	int prev_tx_active = 0;
 	rmode_t last_rmode = RIG_MODE_NONE;
 	float tx_max_w_cached = 100.0f;
+	double tx_max_w_freq_hz = -1.0;
+	rmode_t tx_max_w_rmode = RIG_MODE_NONE;
+	int cached_model_id = -1;
+	char cached_model_name[64] = "";
 	RigTxPowerAvg tx_pwr_avg;
 	rig_cat_tx_avg_reset(&tx_pwr_avg);
 	char last_raw_mode[16] = "";
@@ -1532,6 +1556,10 @@ static void *rig_cat_thread_fn(void *arg)
 			prev_tx_active = 0;
 			last_rmode = RIG_MODE_NONE;
 			tx_max_w_cached = 100.0f;
+			tx_max_w_freq_hz = -1.0;
+			tx_max_w_rmode = RIG_MODE_NONE;
+			cached_model_id = -1;
+			cached_model_name[0] = '\0';
 			rig_cat_tx_avg_reset(&tx_pwr_avg);
 			last_raw_mode[0] = '\0';
 			active_port[0] = '\0';
@@ -1645,16 +1673,18 @@ static void *rig_cat_thread_fn(void *arg)
 			if (port_ready) {
 				if (is_serial_dev && logged_port_missing) {
 					/* Ge udev och USB-UART-chippet ett ögonblick efter återanslutning */
-					usleep(300000);
+					if (!rig_sleep_interruptible_ms(300)) break;
 				}
 
-				char model_name[64];
-				rig_cat_lookup_model_name(eff_m, model_name, sizeof(model_name));
+				if (cached_model_id != eff_m || cached_model_name[0] == '\0') {
+					rig_cat_lookup_model_name(eff_m, cached_model_name, sizeof(cached_model_name));
+					cached_model_id = eff_m;
+				}
 
 				pthread_mutex_lock(&g_rig_mutex);
 				g_rig_snap.state = RIG_CONN_CONNECTING;
 				snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-					 "Ansluter till %s...", model_name);
+					 "Ansluter till %s...", cached_model_name);
 				pthread_mutex_unlock(&g_rig_mutex);
 
 				RigConfig open_cfg = local_cfg;
@@ -1682,6 +1712,10 @@ static void *rig_cat_thread_fn(void *arg)
 					prev_tx_active = 0;
 					last_rmode = RIG_MODE_NONE;
 					tx_max_w_cached = 100.0f;
+			tx_max_w_freq_hz = -1.0;
+			tx_max_w_rmode = RIG_MODE_NONE;
+			cached_model_id = -1;
+			cached_model_name[0] = '\0';
 					if (g_hl.rig_get_level != NULL && g_hl.rig_has_get_level != NULL) {
 						if (g_hl.rig_has_get_level(rig, RIG_LEVEL_RFPOWER_METER_WATTS) != 0) {
 							tx_pwr_mode = 1;
@@ -1700,14 +1734,14 @@ static void *rig_cat_thread_fn(void *arg)
 						find_by_id_for_port(active_port, fallback_by_id,
 								    sizeof(fallback_by_id));
 					}
-					debug_log(RIG_DIR_INFO, "Ansluten till %s (%s)", model_name,
+					debug_log(RIG_DIR_INFO, "Ansluten till %s (%s)", cached_model_name,
 						  active_port[0] ? active_port : "dummy");
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.state = RIG_CONN_CONNECTED;
 					g_rig_snap.perm_denied = 0;
 					g_rig_snap.seq++;
 					snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-						 "Ansluten (%s)", model_name);
+						 "Ansluten (%s)", cached_model_name);
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
 					debug_log(RIG_DIR_ERROR, "%s", err_buf);
@@ -1943,12 +1977,15 @@ static void *rig_cat_thread_fn(void *arg)
 					float cur_w = 0.0f;
 					int is_pct = 0;
 					float max_w = tx_max_w_cached;
-					if (g_hl.rig_power2mW != NULL && last_rmode != RIG_MODE_NONE && meter_freq_hz > 0.0) {
+					if (g_hl.rig_power2mW != NULL && last_rmode != RIG_MODE_NONE && meter_freq_hz > 0.0 &&
+					    (tx_max_w_rmode != last_rmode || fabs(tx_max_w_freq_hz - meter_freq_hz) > 50000.0)) {
 						unsigned int max_mw = 0;
 						if (g_hl.rig_power2mW(rig, &max_mw, 1.0f, (freq_t)meter_freq_hz, last_rmode) == RIG_OK && max_mw >= 1000U) {
 							max_w = rig_cat_snap_tx_max_watts((float)max_mw / 1000.0f);
 							tx_max_w_cached = max_w;
 						}
+						tx_max_w_freq_hz = meter_freq_hz;
+						tx_max_w_rmode = last_rmode;
 					}
 					if (tx_pwr_mode == 1) {
 						cur_w = (isfinite(pval.f) && pval.f > 0.0f) ? pval.f : 0.0f;
@@ -2077,7 +2114,8 @@ static void *rig_cat_thread_fn(void *arg)
 		int wait_ms = (rig != NULL) ? ((local_cfg.poll_ms >= 20) ? local_cfg.poll_ms : 250) :
 			      1000;
 		struct timespec ts;
-		clock_gettime(CLOCK_MONOTONIC, &ts);
+		clockid_t clk = g_rig_cond_monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME;
+		clock_gettime(clk, &ts);
 		ts.tv_sec += wait_ms / 1000;
 		ts.tv_nsec += (long)(wait_ms % 1000) * 1000000L;
 		if (ts.tv_nsec >= 1000000000L) {
@@ -2086,7 +2124,7 @@ static void *rig_cat_thread_fn(void *arg)
 		}
 
 		pthread_mutex_lock(&g_rig_mutex);
-		if (g_rig_running && !g_rig_reconfigure && !g_cmd_pending && !g_tune_pending) {
+		if (atomic_load(&g_rig_running) && !g_rig_reconfigure && !g_cmd_pending && !g_tune_pending && g_rig_cond_inited) {
 			pthread_cond_timedwait(&g_rig_cond, &g_rig_mutex, &ts);
 		}
 		pthread_mutex_unlock(&g_rig_mutex);
@@ -2100,22 +2138,33 @@ static void *rig_cat_thread_fn(void *arg)
 }
 #endif
 
+static void rig_cat_ensure_cond_inited(void)
+{
+	if (!g_rig_cond_inited) {
+		pthread_condattr_t cattr;
+		if (pthread_condattr_init(&cattr) == 0) {
+			if (pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC) == 0 &&
+			    pthread_cond_init(&g_rig_cond, &cattr) == 0) {
+				g_rig_cond_inited = 1;
+				g_rig_cond_monotonic = 1;
+			}
+			pthread_condattr_destroy(&cattr);
+		}
+		if (!g_rig_cond_inited) {
+			pthread_cond_init(&g_rig_cond, NULL);
+			g_rig_cond_inited = 1;
+			g_rig_cond_monotonic = 0;
+		}
+	}
+}
+
 /**
  * @brief Initierar CAT-modulen och laddar libhamlib.so.4 vid körning om det finns tillgängligt.
  */
 void rig_cat_init(void)
 {
-	static int s_cond_inited = 0;
-	if (!s_cond_inited) {
-		pthread_condattr_t cattr;
-		if (pthread_condattr_init(&cattr) == 0) {
-			pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
-			pthread_cond_init(&g_rig_cond, &cattr);
-			pthread_condattr_destroy(&cattr);
-			s_cond_inited = 1;
-		}
-	}
 	pthread_mutex_lock(&g_rig_mutex);
+	rig_cat_ensure_cond_inited();
 	rig_config_init_defaults(&g_rig_cfg);
 	memset(&g_rig_snap, 0, sizeof(g_rig_snap));
 	g_rig_snap.state = RIG_CONN_DISABLED;
@@ -2163,21 +2212,36 @@ void rig_cat_start(const RigConfig *cfg)
 	}
 
 	pthread_mutex_lock(&g_rig_mutex);
+	rig_cat_ensure_cond_inited();
 	g_rig_cfg = *cfg;
 	g_rig_reconfigure = 1;
 	if (!g_rig_thread_started && cfg->enabled) {
-		g_rig_running = 1;
+		atomic_store(&g_rig_running, 1);
 		if (pthread_create(&g_rig_thread, NULL, rig_cat_thread_fn, NULL) == 0) {
 			g_rig_thread_started = 1;
 		} else {
-			g_rig_running = 0;
+			atomic_store(&g_rig_running, 0);
 		}
 	}
-	pthread_cond_signal(&g_rig_cond);
+	if (g_rig_cond_inited) {
+		pthread_cond_signal(&g_rig_cond);
+	}
 	pthread_mutex_unlock(&g_rig_mutex);
 #else
 	(void)cfg;
 #endif
+}
+
+void rig_cat_signal_stop(void)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	atomic_store(&g_rig_running, 0);
+	g_cmd_pending = 0;
+	g_tune_pending = 0;
+	if (g_rig_cond_inited) {
+		pthread_cond_signal(&g_rig_cond);
+	}
+	pthread_mutex_unlock(&g_rig_mutex);
 }
 
 /**
@@ -2187,11 +2251,13 @@ void rig_cat_stop(void)
 {
 	pthread_mutex_lock(&g_rig_mutex);
 	int was_started = g_rig_thread_started;
-	g_rig_running = 0;
+	atomic_store(&g_rig_running, 0);
 	g_rig_cfg.enabled = 0;
 	g_cmd_pending = 0;
 	g_tune_pending = 0;
-	pthread_cond_signal(&g_rig_cond);
+	if (g_rig_cond_inited) {
+		pthread_cond_signal(&g_rig_cond);
+	}
 	pthread_mutex_unlock(&g_rig_mutex);
 
 	if (was_started) {

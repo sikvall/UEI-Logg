@@ -2,6 +2,26 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [Osläppt – bughunt] - 2026-12-13
+
+### Prio 0 & Prio 1-buggfixar
+- **`Esc` i Inställningar (`F12`) ångrar nu osparade ändringar**: `Esc` stänger inställningsdialogen och återställer färgtemat utan att skriva osparade fält till `station.conf` eller utlösa databasbyte (`F12` sparar och stänger).
+- **Contest-parsern bevarar giltig RST vid utelämnade valfria fält**: `contest_parse_sent()` och `contest_parse_rcvd()` misstolkar inte längre t.ex. `"59 001"` mot `"RST NR QTH"` eller `"RST NR NOTE"`.
+- **Icke-blockerande geokodning, DNS & QRZ-uppslag**: Nominatim-geokodning (`src/qrb.c`) körs nu asynkront på bakgrundstråd med 60 s offline-backoff; `dxcluster_stop()` kan avbryta pågående `getaddrinfo()` inom 100 ms; `F5` QRZ-uppslag använder återanvändbar bakgrundstråd (högst 1 tråd i taget) och QRZ Logbook-anrop stöder nedstängningsavbrott via `qrz_xferinfo_cb`.
+- **DX-kluster stabilitet & protokoll**: Socketen behålls icke-blockerande efter `connect()`, `recv()` hanterar `EINTR`/`EAGAIN`, alla `send()`-anrop (inloggning, spots, Telnet IAC) hanterar delskrivningar via `send_all_nonblock()`, `dxcluster_start()` omkonfigurerar aktiv tråd vid ändrad host/port/signal, och utgående spots köas i en 16-platsers ringbuffert.
+- **Inställningar, Temaeditor, Radiostyrning & Modaler**: `F12` → `Radiostyrning` skriver inte längre ned osparade F12-fält eller roterar backuper dubbelt; temaeditorns snabbval `1–8` uppdaterar nu förhandsgranskningen (`apply_preview_pairs`); `rig_settings.c` kontrollerar `KEY_CODE_YES` så Unicode inte tolkas som `KEY_*`; `tui_poll_get_wch()` och utökad `mousemask` skyddar även modaler mot musfrys och tömmer `KEY_MOUSE`-kön; `w`/`s` loggradsflytt persisteras nu till SQLite via `sort_order`.
+- **Contest-dubbletter & löpnummer**: `build_dupe_key()` normaliserar nu `USB`/`LSB`/`R-SSB` till `SSB` precis som `contest_is_dupe()`; `contest_compute_next_nr_for_rule()` läser `NR`-positionen i `SENT`-mallen även efter numeriska utbytesfält.
+
+### Prio 2 & Prio 3-buggfixar
+- **ADIF 3.1.8-submoder**: `write_qso_record_adif()` exporterar nu `FT4`/`JS8`/`Q65`/`FST4`/`FST4W` som `<MODE:4>MFSK` + `<SUBMODE:...>` och `PSK31`/`PSK63`/`PSK125` som `<MODE:3>PSK` + `<SUBMODE:...>`.
+- **SQLite-robusthet**: `db_batch_insert()`/`db_replace_all_qsos()` skriver inte tillbaka `qso->id` förrän efter lyckad `COMMIT`; `db_backup_rotate()` kräver `SQLITE_DONE` med omförsök vid `SQLITE_BUSY`/`SQLITE_LOCKED`; `db_get_meta()` returnerar `-1` vid databasfel; `contest_state_save_to_db()` använder en enda transaktion med felkontroll.
+- **TUI & Modaler**: `get_avail_log_rows_ex()` tar hänsyn till Contest-layout; `UEI-tema` (tema 0) behåller sina egna QSO-radfärger; `KEY_RESIZE` hanteras i bekräftelse-/dropdown-modaler och `stats_view`; `F9` i Contest-setup öppnar flik `[9] Contest`; `F3`-hjälp och `F12`-flagga hanteras rent.
+- **Monotona klockor, QRZ-cache & DXCC**: `CLOCK_MONOTONIC` i rymdväder, DX-kluster och `rig_cat`; FIFO-eviction i QRZ-cachen (128 poster), sessionsinvalidering vid byte av QRZ-inloggning, strikt nyckelgräns för `DATA=`/`ADIF=` i `qrz_logbook_fetch()` och korrekt `COUNT=0`-hantering i `qrz_logbook_delete()`; C-locale decimalpunkt i `dxcc_tool.c` `# @E:`; förbättrade snedstreckskantfall (`K1A/KH6`, `OH2ABC/0`, `UA1ABC/0`) i `dxcc.c`; `errno`-hantering, nollinitiering och condvar-init i `rig_cat.c` samt trunkeringskontroll före `unlink()` i `save_station_settings()`.
+
+### Prestanda & lägre CPU-belastning
+- **Viloläge & huvudloop**: Huvudloopen ritar bara om när något faktiskt ändrats (UTC-sekund, CAT/mätare, klustergeneration, fönsterstorlek eller tangenttryck); modaler blockerar med 0 % CPU i vila i stället för att ärva 40 ms timeout; `utf8_contains_ci()` använder stackbuffert utan `malloc`/`free` för normala strängar.
+- **Snabbare Contest, DXCC, Import & SQLite**: Hash-baserad `O(N)`-beräkning + fingeravtryckscache i `contest_compute_stats()`/`contest_compute_row_points()`; `O(log N)` binärsökning i `dxcc.c`; `O(N+M)` hash-dubblettkontroll i `import_qsos_from_memory()`; enkeltransaktioner för `update_all_missing_qrbs()`, `export_qsos_adif()` och `sync_unhandled_qsos_to_qrz()`; engångs-UTF-8-sanering vid `db_open()`; cachade klusterspots, modellnamn, `rig_power2mW()`-maxeffekt och `StatsLineBuf`; parallell nedstängning av alla 5 bakgrundstrådar.
+
 ## [1.5.1] - 2026-12-13
 
 ### Nyheter & förbättringar

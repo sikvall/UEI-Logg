@@ -9,10 +9,14 @@
 #include <ctype.h>
 #include <curl/curl.h>
 #include <math.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -28,6 +32,37 @@ typedef struct {
 
 static QthCoordCache g_qth_cache[64];
 static size_t g_qth_cache_count = 0;
+static pthread_mutex_t g_qth_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int64_t g_qth_net_backoff_until_ms = 0;
+
+/* Bakgrundstråd för asynkron QTH-geokodning så UI-tråden aldrig fryser */
+#define QRB_GEO_QUEUE_CAP 8
+static char g_geo_queue[QRB_GEO_QUEUE_CAP][64];
+static int g_geo_q_head = 0;
+static int g_geo_q_tail = 0;
+static int g_geo_q_count = 0;
+static char g_geo_in_flight[64] = "";
+static pthread_t g_geo_thread;
+static int g_geo_thread_started = 0;
+static pthread_cond_t g_geo_cond = PTHREAD_COND_INITIALIZER;
+static atomic_int g_geo_stop = 0;
+static atomic_int g_geo_updated = 0;
+
+static int64_t qrb_now_ms(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+		return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+	}
+	return 0;
+}
+
+static int qrb_curl_xferinfo_cb(void *clientp, curl_off_t dltotal, curl_off_t dlnow,
+				curl_off_t ultotal, curl_off_t ulnow)
+{
+	(void)clientp; (void)dltotal; (void)dlnow; (void)ultotal; (void)ulnow;
+	return atomic_load(&g_geo_stop) ? 1 : 0;
+}
 
 /**
  * @brief Kontrollerar om en sträng är en giltig och komplett Maidenhead-lokator (4 eller 6 tecken).
@@ -210,8 +245,11 @@ static void store_qth_cache(const char *qth, double lat, double lon, int valid)
  */
 void invalidate_qth_cache(const char *qth)
 {
+	pthread_mutex_lock(&g_qth_mutex);
+	g_qth_net_backoff_until_ms = 0;
 	if (qth == NULL || qth[0] == '\0') {
 		g_qth_cache_count = 0;
+		pthread_mutex_unlock(&g_qth_mutex);
 		return;
 	}
 	while (*qth == ' ' || *qth == '\t') qth++;
@@ -225,6 +263,117 @@ void invalidate_qth_cache(const char *qth)
 			++i;
 		}
 	}
+	pthread_mutex_unlock(&g_qth_mutex);
+}
+
+static void *qrb_geo_worker_fn(void *arg)
+{
+	(void)arg;
+	while (!atomic_load(&g_geo_stop)) {
+		char job[64] = "";
+		pthread_mutex_lock(&g_qth_mutex);
+		while (!atomic_load(&g_geo_stop) && g_geo_q_count == 0) {
+			pthread_cond_wait(&g_geo_cond, &g_qth_mutex);
+		}
+		if (atomic_load(&g_geo_stop)) {
+			pthread_mutex_unlock(&g_qth_mutex);
+			break;
+		}
+		copy_str(job, sizeof(job), g_geo_queue[g_geo_q_head]);
+		g_geo_q_head = (g_geo_q_head + 1) % QRB_GEO_QUEUE_CAP;
+		g_geo_q_count--;
+		copy_str(g_geo_in_flight, sizeof(g_geo_in_flight), job);
+		pthread_mutex_unlock(&g_qth_mutex);
+
+		double lat = 0.0, lon = 0.0;
+		if (geocode_qth_osm(job, &lat, &lon)) {
+			atomic_store(&g_geo_updated, 1);
+		}
+
+		pthread_mutex_lock(&g_qth_mutex);
+		g_geo_in_flight[0] = '\0';
+		pthread_mutex_unlock(&g_qth_mutex);
+	}
+	return NULL;
+}
+
+static int geocode_qth_cached_or_queue(const char *qth, double *lat_out, double *lon_out)
+{
+	if (qth == NULL || qth[0] == '\0') return 0;
+	while (*qth == ' ' || *qth == '\t') qth++;
+	if (qth[0] == '\0') return 0;
+
+	pthread_mutex_lock(&g_qth_mutex);
+	double clat = 0.0, clon = 0.0;
+	int cstatus = lookup_qth_cache(qth, &clat, &clon);
+	if (cstatus == 1) {
+		pthread_mutex_unlock(&g_qth_mutex);
+		*lat_out = clat;
+		*lon_out = clon;
+		return 1;
+	} else if (cstatus == 0) {
+		pthread_mutex_unlock(&g_qth_mutex);
+		return 0;
+	}
+
+	/* Om vi nyligen haft nätverksfel/offline, undvik att köa nya anrop under backoff-perioden */
+	int64_t now = qrb_now_ms();
+	if (atomic_load(&g_geo_stop) || (g_qth_net_backoff_until_ms > 0 && now < g_qth_net_backoff_until_ms)) {
+		pthread_mutex_unlock(&g_qth_mutex);
+		return 0;
+	}
+
+	/* Undvik dubbletter i kö eller pågående jobb */
+	int already = (g_geo_in_flight[0] != '\0' && strcasecmp(g_geo_in_flight, qth) == 0);
+	for (int i = 0; !already && i < g_geo_q_count; ++i) {
+		int idx = (g_geo_q_head + i) % QRB_GEO_QUEUE_CAP;
+		if (strcasecmp(g_geo_queue[idx], qth) == 0) already = 1;
+	}
+	if (!already && g_geo_q_count < QRB_GEO_QUEUE_CAP) {
+		copy_str(g_geo_queue[g_geo_q_tail], sizeof(g_geo_queue[0]), qth);
+		g_geo_q_tail = (g_geo_q_tail + 1) % QRB_GEO_QUEUE_CAP;
+		g_geo_q_count++;
+		if (!g_geo_thread_started) {
+			if (pthread_create(&g_geo_thread, NULL, qrb_geo_worker_fn, NULL) == 0) {
+				g_geo_thread_started = 1;
+			}
+		}
+		pthread_cond_signal(&g_geo_cond);
+	}
+	pthread_mutex_unlock(&g_qth_mutex);
+	return 0;
+}
+
+int qrb_poll_geocode_update(void)
+{
+	return atomic_exchange(&g_geo_updated, 0);
+}
+
+void qrb_signal_stop(void)
+{
+	atomic_store(&g_geo_stop, 1);
+	pthread_mutex_lock(&g_qth_mutex);
+	pthread_cond_broadcast(&g_geo_cond);
+	pthread_mutex_unlock(&g_qth_mutex);
+}
+
+void qrb_cleanup(void)
+{
+	qrb_signal_stop();
+	pthread_t thr;
+	int started = 0;
+	pthread_mutex_lock(&g_qth_mutex);
+	if (g_geo_thread_started) {
+		thr = g_geo_thread;
+		g_geo_thread_started = 0;
+		started = 1;
+	}
+	g_geo_q_head = g_geo_q_tail = g_geo_q_count = 0;
+	pthread_mutex_unlock(&g_qth_mutex);
+	if (started) {
+		pthread_join(thr, NULL);
+	}
+	atomic_store(&g_geo_stop, 0);
 }
 
 /**
@@ -241,12 +390,17 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 	if (qth[0] == '\0') return 0;
 
 	double clat = 0, clon = 0;
+	pthread_mutex_lock(&g_qth_mutex);
 	int cstatus = lookup_qth_cache(qth, &clat, &clon);
+	int64_t now = qrb_now_ms();
+	int in_backoff = (g_qth_net_backoff_until_ms > 0 && now < g_qth_net_backoff_until_ms);
+	pthread_mutex_unlock(&g_qth_mutex);
+
 	if (cstatus == 1) {
 		*lat_out = clat;
 		*lon_out = clon;
 		return 1;
-	} else if (cstatus == 0) {
+	} else if (cstatus == 0 || in_backoff || atomic_load(&g_geo_stop)) {
 		return 0;
 	}
 
@@ -272,6 +426,8 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 2L);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, qrb_curl_xferinfo_cb);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 
 	CURLcode res = curl_easy_perform(curl);
 	long http_code = 0;
@@ -295,10 +451,15 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 	}
 	free(buf.data);
 
-	/* Cacha aldrig tillfälliga nätverksfel/timeout som permanent ogiltig ort */
+	pthread_mutex_lock(&g_qth_mutex);
 	if (net_ok) {
+		g_qth_net_backoff_until_ms = 0;
 		store_qth_cache(qth, found ? *lat_out : 0.0, found ? *lon_out : 0.0, found);
+	} else if (!atomic_load(&g_geo_stop)) {
+		/* Offline/nätverksfel: pausa geokodning i 60 s så UI/tråd inte hamrar nätet */
+		g_qth_net_backoff_until_ms = qrb_now_ms() + 60000LL;
 	}
+	pthread_mutex_unlock(&g_qth_mutex);
 	return found;
 }
 
@@ -327,7 +488,7 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 
 	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
 		have_my_pos = 1;
-	} else if (my_st->qth[0] != '\0' && geocode_qth_osm(my_st->qth, &my_lat, &my_lon)) {
+	} else if (my_st->qth[0] != '\0' && geocode_qth_cached_or_queue(my_st->qth, &my_lat, &my_lon)) {
 		have_my_pos = 1;
 	}
 	if (!have_my_pos) return;
@@ -338,7 +499,7 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 	if (locator_to_latlon(target_qso->gridsquare, &tg_lat, &tg_lon)) {
 		have_tg_pos = 1;
 	} else if (target_qso->qth[0] != '\0') {
-		if (geocode_qth_osm(target_qso->qth, &tg_lat, &tg_lon)) {
+		if (geocode_qth_cached_or_queue(target_qso->qth, &tg_lat, &tg_lon)) {
 			have_tg_pos = 1;
 		}
 	}
@@ -430,7 +591,7 @@ int update_qso_qrb(const StationSettings *my_st, QSO *target_qso)
 	if (strcmp(target_qso->distance, dist_str) != 0) {
 		copy_str(target_qso->distance, sizeof(target_qso->distance), dist_str);
 		if (db_is_open() && target_qso->id > 0) {
-			db_update_qso(target_qso);
+			db_update_distance(target_qso->id, dist_str);
 		}
 		return 1;
 	}
@@ -446,12 +607,18 @@ int update_qso_qrb(const StationSettings *my_st, QSO *target_qso)
 int update_all_missing_qrbs(const StationSettings *my_st, QSOList *list)
 {
 	if (my_st == NULL || list == NULL || list->items == NULL) return 0;
+	int in_tx = (db_is_open() && db_begin_transaction() == 0);
 	int count = 0;
 	for (size_t i = 0; i < list->count; ++i) {
 		if (list->items[i].distance[0] == '\0' || strcmp(list->items[i].distance, "-") == 0) {
 			if (update_qso_qrb(my_st, &list->items[i])) {
 				count++;
 			}
+		}
+	}
+	if (in_tx) {
+		if (db_commit_transaction() != 0) {
+			db_rollback_transaction();
 		}
 	}
 	return count;

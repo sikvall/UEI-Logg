@@ -457,7 +457,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;

@@ -491,7 +491,7 @@ Via \textbf{Imp. ADIF} i inställningsmenyn (\texttt{F12}) kan du läsa in exter
 \subsection{Sidband och undermoder i ADIF (\texttt{SSB}, \texttt{LSB}, \texttt{USB}, \texttt{R-SSB})}
 ADIF 3.1.8 känner bara till \texttt{MODE=SSB} med sidbandet i \texttt{SUBMODE}. UEI-Logg hanterar därför sidbanden förlustfritt:
 \begin{itemize}
-    \item \textbf{Export:} Ett QSO loggat som \texttt{LSB} eller \texttt{USB} skrivs som \texttt{<MODE>SSB} + \texttt{<SUBMODE>LSB}/\texttt{USB}. \texttt{R-SSB} (omvänt sidband) skrivs som \texttt{SSB} med det faktiskt använda sidbandet, dvs.\ \texttt{USB} under 9\,MHz och \texttt{LSB} från 9\,MHz (60\,m räknas som USB-band). Vanligt \texttt{SSB} exporteras oförändrat.
+    \item \textbf{Export:} Ett QSO loggat som \texttt{LSB} eller \texttt{USB} skrivs som \texttt{<MODE>SSB} + \texttt{<SUBMODE>LSB}/\texttt{USB}. \texttt{R-SSB} (omvänt sidband) skrivs som \texttt{SSB} med det faktiskt använda sidbandet, dvs.\ \texttt{USB} under 9\,MHz och \texttt{LSB} från 9\,MHz (60\,m räknas som USB-band). Digitala submoder (\texttt{FT4}, \texttt{JS8}, \texttt{Q65}, \texttt{FST4}, \texttt{FST4W} respektive \texttt{PSK31}/\texttt{63}/\texttt{125}) skrivs som \texttt{MODE=MFSK}/\texttt{PSK} + motsvarande \texttt{SUBMODE}. Vanligt \texttt{SSB} exporteras oförändrat.
     \item \textbf{Import:} \texttt{MODE=SSB} med \texttt{SUBMODE=LSB}/\texttt{USB} läses in som \texttt{LSB}/\texttt{USB} oavsett i vilken ordning taggarna står i posten (på samma sätt som \texttt{MFSK}/\texttt{FT4}).
 \end{itemize}
 

@@ -649,6 +649,14 @@ static int cmd_update(const char *source_url)
 	fprintf(fp, "#   =EXAKT_SIGNAL;DXCC-land\n");
 	fprintf(fp, "#\n");
 	fprintf(fp, "# Entitetskatalog med geodata och zoner (används av 'dxcc stat'):\n");
+	/* Skriv alltid decimalpunkt i # @E:-metadata oavsett användarens LC_NUMERIC */
+	char *saved_num_loc = setlocale(LC_NUMERIC, NULL);
+	char saved_num_copy[64] = "";
+	if (saved_num_loc) {
+		strncpy(saved_num_copy, saved_num_loc, sizeof(saved_num_copy) - 1);
+		saved_num_copy[sizeof(saved_num_copy) - 1] = '\0';
+	}
+	setlocale(LC_NUMERIC, "C");
 	for (int i = 0; i < entity_count; ++i) {
 		fprintf(fp, "# @E:%d:%s:%d:%d:%.2f:%.2f:%.1f:%s:%s:%s\n",
 			entities[i].adif,
@@ -661,6 +669,9 @@ static int cmd_update(const char *source_url)
 			entities[i].primary_pfx,
 			entities[i].name_en,
 			entities[i].name_sv);
+	}
+	if (saved_num_copy[0] != '\0') {
+		setlocale(LC_NUMERIC, saved_num_copy);
 	}
 	fprintf(fp, "#\n");
 	fprintf(fp, "# --- PREFIXREGLER ---\n");

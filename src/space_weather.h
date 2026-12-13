@@ -61,6 +61,11 @@ typedef struct {
 void space_weather_init(void);
 
 /**
+ * @brief Signalerar bakgrundstråden att avbryta (icke-blockerande, för parallell nedstängning).
+ */
+void space_weather_signal_stop(void);
+
+/**
  * @brief Avbryter bakgrundstråden och frigör trådresurser vid programavslut.
  */
 void space_weather_cleanup(void);

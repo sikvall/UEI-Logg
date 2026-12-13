@@ -366,10 +366,15 @@ static void run_model_picker_modal(RigConfig *cfg)
 		if (sel < 0) sel = 0;
 
 		int box_w = (COLS >= 66) ? 62 : COLS - 4;
+		if (box_w < 20) box_w = 20;
+		if (box_w > COLS) box_w = COLS;
 		int box_h = (LINES >= 20) ? LINES - 6 : LINES - 2;
 		if (box_h < 8) box_h = 8;
+		if (box_h > LINES) box_h = LINES;
 		int bx = (COLS - box_w) / 2;
 		int by = (LINES - box_h) / 2;
+		if (bx < 0) bx = 0;
+		if (by < 0) by = 0;
 		int vis = box_h - 4;
 		if (vis < 1) vis = 1;
 
@@ -411,8 +416,9 @@ static void run_model_picker_modal(RigConfig *cfg)
 		refresh();
 
 		wint_t wch = 0;
-		int res = get_wch(&wch);
-		int ch = (res == ERR) ? ERR : (int)wch;
+		int res = tui_poll_get_wch(-1, &wch);
+		int ch = (res == ERR) ? ERR :
+			 ((res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
@@ -916,8 +922,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 		}
 
 		wint_t wch = 0;
-		int res = get_wch(&wch);
-		int ch = (res == ERR) ? ERR : (int)wch;
+		int res = tui_poll_get_wch(50, &wch);
+		int ch = (res == ERR) ? ERR :
+			 ((res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
 			if (getmouse(&mev) == OK) {
@@ -1020,6 +1027,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			return 1;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(edit, 7);
+			(void)tui_consume_settings_request();
 			if (tui_quit_requested()) {
 				rig_cat_set_trace_enabled(0);
 				timeout(250);

@@ -86,6 +86,12 @@ void tui_cleanup(void);
 void tui_set_mouse_enabled(int enabled);
 
 /**
+ * @brief Mus-säker get_wch() med poll(STDIN_FILENO) och timeout i ms (timeout_ms < 0 = blockera).
+ * Förhindrar att ncurses wget_wch() blockerar efter KEY_MOUSE.
+ */
+int tui_poll_get_wch(int timeout_ms, wint_t *wch_out);
+
+/**
  * @brief Begär global avslutning (Ctrl+Q / F10) inifrån valfri modal/vy.
  */
 void tui_request_quit(void);
@@ -241,6 +247,7 @@ int tui_tx_power_to_col(float power_w, float max_w, int bar_w);
  * @return Antal synliga rader.
  */
 int get_avail_log_rows(const StationSettings *st);
+int get_avail_log_rows_ex(const StationSettings *st, int is_contest);
 
 /**
  * @brief Struktur som beskriver den dynamiska kolumnlayouten för loggraderna baserat på fönsterbredd.

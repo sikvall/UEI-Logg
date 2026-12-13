@@ -119,6 +119,16 @@ int dxcluster_spot_is_new(const DxSpot *spot, int in_log, time_t now);
  */
 void dxcluster_clear_spots(void);
 
+/**
+ * @brief Returnerar en monotont ökande generationsräknare som ändras vid ny/uppdaterad spot eller statusändring.
+ */
+unsigned int dxcluster_get_generation(void);
+
+/**
+ * @brief Signalerar klustertråden att avbryta (icke-blockerande, för parallell nedstängning).
+ */
+void dxcluster_signal_stop(void);
+
 #ifdef __cplusplus
 }
 #endif

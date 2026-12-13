@@ -5690,6 +5690,205 @@ static void run_smeter_tests(void)
 	}
 }
 
+static void run_bughunt_regression_tests(void)
+{
+	printf("\n=== [32] Regressionstester för bughunt-rättningar ===\n");
+
+	/* 1. Contest-parser bevarar giltig RST när valfria/avslutande mallfält utelämnas */
+	{
+		ContestState cs;
+		memset(&cs, 0, sizeof(cs));
+		cs.enabled = 1;
+		copy_str(cs.rule.id, sizeof(cs.rule.id), "TEST-OPT");
+		copy_str(cs.rule.sent_tpl, sizeof(cs.rule.sent_tpl), "RST NR NOTE");
+		copy_str(cs.rule.rcvd_tpl, sizeof(cs.rule.rcvd_tpl), "RST NR QTH");
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		contest_parse_sent(&cs.rule, "SSB", "59 001", &q);
+		contest_parse_rcvd(&cs.rule, "SSB", "59 007", &q, "JO89");
+
+		int ok = (strcmp(q.rst_sent, "59") == 0 && strcmp(q.stx, "001") == 0 &&
+			  strcmp(q.rst_rcvd, "59") == 0 && strcmp(q.srx, "007") == 0 &&
+			  q.qth[0] == '\0');
+		char det[300];
+		snprintf(det, sizeof(det), "rst_s='%s' stx='%s' rst_r='%s' srx='%s' qth='%s'",
+			 q.rst_sent, q.stx, q.rst_rcvd, q.srx, q.qth);
+		record_result(ok,
+			      "Contest-parser bevarar RST när valfria fält (NOTE/QTH) utelämnas",
+			      ok ? "" : det);
+	}
+
+	/* 2. Contest build_dupe_key normaliserar USB/LSB mot SSB i poäng- och radberäkning */
+	{
+		ContestState cs;
+		memset(&cs, 0, sizeof(cs));
+		cs.enabled = 1;
+		copy_str(cs.rule.id, sizeof(cs.rule.id), "TEST-DUPE-MODE");
+		cs.rule.dupe_rule = CONTEST_DUPE_BAND_MODE;
+		cs.rule.score_model = CONTEST_SCORE_QSO_ONLY;
+		cs.rule.mult_rule = CONTEST_MULT_NONE;
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+
+		QSO items[2];
+		memset(items, 0, sizeof(items));
+		copy_str(items[0].call, sizeof(items[0].call), "DL1ABC");
+		copy_str(items[0].band, sizeof(items[0].band), "20 m");
+		copy_str(items[0].mode, sizeof(items[0].mode), "USB");
+		copy_str(items[1].call, sizeof(items[1].call), "DL1ABC");
+		copy_str(items[1].band, sizeof(items[1].band), "20 m");
+		copy_str(items[1].mode, sizeof(items[1].mode), "SSB");
+
+		QSOList list = { items, 2, 2 };
+		int pts[2] = { -1, -1 }, dupes[2] = { -1, -1 };
+		contest_compute_row_points(&cs, &st, &list, pts, dupes);
+		ContestStats stats;
+		contest_compute_stats(&cs, &st, &list, &stats);
+
+		int ok = (dupes[0] == 0 && dupes[1] == 1 && pts[0] == 1 && pts[1] == 0 && stats.total_score == 1);
+		record_result(ok,
+			      "Contest-poäng och radpoäng normaliserar USB/LSB till SSB vid dubblettkontroll",
+			      ok ? "" : "USB+SSB på samma band fick poäng");
+	}
+
+	/* 3. contest_compute_next_nr_for_rule läser NR-token även efter numeriskt utbyte */
+	{
+		ContestRule rule;
+		memset(&rule, 0, sizeof(rule));
+		copy_str(rule.sent_tpl, sizeof(rule.sent_tpl), "RST CQZ NR");
+		QSO item;
+		memset(&item, 0, sizeof(item));
+		copy_str(item.stx, sizeof(item.stx), "14 007");
+		QSOList list = { &item, 1, 1 };
+		int next_nr = contest_compute_next_nr_for_rule(&rule, &list);
+		int ok = (next_nr == 8);
+		record_result(ok,
+			      "contest_compute_next_nr_for_rule extraherar NR-positionen (14 007 -> 8)",
+			      ok ? "" : "Läste fel token ur stx");
+	}
+
+	/* 4. ADIF-export skriver FT4/PSK31 som standardiserade MODE + SUBMODE */
+	{
+		char tmp_adi[128];
+		snprintf(tmp_adi, sizeof(tmp_adi), "/tmp/test_submode_%ld.adi", (long)getpid());
+		QSO items[2];
+		memset(items, 0, sizeof(items));
+		copy_str(items[0].call, sizeof(items[0].call), "SM5ABC");
+		copy_str(items[0].date, sizeof(items[0].date), "2026-12-13");
+		copy_str(items[0].time_utc, sizeof(items[0].time_utc), "12:00");
+		copy_str(items[0].band, sizeof(items[0].band), "20 m");
+		copy_str(items[0].mode, sizeof(items[0].mode), "FT4");
+		copy_str(items[1].call, sizeof(items[1].call), "SM5DEF");
+		copy_str(items[1].date, sizeof(items[1].date), "2026-12-13");
+		copy_str(items[1].time_utc, sizeof(items[1].time_utc), "12:05");
+		copy_str(items[1].band, sizeof(items[1].band), "40 m");
+		copy_str(items[1].mode, sizeof(items[1].mode), "PSK31");
+
+		QSOList list = { items, 2, 2 };
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		int wrc = save_all_qsos_adif(tmp_adi, &list, &st);
+		char fbuf[2048] = "";
+		FILE *fp = fopen(tmp_adi, "r");
+		if (fp) {
+			size_t nr = fread(fbuf, 1, sizeof(fbuf) - 1, fp);
+			fbuf[nr] = '\0';
+			fclose(fp);
+		}
+		unlink(tmp_adi);
+
+		int ok = (wrc == 0 &&
+			  strstr(fbuf, "<MODE:4>MFSK") != NULL &&
+			  strstr(fbuf, "<SUBMODE:3>FT4") != NULL &&
+			  strstr(fbuf, "<MODE:3>PSK") != NULL &&
+			  strstr(fbuf, "<SUBMODE:5>PSK31") != NULL);
+		record_result(ok,
+			      "ADIF-export skriver FT4/PSK31 som MODE+SUBMODE enligt ADIF 3.1.8",
+			      ok ? "" : fbuf);
+	}
+
+	/* 5. SQLite db_save_qso_order persisterar w/s-ordning och db_update_distance fungerar */
+	{
+		char tmp_db[128];
+		snprintf(tmp_db, sizeof(tmp_db), "/tmp/test_order_%ld.sq3", (long)getpid());
+		unlink(tmp_db);
+		int ok = 0;
+		if (db_open(tmp_db) == 0) {
+			QSO q1, q2;
+			memset(&q1, 0, sizeof(q1));
+			memset(&q2, 0, sizeof(q2));
+			copy_str(q1.call, sizeof(q1.call), "SM5AAA");
+			copy_str(q1.date, sizeof(q1.date), "2026-12-13");
+			copy_str(q1.time_utc, sizeof(q1.time_utc), "10:00");
+			copy_str(q2.call, sizeof(q2.call), "SM5BBB");
+			copy_str(q2.date, sizeof(q2.date), "2026-12-13");
+			copy_str(q2.time_utc, sizeof(q2.time_utc), "11:00");
+			db_insert_qso(&q1);
+			db_insert_qso(&q2);
+			db_update_distance(q1.id, "420");
+
+			/* Byt ordning: q2 före q1 */
+			QSO swapped[2] = { q2, q1 };
+			QSOList slist = { swapped, 2, 2 };
+			int src = db_save_qso_order(&slist);
+
+			QSOList loaded = { NULL, 0, 0 };
+			int lrc = db_load_all_qsos(&loaded);
+			int meta_miss = db_get_meta("nonexistent_key_xyz", NULL, 0);
+			db_close();
+			int meta_err = db_get_meta("nonexistent_key_xyz", NULL, 0);
+
+			ok = (src == 0 && lrc == 2 &&
+			      strcmp(loaded.items[0].call, "SM5BBB") == 0 &&
+			      strcmp(loaded.items[1].call, "SM5AAA") == 0 &&
+			      strcmp(loaded.items[1].distance, "420") == 0 &&
+			      meta_miss == 0 && meta_err == -1);
+			free(loaded.items);
+		}
+		unlink(tmp_db);
+		record_result(ok,
+			      "SQLite db_save_qso_order, db_update_distance och db_get_meta felkoder",
+			      ok ? "" : "Ordning/avstånd/meta stämde inte");
+	}
+
+	/* 6. DXCC binärsökning & snedstreckskantfall (K1A/KH6, OH2ABC/0, UA1ABC/0) */
+	{
+		load_dxcc_file("dxcc.txt");
+		char d_kh6[64] = "", d_oh0[64] = "", d_ua0[64] = "";
+		lookup_dxcc("K1A/KH6", d_kh6, sizeof(d_kh6));
+		lookup_dxcc("OH2ABC/0", d_oh0, sizeof(d_oh0));
+		lookup_dxcc("UA1ABC/0", d_ua0, sizeof(d_ua0));
+		int ok = (strstr(d_kh6, "Hawaii") != NULL &&
+			  (strstr(d_oh0, "Åland") != NULL || strstr(d_oh0, "Aland") != NULL) &&
+			  strstr(d_ua0, "Asiatiska") != NULL);
+		char det[192];
+		snprintf(det, sizeof(det), "K1A/KH6='%s' OH2ABC/0='%s' UA1ABC/0='%s'",
+			 d_kh6, d_oh0, d_ua0);
+		record_result(ok,
+			      "DXCC binärsökning & snedstreckskantfall (K1A/KH6, OH2ABC/0, UA1ABC/0)",
+			      ok ? "" : det);
+	}
+
+	/* 7. utf8_contains_ci stack-snabbväg + lång sträng (>300 tecken) */
+	{
+		char long_hay[400];
+		memset(long_hay, 'a', 340);
+		memcpy(long_hay + 340, "LINKÖPING", 10);
+		long_hay[350] = '\0';
+		int ok = (utf8_contains_ci("Åäö Test", "åÄÖ") == 1 &&
+			  utf8_contains_ci(long_hay, "linköping") == 1 &&
+			  utf8_contains_ci(long_hay, "göteborg") == 0);
+		record_result(ok,
+			      "utf8_contains_ci hanterar både stack-snabbväg och långa strängar med ÅÄÖ",
+			      ok ? "" : "utf8_contains_ci misslyckades");
+	}
+}
+
 /* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
@@ -5741,6 +5940,7 @@ int main(int argc, char *argv[])
 	run_prio2_regression_tests();
 	run_contest_row_points_tests();
 	run_smeter_tests();
+	run_bughunt_regression_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

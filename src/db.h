@@ -59,6 +59,26 @@ int db_get_meta(const char *key, char *out, size_t out_sz);
 int db_set_meta(const char *key, const char *value);
 
 /**
+ * @brief Startar, bekräftar eller rullar tillbaka en SQLite-transaktion för bulkuppdateringar.
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_begin_transaction(void);
+int db_commit_transaction(void);
+int db_rollback_transaction(void);
+
+/**
+ * @brief Uppdaterar endast distance-kolumnen för ett QSO (lättviktsuppdatering vid QRB-beräkning).
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_update_distance(int64_t id, const char *distance);
+
+/**
+ * @brief Sparar aktuell radordning i listan till sort_order i databasen (används vid w/s-flytt).
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_save_qso_order(const QSOList *list);
+
+/**
  * @brief Hämtar intern sqlite3-anslutningspekare.
  * @return Pekare till sqlite3, eller NULL om inte öppen.
  */

@@ -594,7 +594,9 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 
 		refresh();
 
-		int ch = getch();
+		wint_t wch = 0;
+		int ires = tui_poll_get_wch(-1, &wch);
+		int ch = (ires == ERR) ? ERR : ((ires == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;

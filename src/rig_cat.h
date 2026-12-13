@@ -157,6 +157,8 @@ void rig_config_init_defaults(RigConfig *cfg);
 void rig_cat_init(void);
 /** @brief Startar eller omkonfigurerar CAT-bakgrundstråden med ny radiokonfiguration. */
 void rig_cat_start(const RigConfig *cfg);
+/** @brief Signalerar CAT-bakgrundstråden att avbryta (icke-blockerande, för parallell nedstängning). */
+void rig_cat_signal_stop(void);
 /** @brief Stoppar CAT-bakgrundstråden och väntar in avslut med pthread_join(). */
 void rig_cat_stop(void);
 /** @brief Stoppar CAT-tråden och frigör laddat Hamlib-bibliotek (dlclose). */

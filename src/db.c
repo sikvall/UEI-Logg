@@ -104,9 +104,16 @@ int db_open(const char *path)
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN cqz TEXT DEFAULT '';", NULL, NULL, NULL);
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN ituz TEXT DEFAULT '';", NULL, NULL, NULL);
 	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN contest_id TEXT DEFAULT '';", NULL, NULL, NULL);
+	sqlite3_exec(s_db, "ALTER TABLE qsos ADD COLUMN sort_order INTEGER DEFAULT 0;", NULL, NULL, NULL);
 
-	/* Sanera och reparera eventuellt felaktigt kodade UTF-8- eller Latin-1-poster i databasen */
-	db_sanitize_all_utf8();
+	/* Sanera UTF-8 endast en gång per databas (undvik full-tabell skrivlås vid varje uppstart) */
+	char utf8_done[16] = "";
+	if (db_get_meta("utf8_sanitized_v2", utf8_done, sizeof(utf8_done)) != 1 ||
+	    strcmp(utf8_done, "1") != 0) {
+		if (db_sanitize_all_utf8() >= 0) {
+			(void)db_set_meta("utf8_sanitized_v2", "1");
+		}
+	}
 
 	copy_str(s_db_path, sizeof(s_db_path), path);
 	return 0;
@@ -153,11 +160,18 @@ int db_backup_rotate(const char *db_path)
 		return -1;
 	}
 
-	int step_rc = sqlite3_backup_step(bak, -1);
+	int step_rc = SQLITE_OK;
+	for (int tries = 0; tries < 40; ++tries) {
+		step_rc = sqlite3_backup_step(bak, -1);
+		if (step_rc == SQLITE_BUSY || step_rc == SQLITE_LOCKED) {
+			sqlite3_sleep(50);
+			continue;
+		}
+		break;
+	}
 	int fin_rc = sqlite3_backup_finish(bak);
 	int close_rc = sqlite3_close(dst_db);
-	if ((step_rc != SQLITE_DONE && step_rc != SQLITE_OK) ||
-	    fin_rc != SQLITE_OK || close_rc != SQLITE_OK) {
+	if (step_rc != SQLITE_DONE || fin_rc != SQLITE_OK || close_rc != SQLITE_OK) {
 		unlink(tmp_path);
 		return -1;
 	}
@@ -210,13 +224,16 @@ int db_get_meta(const char *key, char *out, size_t out_sz)
 	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
 	sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
 
-	int found = 0;
-	if (sqlite3_step(stmt) == SQLITE_ROW) {
+	int step_rc = sqlite3_step(stmt);
+	int found = -1;
+	if (step_rc == SQLITE_ROW) {
 		const unsigned char *val = sqlite3_column_text(stmt, 0);
 		if (val && out && out_sz > 0) {
 			copy_str(out, out_sz, (const char *)val);
 		}
 		found = 1;
+	} else if (step_rc == SQLITE_DONE) {
+		found = 0;
 	}
 	sqlite3_finalize(stmt);
 	return found;
@@ -283,7 +300,7 @@ int db_load_all_qsos(QSOList *list)
 		"SELECT id, call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
 		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
 		"stx, srx, cqz, ituz, contest_id "
-		"FROM qsos ORDER BY qso_date ASC, time_utc ASC, id ASC;";
+		"FROM qsos ORDER BY CASE WHEN sort_order > 0 THEN 0 ELSE 1 END, sort_order ASC, qso_date ASC, time_utc ASC, id ASC;";
 
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL);
@@ -409,6 +426,17 @@ int db_insert_qso(QSO *qso)
 
 	qso->id = sqlite3_last_insert_rowid(s_db);
 	sqlite3_finalize(stmt);
+
+	/* Om anpassad radordning används (sort_order > 0), lägg nya QSO:n sist i ordningen */
+	sqlite3_stmt *ord_stmt = NULL;
+	if (sqlite3_prepare_v2(s_db,
+			       "UPDATE qsos SET sort_order = (SELECT MAX(sort_order) + 1 FROM qsos) "
+			       "WHERE id = ? AND EXISTS (SELECT 1 FROM qsos WHERE sort_order > 0);",
+			       -1, &ord_stmt, NULL) == SQLITE_OK) {
+		sqlite3_bind_int64(ord_stmt, 1, qso->id);
+		(void)sqlite3_step(ord_stmt);
+		sqlite3_finalize(ord_stmt);
+	}
 	return 0;
 }
 
@@ -631,24 +659,37 @@ int db_batch_insert(QSO *qsos, size_t count)
 		return -1;
 	}
 
+	int64_t *new_ids = (int64_t *)malloc(count * sizeof(int64_t));
+	if (new_ids == NULL) {
+		sqlite3_finalize(stmt);
+		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+		return -1;
+	}
+
 	int inserted = 0;
 	for (size_t i = 0; i < count; ++i) {
 		sqlite3_reset(stmt);
 		bind_qso_params(stmt, &qsos[i]);
 		if (sqlite3_step(stmt) != SQLITE_DONE) {
+			free(new_ids);
 			sqlite3_finalize(stmt);
 			sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 			return -1;
 		}
-		qsos[i].id = sqlite3_last_insert_rowid(s_db);
+		new_ids[i] = sqlite3_last_insert_rowid(s_db);
 		inserted++;
 	}
 
 	sqlite3_finalize(stmt);
 	if (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		free(new_ids);
 		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 		return -1;
 	}
+	for (size_t i = 0; i < count; ++i) {
+		qsos[i].id = new_ids[i];
+	}
+	free(new_ids);
 	return inserted;
 }
 
@@ -670,9 +711,16 @@ int db_replace_all_qsos(QSO *qsos, size_t count)
 	}
 
 	int inserted = 0;
+	int64_t *new_ids = NULL;
 	if (count > 0) {
+		new_ids = (int64_t *)malloc(count * sizeof(int64_t));
+		if (new_ids == NULL) {
+			sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
+			return -1;
+		}
 		sqlite3_stmt *stmt = NULL;
 		if (sqlite3_prepare_v2(s_db, INSERT_SQL, -1, &stmt, NULL) != SQLITE_OK) {
+			free(new_ids);
 			sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 			return -1;
 		}
@@ -680,19 +728,27 @@ int db_replace_all_qsos(QSO *qsos, size_t count)
 			sqlite3_reset(stmt);
 			bind_qso_params(stmt, &qsos[i]);
 			if (sqlite3_step(stmt) != SQLITE_DONE) {
+				free(new_ids);
 				sqlite3_finalize(stmt);
 				sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 				return -1;
 			}
-			qsos[i].id = sqlite3_last_insert_rowid(s_db);
+			new_ids[i] = sqlite3_last_insert_rowid(s_db);
 			inserted++;
 		}
 		sqlite3_finalize(stmt);
 	}
 
 	if (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+		free(new_ids);
 		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 		return -1;
+	}
+	if (new_ids != NULL) {
+		for (size_t i = 0; i < count; ++i) {
+			qsos[i].id = new_ids[i];
+		}
+		free(new_ids);
 	}
 	return inserted;
 }
@@ -764,14 +820,14 @@ int db_sanitize_all_utf8(void)
 {
 	if (s_db == NULL) return -1;
 
-	const char *sel_sql = "SELECT id, call, name, qth, comment, dxcc, gridsquare FROM qsos;";
+	const char *sel_sql = "SELECT id, call, name, qth, comment, dxcc, gridsquare, stx, srx, contest_id FROM qsos;";
 	sqlite3_stmt *stmt = NULL;
 	if (sqlite3_prepare_v2(s_db, sel_sql, -1, &stmt, NULL) != SQLITE_OK) {
 		return -1;
 	}
 
 	const char *upd_sql =
-		"UPDATE qsos SET call=?, name=?, qth=?, comment=?, dxcc=?, gridsquare=? WHERE id=?;";
+		"UPDATE qsos SET call=?, name=?, qth=?, comment=?, dxcc=?, gridsquare=?, stx=?, srx=?, contest_id=? WHERE id=?;";
 	sqlite3_stmt *upd_stmt = NULL;
 	if (sqlite3_prepare_v2(s_db, upd_sql, -1, &upd_stmt, NULL) != SQLITE_OK) {
 		sqlite3_finalize(stmt);
@@ -794,21 +850,31 @@ int db_sanitize_all_utf8(void)
 		const char *c_comm = (const char *)sqlite3_column_text(stmt, 4);
 		const char *c_dxcc = (const char *)sqlite3_column_text(stmt, 5);
 		const char *c_grid = (const char *)sqlite3_column_text(stmt, 6);
+		const char *c_stx  = (const char *)sqlite3_column_text(stmt, 7);
+		const char *c_srx  = (const char *)sqlite3_column_text(stmt, 8);
+		const char *c_cid  = (const char *)sqlite3_column_text(stmt, 9);
 
 		char s_call[64], s_name[128], s_qth[128], s_comm[512], s_dxcc[128], s_grid[32];
+		char s_stx[128], s_srx[128], s_cid[128];
 		sanitize_to_utf8(c_call ? c_call : "", s_call, sizeof(s_call));
 		sanitize_to_utf8(c_name ? c_name : "", s_name, sizeof(s_name));
 		sanitize_to_utf8(c_qth  ? c_qth  : "", s_qth,  sizeof(s_qth));
 		sanitize_to_utf8(c_comm ? c_comm : "", s_comm, sizeof(s_comm));
 		sanitize_to_utf8(c_dxcc ? c_dxcc : "", s_dxcc, sizeof(s_dxcc));
 		sanitize_to_utf8(c_grid ? c_grid : "", s_grid, sizeof(s_grid));
+		sanitize_to_utf8(c_stx  ? c_stx  : "", s_stx,  sizeof(s_stx));
+		sanitize_to_utf8(c_srx  ? c_srx  : "", s_srx,  sizeof(s_srx));
+		sanitize_to_utf8(c_cid  ? c_cid  : "", s_cid,  sizeof(s_cid));
 
 		if ((c_call && strcmp(c_call, s_call) != 0) ||
 		    (c_name && strcmp(c_name, s_name) != 0) ||
 		    (c_qth  && strcmp(c_qth,  s_qth)  != 0) ||
 		    (c_comm && strcmp(c_comm, s_comm) != 0) ||
 		    (c_dxcc && strcmp(c_dxcc, s_dxcc) != 0) ||
-		    (c_grid && strcmp(c_grid, s_grid) != 0)) {
+		    (c_grid && strcmp(c_grid, s_grid) != 0) ||
+		    (c_stx  && strcmp(c_stx,  s_stx)  != 0) ||
+		    (c_srx  && strcmp(c_srx,  s_srx)  != 0) ||
+		    (c_cid  && strcmp(c_cid,  s_cid)  != 0)) {
 			sqlite3_reset(upd_stmt);
 			sqlite3_bind_text(upd_stmt, 1, s_call, -1, SQLITE_TRANSIENT);
 			sqlite3_bind_text(upd_stmt, 2, s_name, -1, SQLITE_TRANSIENT);
@@ -816,7 +882,10 @@ int db_sanitize_all_utf8(void)
 			sqlite3_bind_text(upd_stmt, 4, s_comm, -1, SQLITE_TRANSIENT);
 			sqlite3_bind_text(upd_stmt, 5, s_dxcc, -1, SQLITE_TRANSIENT);
 			sqlite3_bind_text(upd_stmt, 6, s_grid, -1, SQLITE_TRANSIENT);
-			sqlite3_bind_int64(upd_stmt, 7, id);
+			sqlite3_bind_text(upd_stmt, 7, s_stx,  -1, SQLITE_TRANSIENT);
+			sqlite3_bind_text(upd_stmt, 8, s_srx,  -1, SQLITE_TRANSIENT);
+			sqlite3_bind_text(upd_stmt, 9, s_cid,  -1, SQLITE_TRANSIENT);
+			sqlite3_bind_int64(upd_stmt, 10, id);
 			if (sqlite3_step(upd_stmt) != SQLITE_DONE) {
 				sqlite3_finalize(upd_stmt);
 				sqlite3_finalize(stmt);
@@ -835,4 +904,66 @@ int db_sanitize_all_utf8(void)
 	}
 
 	return updated_rows;
+}
+
+int db_begin_transaction(void)
+{
+	if (s_db == NULL) return -1;
+	return (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) == SQLITE_OK) ? 0 : -1;
+}
+
+int db_commit_transaction(void)
+{
+	if (s_db == NULL) return -1;
+	return (sqlite3_exec(s_db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK) ? 0 : -1;
+}
+
+int db_rollback_transaction(void)
+{
+	if (s_db == NULL) return -1;
+	return (sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL) == SQLITE_OK) ? 0 : -1;
+}
+
+int db_update_distance(int64_t id, const char *distance)
+{
+	if (s_db == NULL || id <= 0) return -1;
+	const char *sql = "UPDATE qsos SET distance = ? WHERE id = ?;";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+	sqlite3_bind_text(stmt, 1, distance ? distance : "", -1, SQLITE_TRANSIENT);
+	sqlite3_bind_int64(stmt, 2, id);
+	int rc = sqlite3_step(stmt);
+	sqlite3_finalize(stmt);
+	return (rc == SQLITE_DONE) ? 0 : -1;
+}
+
+int db_save_qso_order(const QSOList *list)
+{
+	if (s_db == NULL || list == NULL) return -1;
+	if (db_begin_transaction() != 0) return -1;
+
+	const char *sql = "UPDATE qsos SET sort_order = ? WHERE id = ?;";
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL) != SQLITE_OK) {
+		db_rollback_transaction();
+		return -1;
+	}
+
+	for (size_t i = 0; i < list->count; ++i) {
+		if (list->items[i].id <= 0) continue;
+		sqlite3_reset(stmt);
+		sqlite3_bind_int64(stmt, 1, (int64_t)(i + 1));
+		sqlite3_bind_int64(stmt, 2, list->items[i].id);
+		if (sqlite3_step(stmt) != SQLITE_DONE) {
+			sqlite3_finalize(stmt);
+			db_rollback_transaction();
+			return -1;
+		}
+	}
+	sqlite3_finalize(stmt);
+	if (db_commit_transaction() != 0) {
+		db_rollback_transaction();
+		return -1;
+	}
+	return 0;
 }

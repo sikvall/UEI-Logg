@@ -180,6 +180,7 @@ int  contest_band_allowed(const ContestRule *rule, const char *band);
 int  contest_mode_allowed(const ContestRule *rule, const char *mode);
 /** @brief Beräknar nästa löpnummer som max(befintligt sändnummer) + 1 (minst 1). */
 int  contest_compute_next_nr(const QSOList *list);
+int  contest_compute_next_nr_for_rule(const ContestRule *rule, const QSOList *list);
 
 /**
  * @brief Formaterar förifyllt Sänt-utbyte enligt SENT-mallen (t.ex. "59 001" eller "599 14").

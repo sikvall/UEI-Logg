@@ -35,6 +35,8 @@ static pthread_mutex_t g_cluster_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t       g_cluster_thread;
 static int             g_cluster_thread_started = 0;
 static _Atomic int     g_cluster_running = 0;
+static _Atomic int     g_cluster_reconfigure = 0;
+static _Atomic unsigned int g_cluster_gen = 1;
 
 static ClusterState    g_cluster_state = CLUSTER_DISCONNECTED;
 static char            g_cluster_host[64] = DEFAULT_CLUSTER_HOST;
@@ -44,10 +46,157 @@ static char            g_my_grid[16] = "";
 static char            g_my_dxcc[64] = "";
 
 static DxSpot          g_spots[MAX_CLUSTER_SPOTS];
+static int             g_spot_band_idx[MAX_CLUSTER_SPOTS];
 static int             g_spot_count = 0;
 
-static char            g_outgoing_cmd[256] = "";
-static int             g_has_outgoing_cmd = 0;
+#define DXCLUSTER_OUT_Q_CAP 16
+static char            g_out_queue[DXCLUSTER_OUT_Q_CAP][256];
+static int             g_out_q_head = 0;
+static int             g_out_q_tail = 0;
+static int             g_out_q_count = 0;
+
+static int64_t cluster_now_sec(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+		return (int64_t)ts.tv_sec;
+	}
+	return (int64_t)time(NULL);
+}
+
+/* Skickar hela bufferten på en icke-blockerande socket med poll(POLLOUT) och avbrottskontroll */
+static int send_all_nonblock(int sock, const void *buf, size_t len)
+{
+	const unsigned char *p = (const unsigned char *)buf;
+	size_t total = 0;
+	int attempts = 0;
+	while (total < len && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure)) {
+		ssize_t n = send(sock, p + total, len - total, MSG_DONTWAIT | MSG_NOSIGNAL);
+		if (n > 0) {
+			total += (size_t)n;
+			attempts = 0;
+			continue;
+		}
+		if (n < 0 && errno == EINTR) continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			if (++attempts > 25) return -1; /* ~5 s skrivtimeout */
+			struct pollfd wpfd = { .fd = sock, .events = POLLOUT, .revents = 0 };
+			int pr = poll(&wpfd, 1, 200);
+			if (pr < 0 && errno != EINTR) return -1;
+			if (pr > 0 && (wpfd.revents & (POLLERR | POLLHUP | POLLNVAL))) return -1;
+			continue;
+		}
+		return -1;
+	}
+	return (total == len) ? 0 : -1;
+}
+
+/* Avbrytbar DNS-uppslagning så dxcluster_stop() aldrig hänger i getaddrinfo() */
+typedef struct {
+	char host[64];
+	char port[16];
+	struct addrinfo *res;
+	int err;
+	int done;
+	int abandoned;
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+} AsyncDnsReq;
+
+static void *async_dns_thread_fn(void *arg)
+{
+	AsyncDnsReq *req = (AsyncDnsReq *)arg;
+	struct addrinfo hints;
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+
+	struct addrinfo *res = NULL;
+	int err = getaddrinfo(req->host, req->port, &hints, &res);
+
+	pthread_mutex_lock(&req->mu);
+	if (req->abandoned) {
+		pthread_mutex_unlock(&req->mu);
+		if (res) freeaddrinfo(res);
+		pthread_cond_destroy(&req->cv);
+		pthread_mutex_destroy(&req->mu);
+		free(req);
+		return NULL;
+	}
+	req->res = res;
+	req->err = err;
+	req->done = 1;
+	pthread_cond_signal(&req->cv);
+	pthread_mutex_unlock(&req->mu);
+	return NULL;
+}
+
+static int resolve_host_interruptible(const char *host, const char *port, struct addrinfo **out_res)
+{
+	*out_res = NULL;
+	AsyncDnsReq *req = (AsyncDnsReq *)calloc(1, sizeof(*req));
+	if (!req) return -1;
+	copy_str(req->host, sizeof(req->host), host);
+	copy_str(req->port, sizeof(req->port), port);
+	pthread_mutex_init(&req->mu, NULL);
+	pthread_cond_init(&req->cv, NULL);
+
+	pthread_t dt;
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	int cr = pthread_create(&dt, &attr, async_dns_thread_fn, req);
+	pthread_attr_destroy(&attr);
+	if (cr != 0) {
+		pthread_cond_destroy(&req->cv);
+		pthread_mutex_destroy(&req->mu);
+		free(req);
+		return -1;
+	}
+
+	int ok = 0;
+	for (int slice = 0; slice < 60; ++slice) { /* Max ~6 s per försök */
+		pthread_mutex_lock(&req->mu);
+		if (req->done) {
+			ok = (req->err == 0 && req->res != NULL);
+			*out_res = req->res;
+			pthread_mutex_unlock(&req->mu);
+			pthread_cond_destroy(&req->cv);
+			pthread_mutex_destroy(&req->mu);
+			free(req);
+			return ok ? 0 : -1;
+		}
+		if (!atomic_load(&g_cluster_running) || atomic_load(&g_cluster_reconfigure)) {
+			req->abandoned = 1;
+			pthread_mutex_unlock(&req->mu);
+			return -1;
+		}
+		struct timespec ts;
+		if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+			ts.tv_nsec += 100000000L;
+			if (ts.tv_nsec >= 1000000000L) {
+				ts.tv_sec += 1;
+				ts.tv_nsec -= 1000000000L;
+			}
+			(void)pthread_cond_timedwait(&req->cv, &req->mu, &ts);
+		}
+		pthread_mutex_unlock(&req->mu);
+	}
+
+	pthread_mutex_lock(&req->mu);
+	if (req->done) {
+		ok = (req->err == 0 && req->res != NULL);
+		*out_res = req->res;
+		pthread_mutex_unlock(&req->mu);
+		pthread_cond_destroy(&req->cv);
+		pthread_mutex_destroy(&req->mu);
+		free(req);
+		return ok ? 0 : -1;
+	}
+	req->abandoned = 1;
+	pthread_mutex_unlock(&req->mu);
+	return -1;
+}
 
 /**
  * @brief Formaterar inloggningskommandon (signal, set/qra, set/dxcc, sh/dx 30) för DXSpider.
@@ -113,7 +262,8 @@ void dxcluster_init(void)
 	pthread_mutex_lock(&g_cluster_mutex);
 	g_spot_count = 0;
 	g_cluster_state = CLUSTER_DISCONNECTED;
-	g_has_outgoing_cmd = 0;
+	g_out_q_head = g_out_q_tail = g_out_q_count = 0;
+	atomic_fetch_add(&g_cluster_gen, 1);
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
@@ -124,6 +274,7 @@ void dxcluster_clear_spots(void)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
 	g_spot_count = 0;
+	atomic_fetch_add(&g_cluster_gen, 1);
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
@@ -202,6 +353,15 @@ static void add_spot_internal(const char *call, double freq_khz, const char *spo
 	s->received_at = time(NULL);
 	s->respotted = (existing_idx >= 0 || force_respotted) ? 1 : 0;
 
+	/* Håll g_spots sorterad i stigande frekvensordning vid skrivning och cacha bandindex */
+	if (g_spot_count > 1) {
+		qsort(g_spots, (size_t)g_spot_count, sizeof(DxSpot), compare_spots_freq_asc);
+	}
+	for (int i = 0; i < g_spot_count; ++i) {
+		g_spot_band_idx[i] = find_band_index(g_spots[i].band);
+	}
+	atomic_fetch_add(&g_cluster_gen, 1);
+
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
 
@@ -243,8 +403,7 @@ int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter,
 	for (int i = 0; i < g_spot_count && match_count < max_out; ++i) {
 		if (band_filter && band_filter[0] != '\0') {
 			if (filter_band_idx >= 0) {
-				int spot_band_idx = find_band_index(g_spots[i].band);
-				if (spot_band_idx != filter_band_idx) {
+				if (g_spot_band_idx[i] != filter_band_idx) {
 					continue;
 				}
 			} else if (strcasecmp(g_spots[i].band, band_filter) != 0) {
@@ -255,11 +414,6 @@ int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter,
 	}
 
 	pthread_mutex_unlock(&g_cluster_mutex);
-
-	/* Sortera i frekvensordning: lägsta frekvensen upptill */
-	if (match_count > 1) {
-		qsort(out_spots, (size_t)match_count, sizeof(DxSpot), compare_spots_freq_asc);
-	}
 
 	*out_count = match_count;
 	return 0;
@@ -302,8 +456,13 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 
 	char freq_str[32];
 	format_double_c(freq_str, sizeof(freq_str), freq_khz, 1);
-	snprintf(g_outgoing_cmd, sizeof(g_outgoing_cmd), "dx %s %s %s\r\n", freq_str, clean_call, clean_comm);
-	g_has_outgoing_cmd = 1;
+	if (g_out_q_count >= DXCLUSTER_OUT_Q_CAP) {
+		g_out_q_head = (g_out_q_head + 1) % DXCLUSTER_OUT_Q_CAP;
+		g_out_q_count--;
+	}
+	snprintf(g_out_queue[g_out_q_tail], sizeof(g_out_queue[0]), "dx %s %s %s\r\n", freq_str, clean_call, clean_comm);
+	g_out_q_tail = (g_out_q_tail + 1) % DXCLUSTER_OUT_Q_CAP;
+	g_out_q_count++;
 	char local_my_call[32];
 	copy_str(local_my_call, sizeof(local_my_call), g_my_call);
 	pthread_mutex_unlock(&g_cluster_mutex);
@@ -521,11 +680,11 @@ static int handle_telnet_iac(int sock, TelnetIacState *st, const unsigned char *
 			if (st->cmd == 253) {        /* DO -> WONT */
 				resp[1] = 252;
 				resp[2] = b;
-				(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
+				(void)send_all_nonblock(sock, resp, 3);
 			} else if (st->cmd == 251) { /* WILL -> DONT */
 				resp[1] = 254;
 				resp[2] = b;
-				(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
+				(void)send_all_nonblock(sock, resp, 3);
 			}
 			st->state = 0;
 			break;
@@ -552,8 +711,10 @@ static void *dxcluster_worker_thread(void *arg)
 	(void)arg;
 
 	while (atomic_load(&g_cluster_running)) {
+		atomic_store(&g_cluster_reconfigure, 0);
 		pthread_mutex_lock(&g_cluster_mutex);
 		g_cluster_state = CLUSTER_CONNECTING;
+		atomic_fetch_add(&g_cluster_gen, 1);
 		char host[64];
 		copy_str(host, sizeof(host), g_cluster_host[0] ? g_cluster_host : DEFAULT_CLUSTER_HOST);
 		int port = (g_cluster_port > 0) ? g_cluster_port : DEFAULT_CLUSTER_PORT;
@@ -567,30 +728,26 @@ static void *dxcluster_worker_thread(void *arg)
 		int port_attempts = (port != FALLBACK_CLUSTER_PORT) ? 2 : 1;
 		int sock = -1;
 
-		for (int pa = 0; pa < port_attempts && sock < 0 && atomic_load(&g_cluster_running); ++pa) {
-			struct addrinfo hints, *res = NULL;
-			memset(&hints, 0, sizeof(hints));
-			hints.ai_family = AF_UNSPEC;
-			hints.ai_socktype = SOCK_STREAM;
-
+		for (int pa = 0; pa < port_attempts && sock < 0 && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure); ++pa) {
+			struct addrinfo *res = NULL;
 			char port_str[16];
 			snprintf(port_str, sizeof(port_str), "%d", ports_to_try[pa]);
-			if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) {
+			if (resolve_host_interruptible(host, port_str, &res) != 0 || !res) {
 				continue;
 			}
 
-			for (struct addrinfo *rp = res; rp != NULL && atomic_load(&g_cluster_running); rp = rp->ai_next) {
+			for (struct addrinfo *rp = res; rp != NULL && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure); rp = rp->ai_next) {
 				sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
 				if (sock < 0) continue;
 
-				/* Sätt icke-blockerande med korta poll-intervall för snabb avslutning */
+				/* Behåll socketen icke-blockerande genom hela sessionen */
 				int flags = fcntl(sock, F_GETFL, 0);
 				if (flags >= 0) fcntl(sock, F_SETFL, flags | O_NONBLOCK);
 
 				int cres = connect(sock, rp->ai_addr, rp->ai_addrlen);
 				if (cres < 0 && errno == EINPROGRESS) {
 					int connected = 0;
-					for (int slice = 0; slice < 25 && atomic_load(&g_cluster_running); ++slice) {
+					for (int slice = 0; slice < 25 && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure); ++slice) {
 						struct pollfd pfd;
 						pfd.fd = sock;
 						pfd.events = POLLOUT;
@@ -606,13 +763,11 @@ static void *dxcluster_worker_thread(void *arg)
 						}
 					}
 					if (connected) {
-						if (flags >= 0) fcntl(sock, F_SETFL, flags);
 						break;
 					}
 					close(sock);
 					sock = -1;
 				} else if (cres == 0) {
-					if (flags >= 0) fcntl(sock, F_SETFL, flags);
 					break;
 				} else {
 					close(sock);
@@ -625,9 +780,10 @@ static void *dxcluster_worker_thread(void *arg)
 		if (sock < 0) {
 			pthread_mutex_lock(&g_cluster_mutex);
 			g_cluster_state = CLUSTER_ERROR;
+			atomic_fetch_add(&g_cluster_gen, 1);
 			pthread_mutex_unlock(&g_cluster_mutex);
 
-			for (int w = 0; w < 50 && atomic_load(&g_cluster_running); ++w) {
+			for (int w = 0; w < 50 && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure); ++w) {
 				usleep(100000);
 			}
 			continue;
@@ -638,6 +794,7 @@ static void *dxcluster_worker_thread(void *arg)
 
 		pthread_mutex_lock(&g_cluster_mutex);
 		g_cluster_state = CLUSTER_LOGGING_IN;
+		atomic_fetch_add(&g_cluster_gen, 1);
 		pthread_mutex_unlock(&g_cluster_mutex);
 
 		/* Huvudloop för ansluten session */
@@ -646,67 +803,64 @@ static void *dxcluster_worker_thread(void *arg)
 		size_t acc_len = 0;
 		TelnetIacState iac_state = {0, 0};
 		int logged_in = 0;
-		time_t connect_time = time(NULL);
-		time_t last_recv_time = time(NULL);
+		int64_t connect_time = cluster_now_sec();
+		int64_t last_recv_time = connect_time;
 
-		while (atomic_load(&g_cluster_running)) {
-			/* Skicka utgående spot om en sådan köats (utanför mutex) */
-			char cmd_to_send[256] = "";
-			int has_cmd = 0;
-			pthread_mutex_lock(&g_cluster_mutex);
-			if (g_has_outgoing_cmd) {
-				copy_str(cmd_to_send, sizeof(cmd_to_send), g_outgoing_cmd);
-				has_cmd = 1;
-				g_has_outgoing_cmd = 0;
-			}
-			pthread_mutex_unlock(&g_cluster_mutex);
-
-			if (has_cmd && sock >= 0) {
-				ssize_t sent = send(sock, cmd_to_send, strlen(cmd_to_send), MSG_DONTWAIT | MSG_NOSIGNAL);
-				if (sent < 0) {
-					if (errno == EAGAIN || errno == EWOULDBLOCK) {
-						/* Köa tillbaka om ingen nyare spot har skrivits in */
-						pthread_mutex_lock(&g_cluster_mutex);
-						if (!g_has_outgoing_cmd) {
-							copy_str(g_outgoing_cmd, sizeof(g_outgoing_cmd), cmd_to_send);
-							g_has_outgoing_cmd = 1;
-						}
-						pthread_mutex_unlock(&g_cluster_mutex);
-					} else {
-						break;
-					}
+		while (atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure)) {
+			/* Skicka eventuellt köade utgående spotkommandon (utanför mutex) */
+			int send_failed = 0;
+			while (1) {
+				char cmd_to_send[256] = "";
+				pthread_mutex_lock(&g_cluster_mutex);
+				if (g_out_q_count > 0) {
+					copy_str(cmd_to_send, sizeof(cmd_to_send), g_out_queue[g_out_q_head]);
+					g_out_q_head = (g_out_q_head + 1) % DXCLUSTER_OUT_Q_CAP;
+					g_out_q_count--;
+				}
+				pthread_mutex_unlock(&g_cluster_mutex);
+				if (cmd_to_send[0] == '\0') break;
+				if (send_all_nonblock(sock, cmd_to_send, strlen(cmd_to_send)) != 0) {
+					send_failed = 1;
+					break;
 				}
 			}
+			if (send_failed) break;
 
 			struct pollfd pfd;
 			pfd.fd = sock;
 			pfd.events = POLLIN;
 			int pr = poll(&pfd, 1, 250);
 
-			if (!atomic_load(&g_cluster_running)) break;
+			if (!atomic_load(&g_cluster_running) || atomic_load(&g_cluster_reconfigure)) break;
 
 			/* Om inloggningsprompt inte upptäckts inom 2 sekunder: skicka inloggningssekvensen */
-			if (!logged_in && (time(NULL) - connect_time >= 2)) {
+			if (!logged_in && (cluster_now_sec() - connect_time >= 2)) {
 				char cmds[512];
 				dxcluster_format_login_commands(call, grid, dxcc, cmds, sizeof(cmds));
-				if (send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL) < 0 &&
-				    errno != EAGAIN && errno != EWOULDBLOCK) {
+				if (send_all_nonblock(sock, cmds, strlen(cmds)) != 0) {
 					break;
 				}
 				logged_in = 1;
 				pthread_mutex_lock(&g_cluster_mutex);
 				g_cluster_state = CLUSTER_CONNECTED;
+				atomic_fetch_add(&g_cluster_gen, 1);
 				pthread_mutex_unlock(&g_cluster_mutex);
-				last_recv_time = time(NULL);
+				last_recv_time = cluster_now_sec();
 			}
 
 			if (pr > 0 && (pfd.revents & POLLIN)) {
-				ssize_t n = recv(sock, in_buf, sizeof(in_buf) - 1, 0);
-				if (n <= 0) {
+				ssize_t n = recv(sock, in_buf, sizeof(in_buf) - 1, MSG_DONTWAIT);
+				if (n < 0) {
+					if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+						continue;
+					}
+					break;
+				}
+				if (n == 0) {
 					/* Koppling bruten */
 					break;
 				}
-				last_recv_time = time(NULL);
+				last_recv_time = cluster_now_sec();
 
 				char clean_buf[1024];
 				int c_len = handle_telnet_iac(sock, &iac_state, (unsigned char *)in_buf, (int)n, clean_buf, sizeof(clean_buf));
@@ -719,10 +873,13 @@ static void *dxcluster_worker_thread(void *arg)
 					    strcasestr(clean_buf, "enter your call")) {
 						char cmds[512];
 						dxcluster_format_login_commands(call, grid, dxcc, cmds, sizeof(cmds));
-						(void)send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
+						if (send_all_nonblock(sock, cmds, strlen(cmds)) != 0) {
+							break;
+						}
 						logged_in = 1;
 						pthread_mutex_lock(&g_cluster_mutex);
 						g_cluster_state = CLUSTER_CONNECTED;
+						atomic_fetch_add(&g_cluster_gen, 1);
 						pthread_mutex_unlock(&g_cluster_mutex);
 					}
 				}
@@ -754,7 +911,7 @@ static void *dxcluster_worker_thread(void *arg)
 			}
 
 			/* Timeout-kontroll vid inaktivitet (2 minuter utan data från klustret) */
-			if (logged_in && (time(NULL) - last_recv_time > 120)) {
+			if (logged_in && (cluster_now_sec() - last_recv_time > 120)) {
 				break;
 			}
 		}
@@ -764,10 +921,11 @@ static void *dxcluster_worker_thread(void *arg)
 
 		pthread_mutex_lock(&g_cluster_mutex);
 		g_cluster_state = CLUSTER_DISCONNECTED;
+		atomic_fetch_add(&g_cluster_gen, 1);
 		pthread_mutex_unlock(&g_cluster_mutex);
 
-		if (atomic_load(&g_cluster_running)) {
-			for (int w = 0; w < 50 && atomic_load(&g_cluster_running); ++w) {
+		if (atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure)) {
+			for (int w = 0; w < 50 && atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure); ++w) {
 				usleep(100000);
 			}
 		}
@@ -777,43 +935,56 @@ static void *dxcluster_worker_thread(void *arg)
 }
 
 /**
- * @brief Startar bakgrundstråden som ansluter till DX-klustret.
+ * @brief Startar bakgrundstråden som ansluter till DX-klustret (eller omkonfigurerar om den redan kör).
  */
 void dxcluster_start(const char *host, int port, const char *my_call, const char *my_grid, const char *my_dxcc)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
-	if (host && host[0] != '\0') {
-		copy_str(g_cluster_host, sizeof(g_cluster_host), host);
-	} else {
-		copy_str(g_cluster_host, sizeof(g_cluster_host), DEFAULT_CLUSTER_HOST);
-	}
-	g_cluster_port = (port > 0) ? port : DEFAULT_CLUSTER_PORT;
-	if (my_call && my_call[0] != '\0') {
-		copy_str(g_my_call, sizeof(g_my_call), my_call);
-	}
-	if (my_grid && my_grid[0] != '\0') {
-		copy_str(g_my_grid, sizeof(g_my_grid), my_grid);
-	} else {
-		g_my_grid[0] = '\0';
-	}
-	if (my_dxcc && my_dxcc[0] != '\0') {
-		copy_str(g_my_dxcc, sizeof(g_my_dxcc), my_dxcc);
-	} else {
-		g_my_dxcc[0] = '\0';
-	}
+	char new_host[64], new_call[32], new_grid[16], new_dxcc[64];
+	copy_str(new_host, sizeof(new_host), (host && host[0] != '\0') ? host : DEFAULT_CLUSTER_HOST);
+	int new_port = (port > 0) ? port : DEFAULT_CLUSTER_PORT;
+	copy_str(new_call, sizeof(new_call), (my_call && my_call[0] != '\0') ? my_call : g_my_call);
+	copy_str(new_grid, sizeof(new_grid), (my_grid && my_grid[0] != '\0') ? my_grid : "");
+	copy_str(new_dxcc, sizeof(new_dxcc), (my_dxcc && my_dxcc[0] != '\0') ? my_dxcc : "");
+
+	int changed = (strcmp(g_cluster_host, new_host) != 0 ||
+		       g_cluster_port != new_port ||
+		       strcmp(g_my_call, new_call) != 0 ||
+		       strcmp(g_my_grid, new_grid) != 0 ||
+		       strcmp(g_my_dxcc, new_dxcc) != 0);
+
+	copy_str(g_cluster_host, sizeof(g_cluster_host), new_host);
+	g_cluster_port = new_port;
+	copy_str(g_my_call, sizeof(g_my_call), new_call);
+	copy_str(g_my_grid, sizeof(g_my_grid), new_grid);
+	copy_str(g_my_dxcc, sizeof(g_my_dxcc), new_dxcc);
 
 	if (g_cluster_thread_started) {
+		if (changed) {
+			atomic_store(&g_cluster_reconfigure, 1);
+		}
 		pthread_mutex_unlock(&g_cluster_mutex);
 		return;
 	}
 
 	atomic_store(&g_cluster_running, 1);
+	atomic_store(&g_cluster_reconfigure, 0);
 	if (pthread_create(&g_cluster_thread, NULL, dxcluster_worker_thread, NULL) == 0) {
 		g_cluster_thread_started = 1;
 	} else {
 		atomic_store(&g_cluster_running, 0);
 	}
 	pthread_mutex_unlock(&g_cluster_mutex);
+}
+
+unsigned int dxcluster_get_generation(void)
+{
+	return atomic_load(&g_cluster_gen);
+}
+
+void dxcluster_signal_stop(void)
+{
+	atomic_store(&g_cluster_running, 0);
 }
 
 /**
@@ -834,5 +1005,7 @@ void dxcluster_stop(void)
 	pthread_mutex_lock(&g_cluster_mutex);
 	g_cluster_thread_started = 0;
 	g_cluster_state = CLUSTER_DISCONNECTED;
+	g_out_q_head = g_out_q_tail = g_out_q_count = 0;
+	atomic_fetch_add(&g_cluster_gen, 1);
 	pthread_mutex_unlock(&g_cluster_mutex);
 }

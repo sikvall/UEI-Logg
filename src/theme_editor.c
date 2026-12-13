@@ -675,10 +675,15 @@ int run_color_theme_editor(StationSettings *edit)
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
 
 		if (ch == KEY_F(10) || ch == 17) {
 			tui_request_quit();
@@ -761,7 +766,16 @@ int run_color_theme_editor(StationSettings *edit)
 				}
 				refresh();
 
-				int pch = getch();
+				wint_t pwch = 0;
+				int pres = tui_poll_get_wch(-1, &pwch);
+				int pch = (pres == ERR) ? ERR :
+					  ((pres == KEY_CODE_YES || pwch < 256) ? (int)pwch : -2);
+				if (pch == ERR) continue;
+				if (pch == KEY_MOUSE) {
+					MEVENT mev;
+					(void)getmouse(&mev);
+					continue;
+				}
 				if (pch == 27) {
 					break;
 				} else if (pch == '\n' || pch == '\r' || pch == KEY_ENTER || pch == ' ') {
@@ -775,7 +789,7 @@ int run_color_theme_editor(StationSettings *edit)
 				} else if (pch >= '1' && pch <= '8') {
 					p_sel = pch - '1';
 					custom_theme_init_preset(&temp, p_sel);
-					apply_custom_theme_pairs(&temp);
+					apply_preview_pairs(&temp);
 					break;
 				}
 			}

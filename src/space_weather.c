@@ -21,7 +21,9 @@
 
 static SpaceWeatherData g_sw_data;
 static pthread_mutex_t g_sw_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_sw_cond   = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_sw_cond;
+static int g_sw_cond_inited = 0;
+static int g_sw_cond_monotonic = 0;
 static pthread_t g_sw_thread;
 static int g_sw_thread_started = 0;
 static _Atomic int g_sw_running = 0;
@@ -420,13 +422,21 @@ static void *space_weather_worker_thread(void *arg)
 		pthread_mutex_lock(&g_sw_mutex);
 		if (!g_sw_trigger && atomic_load(&g_sw_running)) {
 			struct timespec ts;
-			if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+			clockid_t clk = g_sw_cond_monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME;
+			if (clock_gettime(clk, &ts) == 0) {
 				int sleep_sec = (g_sw_data.has_data) ? SW_REFRESH_INTERVAL_SEC : 30;
 				ts.tv_sec += sleep_sec;
 				while (!g_sw_trigger && atomic_load(&g_sw_running)) {
 					int rc = pthread_cond_timedwait(&g_sw_cond, &g_sw_mutex, &ts);
 					if (rc != 0) break;
 				}
+			} else {
+				pthread_mutex_unlock(&g_sw_mutex);
+				for (int i = 0; i < 30 && !g_sw_trigger && atomic_load(&g_sw_running); ++i) {
+					struct timespec slp = { 1, 0 };
+					nanosleep(&slp, NULL);
+				}
+				pthread_mutex_lock(&g_sw_mutex);
 			}
 		}
 		g_sw_trigger = 0;
@@ -463,12 +473,38 @@ void space_weather_init(void)
 	copy_str(g_sw_data.solvind, sizeof(g_sw_data.solvind), "-");
 	copy_str(g_sw_data.norrsken, sizeof(g_sw_data.norrsken), "-");
 	copy_str(g_sw_data.dx_nvis, sizeof(g_sw_data.dx_nvis), "-");
+	if (!g_sw_cond_inited) {
+		pthread_condattr_t cattr;
+		if (pthread_condattr_init(&cattr) == 0) {
+			if (pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC) == 0 &&
+			    pthread_cond_init(&g_sw_cond, &cattr) == 0) {
+				g_sw_cond_inited = 1;
+				g_sw_cond_monotonic = 1;
+			}
+			pthread_condattr_destroy(&cattr);
+		}
+		if (!g_sw_cond_inited) {
+			pthread_cond_init(&g_sw_cond, NULL);
+			g_sw_cond_inited = 1;
+			g_sw_cond_monotonic = 0;
+		}
+	}
 	atomic_store(&g_sw_running, 1);
 	g_sw_trigger = 0;
 	if (pthread_create(&g_sw_thread, NULL, space_weather_worker_thread, NULL) == 0) {
 		g_sw_thread_started = 1;
 	} else {
 		atomic_store(&g_sw_running, 0);
+	}
+	pthread_mutex_unlock(&g_sw_mutex);
+}
+
+void space_weather_signal_stop(void)
+{
+	pthread_mutex_lock(&g_sw_mutex);
+	atomic_store(&g_sw_running, 0);
+	if (g_sw_cond_inited) {
+		pthread_cond_broadcast(&g_sw_cond);
 	}
 	pthread_mutex_unlock(&g_sw_mutex);
 }
@@ -484,7 +520,9 @@ void space_weather_cleanup(void)
 		return;
 	}
 	atomic_store(&g_sw_running, 0);
-	pthread_cond_broadcast(&g_sw_cond);
+	if (g_sw_cond_inited) {
+		pthread_cond_broadcast(&g_sw_cond);
+	}
 	pthread_mutex_unlock(&g_sw_mutex);
 
 	pthread_join(g_sw_thread, NULL);

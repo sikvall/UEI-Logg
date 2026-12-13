@@ -65,6 +65,21 @@ int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out);
 void invalidate_qth_cache(const char *qth);
 
 /**
+ * @brief Returnerar 1 om en bakgrundsgeokodning har slutförts sedan senaste anropet.
+ */
+int qrb_poll_geocode_update(void);
+
+/**
+ * @brief Signalerar eventuell bakgrundstråd för geokodning att avbryta (icke-blockerande).
+ */
+void qrb_signal_stop(void);
+
+/**
+ * @brief Avslutar bakgrundstråden för geokodning rent vid programavslut.
+ */
+void qrb_cleanup(void);
+
+/**
  * @brief Beräknar QRB (avstånd i kilometer) mellan min station och motstationen.
  * Kontrollerar först motstationens lokator, och därefter motstationens QTH via geokodning.
  * @param my_st Min stations inställningar (innehåller egen lokator).

@@ -207,7 +207,7 @@ static void contest_prepare_new_entry(ContestState *cs, const StationSettings *s
 				      int *cursor_after_nr)
 {
 	if (!cs || !cs->enabled) return;
-	cs->next_nr = contest_compute_next_nr(list);
+	cs->next_nr = contest_compute_next_nr_for_rule(&cs->rule, list);
 	contest_format_sent(cs, st, qso ? qso->mode : cs->rule.default_mode,
 			    cs->next_nr, sent_buf, sent_sz, cursor_after_nr);
 	if (rcvd_buf && rcvd_sz > 0) rcvd_buf[0] = '\0';
@@ -669,6 +669,19 @@ int main(int argc, char *argv[])
 	}
 
 	/* HUVUDLOOP */
+	int *focus_log_idx_buf = NULL;
+	size_t focus_log_idx_cap = 0;
+	int need_redraw = 1;
+	time_t last_drawn_sec = 0;
+	unsigned int last_drawn_cluster_gen = 0;
+	uint64_t last_drawn_rig_seq = (uint64_t)-1;
+	int last_drawn_smeter_db = -999;
+	int last_drawn_smeter_peak = -999;
+	int last_drawn_tx_active = -1;
+	int last_drawn_tx_w_d = -1;
+	int last_drawn_tx_pk_d = -1;
+	int last_drawn_lines = 0, last_drawn_cols = 0;
+
 	while (1) {
 		if (tui_quit_requested()) {
 			break;
@@ -680,15 +693,30 @@ int main(int argc, char *argv[])
 					NULL, 0);
 		}
 
+		/* Kontrollera om bakgrundsgeokodning (Nominatim) har blivit klar */
+		if (qrb_poll_geocode_update()) {
+			compute_qrb_quj_str(&station, &current_qso,
+					    current_qrb, sizeof(current_qrb),
+					    current_quj, sizeof(current_quj));
+			need_redraw = 1;
+		}
+
 		/* Kontrollera om bakgrundssökningen i QRZ.COM har blivit klar */
 		char prev_qrb[32];
 		copy_str(prev_qrb, sizeof(prev_qrb), current_qrb);
+		char prev_status_qrz[128];
+		copy_str(prev_status_qrz, sizeof(prev_status_qrz), status_msg);
 		poll_qrz_background_result(&current_qso, &station,
 					   active_field, &field_cursor_pos,
 					   status_msg, sizeof(status_msg),
 					   current_qrb, sizeof(current_qrb));
-		if (strcmp(prev_qrb, current_qrb) != 0 && current_qrb[0] != '-') {
-			compute_quj_str(&station, &current_qso, current_quj, sizeof(current_quj));
+		if (strcmp(prev_qrb, current_qrb) != 0) {
+			need_redraw = 1;
+			if (current_qrb[0] != '-') {
+				compute_quj_str(&station, &current_qso, current_quj, sizeof(current_quj));
+			}
+		} else if (strcmp(prev_status_qrz, status_msg) != 0) {
+			need_redraw = 1;
 		}
 
 		/* Uppdatera frekvens, band och mode från ansluten radio (CAT) */
@@ -791,12 +819,20 @@ int main(int argc, char *argv[])
 			focus_mode = FOCUS_INPUT;
 		}
 		if (focus_mode == FOCUS_LOG) {
-			int max_f = (int)log_list.count > 0 ? (int)log_list.count : 1;
-			int *tmp_f = malloc((size_t)max_f * sizeof(int));
-			int f_cnt = tmp_f ? build_filtered_indices(&log_list, active_filter, tmp_f, max_f) : 0;
-			free(tmp_f);
+			size_t need_cap = (log_list.count > 0) ? log_list.count : 1;
+			if (need_cap > focus_log_idx_cap) {
+				int *nb = (int *)realloc(focus_log_idx_buf, need_cap * sizeof(int));
+				if (nb) {
+					focus_log_idx_buf = nb;
+					focus_log_idx_cap = need_cap;
+				}
+			}
+			int f_cnt = (focus_log_idx_buf && focus_log_idx_cap >= need_cap)
+				    ? build_filtered_indices(&log_list, active_filter, focus_log_idx_buf, (int)focus_log_idx_cap)
+				    : 0;
 			if (f_cnt == 0) {
 				focus_mode = FOCUS_INPUT;
+				need_redraw = 1;
 			}
 		}
 		MainScreenView view = {
@@ -825,12 +861,44 @@ int main(int argc, char *argv[])
 			.contest_invalid_band = c_invalid_band,
 			.contest_invalid_mode = c_invalid_mode
 		};
-		draw_main_screen(&view, &cur_y, &cur_x);
+
+		/* Rita endast om skärmen när något faktiskt har ändrats (UTC-sekund, CAT/mätare, kluster, storlek eller input) */
+		time_t cur_sec = time(NULL);
+		unsigned int cur_cgen = station.show_cluster ? dxcluster_get_generation() : 0;
+		RigSnapshot frame_snap;
+		memset(&frame_snap, 0, sizeof(frame_snap));
+		if (station.rig.enabled) {
+			rig_cat_get_snapshot(&frame_snap);
+		}
+		int cur_sm_db = frame_snap.smeter_valid ? frame_snap.smeter_db : -999;
+		int cur_sm_pk = frame_snap.smeter_valid ? frame_snap.smeter_peak_db : -999;
+		int cur_tx_w_d = frame_snap.tx_power_valid ? (int)(frame_snap.tx_power_w * 10.0f) : -1;
+		int cur_tx_pk_d = frame_snap.tx_power_valid ? (int)(frame_snap.tx_power_peak_w * 10.0f) : -1;
+
+		if (need_redraw || cur_sec != last_drawn_sec || cur_cgen != last_drawn_cluster_gen ||
+		    frame_snap.seq != last_drawn_rig_seq ||
+		    cur_sm_db != last_drawn_smeter_db || cur_sm_pk != last_drawn_smeter_peak ||
+		    frame_snap.tx_active != last_drawn_tx_active ||
+		    cur_tx_w_d != last_drawn_tx_w_d || cur_tx_pk_d != last_drawn_tx_pk_d ||
+		    LINES != last_drawn_lines || COLS != last_drawn_cols) {
+			draw_main_screen(&view, &cur_y, &cur_x);
+			need_redraw = 0;
+			last_drawn_sec = cur_sec;
+			last_drawn_cluster_gen = cur_cgen;
+			last_drawn_rig_seq = frame_snap.seq;
+			last_drawn_smeter_db = cur_sm_db;
+			last_drawn_smeter_peak = cur_sm_pk;
+			last_drawn_tx_active = frame_snap.tx_active;
+			last_drawn_tx_w_d = cur_tx_w_d;
+			last_drawn_tx_pk_d = cur_tx_pk_d;
+			last_drawn_lines = LINES;
+			last_drawn_cols = COLS;
+		}
 
 		/* Anpassa väntetid för mjuk realtidsuppdatering (S-meter, TX-effekt, VFO, UTC).
-		 * Använd poll(STDIN_FILENO) så att ncurses get_wch() aldrig kan blockera efter KEY_MOUSE. */
+		 * Använd tui_poll_get_wch() så att ncurses get_wch() aldrig kan blockera efter KEY_MOUSE. */
 		int ui_tmo = 250;
-		if (station.rig.enabled && rig_cat_is_connected() && station.rig.poll_ms < 250) {
+		if (station.rig.enabled && frame_snap.state == RIG_CONN_CONNECTED && station.rig.poll_ms < 250) {
 			ui_tmo = (station.rig.poll_ms < 40) ? 40 : station.rig.poll_ms;
 		}
 
@@ -841,26 +909,12 @@ int main(int argc, char *argv[])
 		if (tui_consume_settings_request()) {
 			ch = KEY_F(12);
 		} else {
-			/* Töm ev. redan buffrade ncurses-tecken direkt utan fördröjning */
-			nodelay(stdscr, TRUE);
-			input_res = get_wch(&wch);
-			if (input_res == ERR) {
-				struct pollfd pfd;
-				pfd.fd = STDIN_FILENO;
-				pfd.events = POLLIN;
-				pfd.revents = 0;
-				int pr = poll(&pfd, 1, ui_tmo);
-				if (pr > 0) {
-					timeout(25);
-					input_res = get_wch(&wch);
-				} else if (pr < 0 && errno == EINTR) {
-					/* T.ex. SIGWINCH (KEY_RESIZE) */
-					input_res = get_wch(&wch);
-				}
-			}
-			timeout(ui_tmo);
+			input_res = tui_poll_get_wch(ui_tmo, &wch);
 			ch = (input_res == ERR) ? ERR :
 			     ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
+		}
+		if (ch != ERR) {
+			need_redraw = 1;
 		}
 		if (ch == ERR) {
 			int call_idle_target = (500 + ui_tmo - 1) / ui_tmo;
@@ -937,7 +991,7 @@ int main(int argc, char *argv[])
 						selected_log_pos += wheel_dir * 3;
 						if (selected_log_pos < 0) selected_log_pos = 0;
 						if (selected_log_pos >= f_cnt) selected_log_pos = f_cnt - 1;
-						int avail = get_avail_log_rows(&station);
+						int avail = get_avail_log_rows_ex(&station, contest.enabled);
 						log_scroll_offset += wheel_dir * 3;
 						if (log_scroll_offset + avail > f_cnt) log_scroll_offset = f_cnt - avail;
 						if (log_scroll_offset < 0) log_scroll_offset = 0;
@@ -1509,7 +1563,7 @@ int main(int argc, char *argv[])
 				/* End: gå längst ned i aktuell lista */
 				if (f_cnt > 0) {
 					selected_log_pos = f_cnt - 1;
-					int avail = get_avail_log_rows(&station);
+					int avail = get_avail_log_rows_ex(&station, contest.enabled);
 					int lines = 0;
 					int start_idx = f_cnt - 1;
 					for (int idx = f_cnt - 1; idx >= 0; --idx) {
@@ -1525,14 +1579,14 @@ int main(int argc, char *argv[])
 				}
 			} else if (ch == KEY_PPAGE) {
 				/* PgUp: bläddra en sida uppåt */
-				int avail = get_avail_log_rows(&station);
+				int avail = get_avail_log_rows_ex(&station, contest.enabled);
 				selected_log_pos -= avail;
 				if (selected_log_pos < 0) selected_log_pos = 0;
 				log_scroll_offset -= avail;
 				if (log_scroll_offset < 0) log_scroll_offset = 0;
 			} else if (ch == KEY_NPAGE) {
 				/* PgDown: bläddra en sida nedåt */
-				int avail = get_avail_log_rows(&station);
+				int avail = get_avail_log_rows_ex(&station, contest.enabled);
 				selected_log_pos += avail;
 				if (selected_log_pos >= f_cnt) selected_log_pos = f_cnt > 0 ? f_cnt - 1 : 0;
 				if (selected_log_pos < 0) selected_log_pos = 0;
@@ -1557,7 +1611,9 @@ int main(int argc, char *argv[])
 					if (selected_log_pos < log_scroll_offset) {
 						log_scroll_offset = selected_log_pos;
 					}
-					if (!db_is_open()) {
+					if (db_is_open()) {
+						db_save_qso_order(&log_list);
+					} else {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					snprintf(status_msg, sizeof(status_msg), "Flyttade QSO med %s uppåt.", log_list.items[orig_above].call);
@@ -1575,11 +1631,13 @@ int main(int argc, char *argv[])
 					else if (editing_index == orig_below) editing_index = orig_curr;
 
 					selected_log_pos++;
-					int avail = get_avail_log_rows(&station);
+					int avail = get_avail_log_rows_ex(&station, contest.enabled);
 					if (selected_log_pos >= log_scroll_offset + avail) {
 						log_scroll_offset = selected_log_pos - avail + 1;
 					}
-					if (!db_is_open()) {
+					if (db_is_open()) {
+						db_save_qso_order(&log_list);
+					} else {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					snprintf(status_msg, sizeof(status_msg), "Flyttade QSO med %s nedåt.", log_list.items[orig_below].call);
@@ -1705,7 +1763,9 @@ int main(int argc, char *argv[])
 					if (editing_index >= 0 && (size_t)editing_index < log_list.count && log_list.items[editing_index].marked) {
 						current_qso.handled = new_status;
 					}
-					if (!db_is_open()) {
+					if (db_is_open()) {
+						db_save_qso_order(&log_list);
+					} else {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					snprintf(status_msg, sizeof(status_msg),
@@ -1819,7 +1879,9 @@ int main(int argc, char *argv[])
 						db_delete_marked(&log_list);
 					}
 					int del_cnt = qso_list_delete_marked(&log_list);
-					if (!db_is_open()) {
+					if (db_is_open()) {
+						db_save_qso_order(&log_list);
+					} else {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					if (editing_index >= 0) {
@@ -1887,7 +1949,9 @@ int main(int argc, char *argv[])
 						db_delete_qso(target->id);
 					}
 					qso_list_delete_at(&log_list, (size_t)orig_idx);
-					if (!db_is_open()) {
+					if (db_is_open()) {
+						db_save_qso_order(&log_list);
+					} else {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					if (editing_index == orig_idx) {
@@ -2113,45 +2177,9 @@ int main(int argc, char *argv[])
 				(station.qrz_password[0] != '\0');
 
 			if (qrz_ready) {
-				copy_str(status_msg, sizeof(status_msg), "Söker i QRZ.COM...");
-				view.band_selecting = band_selecting;
-				draw_main_screen(&view, &cur_y, &cur_x);
-				refresh();
-
-				char qrz_name[64] = "", qrz_qth[64] = "", qrz_grid[16] = "";
-				int qrz_hit = qrz_lookup(station.qrz_username, station.qrz_password, current_qso.call,
-							 qrz_name, sizeof(qrz_name), qrz_qth, sizeof(qrz_qth),
-							 qrz_grid, sizeof(qrz_grid));
-				if (qrz_hit) {
-					if (strcmp(qrz_name, "-SK-") == 0) {
-						copy_str(current_qso.name, sizeof(current_qso.name), "-SK-");
-						current_qso.qth[0] = '\0';
-						current_qso.gridsquare[0] = '\0';
-						copy_str(current_qso.comment, sizeof(current_qso.comment), "SILENT KEY");
-						copy_str(current_qrb, sizeof(current_qrb), "-");
-						copy_str(current_quj, sizeof(current_quj), "-");
-						field_cursor_pos = 0;
-						copy_str(status_msg, sizeof(status_msg), "QRZ: SILENT KEY (-SK-)");
-						continue;
-					}
-					copy_str(current_qso.name, sizeof(current_qso.name), qrz_name);
-					copy_str(current_qso.qth, sizeof(current_qso.qth), qrz_qth);
-					if (qrz_grid[0] != '\0') {
-						copy_str(current_qso.gridsquare, sizeof(current_qso.gridsquare), qrz_grid);
-					}
-					if (current_qso.dxcc[0] == '\0') {
-						lookup_dxcc(current_qso.call, current_qso.dxcc, sizeof(current_qso.dxcc));
-					}
-					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
-					field_cursor_pos = 0;
-					if (qrz_grid[0] != '\0') {
-						snprintf(status_msg, sizeof(status_msg), "QRZ: %s, %s (%s)", qrz_name, qrz_qth, qrz_grid);
-					} else {
-						snprintf(status_msg, sizeof(status_msg), "QRZ: %s, %s", qrz_name, qrz_qth);
-					}
-				} else {
-					snprintf(status_msg, sizeof(status_msg), "QRZ.COM: Ingen träff för %s", current_qso.call);
-				}
+				snprintf(status_msg, sizeof(status_msg), "Söker %s i QRZ.COM...", current_qso.call);
+				start_qrz_background_lookup(station.qrz_username, station.qrz_password, current_qso.call);
+				need_redraw = 1;
 			} else {
 				/* QRZ.COM kunde inte sökas (helt avslagen eller uppgifter saknas) */
 				if (station.qrz_enabled == QRZ_MODE_OFF) {
@@ -2786,7 +2814,7 @@ int main(int argc, char *argv[])
 			field_fresh = 1;
 		} else if (ch == KEY_PPAGE) {
 			/* PgUp: bläddra loggraderna uppåt */
-			int avail = get_avail_log_rows(&station);
+			int avail = get_avail_log_rows_ex(&station, contest.enabled);
 			log_scroll_offset -= avail;
 			if (log_scroll_offset < 0) log_scroll_offset = 0;
 			selected_log_pos -= avail;
@@ -2799,7 +2827,7 @@ int main(int argc, char *argv[])
 			int max_f = tmp_f ? build_filtered_indices(&log_list, cur_filter, tmp_f, max_entries) : 0;
 			if (tmp_f) free(tmp_f);
 
-			int avail = get_avail_log_rows(&station);
+			int avail = get_avail_log_rows_ex(&station, contest.enabled);
 			log_scroll_offset += avail;
 			if (log_scroll_offset + avail > max_f) {
 				log_scroll_offset = max_f - avail;
@@ -2898,12 +2926,20 @@ int main(int argc, char *argv[])
 	}
 	persist_qso_radio_settings(&current_qso, &station);
 
-	/* Rensa resurser och stäng bakgrundstrådar */
+	/* Rensa resurser och stäng alla bakgrundstrådar parallellt */
+	free(focus_log_idx_buf);
+	rig_cat_signal_stop();
+	qrz_signal_stop();
+	dxcluster_signal_stop();
+	space_weather_signal_stop();
+	qrb_signal_stop();
+	tui_cleanup();
+
 	rig_cat_cleanup();
 	qrz_cleanup();
 	dxcluster_stop();
 	space_weather_cleanup();
-	tui_cleanup();
+	qrb_cleanup();
 	free(log_list.items);
 	free_dxcc_db();
 	db_close();

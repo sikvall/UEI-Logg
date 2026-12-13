@@ -405,27 +405,39 @@ int contest_state_load_from_db(ContestState *cs, const QSOList *list)
 		cs->enabled = 0;
 	}
 
-	cs->next_nr = contest_compute_next_nr(list);
+	cs->next_nr = contest_compute_next_nr_for_rule(&cs->rule, list);
 	return cs->enabled;
 }
 
 /**
- * @brief Sparar aktivt ContestState till den öppna databasens contest_meta-tabell.
+ * @brief Sparar aktivt ContestState till den öppna databasens contest_meta-tabell i en transaktion.
  */
 int contest_state_save_to_db(const ContestState *cs)
 {
 	if (!cs || !db_is_open()) return -1;
-	db_set_meta("contest_enabled", cs->enabled ? "1" : "0");
-	db_set_meta("contest_rule", cs->rule_file);
-	db_set_meta("contest_my_exch", cs->my_exch);
-	db_set_meta("contest_work_mode", cs->work_mode == CONTEST_WORK_SP ? "1" : "0");
-	db_set_meta("contest_my_call", cs->my_call);
-	db_set_meta("contest_my_grid", cs->my_grid);
-	db_set_meta("contest_my_qth", cs->my_qth);
-	if (cs->rule.id[0] != '\0') {
-		db_set_meta("cab_contest", cs->rule.id);
+	int in_tx = (db_begin_transaction() == 0);
+	int rc = 0;
+	if (db_set_meta("contest_enabled", cs->enabled ? "1" : "0") != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_rule", cs->rule_file) != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_my_exch", cs->my_exch) != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_work_mode", cs->work_mode == CONTEST_WORK_SP ? "1" : "0") != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_my_call", cs->my_call) != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_my_grid", cs->my_grid) != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_my_qth", cs->my_qth) != 0) rc = -1;
+	if (rc == 0 && cs->rule.id[0] != '\0') {
+		if (db_set_meta("cab_contest", cs->rule.id) != 0) rc = -1;
 	}
-	return 0;
+	if (in_tx) {
+		if (rc == 0) {
+			if (db_commit_transaction() != 0) {
+				db_rollback_transaction();
+				rc = -1;
+			}
+		} else {
+			db_rollback_transaction();
+		}
+	}
+	return rc;
 }
 
 const char *contest_effective_call(const ContestState *cs, const StationSettings *st)
@@ -500,22 +512,52 @@ int contest_mode_allowed(const ContestRule *rule, const char *mode)
  * @brief Beräknar nästa löpnummer utifrån senast loggade QSO:ts löpnummer + 1.
  * Gör att manuellt angivet löpnummer (både hopp uppåt och nedåt) styr efterföljande serie.
  */
-int contest_compute_next_nr(const QSOList *list)
+int contest_compute_next_nr_for_rule(const ContestRule *rule, const QSOList *list)
 {
 	if (!list || list->count == 0) return 1;
+
+	/* Hitta NR-positionen i SENT-mallen (exklusive RST som inte sparas i stx) */
+	int nr_stx_idx = -1;
+	if (rule && rule->sent_tpl[0] != '\0') {
+		char tpl[CONTEST_MAX_TOKENS][32];
+		int nt = split_tokens(rule->sent_tpl, tpl, CONTEST_MAX_TOKENS);
+		int stx_pos = 0;
+		for (int i = 0; i < nt; ++i) {
+			if (is_keyword(tpl[i], "RST")) continue;
+			if (is_keyword(tpl[i], "NR")) {
+				nr_stx_idx = stx_pos;
+				break;
+			}
+			stx_pos++;
+		}
+	}
+
 	for (size_t i = list->count; i > 0; --i) {
 		const char *stx = list->items[i - 1].stx;
 		if (stx[0] == '\0') continue;
 		char toks[CONTEST_MAX_TOKENS][32];
 		int nt = split_tokens(stx, toks, CONTEST_MAX_TOKENS);
+		if (nr_stx_idx >= 0 && nr_stx_idx < nt) {
+			int v = parse_positive_int(toks[nr_stx_idx]);
+			if (v > 0 && v < 100000) return v + 1;
+		}
+		/* Fallback: föredra 3+-siffrig nollutfylld token (t.ex. "001"), annars första positiva heltal */
+		int first_v = 0;
 		for (int t = 0; t < nt; ++t) {
 			int v = parse_positive_int(toks[t]);
 			if (v > 0 && v < 100000) {
-				return v + 1;
+				if (strlen(toks[t]) >= 3 && toks[t][0] == '0') return v + 1;
+				if (first_v == 0) first_v = v;
 			}
 		}
+		if (first_v > 0) return first_v + 1;
 	}
 	return 1;
+}
+
+int contest_compute_next_nr(const QSOList *list)
+{
+	return contest_compute_next_nr_for_rule(NULL, list);
 }
 
 /**
@@ -651,9 +693,16 @@ void contest_parse_sent(const ContestRule *rule, const char *mode,
 		}
 	}
 
-	/* Om RST finns i mallen men användaren utelämnade den (färre ord än mallen) */
-	int rst_omitted = (rst_pos >= 0 &&
-			   (nv < nt || (rst_pos < nv && !looks_like_rst(val_toks[rst_pos]))));
+	/* RST är utelämnat om positionen saknas, inte ser ut som RST, eller om det enda
+	 * angivna ordet i en 2-fälts "RST <X>"-mall (t.ex. "59" för "RST NR") avser utbytet */
+	int rst_omitted = 0;
+	if (rst_pos >= 0) {
+		if (rst_pos >= nv || !looks_like_rst(val_toks[rst_pos])) {
+			rst_omitted = 1;
+		} else if (nv < nt && nv == 1 && nt == 2 && rst_pos == 0) {
+			rst_omitted = 1;
+		}
+	}
 
 	int vi = 0;
 	for (int ti = 0; ti < nt; ++ti) {
@@ -747,10 +796,10 @@ void contest_parse_rcvd(const ContestRule *rule, const char *mode,
 
 	int rst_omitted = 0;
 	if (rst_pos >= 0) {
-		if (nv < nt) {
-			/* Färre ord än mallen: RST är valfritt och har utelämnats (t.ex. "14" för "RST CQZ" eller "088" för "NR RST") */
+		if (rst_pos >= nv || !looks_like_rst(val_toks[rst_pos])) {
 			rst_omitted = 1;
-		} else if (rst_pos < nv && !looks_like_rst(val_toks[rst_pos])) {
+		} else if (nv < nt && nv == 1 && nt == 2 && rst_pos == 0) {
+			/* Ensamt värde mot 2-fälts "RST <utbyte>" (t.ex. "14" för "RST CQZ" eller "59" för "RST NR") */
 			rst_omitted = 1;
 		}
 	}
@@ -1254,15 +1303,103 @@ static time_t qso_to_utc_epoch(const QSO *q)
 	return timegm(&tmv);
 }
 
-static int add_unique_key(char keys[][96], int *count, int max_keys, const char *key)
+typedef struct {
+	char (*keys)[96];
+	int *buckets;
+	size_t bucket_mask;
+	int count;
+	int max_keys;
+} KeyHashSet;
+
+static uint32_t fnv1a_ci_hash(const char *s)
 {
-	if (!key || key[0] == '\0' || *count >= max_keys) return 0;
-	for (int i = 0; i < *count; ++i) {
-		if (strcasecmp(keys[i], key) == 0) return 0;
+	uint32_t h = 2166136261u;
+	for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; ++p) {
+		h ^= (uint32_t)toupper(*p);
+		h *= 16777619u;
 	}
-	copy_str(keys[*count], 96, key);
-	(*count)++;
+	return h;
+}
+
+static int keyset_init(KeyHashSet *hs, int max_keys)
+{
+	memset(hs, 0, sizeof(*hs));
+	if (max_keys < 16) max_keys = 16;
+	size_t bcap = 32;
+	while (bcap < (size_t)max_keys * 2) bcap <<= 1;
+	hs->keys = calloc((size_t)max_keys, 96);
+	hs->buckets = malloc(bcap * sizeof(int));
+	if (!hs->keys || !hs->buckets) {
+		free(hs->keys);
+		free(hs->buckets);
+		memset(hs, 0, sizeof(*hs));
+		return 0;
+	}
+	for (size_t i = 0; i < bcap; ++i) hs->buckets[i] = -1;
+	hs->bucket_mask = bcap - 1;
+	hs->max_keys = max_keys;
 	return 1;
+}
+
+static void keyset_free(KeyHashSet *hs)
+{
+	free(hs->keys);
+	free(hs->buckets);
+	memset(hs, 0, sizeof(*hs));
+}
+
+static int keyset_add(KeyHashSet *hs, const char *key)
+{
+	if (!hs->keys || !key || key[0] == '\0' || hs->count >= hs->max_keys) return 0;
+	size_t idx = (size_t)fnv1a_ci_hash(key) & hs->bucket_mask;
+	while (hs->buckets[idx] != -1) {
+		if (strcasecmp(hs->keys[hs->buckets[idx]], key) == 0) return 0;
+		idx = (idx + 1) & hs->bucket_mask;
+	}
+	int slot = hs->count++;
+	copy_str(hs->keys[slot], 96, key);
+	hs->buckets[idx] = slot;
+	return 1;
+}
+
+static uint64_t contest_list_fingerprint(const ContestState *cs, const StationSettings *st, const QSOList *list)
+{
+	uint64_t h = 14695981039346656037ULL;
+	#define MIX_STR(s) do { for (const unsigned char *_p = (const unsigned char *)(s); *_p; ++_p) { h ^= *_p; h *= 1099511628211ULL; } h ^= 0xFF; h *= 1099511628211ULL; } while (0)
+	if (cs) {
+		MIX_STR(cs->rule.id);
+		MIX_STR(cs->my_call);
+		MIX_STR(cs->my_grid);
+		MIX_STR(cs->my_exch);
+		MIX_STR(cs->rule.my_exch);
+		h ^= (uint64_t)cs->rule.score_model; h *= 1099511628211ULL;
+		h ^= (uint64_t)cs->rule.dupe_rule;   h *= 1099511628211ULL;
+		h ^= (uint64_t)cs->rule.mult_rule;   h *= 1099511628211ULL;
+	}
+	if (st) {
+		MIX_STR(st->call);
+		MIX_STR(st->gridsquare);
+	}
+	if (list) {
+		h ^= (uint64_t)list->count; h *= 1099511628211ULL;
+		for (size_t i = 0; i < list->count; ++i) {
+			const QSO *q = &list->items[i];
+			h ^= (uint64_t)q->id; h *= 1099511628211ULL;
+			MIX_STR(q->call);
+			MIX_STR(q->band);
+			MIX_STR(q->mode);
+			MIX_STR(q->date);
+			MIX_STR(q->time_utc);
+			MIX_STR(q->dxcc);
+			MIX_STR(q->cqz);
+			MIX_STR(q->gridsquare);
+			MIX_STR(q->distance);
+			MIX_STR(q->stx);
+			MIX_STR(q->srx);
+		}
+	}
+	#undef MIX_STR
+	return h;
 }
 
 typedef enum {
@@ -1455,10 +1592,9 @@ static void build_dupe_key(const ContestRule *rule, const QSO *q, const char *bk
 	} else if (rule->dupe_rule == CONTEST_DUPE_BAND) {
 		snprintf(dk, dk_sz, "%s|%s", up_c, bk);
 	} else {
-		char up_m[16];
-		copy_str(up_m, sizeof(up_m), q->mode);
-		to_upper_str(up_m);
-		snprintf(dk, dk_sz, "%s|%s|%s", up_c, bk, up_m);
+		char norm_m[16];
+		normalize_mode_key(q->mode, norm_m, sizeof(norm_m));
+		snprintf(dk, dk_sz, "%s|%s|%s", up_c, bk, norm_m);
 	}
 }
 
@@ -1466,19 +1602,48 @@ void contest_compute_row_points(const ContestState *cs, const StationSettings *s
 				const QSOList *list, int *points_out, int *is_dupe_out)
 {
 	if (!list || list->count == 0) return;
-	for (size_t i = 0; i < list->count; ++i) {
-		if (points_out) points_out[i] = 0;
-		if (is_dupe_out) is_dupe_out[i] = 0;
+	if (!cs) {
+		for (size_t i = 0; i < list->count; ++i) {
+			if (points_out) points_out[i] = 0;
+			if (is_dupe_out) is_dupe_out[i] = 0;
+		}
+		return;
 	}
-	if (!cs) return;
+
+	static uint64_t s_row_fp = 0;
+	static size_t s_row_cnt = 0;
+	static size_t s_row_cap = 0;
+	static int *s_row_pts = NULL;
+	static int *s_row_dupes = NULL;
+
+	uint64_t fp = contest_list_fingerprint(cs, st, list);
+	if (s_row_pts != NULL && s_row_dupes != NULL &&
+	    s_row_cnt == list->count && s_row_fp == fp) {
+		if (points_out) memcpy(points_out, s_row_pts, list->count * sizeof(int));
+		if (is_dupe_out) memcpy(is_dupe_out, s_row_dupes, list->count * sizeof(int));
+		return;
+	}
+
+	if (list->count > s_row_cap) {
+		size_t ncap = list->count + 64;
+		int *np = (int *)realloc(s_row_pts, ncap * sizeof(int));
+		int *nd = (int *)realloc(s_row_dupes, ncap * sizeof(int));
+		if (np && nd) {
+			s_row_pts = np;
+			s_row_dupes = nd;
+			s_row_cap = ncap;
+		} else {
+			if (np) s_row_pts = np;
+			if (nd) s_row_dupes = nd;
+		}
+	}
 
 	const ContestRule *rule = &cs->rule;
 	ContestScoreCtx ctx;
 	init_score_ctx(cs, st, &ctx);
 
-	int max_dupes = (int)(list->count + 16);
-	char (*dupe_keys)[96] = calloc((size_t)max_dupes, 96);
-	int dupe_cnt = 0;
+	KeyHashSet dupe_set;
+	keyset_init(&dupe_set, (int)(list->count + 16));
 
 	for (size_t i = 0; i < list->count; ++i) {
 		const QSO *q = &list->items[i];
@@ -1486,22 +1651,27 @@ void contest_compute_row_points(const ContestState *cs, const StationSettings *s
 		normalize_band_key(q->band, bk, sizeof(bk));
 
 		int is_dupe = 0;
-		if (dupe_keys && q->call[0] != '\0') {
+		if (q->call[0] != '\0') {
 			char dk[96];
 			build_dupe_key(rule, q, bk, dk, sizeof(dk));
-			int prev_cnt = dupe_cnt;
-			add_unique_key(dupe_keys, &dupe_cnt, max_dupes, dk);
-			if (dupe_cnt == prev_cnt) {
+			if (!keyset_add(&dupe_set, dk)) {
 				is_dupe = 1;
 			}
 		}
+		int pts = is_dupe ? 0 : score_single_qso(rule, &ctx, q);
+		if (points_out) points_out[i] = pts;
 		if (is_dupe_out) is_dupe_out[i] = is_dupe;
-		if (points_out) {
-			points_out[i] = is_dupe ? 0 : score_single_qso(rule, &ctx, q);
+		if (s_row_pts && s_row_dupes && i < s_row_cap) {
+			s_row_pts[i] = pts;
+			s_row_dupes[i] = is_dupe;
 		}
 	}
+	if (s_row_pts && s_row_dupes && list->count <= s_row_cap) {
+		s_row_fp = fp;
+		s_row_cnt = list->count;
+	}
 
-	free(dupe_keys);
+	keyset_free(&dupe_set);
 }
 
 /**
@@ -1514,24 +1684,38 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 	memset(stats, 0, sizeof(*stats));
 	if (!cs || !list) return;
 
+	time_t now = time(NULL);
+	time_t now_min = now / 60;
+	static uint64_t s_stat_fp = 0;
+	static time_t s_stat_min = -1;
+	static int s_stat_valid = 0;
+	static ContestStats s_stat_cached;
+
+	uint64_t fp = contest_list_fingerprint(cs, st, list);
+	if (s_stat_valid && s_stat_fp == fp && s_stat_min == now_min) {
+		*stats = s_stat_cached;
+		return;
+	}
+
 	const ContestRule *rule = &cs->rule;
 	stats->total_qsos = (int)list->count;
 
-	time_t now = time(NULL);
 	int r10 = 0, r60 = 0;
 
-	/* Unika multiplikatorer och dubblettnycklar (dynamisk allokering för stora loggar) */
-	int max_mults = (int)(list->count * 2 + 16);
-	char (*mult_keys)[96] = calloc((size_t)max_mults, 96);
-	int mult_cnt = 0;
-
-	int max_dupes = (int)(list->count + 16);
-	char (*dupe_keys)[96] = calloc((size_t)max_dupes, 96);
-	int dupe_cnt = 0;
+	KeyHashSet mult_set;
+	KeyHashSet dupe_set;
+	keyset_init(&mult_set, (int)(list->count * 2 + 16));
+	keyset_init(&dupe_set, (int)(list->count + 16));
 
 	long long qso_pts = 0;
 	ContestScoreCtx ctx;
 	init_score_ctx(cs, st, &ctx);
+
+	char rule_bands_norm[CONTEST_MAX_BANDS][16];
+	int rbc = (rule->band_count < CONTEST_MAX_BANDS) ? rule->band_count : CONTEST_MAX_BANDS;
+	for (int b = 0; b < rbc; ++b) {
+		normalize_band_key(rule->bands[b], rule_bands_norm[b], sizeof(rule_bands_norm[b]));
+	}
 
 	for (size_t i = 0; i < list->count; ++i) {
 		const QSO *q = &list->items[i];
@@ -1547,49 +1731,45 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		/* Bandfördelning */
 		char bk[16];
 		normalize_band_key(q->band, bk, sizeof(bk));
-		for (int b = 0; b < rule->band_count && b < CONTEST_MAX_BANDS; ++b) {
-			char rbk[16];
-			normalize_band_key(rule->bands[b], rbk, sizeof(rbk));
-			if (strcmp(bk, rbk) == 0) {
+		for (int b = 0; b < rbc; ++b) {
+			if (strcmp(bk, rule_bands_norm[b]) == 0) {
 				stats->band_qsos[b]++;
 				break;
 			}
 		}
 
 		/* Kontrollera dubblett enligt regelfilens DUPE_RULE (ger 0 poäng och inga nya mults) */
-		if (dupe_keys && q->call[0] != '\0') {
+		if (q->call[0] != '\0') {
 			char dk[96];
 			build_dupe_key(rule, q, bk, dk, sizeof(dk));
-			int prev_dupe_cnt = dupe_cnt;
-			add_unique_key(dupe_keys, &dupe_cnt, max_dupes, dk);
-			if (dupe_cnt == prev_dupe_cnt) {
+			if (!keyset_add(&dupe_set, dk)) {
 				continue; /* Dubblett – räkna inte poäng eller multiplikator */
 			}
 		}
 
 		/* Multiplikatorer */
-		if (mult_keys) {
+		{
 			char mk[96];
 			if ((rule->mult_rule == CONTEST_MULT_DXCC_BAND ||
 			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->dxcc[0]) {
 				snprintf(mk, sizeof(mk), "D:%s:%s", bk, q->dxcc);
-				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+				keyset_add(&mult_set, mk);
 			}
 			if ((rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
 			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->cqz[0]) {
 				int qz = atoi(q->cqz);
 				if (qz >= 1 && qz <= 40) {
 					snprintf(mk, sizeof(mk), "Z:%s:%d", bk, qz);
-					add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+					keyset_add(&mult_set, mk);
 				}
 			}
 			if (rule->mult_rule == CONTEST_MULT_GRID4 && strlen(q->gridsquare) >= 4) {
 				snprintf(mk, sizeof(mk), "G:%.4s", q->gridsquare);
-				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+				keyset_add(&mult_set, mk);
 			}
 			if (rule->mult_rule == CONTEST_MULT_EXCH_BAND && q->srx[0]) {
 				snprintf(mk, sizeof(mk), "E:%s:%s", bk, q->srx);
-				add_unique_key(mult_keys, &mult_cnt, max_mults, mk);
+				keyset_add(&mult_set, mk);
 			}
 		}
 
@@ -1597,8 +1777,9 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		qso_pts += score_single_qso(rule, &ctx, q);
 	}
 
-	free(mult_keys);
-	free(dupe_keys);
+	int mult_cnt = mult_set.count;
+	keyset_free(&mult_set);
+	keyset_free(&dupe_set);
 
 	stats->total_mults = mult_cnt;
 	stats->rate_10m = r10 * 6; /* Extrapolerad timtakt */
@@ -1623,4 +1804,9 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		stats->total_score = 0;
 		break;
 	}
+
+	s_stat_cached = *stats;
+	s_stat_fp = fp;
+	s_stat_min = now_min;
+	s_stat_valid = 1;
 }

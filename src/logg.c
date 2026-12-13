@@ -331,6 +331,24 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 		int normal_usb = (mhz >= 9.0 || (mhz >= 5.25 && mhz <= 5.45)) ? 1 : 0;
 		write_adif_field(fp, "MODE", "SSB");
 		write_adif_field(fp, "SUBMODE", normal_usb ? "LSB" : "USB");
+	} else if (strcasecmp(qso->mode, "FT4") == 0 ||
+		   strcasecmp(qso->mode, "JS8") == 0 ||
+		   strcasecmp(qso->mode, "Q65") == 0 ||
+		   strcasecmp(qso->mode, "FST4") == 0 ||
+		   strcasecmp(qso->mode, "FST4W") == 0) {
+		char sub_up[16];
+		copy_str(sub_up, sizeof(sub_up), qso->mode);
+		to_upper_str(sub_up);
+		write_adif_field(fp, "MODE", "MFSK");
+		write_adif_field(fp, "SUBMODE", sub_up);
+	} else if (strcasecmp(qso->mode, "PSK31") == 0 ||
+		   strcasecmp(qso->mode, "PSK63") == 0 ||
+		   strcasecmp(qso->mode, "PSK125") == 0) {
+		char sub_up[16];
+		copy_str(sub_up, sizeof(sub_up), qso->mode);
+		to_upper_str(sub_up);
+		write_adif_field(fp, "MODE", "PSK");
+		write_adif_field(fp, "SUBMODE", sub_up);
 	} else {
 		write_adif_field(fp, "MODE", qso->mode);
 	}
@@ -925,10 +943,22 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 void persist_qso_radio_settings(const QSO *qso, StationSettings *st)
 {
 	if (qso == NULL || st == NULL) return;
-	if (qso->freq[0] != '\0') copy_str(st->last_freq, sizeof(st->last_freq), qso->freq);
-	if (qso->band[0] != '\0') copy_str(st->last_band, sizeof(st->last_band), qso->band);
-	if (qso->mode[0] != '\0') copy_str(st->last_mode, sizeof(st->last_mode), qso->mode);
-	save_station_settings(CONFIG_FILE, st);
+	int changed = 0;
+	if (qso->freq[0] != '\0' && strcmp(st->last_freq, qso->freq) != 0) {
+		copy_str(st->last_freq, sizeof(st->last_freq), qso->freq);
+		changed = 1;
+	}
+	if (qso->band[0] != '\0' && strcmp(st->last_band, qso->band) != 0) {
+		copy_str(st->last_band, sizeof(st->last_band), qso->band);
+		changed = 1;
+	}
+	if (qso->mode[0] != '\0' && strcmp(st->last_mode, qso->mode) != 0) {
+		copy_str(st->last_mode, sizeof(st->last_mode), qso->mode);
+		changed = 1;
+	}
+	if (changed) {
+		save_station_settings(CONFIG_FILE, st);
+	}
 }
 
 /**

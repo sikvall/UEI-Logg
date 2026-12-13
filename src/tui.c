@@ -15,12 +15,15 @@
 #include "rig_cat.h"
 #include "util.h"
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
+#include <poll.h>
 #include "theme_editor.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <termios.h>
+#include <unistd.h>
 
 /* Färgscheman (UEI-tema som default, Borland Turbo Pascal, Midnight Commander, ren gråskala, ambra, arktisk natt, field day, mörkerläge, solarized dark, dracula, militärradio samt egen profil) */
 const char * const THEME_NAMES[] = {
@@ -170,19 +173,49 @@ int tui_consume_settings_request(void)
 void tui_set_mouse_enabled(int enabled)
 {
 	if (enabled) {
-		/* Inkludera även *_RELEASED så att ncurses aldrig filtrerar bort mus-släpp
-		 * internt i wget_wch() (vilket annars kan få timeout() att blockera). */
+		/* Inkludera även *_RELEASED samt BUTTON2/4/5 så att ncurses aldrig filtrerar bort
+		 * mus-händelser internt i wget_wch() (vilket annars kan få timeout() att blockera). */
 		mmask_t mask = BUTTON1_PRESSED | BUTTON1_RELEASED |
+			       BUTTON2_PRESSED | BUTTON2_RELEASED |
 			       BUTTON3_PRESSED | BUTTON3_RELEASED |
-			       BUTTON4_PRESSED;
+			       BUTTON4_PRESSED | BUTTON4_RELEASED;
 #ifdef BUTTON5_PRESSED
 		mask |= BUTTON5_PRESSED;
+#endif
+#ifdef BUTTON5_RELEASED
+		mask |= BUTTON5_RELEASED;
 #endif
 		mousemask(mask, NULL);
 		mouseinterval(0);
 	} else {
 		mousemask(0, NULL);
 	}
+}
+
+int tui_poll_get_wch(int timeout_ms, wint_t *wch_out)
+{
+	wint_t local_wch = 0;
+	wint_t *dst = wch_out ? wch_out : &local_wch;
+	*dst = 0;
+
+	nodelay(stdscr, TRUE);
+	int res = get_wch(dst);
+	if (res == ERR) {
+		struct pollfd pfd;
+		pfd.fd = STDIN_FILENO;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		int pr = poll(&pfd, 1, timeout_ms);
+		if (pr > 0) {
+			timeout(25);
+			res = get_wch(dst);
+		} else if (pr < 0 && errno == EINTR) {
+			/* T.ex. SIGWINCH (KEY_RESIZE) */
+			res = get_wch(dst);
+		}
+	}
+	nodelay(stdscr, FALSE);
+	return res;
 }
 
 /**
@@ -989,8 +1022,8 @@ void apply_color_theme(int theme_idx)
 	}
 
 	/* Färgpar för loggradens bakgrundscykling (Standard, Grön, Gul, Röd) –
-	 * för THEME_CUSTOM sätts dessa direkt i apply_custom_theme_pairs(). */
-	if (theme_idx != THEME_CUSTOM) {
+	 * för THEME_CUSTOM och THEME_DEFAULT (UEI-tema) sätts dessa direkt i apply_custom_theme_pairs(). */
+	if (theme_idx != THEME_CUSTOM && theme_idx != THEME_DEFAULT) {
 		short c_grn_bg  = (COLORS >= 256) ? 28  : COLOR_GREEN;
 		short c_yel_bg  = (COLORS >= 256) ? 178 : COLOR_YELLOW;
 		short c_red_bg  = (COLORS >= 256) ? 124 : COLOR_RED;
@@ -1128,16 +1161,18 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 	}
 	if (need_w < 50) need_w = 50;
 	if (need_w > 70) need_w = 70;
-	int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
-	if (box_w < 30) box_w = 30;
-	int box_h = (line2 && line2[0] != '\0') ? 8 : 7;
-	int by = (LINES - box_h) / 2;
-	int bx = (COLS - box_w) / 2;
-	if (by < 0) by = 0;
-	if (bx < 0) bx = 0;
-
 	curs_set(0);
+	timeout(-1);
 	while (1) {
+		int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
+		if (box_w < 30) box_w = 30;
+		if (box_w > COLS) box_w = COLS;
+		int box_h = (line2 && line2[0] != '\0') ? 8 : 7;
+		int by = (LINES - box_h) / 2;
+		int bx = (COLS - box_w) / 2;
+		if (by < 0) by = 0;
+		if (bx < 0) bx = 0;
+
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = 0; r < box_h; ++r) {
 			mvhline(by + r, bx, ' ', box_w);
@@ -1179,8 +1214,15 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 		refresh();
 
 		wint_t wch = 0;
-		int res = get_wch(&wch);
+		int res = tui_poll_get_wch(-1, &wch);
 		if (res == ERR) continue;
+		if (res == KEY_CODE_YES) {
+			if (wch == KEY_MOUSE) {
+				MEVENT mev;
+				(void)getmouse(&mev);
+			}
+			continue;
+		}
 		if (wch == 'j' || wch == 'J') {
 			return CONFIRM_YES;
 		}
@@ -1226,16 +1268,18 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
 	if (need_w < 54) need_w = 54;
 	if (need_w > 76) need_w = 76;
 
-	int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
-	if (box_w < 34) box_w = 34;
-	int box_h = has_note ? 9 : 8;
-	int by = (LINES - box_h) / 2;
-	int bx = (COLS - box_w) / 2;
-	if (by < 0) by = 0;
-	if (bx < 0) bx = 0;
-
 	curs_set(0);
+	timeout(-1);
 	while (1) {
+		int box_w = (need_w <= COLS - 2) ? need_w : (COLS - 2);
+		if (box_w < 34) box_w = 34;
+		if (box_w > COLS) box_w = COLS;
+		int box_h = has_note ? 9 : 8;
+		int by = (LINES - box_h) / 2;
+		int bx = (COLS - box_w) / 2;
+		if (by < 0) by = 0;
+		if (bx < 0) bx = 0;
+
 		erase();
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = 0; r < box_h; ++r) {
@@ -1282,9 +1326,15 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
 		refresh();
 
 		wint_t wch = 0;
-		int res = get_wch(&wch);
+		int res = tui_poll_get_wch(-1, &wch);
 		if (res == ERR) continue;
-		if (res == KEY_CODE_YES) continue;
+		if (res == KEY_CODE_YES) {
+			if (wch == KEY_MOUSE) {
+				MEVENT mev;
+				(void)getmouse(&mev);
+			}
+			continue;
+		}
 		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y') {
 			return CONFIG_CHOICE_YES;
 		}
@@ -1786,18 +1836,32 @@ static void draw_smeter_widget(int y, int main_x, int main_w, const RigSnapshot 
  * @param st Stationsinställningar (eller NULL för standard).
  * @return Antal synliga rader i loggen.
  */
-int get_avail_log_rows(const StationSettings *st)
+int get_avail_log_rows_ex(const StationSettings *st, int is_contest)
 {
 	int show_stats = (st == NULL || st->show_stats);
-	int stats_reserved = (show_stats && LINES >= 30) ? 4 : 0;
-	int smeter_rows    = tui_smeter_extra_rows(st, 0);
-	int top_reserved   = 1 + stats_reserved + 6 + smeter_rows; /* Topbar (1) + Stats (0 el. 4) + Input box (6 el. 8) */
-	int bot_reserved   = 1;                                    /* Endast F-tangentrad (1) */
-	int show_sw        = (st == NULL || st->show_space_weather);
-	int sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;     /* Rymdvädersbox (0 el. 4) */
+	int stats_reserved;
+	int smeter_rows;
+	int sw_reserved;
+	if (is_contest) {
+		stats_reserved = (show_stats && LINES >= 24) ? 4 : 0;
+		smeter_rows    = tui_smeter_extra_rows(st, 1);
+		sw_reserved    = 0;
+	} else {
+		stats_reserved = (show_stats && LINES >= 30) ? 4 : 0;
+		smeter_rows    = tui_smeter_extra_rows(st, 0);
+		int show_sw    = (st == NULL || st->show_space_weather);
+		sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;
+	}
+	int top_reserved = 1 + stats_reserved + 6 + smeter_rows;
+	int bot_reserved = 1;
 	int log_h = LINES - top_reserved - bot_reserved - sw_reserved;
-	int avail = log_h - 3; /* minus övre ram, kolumnrubriker och undre ram */
+	int avail = log_h - 3;
 	return (avail > 0) ? avail : 1;
+}
+
+int get_avail_log_rows(const StationSettings *st)
+{
+	return get_avail_log_rows_ex(st, 0);
 }
 
 /**
@@ -2316,10 +2380,24 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 	int spots_per_page = avail_rows / 2;
 	if (spots_per_page < 1) spots_per_page = 1;
 
-	DxSpot spots[MAX_CLUSTER_SPOTS];
-	int spot_count = 0;
-	dxcluster_get_spots(spots, MAX_CLUSTER_SPOTS,
-			    band_filter_active ? current_band : NULL, &spot_count);
+	static DxSpot s_cached_spots[MAX_CLUSTER_SPOTS];
+	static int s_cached_spot_count = 0;
+	static unsigned int s_cached_gen = 0;
+	static char s_cached_band[16] = "";
+	static int s_cached_filter_active = -1;
+
+	unsigned int cur_gen = dxcluster_get_generation();
+	const char *want_band = (band_filter_active && current_band) ? current_band : "";
+	if (cur_gen != s_cached_gen || s_cached_filter_active != band_filter_active ||
+	    strcmp(s_cached_band, want_band) != 0) {
+		dxcluster_get_spots(s_cached_spots, MAX_CLUSTER_SPOTS,
+				    band_filter_active ? current_band : NULL, &s_cached_spot_count);
+		s_cached_gen = cur_gen;
+		s_cached_filter_active = band_filter_active;
+		copy_str(s_cached_band, sizeof(s_cached_band), want_band);
+	}
+	DxSpot *spots = s_cached_spots;
+	int spot_count = s_cached_spot_count;
 
 	if (spot_count > 0) {
 		if (selected_pos < 0) selected_pos = 0;
@@ -3625,6 +3703,7 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 	copy_str(buf, sizeof(buf), search_filter);
 	int cursor_pos = utf8_display_width(buf);
 	curs_set(1);
+	timeout(-1);
 
 	while (1) {
 		int y = LINES - 2;
@@ -3650,10 +3729,15 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = get_wch(&wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
+		if (ch == KEY_MOUSE) {
+			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
 
 		if (ch == KEY_F(10) || ch == 17) {
 			tui_request_quit();
@@ -3663,7 +3747,9 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 			return 0;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal(NULL);
-			continue;
+			if (tui_quit_requested()) return 0;
+			/* Hjälpdialogen rensade skärmen med erase(): avsluta sökraden så huvudskärmen ritas om */
+			return 0;
 		} else if (ch == 27 || ch == KEY_F(3)) {
 			return 0;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
