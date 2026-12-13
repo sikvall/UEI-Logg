@@ -39,11 +39,8 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static` (varnar om Hamlib är aktiverat eftersom `glibc` `-static` begränsar `dlopen()`).
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datarootdir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-sanitize[=LIST]`, `--enable-lto`, `--enable-hardening`, `--enable-native`, `--enable-strip`/`--disable-strip`, `--enable-strict-versions`, `--enable-color`/`--disable-color`, `--enable-manual`/`--disable-manual` (`--with-manual`/`--without-manual`), `--enable-hamlib`/`--disable-hamlib` (`--with-hamlib[=DIR]`/`--without-hamlib`), `--with-ncurses=DIR`, `--with-curl=DIR`, `--with-sqlite=DIR`, `--with-pkg-config=PATH` samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `MAKE`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-<<<<<<< HEAD
   - **Automatiserad testsvit (`bin/testing`)**: **175 enhets- och regressionstester** fördelade på 26 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation och `contest_meta`, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick, locale-oberoende talparsning samt komplett Contest Mode-motor).
-=======
   - **Automatiserad testsvit (`bin/testing`)**: **169 enhets- och regressionstester** fördelade på 24 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation och `contest_meta`, 16 färgteman, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, mus-hitboxes/dubbelklick, locale-oberoende talparsning, komplett Contest Mode-motor, offline CQ/ITU-zongissning samt automatisk versalisering av `CLUB`).
->>>>>>> 05a109c (Mer robust ./configure och byggsystem.)
 
 ---
 
@@ -127,14 +124,13 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 4. Kända buggar
 
-<<<<<<< HEAD
-Inga kända kritiska eller öppna programbuggar i **v1.3.2** (samtliga **175/175** automatiserade tester i `bin/testing` passerar).
-=======
 Inga kända kritiska eller öppna programbuggar i **v1.3.1** (samtliga **169/169** automatiserade tester i `bin/testing` passerar i komplett miljö).
->>>>>>> 05a109c (Mer robust ./configure och byggsystem.)
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:
   - På nyare Debian/Ubuntu med OpenSSL 3 kan `-static` misslyckas om `libjitterentropy.a` saknas i systemet.
   - Helt statisk länkning mot `glibc` begränsar dessutom `dlopen()`, vilket gör att dynamisk laddning av `libhamlib4` inte fungerar i helt statiska binärer.
   - **Rekommenderad lösning**: Använd delvis statisk länkning (`./configure --enable-partial-static`) som länkar `ncursesw`, `libcurl` och `sqlite3` statiskt medan `glibc`/`libdl` och `OpenSSL` förblir dynamiska.
+
+
+

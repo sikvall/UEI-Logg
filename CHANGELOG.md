@@ -5,9 +5,8 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ## [1.3.2] - 2026-12-11
 
 ### Nyheter
-- **Utökad statistikskärm (`Ctrl+A`)**: Separat flikbaserad helskärmsvy med 5 flikar (`Band`, `Dagar`, `Vecka/Mån`, `År/Rekord` och `Diplom`): band-/mode-matris (QSO, DXCC och trafiksätt per band), veckodags- och UTC-timfördelning, statistik per månad, ISO-vecka och år, aktivitetsrekord/streaks, QRB-rekord, Topp 10 DXCC, diplomframsteg (`DXCC`, `WAZ` 40 CQ-zoner med zonkarta, `WAC` 6 kontinenter, svenska `SM0`–`SM7`-distrikt), logg-/QRZ-status samt interaktivt årsfilter (`y`), bandfilter (`b`), återställning (`r`) och export av Markdown-rapport (`e`).
-- **Snabbväxling DX -> Contest (`Ctrl+W`)**: Växla
-  sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan (sparas per databas i `contest_meta`).
+- Utökad statistikskärm (`Ctrl+A`), Separat flikbaserad helskärmsvy med band dagar, vecka, månad, år, rekort och diplom. Matris över band och moder samt diverse annat lull som är trevligt!
+- Snabbväxling DX -> Contest (`Ctrl+W`) - Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan (sparas per databas i `contest_meta`).
 
 ### Förbättringar & fixar
 - **Särskilda SSB-inställningar (`SSB`, `R-SSB`, `LSB`, `USB`)**: Smart CAT-synk bevarar nu manuellt angivna `LSB`, `USB` och `R-SSB` mellan bandbyten, och ADIF 3.1.8-export/import hanterar dem korrekt som `MODE=SSB` + `SUBMODE=LSB`/`USB`.
