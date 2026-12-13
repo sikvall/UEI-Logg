@@ -117,42 +117,67 @@ typedef struct {
 } RigModelInfo;
 
 /* Livscykel */
+/** @brief Fyller en RigConfig med säkra förval (IC-7300, DTR/RTS Av, 250 ms pollning). */
 void rig_config_init_defaults(RigConfig *cfg);
+/** @brief Initierar CAT-modulen och laddar libhamlib dynamiskt via dlopen() om installerat. */
 void rig_cat_init(void);
+/** @brief Startar eller omkonfigurerar CAT-bakgrundstråden med ny radiokonfiguration. */
 void rig_cat_start(const RigConfig *cfg);
+/** @brief Stoppar CAT-bakgrundstråden och väntar in avslut med pthread_join(). */
 void rig_cat_stop(void);
+/** @brief Stoppar CAT-tråden och frigör laddat Hamlib-bibliotek (dlclose). */
 void rig_cat_cleanup(void);
 
 /* Status & läsning */
+/** @brief Returnerar 1 om libhamlib kunde laddas vid körning, annars 0. */
 int         rig_cat_has_hamlib(void);
+/** @brief Returnerar Hamlibs versionssträng, eller "Ej laddad" om Hamlib saknas. */
 const char *rig_cat_hamlib_version(void);
+/** @brief Returnerar 1 om aktiv anslutning mot radion är uppe, annars 0. */
 int         rig_cat_is_connected(void);
+/** @brief Hämtar en trådsäker ögonblicksbild av senaste lästa frekvens, band och mode. */
 void        rig_cat_get_snapshot(RigSnapshot *out);
 
 /* Styrning (icke-blockerande) */
+/** @brief Köar en asynkron frekvens-/modeändring (QSY) till CAT-tråden. @return 0 vid köning, -1 vid fel. */
 int rig_cat_qsy_async(double freq_hz, const char *preferred_rig_mode);
+/** @brief Köar ett asynkront ATU-tuningskommando (RIG_OP_TUNE) till CAT-tråden. @return 0 vid köning, -1 vid fel. */
 int rig_cat_tune_async(void);
 
 /* Debug-spårning för inställningssidans live-debugruta */
+/** @brief Slår på eller av detaljerad Hamlib TX/RX-spårning för debugrutan. */
 void     rig_cat_set_trace_enabled(int enabled);
+/** @brief Returnerar monoton räknare för debug-ringbufferten (för flimmerfri omritning). */
 uint64_t rig_cat_get_debug_seq(void);
+/** @brief Kopierar de senaste debugposterna i kronologisk ordning. @return Antal kopierade poster. */
 int      rig_cat_get_debug_entries(RigDebugEntry *out, int max_entries);
+/** @brief Tömmer live-debugbufferten. */
 void     rig_cat_clear_debug_entries(void);
+/** @brief Matar in ett rått TX/RX-paket direkt i debugbufferten (för testning/intern spårning). */
 void     rig_cat_debug_feed_raw_packet(RigDebugDir dir, const unsigned char *bytes, size_t len);
+/** @brief Tolkar en loggrad från Hamlibs debug-callback och samlar hex-dumpade paket. */
 void     rig_cat_debug_feed_hamlib_line(const char *line);
+/** @brief Formaterar en byte-sekvens till en läsbar hexdump-rad med valfri ASCII-kolumn. */
 void     rig_cat_format_hexdump_line(const unsigned char *bytes, size_t len,
 				     size_t width_bytes, int mid_gap, int ascii_gap,
 				     char *out, size_t out_sz);
 
 /* Katalog & hjälpverktyg (testbara utan hårdvara) */
+/** @brief Hämtar en sorterad lista över alla radiomodeller som Hamlib stöder (anroparen frigör med free()). */
 int  rig_cat_list_models(RigModelInfo **out_list, int *out_count);
+/** @brief Slår upp visningsnamn ("Tillverkare Modell") för ett Hamlib modell-ID. */
 void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz);
+/** @brief Kontrollerar om aktuell användare tillhör dialout/uucp-gruppen för serieportsåtkomst. */
 int  rig_cat_user_in_dialout(void);
+/** @brief Formaterar frekvens i Hz till MHz med 3 decimaler (MMMM.KKK). */
 void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz);
+/** @brief Översätter Hamlibs råmode (t.ex. USB/LSB/PKTUSB) till loggbokens mode enligt vald synkpolicy. */
 void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
 				    int sync_mode_policy, char *out_mode, size_t out_sz);
+/** @brief Översätter loggbokens mode (SSB/CW/FT8/R-SSB m.fl.) till Hamlib-mode utifrån frekvens. */
 void rig_cat_map_log_mode_to_rig(const char *log_mode, double freq_mhz,
 				 char *out_rig_mode, size_t out_sz);
+/** @brief Härleder lämpligt radiomode utifrån en DX-klusterspots kommentar och valfri bandplans-fallback. */
 int  rig_cat_infer_spot_rig_mode(double freq_mhz, const char *spot_comment,
 				 int allow_bandplan_fallback,
 				 char *out_rig_mode, size_t out_rig_sz,

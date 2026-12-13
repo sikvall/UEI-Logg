@@ -14,7 +14,9 @@
  * 9. Contest Mode (Tävlingsläge & .contest-regelfiler)
  */
 
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
+#endif
 #include "help.h"
 #include "tui.h"
 #include "util.h"
@@ -51,8 +53,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"F8           - Radera vald/markerade rader i loggen (med bekräftelse, även på QRZ)",
 			"Ctrl+A (^A)  - Utökad statistikskärm (5 flikar, filter y/b/r, e=Exportera)",
 			"Ctrl+W (^W)  - Växla mellan DX-läge och Contest-läge (i inmatningsrutan)",
-			"F9           - Denna hjälpdialog (i huvudfönstret, Inställningar F12 & Radio/CAT)",
-			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt",
+			"F9           - Denna hjälpdialog (fungerar överallt i programmet)",
+			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt (fungerar överallt)",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
 			"Ctrl+B (^B)  - Toggla DX-Kluster bandfilter (inställt band / alla band)",
 			"Ctrl+S (^S)  - Spotta aktuell anropssignal och frekvens till klustret (W3LPL)",
@@ -164,6 +166,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"",
 			"Färg och statusändring:",
 			"  * c: Cykla bakgrundsfärg på raden (Standard -> Grön -> Gul -> Röd).",
+			"  * r: Rensa ALLA färgmarkeringar och radmarkeringar (INS) i loggen.",
 			"  * Insert (INS): Markerar eller avmarkerar aktuell loggrad.",
 			"  * Ctrl+L (^L): Loggar markerade rader eller vald rad direkt till QRZ.COM.",
 			"  * F5: Växlar status mellan Hanterad (✓) och Ny (✗).",
@@ -182,7 +185,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
 			NULL
 		},
-		25
+		26
 	},
 	{
 		"[5] DX-Kluster",
@@ -254,7 +257,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"QRZ.COM & Utseende:",
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
 			"    (Av/Auto/Manuell) samt Direktlogg (Av/Automatisk/Manuell via Ctrl+L).",
-			"  * Färgscheman: 16 teman (UEI-tema default) + Egen färgprofilseditor.",
+			"  * Färgscheman: 16 teman (UEI-tema default) + 19-zoners egen färgprofilseditor",
+			"    (inkl. statusrad och grön/gul/röd QSO-rad med isolerad förhandsgranskning).",
 			"  * Reglage för Auto RST 59/59, bandfilter, statistik-, rymdvädersruta & mus.",
 			"",
 			"Import, Export & Logg:",
@@ -270,7 +274,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		40
+		41
 	},
 	{
 		"[7] Rymdväder",
@@ -393,26 +397,27 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * RST (59/599, valfritt i Mott), NR (automatiskt löpnummer), GRID/LOC (QRB),",
 			"    QTH, NAME, CQZ, ITUZ, EXCH (MY_EXCH), LAN, KOMMUN, NOTE.",
 			"",
-			"Snabbt tävlingsflöde (fack Signal, Sänt, Mott + rad Band/Frekv/Mode/Tid):",
+			"Snabbt tävlingsflöde (Signal/Sänt/Mott + Band/Frekv/Mode/Datum/Tid + Not):",
 			"  * Space i Signal: Hoppar direkt till Mott (med Auto-fill från tidigare band).",
-			"  * Tab / Shift+Tab: Signal -> Sänt -> Mott -> Band -> Frekv -> Mode -> Tid;",
-			"    i Sänt placeras markören efter löpnumret (NR).",
-			"  * Tid (UTC) kan rättas direkt (HH:MM eller HHMM) för efterhandsloggning.",
+			"  * Tab / Shift+Tab: Signal -> Sänt -> Mott -> Band -> Frekv -> Mode -> Datum",
+			"    -> Tid -> Not; i Sänt placeras markören efter löpnumret (NR).",
+			"  * Datum (YYYY-MM-DD) och Tid (HH:MM eller HHMM) kan rättas direkt.",
 			"  * När ett fält lämnas normaliseras det: Frekv formateras och sätter Band,",
-			"    Mode görs till versaler och uppdaterar RST i Sänt, Tid blir HH:MM, och",
-			"    ändrad Frekv/Mode skickas till radion via CAT (QSY från formulär).",
+			"    Mode görs till versaler och uppdaterar RST i Sänt, Datum/Tid formateras,",
+			"    och ändrad Frekv/Mode/Band skickas till radion via CAT (QSY från formulär).",
 			"  * Backspace i tomt Mott: Hoppar direkt tillbaka till slutet av Signal.",
-			"  * Pil V/H: Redigerar inne i fältet. Överskrivning (OVR) är default (INS växlar).",
+			"  * Pil V/H: Redigerar inne i fältet (på Band: stegar band). Home/End: början/slut.",
+			"  * Överskrivning (OVR) är default i Contest Mode (Insert växlar till INS).",
 			"  * Upp-pil (tom Signal): Öppnar senast loggade QSO för snabbkorrigering.",
 			"  * Frekvens i Signal (t.ex. 3650 eller 14.215) + Enter: Snabb QSY.",
 			"  * Ctrl+R: Växla RUN <-> S&P (S&P rensar Signal vid VFO-flytt >500 Hz).",
 			"  * Ogiltigt band/mode varnar med pling och blinkande röd varning.",
 			"  * DX-kluster i Contest Mode: DUPE tonas ned, nya multiplikatorer lyser grönt.",
-			"  * Loggtabellen anpassar bredden på Sänt/Mottaget efter innehållet; ledigt",
-			"    utrymme samlas till höger (QRB-kolumn visas vid GRID i mallen).",
+			"  * Loggtabellen visar en Poäng-kolumn längst till höger enligt regelfilen",
+			"    (dubbletter visas som DUPE) samt QRB-kolumn när mallen innehåller GRID.",
 			NULL
 		},
-		39
+		40
 	}
 };
 
@@ -489,10 +494,10 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 				cur_ty = tab_y2;
 				cur_tx = left_x + 2;
 			}
-			tab_row[t] = cur_ty;
-			tab_x1[t] = cur_tx;
-			tab_x2[t] = cur_tx + tlen + 1;
 			if (cur_tx + tlen + 2 <= max_tx) {
+				tab_row[t] = cur_ty;
+				tab_x1[t] = cur_tx;
+				tab_x2[t] = cur_tx + tlen + 1;
 				if (t == current_topic) {
 					attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 					mvprintw(cur_ty, cur_tx, " %s ", tname);
@@ -502,6 +507,10 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 					mvprintw(cur_ty, cur_tx, " %s ", tname);
 					attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 				}
+			} else {
+				tab_row[t] = -1;
+				tab_x1[t] = -1;
+				tab_x2[t] = -1;
 			}
 			cur_tx += tlen + 3;
 		}
@@ -625,7 +634,15 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 			}
 		}
 
-		if (ch == 27 || ch == KEY_F(9) || ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			curs_set(1);
+			break;
+		} else if (ch == KEY_F(12)) {
+			tui_request_settings();
+			curs_set(1);
+			break;
+		} else if (ch == 27 || ch == KEY_F(9) || ch == 'q' || ch == 'Q' || ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 			curs_set(1);
 			break;
 		} else if (ch >= '1' && ch <= '0' + NUM_HELP_TOPICS) {

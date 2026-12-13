@@ -542,6 +542,16 @@ int db_set_color(int64_t id, int color)
 }
 
 /**
+ * @brief Nollställer radfärgskoden (color = 0) för samtliga QSO:n i databasen.
+ */
+int db_clear_all_colors(void)
+{
+	if (s_db == NULL) return -1;
+	return (sqlite3_exec(s_db, "UPDATE qsos SET color = 0 WHERE color != 0;",
+			     NULL, NULL, NULL) == SQLITE_OK) ? 0 : -1;
+}
+
+/**
  * @brief Sparar eller rensar QRZ.COM-logg-ID (qrz_logid) för ett enskilt QSO.
  */
 int db_set_qrz_logid(int64_t id, const char *logid)
@@ -606,7 +616,9 @@ int db_clear_all_qsos(void)
  */
 int db_batch_insert(QSO *qsos, size_t count)
 {
-	if (s_db == NULL || qsos == NULL || count == 0) return 0;
+	if (s_db == NULL) return -1;
+	if (count == 0) return 0;
+	if (qsos == NULL) return -1;
 
 	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
 		return -1;

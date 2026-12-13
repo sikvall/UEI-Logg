@@ -6,8 +6,11 @@
  * ändelsefiltrering, filnamnsinmatning vid export samt bekräftelse/avbrytande.
  */
 
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
+#endif
 #include "file_dialog.h"
+#include "help.h"
 #include "qsolog.h"
 #include "util.h"
 #include "tui.h"
@@ -274,12 +277,16 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		int dialog_w = COLS - 6;
 		if (dialog_w > 78) dialog_w = 78;
 		if (dialog_w < 50) dialog_w = 50;
+		if (dialog_w > COLS) dialog_w = COLS;
 		int dialog_h = LINES - 4;
 		if (dialog_h > 24) dialog_h = 24;
 		if (dialog_h < 14) dialog_h = 14;
+		if (dialog_h > LINES) dialog_h = LINES;
 
 		int top_y = (LINES - dialog_h) / 2;
 		int left_x = (COLS - dialog_w) / 2;
+		if (top_y < 0) top_y = 0;
+		if (left_x < 0) left_x = 0;
 
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = 0; r < dialog_h; ++r) {
@@ -295,19 +302,25 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 		int max_dir_disp = dialog_w - 14;
-		int dir_len = (int)strlen(current_dir);
-		if (dir_len > max_dir_disp && max_dir_disp > 3) {
+		if (max_dir_disp < 4) max_dir_disp = 4;
+		int dir_w = utf8_display_width(current_dir);
+		if (dir_w > max_dir_disp && max_dir_disp > 3) {
+			const char *tail = current_dir + utf8_char_to_byte(current_dir, dir_w - (max_dir_disp - 3));
+			char dclip[256];
+			utf8_pad_or_clip(dclip, sizeof(dclip), tail, max_dir_disp - 3, 0);
 			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-			mvprintw(top_y + 1, left_x + 11, "...%s", current_dir + (dir_len - max_dir_disp + 3));
+			mvprintw(top_y + 1, left_x + 11, "...%s", dclip);
 			attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 		} else {
+			char dclip[256];
+			utf8_pad_or_clip(dclip, sizeof(dclip), current_dir, max_dir_disp, 0);
 			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-			mvprintw(top_y + 1, left_x + 11, "%-.*s", max_dir_disp, current_dir);
+			mvprintw(top_y + 1, left_x + 11, "%s", dclip);
 			attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 		}
 
 		int list_top_y = top_y + 2;
-		int list_height = dialog_h - 4;
+		int list_height = dialog_h - 5;
 		int cur_input_y = -1, cur_input_x = -1;
 
 		if (is_save_mode) {
@@ -331,14 +344,15 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 				cur_input_y = fn_y;
 				cur_input_x = fn_col + (fname_cursor_pos - sc);
 			} else {
+				char fn_clip[256];
+				utf8_pad_or_clip(fn_clip, sizeof(fn_clip), fname_buf, fn_w, 0);
 				attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-				for (int i = 0; i < fn_w; ++i) mvaddch(fn_y, fn_col + i, ' ');
-				mvprintw(fn_y, fn_col, "%-.*s", fn_w, fname_buf);
+				mvprintw(fn_y, fn_col, "%s", fn_clip);
 				attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 			}
 
 			list_top_y = top_y + 4;
-			list_height = dialog_h - 6;
+			list_height = dialog_h - 7;
 			attron(COLOR_PAIR(CP_BORDER));
 			mvhline(top_y + 3, left_x + 1, ACS_HLINE, dialog_w - 2);
 			attroff(COLOR_PAIR(CP_BORDER));
@@ -380,11 +394,16 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 				}
 
 				int name_max = dialog_w - 18;
+				if (name_max < 4) name_max = 4;
+				char nclip[256];
 				if (item->is_dir) {
-					mvprintw(r, left_x + 3, "[%-.*s]", name_max, item->name);
+					utf8_pad_or_clip(nclip, sizeof(nclip), item->name, name_max, 0);
+					trim_str(nclip);
+					mvprintw(r, left_x + 3, "[%s]", nclip);
 					mvprintw(r, left_x + dialog_w - 10, "<Mapp>");
 				} else {
-					mvprintw(r, left_x + 3, "%-.*s", name_max, item->name);
+					utf8_pad_or_clip(nclip, sizeof(nclip), item->name, name_max, 0);
+					mvprintw(r, left_x + 3, "%s", nclip);
 					mvprintw(r, left_x + dialog_w - 12, "%10s", sz_str);
 				}
 
@@ -406,26 +425,30 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 			}
 		}
 
-		int bot_y = top_y + dialog_h - 2;
+		int bot_y = top_y + dialog_h - 3;
 		attron(COLOR_PAIR(CP_BORDER));
 		mvhline(bot_y, left_x + 1, ACS_HLINE, dialog_w - 2);
 		attroff(COLOR_PAIR(CP_BORDER));
 
+		int filter_w = (ext_filter != NULL && ext_filter[0] != '\0') ? ((int)strlen(ext_filter) + 11) : 0;
+		int hint_max = dialog_w - 4 - (filter_w > 0 ? filter_w + 1 : 0);
+		if (hint_max < 10) hint_max = dialog_w - 4;
+		const char *hint_txt = is_save_mode
+			? "Tab/Pilar=Växla fält  Enter=Spara  Esc=Avbryt"
+			: "Pilar=Bläddra  Enter=Välj  Backspace=Uppåt  Esc=Avbryt";
+		char hclip[128];
+		utf8_pad_or_clip(hclip, sizeof(hclip), hint_txt, hint_max, 0);
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		if (is_save_mode) {
-			mvprintw(bot_y + 1, left_x + 2, "Tab/Pilar=Växla fält  Enter=Spara  Esc=Avbryt");
-		} else {
-			mvprintw(bot_y + 1, left_x + 2, "Pilar=Bläddra  Enter=Välj  Backspace=Uppåt  Esc=Avbryt");
-		}
-		if (ext_filter != NULL && ext_filter[0] != '\0') {
-			int fw_col = left_x + dialog_w - (int)strlen(ext_filter) - 11;
-			if (fw_col > left_x + 40) {
+		mvprintw(bot_y + 1, left_x + 2, "%s", hclip);
+		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
+		if (filter_w > 0) {
+			int fw_col = left_x + dialog_w - filter_w - 1;
+			if (fw_col > left_x + 2 + hint_max) {
 				attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 				mvprintw(bot_y + 1, fw_col, "[Filter: %s]", ext_filter);
 				attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 			}
 		}
-		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 		if (cur_input_y >= 0 && cur_input_x >= 0) {
 			curs_set(1);
@@ -489,12 +512,30 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 			}
 		}
 
-		if (ch == 27) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			if (items) free(items);
+			return 0;
+		} else if (ch == KEY_F(12)) {
+			tui_request_settings();
+			if (items) free(items);
+			return 0;
+		} else if (ch == KEY_F(9)) {
+			run_help_modal_topic(NULL, 5);
+			if (tui_quit_requested()) {
+				if (items) free(items);
+				return 0;
+			}
+			continue;
+		} else if (ch == 27) {
 			if (items) free(items);
 			return 0;
 		}
 
-		if (is_save_mode && (ch == '\t' || (focus_area == 0 && (ch == KEY_DOWN)))) {
+		if (is_save_mode && ch == '\t') {
+			focus_area = 1 - focus_area;
+			continue;
+		} else if (is_save_mode && focus_area == 0 && ch == KEY_DOWN) {
 			focus_area = 1;
 			continue;
 		} else if (is_save_mode && (ch == KEY_BTAB || (focus_area == 1 && (ch == KEY_UP && selected_pos == 0)))) {
@@ -508,12 +549,17 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 				fname_cursor_pos = utf8_display_width(fname_buf);
 				if (fname_buf[0] != '\0') {
 					ensure_default_extension(fname_buf, sizeof(fname_buf), ext_filter);
+					int pn = 0;
 					if (fname_buf[0] == '/') {
-						copy_str(selected_path, max_path_len, fname_buf);
+						pn = snprintf(selected_path, max_path_len, "%s", fname_buf);
 					} else if (strcmp(current_dir, "/") == 0) {
-						snprintf(selected_path, max_path_len, "/%s", fname_buf);
+						pn = snprintf(selected_path, max_path_len, "/%s", fname_buf);
 					} else {
-						snprintf(selected_path, max_path_len, "%s/%s", current_dir, fname_buf);
+						pn = snprintf(selected_path, max_path_len, "%s/%s", current_dir, fname_buf);
+					}
+					if (pn < 0 || (size_t)pn >= max_path_len) {
+						beep();
+						continue;
 					}
 					if (items) free(items);
 					return 1;
@@ -606,10 +652,15 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 						fname_cursor_pos = utf8_display_width(fname_buf);
 						focus_area = 0;
 					} else {
+						int pn = 0;
 						if (strcmp(current_dir, "/") == 0) {
-							snprintf(selected_path, max_path_len, "/%s", sel->name);
+							pn = snprintf(selected_path, max_path_len, "/%s", sel->name);
 						} else {
-							snprintf(selected_path, max_path_len, "%s/%s", current_dir, sel->name);
+							pn = snprintf(selected_path, max_path_len, "%s/%s", current_dir, sel->name);
+						}
+						if (pn < 0 || (size_t)pn >= max_path_len) {
+							beep();
+							continue;
 						}
 						if (items) free(items);
 						return 1;

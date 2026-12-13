@@ -10,10 +10,13 @@
  *   [5] Diplom & Status – DXCC, WAZ (40 CQ-zoner), WAC (6 kontinenter), SM0–SM7 & logg-/QRZ-status
  */
 
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
+#endif
 #include "stats_view.h"
 #include "dxcc.h"
 #include "file_dialog.h"
+#include "help.h"
 #include "tui.h"
 #include "util.h"
 
@@ -142,12 +145,24 @@ static StatsModeCol classify_mode_col(const char *mode)
 
 static int cqz_to_wac_index(int cqz)
 {
-	if (cqz >= 14 && cqz <= 16) return SWAC_EU;
+	if ((cqz >= 14 && cqz <= 16) || cqz == 40) return SWAC_EU;
 	if (cqz >= 1 && cqz <= 8) return SWAC_NA;
 	if (cqz >= 9 && cqz <= 13) return SWAC_SA;
 	if (cqz >= 33 && cqz <= 39) return SWAC_AF;
 	if (cqz >= 17 && cqz <= 26) return SWAC_AS;
-	if ((cqz >= 27 && cqz <= 32) || cqz == 40) return SWAC_OC;
+	if (cqz >= 27 && cqz <= 32) return SWAC_OC;
+	return -1;
+}
+
+static int cont_code_to_wac_index(const char *cc)
+{
+	if (!cc || cc[0] == '\0') return -1;
+	if (strcasecmp(cc, "EU") == 0) return SWAC_EU;
+	if (strcasecmp(cc, "NA") == 0) return SWAC_NA;
+	if (strcasecmp(cc, "SA") == 0) return SWAC_SA;
+	if (strcasecmp(cc, "AF") == 0) return SWAC_AF;
+	if (strcasecmp(cc, "AS") == 0) return SWAC_AS;
+	if (strcasecmp(cc, "OC") == 0) return SWAC_OC;
 	return -1;
 }
 
@@ -521,11 +536,18 @@ void compute_extended_stats_filtered(const QSOList *list,
 				out->cqz_worked[cqz] = 1;
 				out->waz_count++;
 			}
-			int wac_i = cqz_to_wac_index(cqz);
-			if (wac_i >= 0 && wac_i < SWAC_COUNT) {
-				if (out->wac_qsos[wac_i] == 0) out->wac_count++;
-				out->wac_qsos[wac_i]++;
-			}
+		}
+		int wac_i = -1;
+		char wac_cc[8] = "";
+		if (q->call[0] != '\0' && lookup_dxcc_continent(q->call, wac_cc, sizeof(wac_cc))) {
+			wac_i = cont_code_to_wac_index(wac_cc);
+		}
+		if (wac_i < 0 && cqz >= 1 && cqz <= 40) {
+			wac_i = cqz_to_wac_index(cqz);
+		}
+		if (wac_i >= 0 && wac_i < SWAC_COUNT) {
+			if (out->wac_qsos[wac_i] == 0) out->wac_count++;
+			out->wac_qsos[wac_i]++;
 		}
 
 		/* Diplom: Svenska SM-distrikt (SM0–SM7) */
@@ -1100,8 +1122,10 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		make_bar(st->wac_count, 6, 20, b_wac, sizeof(b_wac));
 		make_bar(st->sm_district_count, 8, 20, b_sm, sizeof(b_sm));
 
-		snprintf(buf, sizeof(buf), "  DXCC (100):     %3d / 100  %-20s  (band med >=100 DXCC: %d)",
-			 st->unique_dxcc, b_dxcc, st->dxcc_100_bands);
+		char b_dxcc_pad[80];
+		utf8_pad_or_clip(b_dxcc_pad, sizeof(b_dxcc_pad), b_dxcc, 20, 0);
+		snprintf(buf, sizeof(buf), "  DXCC (100):     %3d / 100  %s  (band med >=100 DXCC: %d)",
+			 st->unique_dxcc, b_dxcc_pad, st->dxcc_100_bands);
 		linebuf_push(lb, st->unique_dxcc >= 100 ? SLINE_ACCENT : SLINE_NORMAL, buf);
 
 		snprintf(buf, sizeof(buf), "  WAZ (CQ-zoner):  %2d /  40  %s", st->waz_count, b_waz);
@@ -1214,12 +1238,22 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 	timeout(-1);
 
 	while (1) {
+		if (LINES < 12 || COLS < 40) {
+			erase();
+			mvprintw(0, 0, "Fönstret för litet (%dx%d). Förstora eller Esc.", COLS, LINES);
+			refresh();
+			int sch = getch();
+			if (sch == 27 || sch == 'q' || sch == 'Q' || sch == KEY_F(10) || sch == 17) break;
+			continue;
+		}
 		int dialog_h = LINES - 2;
 		int dialog_w = COLS - 4;
 		if (dialog_h < 18) dialog_h = LINES;
 		if (dialog_w < 74) dialog_w = COLS;
 		if (dialog_w > 108) dialog_w = 108;
 		if (dialog_h > 38) dialog_h = 38;
+		if (dialog_w > COLS) dialog_w = COLS;
+		if (dialog_h > LINES) dialog_h = LINES;
 
 		int top_y = (LINES - dialog_h) / 2;
 		int left_x = (COLS - dialog_w) / 2;
@@ -1409,7 +1443,19 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 			}
 		}
 
-		if (ch == 27 || ch == 1 || ch == 'q' || ch == 'Q') {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			break;
+		} else if (ch == KEY_F(12)) {
+			tui_request_settings();
+			break;
+		} else if (ch == KEY_F(9)) {
+			run_help_modal(station);
+			if (tui_quit_requested()) break;
+			curs_set(0);
+			timeout(-1);
+			continue;
+		} else if (ch == 27 || ch == 1 || ch == 'q' || ch == 'Q') {
 			break;
 		} else if (ch >= '1' && ch <= '0' + NUM_TABS) {
 			current_tab = ch - '1';
@@ -1478,6 +1524,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 					copy_str(info_msg, sizeof(info_msg), "Fel: Kunde inte spara statistikrapport!");
 				}
 			}
+			if (tui_quit_requested()) break;
 			curs_set(0);
 			timeout(-1);
 		} else if (ch == KEY_UP) {
@@ -1501,6 +1548,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		}
 	}
 
+	timeout(250);
 	curs_set(1);
 	free_extended_stats(&stats);
 }

@@ -47,17 +47,29 @@
 #define SYSTEM_CONTESTS_DIR SYSTEM_DATA_DIR "/" CONTESTS_DIR_NAME
 #define LOCAL_SYSTEM_CONTESTS_DIR "/usr/local/share/ueilogg/" CONTESTS_DIR_NAME
 
+/** @brief Returnerar sökvägen till användarens applikationskatalog (~/.ueilogg). */
 const char *get_app_data_dir(void);
+/** @brief Skapar ~/.ueilogg vid behov med rättighet 0700. @return 0 vid framgång, -1 vid fel. */
 int ensure_app_data_dir(void);
+/** @brief Bygger fullständig sökväg till en fil inuti ~/.ueilogg/. */
 void build_app_data_path(const char *filename, char *out, size_t out_sz);
+/** @brief Returnerar standardsökvägen till primär SQLite-databas (~/.ueilogg/qsolog.sq3). */
 const char *get_default_log_file_path(void);
+/** @brief Returnerar standardsökvägen till äldre ADIF-fil (~/.ueilogg/qsolog.adi). */
 const char *get_default_adif_file_path(void);
+/** @brief Returnerar sökvägen till konfigurationsfilen (~/.ueilogg/station.conf). */
 const char *get_config_file_path(void);
+/** @brief Returnerar sökvägen till användarens DXCC-fil (~/.ueilogg/dxcc.txt). */
 const char *get_dxcc_file_path(void);
+/** @brief Returnerar sökvägen till användarens tävlingsregelkatalog (~/.ueilogg/contests). */
 const char *get_contests_dir_path(void);
+/** @brief Normaliserar ett databasnamn (lägger till .sq3 och sanerar ogiltiga sökvägstecken). */
 void normalize_db_name(const char *input, char *out, size_t out_sz);
+/** @brief Löser upp ett databasnamn eller absolut sökväg till fullständig filväg. */
 void resolve_db_path(const char *name_or_path, char *out, size_t out_sz);
+/** @brief Kopierar systemets standard-dxcc.txt till ~/.ueilogg/ om användaren saknar en egen. */
 int ensure_dxcc_file_seeded(void);
+/** @brief Kopierar saknade standardregelfiler (*.contest) till ~/.ueilogg/contests/. */
 int ensure_contests_seeded(void);
 
 #ifndef DEFAULT_LOG_FILE
@@ -140,6 +152,11 @@ typedef struct {
 	int topbar_fg;      /**< 11: Titelrad / Topplist (Text) */
 	int status_ok;      /**< 12: Status OK / bock */
 	int status_warn;    /**< 13: Varning / fel / kryss */
+	int status_bar_bg;  /**< 14: Statusrad (Bakgrund) */
+	int status_bar_fg;  /**< 15: Statusrad (Text) */
+	int row_green_bg;   /**< 16: Grön QSO-rad (Bakgrund) */
+	int row_yellow_bg;  /**< 17: Gul QSO-rad (Bakgrund) */
+	int row_red_bg;     /**< 18: Röd QSO-rad (Bakgrund) */
 } CustomTheme;
 
 /**

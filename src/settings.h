@@ -61,7 +61,7 @@ void load_station_settings(const char *filename, StationSettings *st);
  * @brief Sparar stationsinställningar till konfigurationsfil (station.conf).
  * @param filename Sökväg till konfigurationsfilen.
  * @param st Inställningar att spara.
- * @return 1 vid framgång, 0 vid skrivfel.
+ * @return 0 vid framgång, -1 vid skrivfel.
  */
 int save_station_settings(const char *filename, const StationSettings *st);
 
@@ -177,7 +177,7 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
  * @brief Tömmer hela loggboken på disk och i minnet.
  * @param log_list Logglistan som rensas.
  * @param st Min stations inställningar.
- * @return 1 vid framgång, 0 vid fel.
+ * @return 0 vid framgång, -1 vid fel.
  */
 int clear_log_book(QSOList *log_list, const StationSettings *st);
 

@@ -1,6 +1,6 @@
 # UEI-Logg
 
-**UEI-Logg** (`v1.3.2`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.4.0`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
@@ -124,15 +124,15 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F6** | Kompakt loggvy (visa/dölj noteringsrader) |
 | **F7** | Räkna om QRB/bäring (i formulär) / Markera alla som hanterade (i logg) |
 | **F8** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM) |
-| **F9** | Öppna inbyggd hjälp |
-| **F10** / **Ctrl+Q** | Avsluta programmet |
-| **F12** | Inställningar (2 kolumner: station, databas/backup, QRZ, radio/CAT, teman, ADIF/CSV/Cabrillo) |
+| **F9** | Öppna inbyggd hjälp (fungerar överallt i programmet) |
+| **F10** / **Ctrl+Q** | Avsluta programmet säkert (fungerar överallt i programmet) |
+| **F12** | Inställningar (2 kolumner: station, databas/backup, QRZ, radio/CAT, teman/19-zoners färgeditor, ADIF/CSV/Cabrillo – fungerar överallt) |
 | **Ctrl+A** | Öppna separat utökad statistikskärm (5 flikar, `y`=År, `b`=Band, `e`=Exportera rapport) |
 | **Ctrl+W** | Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |
 | **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till DX-kluster / Bandfilter / Spotta aktiv station |
 | **Ctrl+Pilar** / **Ctrl+T** | Stega frekvens (`±1` / `±5 kHz`) / Starta ATU Tune |
-| **Insert** / **w** / **s** / **c** | Markera rad / Flytta rad upp/ned / Byt radfärg (i loggläge) |
+| **Insert** / **w** / **s** / **c** / **r** | Markera rad / Flytta rad upp/ned / Byt radfärg / Rensa alla färg- & radmarkeringar (i loggläge) |
 
 *(Håll ned `Shift` när du markerar med musen för vanlig terminal-kopiering.)*
 

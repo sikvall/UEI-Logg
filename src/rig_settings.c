@@ -206,9 +206,10 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 			int  attr;
 			char text[224];
 		} vis[128];
-		int vcnt = 0;
+		int vtotal = 0;
+		const int VCAP = 128;
 
-		for (int i = 0; i < cnt && vcnt < 128; ++i) {
+		for (int i = 0; i < cnt; ++i) {
 			const RigDebugEntry *e = &entries[i];
 			char prefix = '*';
 			int pair = CP_BORDER;
@@ -228,51 +229,56 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 			}
 
 			if (e->raw_len > 0) {
-				for (size_t off = 0; off < e->raw_len && vcnt < 128; off += bpl) {
+				for (size_t off = 0; off < e->raw_len; off += bpl) {
 					size_t chunk = e->raw_len - off;
 					if (chunk > bpl) chunk = bpl;
 					char hex_line[160];
 					rig_cat_format_hexdump_line(e->raw + off, chunk, bpl,
 								    mid_gap, ascii_gap,
 								    hex_line, sizeof(hex_line));
-					vis[vcnt].pair = pair;
-					vis[vcnt].attr = attr;
+					int slot = vtotal % VCAP;
+					vis[slot].pair = pair;
+					vis[slot].attr = attr;
 					if (off == 0) {
 						if (show_ts) {
-							snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+							snprintf(vis[slot].text, sizeof(vis[slot].text),
 								 "%.12s %c %s", e->time_str, prefix, hex_line);
 						} else {
-							snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+							snprintf(vis[slot].text, sizeof(vis[slot].text),
 								 "%c %s", prefix, hex_line);
 						}
 					} else {
-						snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+						snprintf(vis[slot].text, sizeof(vis[slot].text),
 							 "%*s%s", prefix_len, "", hex_line);
 					}
-					vcnt++;
+					vtotal++;
 				}
 			} else {
-				vis[vcnt].pair = pair;
-				vis[vcnt].attr = attr;
+				int slot = vtotal % VCAP;
+				vis[slot].pair = pair;
+				vis[slot].attr = attr;
 				if (show_ts) {
-					snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+					snprintf(vis[slot].text, sizeof(vis[slot].text),
 						 "%.12s %c %.180s", e->time_str, prefix, e->line);
 				} else {
-					snprintf(vis[vcnt].text, sizeof(vis[vcnt].text),
+					snprintf(vis[slot].text, sizeof(vis[slot].text),
 						 "%c %.180s", prefix, e->line);
 				}
-				vcnt++;
+				vtotal++;
 			}
 		}
 
-		int start_v = (vcnt > log_rows) ? (vcnt - log_rows) : 0;
-		for (int r = 0; r < log_rows && (start_v + r) < vcnt; ++r) {
+		int kept = (vtotal < VCAP) ? vtotal : VCAP;
+		int show_n = (kept < log_rows) ? kept : log_rows;
+		int first_idx = vtotal - show_n;
+		for (int r = 0; r < show_n; ++r) {
+			int slot = (first_idx + r) % VCAP;
 			char clipped[224];
 			utf8_pad_or_clip(clipped, sizeof(clipped),
-					 vis[start_v + r].text, inner_w, 0);
-			attron(COLOR_PAIR(vis[start_v + r].pair) | vis[start_v + r].attr);
+					 vis[slot].text, inner_w, 0);
+			attron(COLOR_PAIR(vis[slot].pair) | vis[slot].attr);
 			mvprintw(top_y + 1 + r, left_x + 1, "%s", clipped);
-			attroff(COLOR_PAIR(vis[start_v + r].pair) | vis[start_v + r].attr);
+			attroff(COLOR_PAIR(vis[slot].pair) | vis[slot].attr);
 		}
 	}
 
@@ -338,6 +344,7 @@ static void run_model_picker_modal(RigConfig *cfg)
 	}
 
 	curs_set(1);
+	timeout(-1);
 	UiDoubleClickState model_dbl;
 	tui_reset_double_click(&model_dbl);
 
@@ -485,6 +492,7 @@ static void run_model_picker_modal(RigConfig *cfg)
 		}
 	}
 
+	timeout(50);
 	free(filtered);
 	free(models);
 }
@@ -549,6 +557,7 @@ static void run_port_scanner_modal(RigConfig *cfg)
 	}
 
 	int sel = 0;
+	int scroll = 0;
 	for (int i = 0; i < cnt; ++i) {
 		if (strcmp(ports[i], cfg->port) == 0) {
 			sel = i;
@@ -557,10 +566,15 @@ static void run_port_scanner_modal(RigConfig *cfg)
 	}
 
 	curs_set(0);
+	timeout(-1);
 	while (1) {
 		int box_w = (COLS >= 74) ? 70 : COLS - 4;
 		int vis = (cnt < LINES - 6) ? cnt : LINES - 6;
 		if (vis < 3) vis = 3;
+		if (sel < scroll) scroll = sel;
+		if (sel >= scroll + vis) scroll = sel - vis + 1;
+		if (scroll < 0) scroll = 0;
+		if (cnt > vis && scroll > cnt - vis) scroll = cnt - vis;
 		int box_h = vis + 2;
 		int bx = (COLS - box_w) / 2;
 		int by = (LINES - box_h) / 2;
@@ -572,11 +586,12 @@ static void run_port_scanner_modal(RigConfig *cfg)
 		}
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
-		for (int i = 0; i < vis && i < cnt; ++i) {
+		for (int i = 0; i < vis && scroll + i < cnt; ++i) {
+			int idx = scroll + i;
 			char clip[128];
-			utf8_pad_or_clip(clip, sizeof(clip), ports[i], box_w - 4, 0);
-			int pair = (i == sel) ? CP_LOG_SELECTED : CP_LOG_ROW;
-			int attr = (i == sel) ? A_BOLD : 0;
+			utf8_pad_or_clip(clip, sizeof(clip), ports[idx], box_w - 4, 0);
+			int pair = (idx == sel) ? CP_LOG_SELECTED : CP_LOG_ROW;
+			int attr = (idx == sel) ? A_BOLD : 0;
 			attron(COLOR_PAIR(pair) | attr);
 			mvprintw(by + 1 + i, bx + 2, "%s", clip);
 			attroff(COLOR_PAIR(pair) | attr);
@@ -599,7 +614,7 @@ static void run_port_scanner_modal(RigConfig *cfg)
 				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
 					if (mev.y >= by + 1 && mev.y < by + 1 + vis &&
 					    mev.x >= bx && mev.x < bx + box_w) {
-						int idx = mev.y - (by + 1);
+						int idx = scroll + (mev.y - (by + 1));
 						if (idx >= 0 && idx < cnt) {
 							sel = idx;
 							ch = '\n';
@@ -619,7 +634,10 @@ static void run_port_scanner_modal(RigConfig *cfg)
 				continue;
 			}
 		}
-		if (ch == 27) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			break;
+		} else if (ch == 27) {
 			break;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
 			if (cnt > 0 && sel >= 0 && sel < cnt) {
@@ -632,6 +650,7 @@ static void run_port_scanner_modal(RigConfig *cfg)
 			sel = (sel + 1) % cnt;
 		}
 	}
+	timeout(50);
 	curs_set(1);
 }
 
@@ -960,8 +979,24 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			rig_cat_clear_debug_entries();
 			need_full_redraw = 1;
 			continue;
+		} else if (ch == KEY_F(10) || ch == 17) {
+			if (text_dirty) {
+				apply_and_save_rig_settings(edit);
+				text_dirty = 0;
+			}
+			rig_cat_set_trace_enabled(0);
+			timeout(250);
+			curs_set(1);
+			tui_request_quit();
+			return 1;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(edit, 7);
+			if (tui_quit_requested()) {
+				rig_cat_set_trace_enabled(0);
+				timeout(250);
+				curs_set(1);
+				return 1;
+			}
 			timeout(50);
 			need_full_redraw = 1;
 			continue;
@@ -1051,13 +1086,18 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			case 1:
 				edit->rig.conn_type = (edit->rig.conn_type + step + 3) % 3;
 				if (edit->rig.conn_type == RIG_CONN_TYPE_RIGCTLD &&
-				    strncmp(edit->rig.port, "/dev/", 5) == 0) {
+				    (strncmp(edit->rig.port, "/dev/", 5) == 0 ||
+				     strcmp(edit->rig.port, "127.0.0.1:12345") == 0 ||
+				     strcmp(edit->rig.port, "localhost:12345") == 0)) {
 					copy_str(edit->rig.port, sizeof(edit->rig.port), "127.0.0.1:4532");
 				} else if (edit->rig.conn_type == RIG_CONN_TYPE_FLRIG &&
-					   strncmp(edit->rig.port, "/dev/", 5) == 0) {
+					   (strncmp(edit->rig.port, "/dev/", 5) == 0 ||
+					    strcmp(edit->rig.port, "127.0.0.1:4532") == 0 ||
+					    strcmp(edit->rig.port, "localhost:4532") == 0)) {
 					copy_str(edit->rig.port, sizeof(edit->rig.port), "127.0.0.1:12345");
 				} else if (edit->rig.conn_type == RIG_CONN_TYPE_SERIAL &&
-					   strncmp(edit->rig.port, "127.", 4) == 0) {
+					   (strncmp(edit->rig.port, "127.", 4) == 0 ||
+					    strncmp(edit->rig.port, "localhost:", 10) == 0)) {
 					copy_str(edit->rig.port, sizeof(edit->rig.port), "/dev/ttyUSB0");
 				}
 				break;

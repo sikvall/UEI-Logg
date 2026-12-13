@@ -241,9 +241,13 @@ int dxcluster_get_spots(DxSpot *out_spots, int max_out, const char *band_filter,
 
 	int match_count = 0;
 	for (int i = 0; i < g_spot_count && match_count < max_out; ++i) {
-		if (filter_band_idx >= 0) {
-			int spot_band_idx = find_band_index(g_spots[i].band);
-			if (spot_band_idx != filter_band_idx) {
+		if (band_filter && band_filter[0] != '\0') {
+			if (filter_band_idx >= 0) {
+				int spot_band_idx = find_band_index(g_spots[i].band);
+				if (spot_band_idx != filter_band_idx) {
+					continue;
+				}
+			} else if (strcasecmp(g_spots[i].band, band_filter) != 0) {
 				continue;
 			}
 		}
@@ -300,6 +304,8 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 	format_double_c(freq_str, sizeof(freq_str), freq_khz, 1);
 	snprintf(g_outgoing_cmd, sizeof(g_outgoing_cmd), "dx %s %s %s\r\n", freq_str, clean_call, clean_comm);
 	g_has_outgoing_cmd = 1;
+	char local_my_call[32];
+	copy_str(local_my_call, sizeof(local_my_call), g_my_call);
 	pthread_mutex_unlock(&g_cluster_mutex);
 
 	/* Spegla spotten lokalt direkt och markera den omedelbart som ny */
@@ -309,7 +315,7 @@ int dxcluster_send_spot(double freq_khz, const char *call, const char *comment)
 	if (gmtime_r(&now, &tm_utc)) {
 		snprintf(t_buf, sizeof(t_buf), "%02d%02dZ", tm_utc.tm_hour, tm_utc.tm_min);
 	}
-	add_spot_internal(clean_call, freq_khz, g_my_call[0] ? g_my_call : "ME", clean_comm, t_buf, 1);
+	add_spot_internal(clean_call, freq_khz, local_my_call[0] ? local_my_call : "ME", clean_comm, t_buf, 1);
 
 	return 0;
 }
@@ -471,46 +477,70 @@ int dxcluster_parse_line(const char *line, DxSpot *spot)
 	return 0;
 }
 
-/* Hantera Telnet IAC (0xFF) förhandlingar */
-static int handle_telnet_iac(int sock, unsigned char *buf, int len, char *clean_out, int max_clean)
+/* Tillståndsbaserad Telnet IAC (0xFF) parser som hanterar delade paket, SB..SE och filtrerar NUL */
+typedef struct {
+	int state;          /* 0=normal, 1=IAC, 2=IAC+cmd(DO/DONT/WILL/WONT), 3=SB, 4=SB+IAC */
+	unsigned char cmd;
+} TelnetIacState;
+
+static int handle_telnet_iac(int sock, TelnetIacState *st, const unsigned char *buf,
+			     int len, char *clean_out, int max_clean)
 {
 	int clean_len = 0;
-	int i = 0;
 
-	while (i < len) {
-		if (buf[i] == 255) { /* IAC */
-			if (i + 1 < len) {
-				unsigned char cmd = buf[i + 1];
-				if (cmd == 251 || cmd == 252 || cmd == 253 || cmd == 254) {
-					/* IAC DO/DONT/WILL/WONT */
-					if (i + 2 < len) {
-						unsigned char opt = buf[i + 2];
-						unsigned char resp[3];
-						resp[0] = 255;
-						if (cmd == 253) {      /* DO -> WONT */
-							resp[1] = 252;
-							resp[2] = opt;
-							(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
-						} else if (cmd == 251) { /* WILL -> DONT */
-							resp[1] = 254;
-							resp[2] = opt;
-							(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
-						}
-						i += 3;
-						continue;
-					}
+	for (int i = 0; i < len; ++i) {
+		unsigned char b = buf[i];
+		switch (st->state) {
+		case 0:
+			if (b == 255) { /* IAC */
+				st->state = 1;
+			} else if (b != '\0') { /* Filtrera bort Telnet NVT NUL (\r\0) */
+				if (clean_len < max_clean - 1) {
+					clean_out[clean_len++] = (char)b;
 				}
-				i += 2;
-				continue;
 			}
-			i++;
-			continue;
+			break;
+		case 1: /* Efter IAC */
+			if (b == 255) { /* Escapad 0xFF */
+				if (clean_len < max_clean - 1) {
+					clean_out[clean_len++] = (char)255;
+				}
+				st->state = 0;
+			} else if (b == 251 || b == 252 || b == 253 || b == 254) {
+				st->cmd = b;
+				st->state = 2;
+			} else if (b == 250) { /* SB subförhandling */
+				st->state = 3;
+			} else {
+				st->state = 0;
+			}
+			break;
+		case 2: { /* Option efter WILL/WONT/DO/DONT */
+			unsigned char resp[3];
+			resp[0] = 255;
+			if (st->cmd == 253) {        /* DO -> WONT */
+				resp[1] = 252;
+				resp[2] = b;
+				(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
+			} else if (st->cmd == 251) { /* WILL -> DONT */
+				resp[1] = 254;
+				resp[2] = b;
+				(void)send(sock, resp, 3, MSG_DONTWAIT | MSG_NOSIGNAL);
+			}
+			st->state = 0;
+			break;
 		}
-
-		if (clean_len < max_clean - 1) {
-			clean_out[clean_len++] = (char)buf[i];
+		case 3: /* Inuti SB ... IAC SE */
+			if (b == 255) st->state = 4;
+			break;
+		case 4: /* IAC inuti SB */
+			if (b == 240) st->state = 0;      /* SE avslutar subförhandling */
+			else if (b != 255) st->state = 3; /* Annan byte, fortsätt i SB */
+			break;
+		default:
+			st->state = 0;
+			break;
 		}
-		i++;
 	}
 	clean_out[clean_len] = '\0';
 	return clean_len;
@@ -614,6 +644,7 @@ static void *dxcluster_worker_thread(void *arg)
 		char in_buf[1024];
 		char line_acc[1024] = "";
 		size_t acc_len = 0;
+		TelnetIacState iac_state = {0, 0};
 		int logged_in = 0;
 		time_t connect_time = time(NULL);
 		time_t last_recv_time = time(NULL);
@@ -631,9 +662,19 @@ static void *dxcluster_worker_thread(void *arg)
 			pthread_mutex_unlock(&g_cluster_mutex);
 
 			if (has_cmd && sock >= 0) {
-				if (send(sock, cmd_to_send, strlen(cmd_to_send), MSG_DONTWAIT | MSG_NOSIGNAL) < 0 &&
-				    errno != EAGAIN && errno != EWOULDBLOCK) {
-					break;
+				ssize_t sent = send(sock, cmd_to_send, strlen(cmd_to_send), MSG_DONTWAIT | MSG_NOSIGNAL);
+				if (sent < 0) {
+					if (errno == EAGAIN || errno == EWOULDBLOCK) {
+						/* Köa tillbaka om ingen nyare spot har skrivits in */
+						pthread_mutex_lock(&g_cluster_mutex);
+						if (!g_has_outgoing_cmd) {
+							copy_str(g_outgoing_cmd, sizeof(g_outgoing_cmd), cmd_to_send);
+							g_has_outgoing_cmd = 1;
+						}
+						pthread_mutex_unlock(&g_cluster_mutex);
+					} else {
+						break;
+					}
 				}
 			}
 
@@ -648,7 +689,10 @@ static void *dxcluster_worker_thread(void *arg)
 			if (!logged_in && (time(NULL) - connect_time >= 2)) {
 				char cmds[512];
 				dxcluster_format_login_commands(call, grid, dxcc, cmds, sizeof(cmds));
-				(void)send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL);
+				if (send(sock, cmds, strlen(cmds), MSG_DONTWAIT | MSG_NOSIGNAL) < 0 &&
+				    errno != EAGAIN && errno != EWOULDBLOCK) {
+					break;
+				}
 				logged_in = 1;
 				pthread_mutex_lock(&g_cluster_mutex);
 				g_cluster_state = CLUSTER_CONNECTED;
@@ -665,7 +709,7 @@ static void *dxcluster_worker_thread(void *arg)
 				last_recv_time = time(NULL);
 
 				char clean_buf[1024];
-				int c_len = handle_telnet_iac(sock, (unsigned char *)in_buf, (int)n, clean_buf, sizeof(clean_buf));
+				int c_len = handle_telnet_iac(sock, &iac_state, (unsigned char *)in_buf, (int)n, clean_buf, sizeof(clean_buf));
 
 				/* Kontrollera inloggningsprompt */
 				if (!logged_in) {
@@ -686,7 +730,7 @@ static void *dxcluster_worker_thread(void *arg)
 				/* Ackumulera och dela upp i rader */
 				for (int ci = 0; ci < c_len; ++ci) {
 					char ch = clean_buf[ci];
-					if (ch == '\r') continue;
+					if (ch == '\r' || ch == '\0') continue;
 					if (ch == '\n') {
 						line_acc[acc_len] = '\0';
 						if (acc_len > 0) {

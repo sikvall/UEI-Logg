@@ -116,6 +116,12 @@ int db_set_handled(int64_t id, int handled);
 int db_set_color(int64_t id, int color);
 
 /**
+ * @brief Nollställer radfärgskoden (color = 0) för samtliga QSO:n i databasen.
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_clear_all_colors(void);
+
+/**
  * @brief Sätter QRZ.COM Logbook LOGID (qrz_logid) för ett enskilt QSO i databasen.
  * @param id Databasens primärnyckel.
  * @param logid Numerisk QRZ LOGID-sträng (eller tom sträng).

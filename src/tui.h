@@ -85,6 +85,27 @@ void tui_cleanup(void);
  */
 void tui_set_mouse_enabled(int enabled);
 
+/**
+ * @brief Begär global avslutning (Ctrl+Q / F10) inifrån valfri modal/vy.
+ */
+void tui_request_quit(void);
+
+/**
+ * @brief Returnerar 1 om global avslutning har begärts, annars 0.
+ */
+int tui_quit_requested(void);
+
+/**
+ * @brief Begär att inställningsdialogen (F12) öppnas efter att aktuell vy stängs.
+ */
+void tui_request_settings(void);
+
+/**
+ * @brief Kontrollerar och konsumerar en pågående begäran om att öppna inställningar (F12).
+ * @return 1 om inställningar ska öppnas, annars 0.
+ */
+int tui_consume_settings_request(void);
+
 #define UI_DOUBLE_CLICK_MS 400
 
 typedef struct {
@@ -448,7 +469,9 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 		      int field_cursor_pos, int *time_frozen, int editing_index,
 		      QSOList *log_list, int selected_log_pos, int *log_scroll_offset,
 		      const char *search_filter, char *status_msg, size_t status_sz,
-		      const char *qrb_str, const char *quj_str, int band_row, int colon_col);
+		      const char *qrb_str, const char *quj_str, int band_row, int colon_col,
+		      const ContestState *contest, const char *contest_sent,
+		      const char *contest_rcvd);
 
 /**
  * @brief Hämtar pekare och maxlängd för det strängfält i QSO-strukturen som motsvarar ett fältindex.

@@ -29,7 +29,7 @@
 
 \title{
     \vspace{-1cm}
-    \LARGE\textbf{UEI-Logg v1.3.2}\\[0.3cm]
+    \LARGE\textbf{UEI-Logg v1.4.0}\\[0.3cm]
     \large Användarmanual och Teknisk Referens
 }
 \author{Täpp Anders Sikvall\\ SM5UEI}
@@ -195,7 +195,7 @@ Kör programmet direkt från terminalen (konfiguration, databas och \texttt{dxcc
 Huvudskärmen i UEI-Logg är indelad i fem tydliga komponenter uppifrån och ned:
 
 \subsection{Titelrad (Topbar)}
-Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.3.2 (2026-12-11)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
+Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.4.0 (2026-12-13)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
 
 \subsection{Statistikruta (Realtidsstatistik)}
 När terminalen har minst 30 rader och funktionen är påslagen i inställningarna visas en kompakt statuspanel:
@@ -338,6 +338,7 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
+\texttt{r} & Loggläge & \textbf{Rensa färg \& markering}: Nollställer alla färgmarkeringar och \texttt{INS}-markeringar i loggen \\
 \texttt{Insert (INS)} & Loggläge & Växla urval/markering (\texttt{*}) på aktiv rad \\
 \texttt{Page Up / Down} & Loggläge & Rulla loggraderna en sida i taget \\
 \texttt{Home / End} & Loggläge & Hoppa längst upp (senaste) / längst ned (äldsta) i logglistan \\
@@ -445,8 +446,8 @@ UEI-Logg erbjuder en komplett och sömlös integration mot QRZ.com på tre nivå
 \label{sec:theme_editor}
 UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv kan skapa och spara ett helt personligt färgschema. Editorn öppnas via valet \emph{Egen färgprofil} i inställningsmenyn (\texttt{F12}):
 \begin{itemize}
-    \item \textbf{14 anpassningsbara element:} Justera färger för huvudbakgrund, normal text, ramar, aktiv fokusram, titlar, fältetiketter, aktivt inmatningsfält (text och bakgrund), markerad loggrad (text och bakgrund), titelrad samt status- och varningsindikatorer.
-    \item \textbf{Realtidsförhandsgranskning (Live Preview):} Till höger om inställningslistan visas en interaktiv miniatyr av loggfönstret som omedelbart uppdateras vid varje ändring så att du ser exakt hur färgkombinationerna fungerar i praktiken.
+    \item \textbf{19 anpassningsbara element:} Justera färger för huvudbakgrund, normal text, ramar, aktiv fokusram, titlar, fältetiketter, aktivt inmatningsfält (text och bakgrund), markerad loggrad (text och bakgrund), titelrad, status-/varningsindikatorer, statusrad (bakgrund och text) samt grön, gul och röd QSO-rad.
+    \item \textbf{Isolerad realtidsförhandsgranskning (Live Preview):} Själva editorn behåller alltid ditt aktiva läsbara färgtema medan miniatyren till höger uppdateras live (inkl.\ färgade QSO-rader och statusrad) via separata färgpar.
     \item \textbf{Färgpalett:} Bläddra bland 22 noggrant anpassade färger med piltangenterna \texttt{Vänster} och \texttt{Höger}.
     \item \textbf{Ladda förinställd mall (P):} Tryck \texttt{P} för att kopiera färgerna från ett befintligt tema (t.ex.\ Borland, Solarized, Dracula, Militärradio m.fl.) som grund och finjustera sedan detaljerna.
     \item \textbf{Spara och aktivera:} Bekräfta med \texttt{Enter} eller \texttt{F2}. Profilen sparas i filen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak station.conf} under parametern \texttt{CUSTOM\_THEME} och aktiveras omedelbart i programmet.
@@ -516,12 +517,12 @@ UEI-Logg har ett komplett, datadrivet tävlingsläge (\textbf{Contest Mode}) som
 \end{itemize}
 
 \subsection{Arbetsflöde och kortkommandon i Contest Mode}
-Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live-Poäng, Rate 10\,m/60\,m, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} och bandfördelning), en kompakt \textbf{3-facksinmatning} (\texttt{Signal}, \texttt{Sänt}, \texttt{Mott}) med en rad för \texttt{Band}, \texttt{Frekv}, \texttt{Mode} och \texttt{Tid} (UTC), Check-remsa/format-hint samt en förenklad \textbf{1-raders loggtabell} med senast loggade QSO överst. Kolumnerna \texttt{Sänt} och \texttt{Mottaget} i loggtabellen anpassar sin bredd efter det faktiska innehållet (ledigt utrymme samlas längst till höger, och \texttt{QRB} visas närmast efter när mallen innehåller \texttt{GRID}):
+Skärmen består av en 2-raders \textbf{Contest-statistikruta} (QSO, Mults, live-Poäng, Rate 10\,m/60\,m, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} och bandfördelning), en kompakt inmatningsruta med \textbf{3 huvudfack} (\texttt{Signal}, \texttt{Sänt}, \texttt{Mott}), en rad för \texttt{Band}, \texttt{Frekv}, \texttt{Mode}, \texttt{Datum} och \texttt{Tid} (UTC), en rad för \texttt{Not} (notering) och QRB/DXCC, Check-remsa/format-hint samt en förenklad \textbf{1-raders loggtabell} med senast loggade QSO överst. Kolumnerna \texttt{Sänt} och \texttt{Mottaget} i loggtabellen anpassar sin bredd efter det faktiska innehållet; \texttt{QRB} visas när mallen innehåller \texttt{GRID}, och längst till höger visas en \textbf{Poäng}-kolumn beräknad per QSO enligt tävlingens \texttt{SCORE}- och \texttt{DUPE\_RULE}-regler (dubbletter markeras rött som \texttt{DUPE}):
 \begin{itemize}
-    \item \textbf{Överskrivningsläge (\texttt{OVR}) som standard:} I Contest Mode flyttar \texttt{Pil Vänster}/\texttt{Höger} markören inom aktivt fält och skriver över tecken direkt (\texttt{Insert} växlar till \texttt{INS} vid behov).
-    \item \textbf{\texttt{Space}, \texttt{Tab} och \texttt{Backspace}:} \texttt{Space} i \texttt{Signal} hoppar direkt till \texttt{Mott} (förbi auto-fyllda \texttt{Sänt}) och kör Auto-fill om stationen körts på annat band. \texttt{Tab}/\texttt{Shift+Tab} stegar genom samtliga synliga fält: \texttt{Signal} $\rightarrow$ \texttt{Sänt} $\rightarrow$ \texttt{Mott} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Frekv} $\rightarrow$ \texttt{Mode} $\rightarrow$ \texttt{Tid}. \texttt{Backspace} i ett tomt \texttt{Mott}-fält hoppar direkt tillbaka till slutet av \texttt{Signal}.
-    \item \textbf{Redigerbar tid (\texttt{Tid}):} UTC-tiden är ett eget fält även i Contest Mode och kan rättas direkt (\texttt{21:58} eller \texttt{2158}), t.ex.\ vid efterhandsloggning från papperslogg.
-    \item \textbf{Normalisering när fältet lämnas:} Oavsett om du lämnar ett fält med \texttt{Tab}, piltangenter, \texttt{Space} eller musklick kontrolleras och sparas innehållet direkt: \texttt{Signal} slår upp DXCC och kör Auto-fill av \texttt{Mott}; \texttt{Frekv} formateras till \texttt{MMMM.KKK} och sätter rätt \texttt{Band}; \texttt{Mode} skrivs med versaler och justerar \texttt{RST} i \texttt{Sänt} (\texttt{59}/\texttt{599}); \texttt{Tid} formateras till \texttt{HH:MM}. Manuellt ändrad frekvens eller mode skickas till radion via CAT när \emph{QSY från formulär} är aktiverat.
+    \item \textbf{Överskrivningsläge (\texttt{OVR}) som standard:} I Contest Mode flyttar \texttt{Pil Vänster}/\texttt{Höger} markören inom aktivt fält och skriver över tecken direkt (\texttt{Insert} växlar till \texttt{INS}, \texttt{Home}/\texttt{End} hoppar till början/slutet av fältet). På \texttt{Band} stegar \texttt{Pil Vänster}/\texttt{Höger} direkt mellan band.
+    \item \textbf{\texttt{Space}, \texttt{Tab} och \texttt{Backspace}:} \texttt{Space} i \texttt{Signal} hoppar direkt till \texttt{Mott} (förbi auto-fyllda \texttt{Sänt}) och kör Auto-fill om stationen körts på annat band. \texttt{Tab}/\texttt{Shift+Tab} stegar genom samtliga 9 fält: \texttt{Signal} $\rightarrow$ \texttt{Sänt} $\rightarrow$ \texttt{Mott} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Frekv} $\rightarrow$ \texttt{Mode} $\rightarrow$ \texttt{Datum} $\rightarrow$ \texttt{Tid} $\rightarrow$ \texttt{Not}. \texttt{Backspace} i ett tomt \texttt{Mott}-fält hoppar direkt tillbaka till slutet av \texttt{Signal}.
+    \item \textbf{Redigerbart datum, tid och notering (\texttt{Datum}, \texttt{Tid}, \texttt{Not}):} Alla fält i QSO:t kan redigeras direkt i Contest Mode -- datum (\texttt{YYYY-MM-DD}), UTC-tid (\texttt{21:58} eller \texttt{2158}) och fri notering (\texttt{Not}) -- t.ex.\ vid efterhandsloggning från papperslogg.
+    \item \textbf{Normalisering när fältet lämnas:} Oavsett om du lämnar ett fält med \texttt{Tab}, piltangenter, \texttt{Space} eller musklick kontrolleras och sparas innehållet direkt: \texttt{Signal} slår upp DXCC och kör Auto-fill av \texttt{Mott}; \texttt{Frekv} formateras till \texttt{MMMM.KKK} och sätter rätt \texttt{Band}; \texttt{Mode} skrivs med versaler och justerar \texttt{RST} i \texttt{Sänt} (\texttt{59}/\texttt{599}); \texttt{Datum} och \texttt{Tid} formateras till \texttt{YYYY-MM-DD} resp.\ \texttt{HH:MM}. Manuellt ändrad frekvens, band eller mode skickas till radion via CAT när \emph{QSY från formulär} är aktiverat.
     \item \textbf{3-siffriga löpnummer (\texttt{NR}) och manuell ändring:} Både sänt och mottaget löpnummer nollutfylls automatiskt till tre siffror (\texttt{001}--\texttt{999}, och fyra siffror från \texttt{1000}). När \texttt{NR} står först i \texttt{SENT} placeras markören automatiskt \emph{efter} det förtryckta löpnumret när du tabbar in i \texttt{Sänt}. Du kan när som helst manuellt ändra löpnumret i \texttt{Sänt} (t.ex.\ hoppa upp till \texttt{050} eller ned till \texttt{012}) -- nästa QSO räknas alltid utifrån senast loggade QSO:ts löpnummer $+ 1$.
     \item \textbf{Snabbkorrigering (\texttt{Upp}-pil):} När \texttt{Signal} är tomt laddar \texttt{Upp}-pil direkt upp det senast loggade QSO:t för snabb rättning.
     \item \textbf{Frekvensbyte i \texttt{Signal}:} Skriv en ren frekvens i kHz eller MHz (t.ex.\ \texttt{3650} eller \texttt{14.215}) i \texttt{Signal} och tryck \texttt{Enter} för omedelbar QSY (inkl.\ CAT).
@@ -808,7 +809,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 175 omfattande verifieringstester i 26 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 196 omfattande verifieringstester i 30 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -877,14 +878,9 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-<<<<<<< HEAD
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (175 tester i 26 avsnitt, isolerad temporär \texttt{HOME}). \\
-		\texttt{install\_dependencies.sh} & Skript för automatisk installation av utvecklingspaket. \\
-=======
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (169 tester i 24 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (196 tester i 30 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
->>>>>>> 05a109c (Mer robust ./configure och byggsystem.)
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
 		\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
