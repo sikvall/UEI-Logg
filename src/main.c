@@ -20,10 +20,13 @@
 #include "util.h"
 #include "help.h"
 #include <curl/curl.h>
+#include <errno.h>
 #include <locale.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <wchar.h>
 #include <wctype.h>
 
@@ -824,21 +827,38 @@ int main(int argc, char *argv[])
 		};
 		draw_main_screen(&view, &cur_y, &cur_x);
 
-		/* Anpassa ncurses-timeout för mjuk realtidsuppdatering vid snabb CAT-polling */
+		/* Anpassa väntetid för mjuk realtidsuppdatering (S-meter, TX-effekt, VFO, UTC).
+		 * Använd poll(STDIN_FILENO) så att ncurses get_wch() aldrig kan blockera efter KEY_MOUSE. */
 		int ui_tmo = 250;
 		if (station.rig.enabled && rig_cat_is_connected() && station.rig.poll_ms < 250) {
 			ui_tmo = (station.rig.poll_ms < 40) ? 40 : station.rig.poll_ms;
 		}
-		timeout(ui_tmo);
 
-		/* Läs in användartangent med timeout (skilj på KEY_CODE_YES och Unicode >= 256) */
-		int input_res = OK;
+		/* Läs in användartangent med garanterad timeout (skilj på KEY_CODE_YES och Unicode >= 256) */
+		int input_res = ERR;
 		wint_t wch = 0;
 		int ch = ERR;
 		if (tui_consume_settings_request()) {
 			ch = KEY_F(12);
 		} else {
+			/* Töm ev. redan buffrade ncurses-tecken direkt utan fördröjning */
+			nodelay(stdscr, TRUE);
 			input_res = get_wch(&wch);
+			if (input_res == ERR) {
+				struct pollfd pfd;
+				pfd.fd = STDIN_FILENO;
+				pfd.events = POLLIN;
+				pfd.revents = 0;
+				int pr = poll(&pfd, 1, ui_tmo);
+				if (pr > 0) {
+					timeout(25);
+					input_res = get_wch(&wch);
+				} else if (pr < 0 && errno == EINTR) {
+					/* T.ex. SIGWINCH (KEY_RESIZE) */
+					input_res = get_wch(&wch);
+				}
+			}
+			timeout(ui_tmo);
 			ch = (input_res == ERR) ? ERR :
 			     ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		}

@@ -170,9 +170,11 @@ int tui_consume_settings_request(void)
 void tui_set_mouse_enabled(int enabled)
 {
 	if (enabled) {
-		/* Använd mouseinterval(0) + *_PRESSED så att ncurses aldrig buffrar,
-		 * fördröjer eller tappar klick vid smårörelser eller långsamma klick. */
-		mmask_t mask = BUTTON1_PRESSED | BUTTON3_PRESSED | BUTTON4_PRESSED;
+		/* Inkludera även *_RELEASED så att ncurses aldrig filtrerar bort mus-släpp
+		 * internt i wget_wch() (vilket annars kan få timeout() att blockera). */
+		mmask_t mask = BUTTON1_PRESSED | BUTTON1_RELEASED |
+			       BUTTON3_PRESSED | BUTTON3_RELEASED |
+			       BUTTON4_PRESSED;
 #ifdef BUTTON5_PRESSED
 		mask |= BUTTON5_PRESSED;
 #endif
