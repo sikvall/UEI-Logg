@@ -5662,9 +5662,20 @@ static void run_smeter_tests(void)
 		int pk_ok = (fabsf(p0 - 90.0f) < 0.01f && fabsf(p1 - 90.0f) < 0.01f &&
 			     fabsf(p2 - 75.0f) < 0.1f && fabsf(p3 - 20.0f) < 0.01f);
 
-		record_result(snap_ok && fmt_ok && col_ok && pk_ok,
-			      "TX-uteffektsmätare (skalmax, W/%-format, kolumn & PEP peak-hold)",
-			      (snap_ok && fmt_ok && col_ok && pk_ok) ? "" : "Fel i TX-effektmätare");
+		RigTxPowerAvg avg;
+		rig_cat_tx_avg_reset(&avg);
+		float a1 = rig_cat_tx_avg_push(&avg, 50.0f);  /* [50] -> 50 */
+		float a2 = rig_cat_tx_avg_push(&avg, 100.0f); /* [50,100] -> 75 */
+		rig_cat_tx_avg_push(&avg, 100.0f);
+		rig_cat_tx_avg_push(&avg, 50.0f);
+		float a5 = rig_cat_tx_avg_push(&avg, 100.0f); /* [50,100,100,50,100] -> 80 */
+		float a6 = rig_cat_tx_avg_push(&avg, 100.0f); /* [100,100,100,50,100] -> 90 */
+		int avg_ok = (fabsf(a1 - 50.0f) < 0.01f && fabsf(a2 - 75.0f) < 0.01f &&
+			      fabsf(a5 - 80.0f) < 0.01f && fabsf(a6 - 90.0f) < 0.01f);
+
+		record_result(snap_ok && fmt_ok && col_ok && pk_ok && avg_ok,
+			      "TX-uteffektsmätare (skalmax, W/%-format, 5x medelvärde, kolumn & PEP peak-hold)",
+			      (snap_ok && fmt_ok && col_ok && pk_ok && avg_ok) ? "" : "Fel i TX-effektmätare");
 	}
 }
 

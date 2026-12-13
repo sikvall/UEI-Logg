@@ -753,6 +753,34 @@ float rig_cat_tx_peak_update(float cur_w, float max_w, float *peak_w,
 }
 
 /**
+ * @brief Nollställer 5-punkters medelvärdesfilter för TX-uteffekt.
+ */
+void rig_cat_tx_avg_reset(RigTxPowerAvg *avg)
+{
+	if (!avg) return;
+	memset(avg, 0, sizeof(*avg));
+}
+
+/**
+ * @brief Matar in ett nytt TX-effektvärde och returnerar 5-punkters glidande medelvärde.
+ */
+float rig_cat_tx_avg_push(RigTxPowerAvg *avg, float sample_w)
+{
+	if (!isfinite(sample_w) || sample_w < 0.0f) sample_w = 0.0f;
+	if (!avg) return sample_w;
+	avg->samples[avg->idx] = sample_w;
+	avg->idx = (avg->idx + 1) % RIG_TX_PWR_AVG_SAMPLES;
+	if (avg->count < RIG_TX_PWR_AVG_SAMPLES) {
+		avg->count++;
+	}
+	float sum = 0.0f;
+	for (int i = 0; i < avg->count; ++i) {
+		sum += avg->samples[i];
+	}
+	return (avg->count > 0) ? (sum / (float)avg->count) : sample_w;
+}
+
+/**
  * @brief Formaterar en frekvens i Hz avrundad till närmaste kHz i formatet MMMM.KKK.
  */
 void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz)
@@ -1416,6 +1444,8 @@ static void *rig_cat_thread_fn(void *arg)
 	int tx_pwr_mode = 0;        /* 0 = ingen, 1 = RFPOWER_METER_WATTS, 2 = RFPOWER_METER (0..1) */
 	int prev_tx_active = 0;
 	float tx_max_w_cached = 100.0f;
+	RigTxPowerAvg tx_pwr_avg;
+	rig_cat_tx_avg_reset(&tx_pwr_avg);
 	char last_raw_mode[16] = "";
 	char active_port[sizeof(local_cfg.port)] = "";
 	char fallback_by_id[sizeof(local_cfg.port)] = "";
@@ -1474,6 +1504,7 @@ static void *rig_cat_thread_fn(void *arg)
 			tx_pwr_mode = 0;
 			prev_tx_active = 0;
 			tx_max_w_cached = 100.0f;
+			rig_cat_tx_avg_reset(&tx_pwr_avg);
 			last_raw_mode[0] = '\0';
 			active_port[0] = '\0';
 			fallback_by_id[0] = '\0';
@@ -1857,6 +1888,10 @@ static void *rig_cat_thread_fn(void *arg)
 						}
 						int64_t tnow = rig_now_ms();
 						int reset_tx_peak = (!prev_tx_active);
+						if (reset_tx_peak) {
+							rig_cat_tx_avg_reset(&tx_pwr_avg);
+						}
+						float avg_w = rig_cat_tx_avg_push(&tx_pwr_avg, cur_w);
 						prev_tx_active = 1;
 
 						pthread_mutex_lock(&g_rig_mutex);
@@ -1864,14 +1899,14 @@ static void *rig_cat_thread_fn(void *arg)
 						g_rig_snap.tx_power_supported = 1;
 						g_rig_snap.tx_power_valid = 1;
 						g_rig_snap.tx_power_is_pct = is_pct;
-						g_rig_snap.tx_power_w = cur_w;
+						g_rig_snap.tx_power_w = avg_w;
 						g_rig_snap.tx_power_max_w = max_w;
 						if (reset_tx_peak) {
-							g_rig_snap.tx_power_peak_w = cur_w;
+							g_rig_snap.tx_power_peak_w = avg_w;
 							g_tx_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
 							g_tx_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
 						} else {
-							rig_cat_tx_peak_update(cur_w, max_w,
+							rig_cat_tx_peak_update(avg_w, max_w,
 									       &g_rig_snap.tx_power_peak_w,
 									       &g_tx_peak_hold_until_ms,
 									       &g_tx_peak_last_decay_ms,
@@ -1890,6 +1925,7 @@ static void *rig_cat_thread_fn(void *arg)
 				} else {
 					if (prev_tx_active) {
 						prev_tx_active = 0;
+						rig_cat_tx_avg_reset(&tx_pwr_avg);
 						pthread_mutex_lock(&g_rig_mutex);
 						g_rig_snap.tx_active = 0;
 						g_rig_snap.tx_power_w = 0.0f;

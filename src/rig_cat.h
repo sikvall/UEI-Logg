@@ -28,6 +28,13 @@ extern "C" {
 #define RIG_SMETER_IARU_S9_HF_DBM   (-73) /* IARU Region 1 HF (<30 MHz): S9 = -73 dBm */
 #define RIG_SMETER_IARU_S9_VHF_DBM  (-93) /* IARU Region 1 VHF/UHF (>=30 MHz): S9 = -93 dBm */
 #define RIG_SMETER_VHF_FREQ_HZ      30000000.0
+#define RIG_TX_PWR_AVG_SAMPLES      5     /* 5-punkters glidande medelvärde för stabil TX-effektmätare */
+
+typedef struct {
+	float samples[RIG_TX_PWR_AVG_SAMPLES];
+	int   count;
+	int   idx;
+} RigTxPowerAvg;
 
 enum {
 	RIG_CONN_TYPE_SERIAL  = 0, /* USB / RS-232 direkt mot radio */
@@ -216,6 +223,10 @@ void  rig_cat_format_tx_power_text(float power_w, int is_pct, char *out, size_t 
 float rig_cat_tx_peak_update(float cur_w, float max_w, float *peak_w,
 			     int64_t *hold_until_ms, int64_t *last_decay_ms,
 			     int64_t now_ms, int hold_ms);
+/** @brief Nollställer 5-punkters medelvärdesfilter för TX-uteffekt. */
+void  rig_cat_tx_avg_reset(RigTxPowerAvg *avg);
+/** @brief Matar in ett nytt TX-effektvärde och returnerar 5-punkters glidande medelvärde. */
+float rig_cat_tx_avg_push(RigTxPowerAvg *avg, float sample_w);
 /** @brief Översätter Hamlibs råmode (t.ex. USB/LSB/PKTUSB) till loggbokens mode enligt vald synkpolicy. */
 void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
 				    int sync_mode_policy, char *out_mode, size_t out_sz);

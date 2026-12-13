@@ -208,9 +208,18 @@ void apply_color_theme(int theme_idx);
 void set_custom_theme(const CustomTheme *ct);
 
 /**
+ * @brief Returnerar 1 om S-metern/TX-mätaren ska visas (CAT aktiv + inställning tillåter), annars 0.
+ */
+int tui_smeter_is_visible(const StationSettings *st, int is_contest);
+
+/**
+ * @brief Returnerar 1 om mätaren placeras till höger om fälten (COLS > 150), annars 0.
+ */
+int tui_smeter_is_side_by_side(const StationSettings *st, int is_contest);
+
+/**
  * @brief Returnerar antal extra rader (0 eller 2) som S-metern tar i inmatningsrutan.
- * Visas endast om inställningen tillåter det för aktuellt läge, CAT är påslagen och
- * radion lämnar giltiga S-meterdata.
+ * Returnerar 0 när mätaren är dold eller placerad sida vid sida vid COLS > 150.
  */
 int tui_smeter_extra_rows(const StationSettings *st, int is_contest);
 
