@@ -2,10 +2,12 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
-## [1.4.0] - 2026-12-13
+## [1.5.0] - 2026-12-13
 
 ### Nyheter
 - **Dynamisk S-meter via CAT/Hamlib med egen kalibrering**: Visar automatiskt en 2-raders S-meter längst ned i inmatningsrutan när en ansluten radio stöder kalibrerad signalstyrka (`RIG_LEVEL_STRENGTH` via `rig_has_get_level`/`rig_get_level`). Graderad `S0–S9` (grön/gul) samt `+10`, `+20`, `+40` och `+60 dB` i rött, med realtidsstapel, kvarhängande peak-hold (`┃`, 2,0 s hålltid, 3 dB/s mjukt avklingande, direkt nollställning vid QSY > 5 kHz) och styckvis linjär skalning ned till 60 kolumners terminalbredd. Tas bort helt när CAT saknas eller radion inte lämnar S-meterdata. Visningsläge styrs via **`F12` → `S-meter`** (`SHOW_SMETER`: *Av*, *På för DX* [default], *På för Contest*, *På för båda*), och kalibreringen kan anpassas under **`F12` → `Radiostyrning`**: skalsteg **`6 dB/S`** (IARU-standard, default) eller **`3 dB/S`**, samt S9-referensnivå i dBm för **HF (< 30 MHz, default `-73 dBm`)** och **VHF/UHF (≥ 30 MHz, default `-93 dBm`)** (`RIG_SMETER_DB_PER_S`, `RIG_SMETER_S9_HF_DBM`, `RIG_SMETER_S9_VHF_DBM`).
+
+## [1.4.0] - 2026-12-13
 
 ### Säkerhet & Prio 0-buggfixar
 - **Shell-fri editorstart (`contest_open_in_editor`)**: Ersatte `system()` med `fork()` + `execlp()` + `waitpid()` för att eliminera risk för shell-kommandoinjektion via filnamn eller `$EDITOR`/`$VISUAL`.
