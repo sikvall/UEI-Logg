@@ -636,6 +636,21 @@ void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz)
 }
 
 /**
+ * @brief Formaterar en S-meternivå som absolut effekt i dBm utifrån aktiv S9-referens.
+ */
+void rig_cat_format_smeter_dbm(int db_rel_s9, int s9_ref_dbm, int compact, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	if (s9_ref_dbm < -120 || s9_ref_dbm > -40) s9_ref_dbm = RIG_SMETER_IARU_S9_HF_DBM;
+	int dbm = s9_ref_dbm + db_rel_s9;
+	if (compact) {
+		snprintf(out, out_sz, "%ddBm", dbm);
+	} else {
+		snprintf(out, out_sz, "%d dBm", dbm);
+	}
+}
+
+/**
  * @brief Klampning av S-metervärde i dB rel. S9 till [-54, +60].
  */
 static int clamp_smeter_db(int db_rel_s9)
@@ -1522,6 +1537,7 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.smeter_supported = 0;
 			g_rig_snap.smeter_valid = 0;
 			g_rig_snap.smeter_db_per_s = norm_db_per_s(local_cfg.smeter_db_per_s);
+			g_rig_snap.smeter_s9_ref_dbm = local_cfg.smeter_s9_hf_dbm;
 			g_rig_snap.smeter_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_rig_snap.smeter_peak_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_smeter_peak_hold_until_ms = 0;
@@ -1957,6 +1973,9 @@ static void *rig_cat_thread_fn(void *arg)
 							g_rig_snap.smeter_supported = 1;
 							g_rig_snap.smeter_valid = 1;
 							g_rig_snap.smeter_db_per_s = step;
+							g_rig_snap.smeter_s9_ref_dbm = ((double)freq >= RIG_SMETER_VHF_FREQ_HZ) ?
+										       local_cfg.smeter_s9_vhf_dbm :
+										       local_cfg.smeter_s9_hf_dbm;
 							g_rig_snap.smeter_db = cur_db;
 							if (reset_peak) {
 								g_rig_snap.smeter_peak_db = cur_db;
@@ -2072,6 +2091,7 @@ void rig_cat_init(void)
 	memset(&g_rig_snap, 0, sizeof(g_rig_snap));
 	g_rig_snap.state = RIG_CONN_DISABLED;
 	g_rig_snap.smeter_db_per_s = RIG_SMETER_DEFAULT_DB_PER_S;
+	g_rig_snap.smeter_s9_ref_dbm = RIG_SMETER_IARU_S9_HF_DBM;
 	g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
 	g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 	g_smeter_peak_hold_until_ms = 0;

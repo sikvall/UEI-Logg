@@ -112,6 +112,7 @@ typedef struct {
 	int          smeter_supported; /* 1 om ansluten radio stöder och har lämnat S-meterdata */
 	int          smeter_valid;     /* 1 om aktuellt S-värde är giltigt */
 	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */
+	int          smeter_s9_ref_dbm; /* Aktiv S9-referens i dBm (-73 HF / -93 VHF eller egen) */
 	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
 	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
 	int          tx_active;        /* 1 om radion sänder just nu (PTT aktiv) */
@@ -211,6 +212,8 @@ int  rig_cat_calibrate_smeter_db(int raw_db_rel_s9, double freq_hz,
 void rig_cat_format_smeter_text_ex(int db_rel_s9, int db_per_s, char *out, size_t out_sz);
 /** @brief Formaterar en S-meternivå (dB rel. S9, 6 dB/S) till läsbar text ("S0".."S9", "S9+10".."S9+60"). */
 void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz);
+/** @brief Formaterar en S-meternivå som absolut effekt i dBm ("-73 dBm" eller kompakt "-73dBm"). */
+void rig_cat_format_smeter_dbm(int db_rel_s9, int s9_ref_dbm, int compact, char *out, size_t out_sz);
 /** @brief Uppdaterar peak-hold-tillståndet för S-metern (hålltid + mjukt avklingande i dB/s). */
 int  rig_cat_smeter_peak_update(int cur_db, int *peak_db,
 				int64_t *hold_until_ms, int64_t *last_decay_ms,

@@ -1757,17 +1757,25 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		}
 	}
 
-	/* Numerisk avläsning till höger om mätaren (realtid på rad 1, max på rad 2) */
+	/* Numerisk avläsning i dBm till höger om mätaren (realtid på rad 1, max på rad 2) */
 	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
 	int txt_avail = inner_right - txt_x + 1;
-	if (txt_avail >= 4) {
+	if (txt_avail >= 5) {
+		int s9_ref = (snap->smeter_s9_ref_dbm >= -120 && snap->smeter_s9_ref_dbm <= -40) ?
+			     snap->smeter_s9_ref_dbm : RIG_SMETER_IARU_S9_HF_DBM;
 		char cur_txt[16], peak_txt[16], peak_line[24];
-		rig_cat_format_smeter_text_ex(cur_db, db_per_s, cur_txt, sizeof(cur_txt));
-		rig_cat_format_smeter_text_ex(peak_db, db_per_s, peak_txt, sizeof(peak_txt));
-		if (txt_avail >= 10) {
-			snprintf(peak_line, sizeof(peak_line), "Max: %s", peak_txt);
-		} else {
+		rig_cat_format_smeter_dbm(cur_db, s9_ref, (txt_avail < 8), cur_txt, sizeof(cur_txt));
+		if (txt_avail >= 12) {
+			rig_cat_format_smeter_dbm(peak_db, s9_ref, 0, peak_txt, sizeof(peak_txt));
+			snprintf(peak_line, sizeof(peak_line), "Max %s", peak_txt);
+		} else if (txt_avail >= 10) {
+			rig_cat_format_smeter_dbm(peak_db, s9_ref, 0, peak_txt, sizeof(peak_txt));
 			snprintf(peak_line, sizeof(peak_line), "P:%s", peak_txt);
+		} else if (txt_avail >= 9) {
+			rig_cat_format_smeter_dbm(peak_db, s9_ref, 1, peak_txt, sizeof(peak_txt));
+			snprintf(peak_line, sizeof(peak_line), "P:%s", peak_txt);
+		} else {
+			snprintf(peak_line, sizeof(peak_line), "P:%d", s9_ref + peak_db);
 		}
 
 		int cur_pair = (cur_db > 0) ? CP_SW_BAD :
@@ -1791,7 +1799,7 @@ static void draw_smeter_widget(int y, int main_x, int main_w, const RigSnapshot 
 	int inner_left = main_x + 2;
 	int inner_right = main_x + main_w - 2;
 	int region_w = inner_right - inner_left + 1;
-	int need_w = (region_w >= 60) ? 60 : ((region_w >= 46) ? 46 : region_w);
+	int need_w = (region_w >= 62) ? 62 : ((region_w >= 46) ? 46 : region_w);
 	int pad = (region_w > need_w) ? (region_w - need_w) / 2 : 0;
 	int ml = inner_left + pad;
 	int mr = ml + need_w - 1;
@@ -1818,7 +1826,7 @@ static void draw_smeter_widget_side(int input_top, int sep_x, int box_right, int
 	attroff(COLOR_PAIR(b_pair));
 
 	/* Centrera mätaren horisontellt i högerpanelen och vertikalt på rad 2–3 */
-	int need_w = (region_w >= 60) ? 60 : ((region_w >= 46) ? 46 : region_w);
+	int need_w = (region_w >= 62) ? 62 : ((region_w >= 46) ? 46 : region_w);
 	int pad = (region_w > need_w) ? (region_w - need_w) / 2 : 0;
 	int ml = region_left + pad;
 	int mr = ml + need_w - 1;
