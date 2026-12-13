@@ -23,21 +23,19 @@ uppdatera den.
 
 # 3. Planer för nya funktioner
 
-## 3.1 Enkla förbättringar
-
-## 3.2 Uppladdning till andra loggböcker
+## 3.1 Uppladdning till andra loggböcker
 - [ ] Direktuppladdning eller smidig export mot t.ex. 
     - [ ] Club Log, 
     - [ ] eQSL och 
     - [ ] LoTW (via `tqsl`) 
 
-## 3.3 Teman – bryt ut till fristående TUI-modul och portabelt temaspråk
+## 3.2 Teman – bryt ut till fristående TUI-modul och portabelt temaspråk
 
 **SYNOPS:** Målet är att helt bryta ut temahanteringen (färgmodell, temaspråk, inläsning/sparning, ncurses-färgpar, temaväljare och temaeditor) ur UEI-Logg till en **fristående, återanvändbar modul** utan beroenden till UEI-Logg (`qsolog.h`, `StationSettings`, `QSO`, `help.h` m.fl.). Samtidigt definieras ett **öppet, självdokumenterande temaspråk** (`.theme`-filer + specifikationen `themelang.md`) som både människor och AI-agenter enkelt kan förstå, validera och återanvända i andra TUI-program (i C eller andra språk). Alla temakonfigurationer sparas som separata `.theme`-filer i en dedikerad temakatalog.
 
 ---
 
-### 3.3.1 Nulägesanalys – kopplingar i dagens kodbas
+### 3.2.1 Nulägesanalys – kopplingar i dagens kodbas
 
 Vid genomgång av koden identifieras följande kopplingar som behöver lösas upp:
 
@@ -58,7 +56,7 @@ Vid genomgång av koden identifieras följande kopplingar som behöver lösas up
 
 ---
 
-### 3.3.2 Design av temaspråket (`.theme`) och specifikationen `themelang.md`
+### 3.2.2 Design av temaspråket (`.theme`) och specifikationen `themelang.md`
 
 **Huvudfokus: portabilitet.** Temaspråket ska vara **ren 7-bitars ASCII** (inga teckenkodnings- eller locale-problem mellan olika OS, terminaler, editorer eller kompilatorer), ha begripliga värden på engelska och innehålla tydliga `#`-kommentarer i själva filen som förklarar hur varje nyckel används. Det gör filerna direkt läsbara för människor och entydiga för både parsers och AI-agenter i godtyckliga TUI-projekt (oavsett språk eller ramverk).
 
@@ -97,7 +95,7 @@ Vid genomgång av koden identifieras följande kopplingar som behöver lösas up
 
 ---
 
-### 3.3.3 Arkitektur för den fristående modulen (`modules/tui_theme/`)
+### 3.2.3 Arkitektur för den fristående modulen (`modules/tui_theme/`)
 
 För att modulen enkelt ska kunna kopieras, länkas som statiskt bibliotek eller senare brytas ut till ett eget git-repo/submodul byggs den helt utan beroenden till UEI-Logg (`src/`). Den har egen minimal `Makefile` och `README.md` så den kan byggas och testas helt fristående (`make -C modules/tui_theme test`).
 
@@ -142,7 +140,7 @@ modules/tui_theme/
 
 ---
 
-### 3.3.4 Katalogstruktur, lagring och upptäckt av temafiler
+### 3.2.4 Katalogstruktur, lagring och upptäckt av temafiler
 
 - **Separata temafiler i temakataloger (med tydlig prioritetsordning):**
   1. **Miljövariabel (högst prioritet, valfri):** `$TUI_THEMES_DIR/*.theme` – smidigt för synkade teman mellan datorer och isolerade tester.
@@ -170,7 +168,7 @@ modules/tui_theme/
 
 ---
 
-### 3.3.5 Stegvis genomförandeplan
+### 3.2.5 Stegvis genomförandeplan
 
 - [ ] **Steg 1 – Specifikation (`themelang.md`) & gyllene testvektorer:** Skriv den fullständiga specifikationen för `.theme`-språket (ren ASCII, `#`-kommentarer, EBNF-grammatik, `KEY[constraint]=VALUE`, färgsyntax med namngivna färger/`<256>/<ansi8>`/`rgb(...)`/`hex:...` + attribut, semantiska nycklar, fallback-regler, `EXT.*`-tillägg och guide för människor + AI-agenter) samt skapa referensfiler i `modules/tui_theme/tests/fixtures/`.
 - [ ] **Steg 2 – Kärnmodul & FS-lager (`modules/tui_theme/tui_theme.{h,c}` + `tui_theme_fs.{h,c}`):** Implementera ISO C11-kärnan (`TuiColor`, `TuiTheme`, parser med radnumrerad felrapportering, `EXT.*`-bevarande serialiserare, RGB-kvantisering) samt FS-lagret (katalogskanning inkl. `$TUI_THEMES_DIR`, ID-sanering, seeding, atomisk sparning). Skapa modulens egna `Makefile`, `README.md` och enhetstester.
@@ -194,9 +192,9 @@ modules/tui_theme/
   - När API:et, `themelang.md`, standardteman och testerna har stabiliserats mot UEI-Logg, lyft ut `modules/tui_theme/` (inkl. `themelang.md`, gyllene testvektorer och standardteman) med bibehållen historik via `git subtree split` till ett eget git-repo med egen versionering (`v1.0.0`) och licens.
   - Integrera tillbaka i UEI-Logg via `git subtree` (eller synkad vendored kopia) snarare än `git submodule`, så att `git clone`, `make dist` och paketering (`.deb`/`.rpm`/tarball) fortsätter fungera utan extra flaggor.
 
-## 3.4 Framtida utbyggnad av Contestläget
+## 3.3 Framtida utbyggnad av Contestläget
 
-### 3.4.1 Poängberäkningsregler
+### 3.3.1 Poängberäkningsregler
 
 I contest-filerna som beskriver respektive contest ska vi lägga till reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt under contest beräkna poäng för varje rad, multiplier och liknande som vi får och hålla koll på poängen hela tiden, fylla i POINTS CLAIMED och liknande för cabrilloexport.
 
@@ -206,13 +204,13 @@ I contest-filerna som beskriver respektive contest ska vi lägga till reglerna f
 - [ ] Visa vilken poäng vi skulle få för varje signal vi loggar i loggrutan
 - [ ] Visa poäng för varje rad i QSO-loggen när de loggats (eller DUP) om duplikat
 
-### 3.4.2 EDI Export
+### 3.3.2 EDI Export
 
 - [ ] EDI (REG1TEST)-export (`.edi`): 
     - För nordiska och europeiska VHF/UHF-tester (som NAC). 
     - Se till att beskriva detta väl i mansida, onlinehjälp och manualen i LaTeX.
 
-### 3.4.3 Efterinmatningsläge (Post-contest)
+### 3.3.3 Efterinmatningsläge (Post-contest)
 
 Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
 
@@ -226,65 +224,18 @@ Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
    - **Inbyggd hjälp (`F9`)**: Egen flik `[9] Contest` som listar alla nyckelord, kortkommandon och sökvägen till regelfilerna.
    - **Manualen (`manual/manual.tex`) & `man ueilogg`**: Kort referensavsnitt för `.contest`-formatet.
 
-### 3.4.4 Fler standardregelfiler i `contests/`
+### 3.3.4 Fler standardregelfiler i `contests/`
 
 Det finns förstås oräkneligt antal tester, 
 - se till att contestfilerna är så väldokumenterade att det är enkelt att skapa egna! 
 - Gå igenom regler för poängberäkning för de contests vi har och 
-- försök införa dem i regelfilerna så att det fungerar som tänktn.
+- försök införa dem i regelfilerna så att det fungerar som tänkt.
 
-
-## 3.5 Gui-förbättringar
-
-### 3.5.1 Lägga till en S-meter
-
-**Förstudie & slutsats (genomförbarhet):**
-- **Ja, fullt genomförbart utan nya beroenden.** UEI-Logg laddar redan `libhamlib.so.4` dynamiskt via `dlopen()` i `src/rig_cat.c` och kör en dedikerad bakgrundstråd (`rig_cat_thread_fn`), samtidigt som huvudloopen i `src/main.c` redan anpassar ncurses-timeouten (40–250 ms) efter `station.rig.poll_ms`.
-- **Kalibrering via Hamlib (`RIG_LEVEL_STRENGTH`):** I stället för råa ADC-värden (`RIG_LEVEL_RAWSTR`) används Hamlibs förkalibrerade `rig_get_level(rig, RIG_VFO_CURR, RIG_LEVEL_STRENGTH, &val)` tillsammans med `rig_has_get_level(rig, RIG_LEVEL_STRENGTH)`. Varje Hamlib-radiobackend (Icom, Yaesu, Kenwood, Elecraft, `rigctld`, `flrig` m.fl.) har modellspecifika kalibreringstabeller (`str_cal`) som direkt levererar signalstyrkan i **dB relativt S9** (`-54 dB` = S0, `0 dB` = S9, `+10..+60 dB` = S9+10..S9+60). Ingen manuell kalibrering krävs. Kan även testas utan fysisk radio via Hamlib Dummy (modell #1).
-- **Säker förmågedetektering:** Vid anslutning kontrolleras `rig_has_get_level(..., RIG_LEVEL_STRENGTH)` och minst en lyckad `RIG_OK`-avläsning krävs innan S-metern tänds. Svarar radion `-RIG_ENIMPL`/`-RIG_ENAVAIL`/`-RIG_EINVAL` stängs S-meter-pollning av för den anslutningen så seriebussen aldrig belastas i onödan. Vid nedkoppling eller urdragen USB försvinner S-metern direkt.
-
-**Fastställda designval & visuellt utseende (Alternativ A – 2 rader):**
-- **Placering & dynamisk höjd:** 2-raders mätare utan vänsteretikett, vänsterställd längst ned i inmatningsrutan (`input_h = 8`). När mätaren är avstängd, CAT saknas eller radion inte lämnar mätdata tas den bort helt (`input_h = 6`). Live även under pågående inmatning och med fryst klocka.
-- **dBm-avläsning & TX-uteffekt:** Visar realtidsvärde och peak-hold i **dBm** rakt ovanför varandra i olika färger till höger om S-metern (kalibrerbar i `F12 -> Radiostyrning`: 6 eller 3 dB/S samt S9-referens HF `-73 dBm` / VHF `-93 dBm`). Under sändning (PTT via `rig_get_ptt`) växlar samma mätare automatiskt till **TX-uteffekt** i watt med 5-punkters glidande medelvärde och eget PEP peak-hold.
-- **Inställning i `F12` (*Utseende & Gränssnitt*, `SHOW_SMETER` i `station.conf`):** Cyklar mellan:
-  - `0` = `Av`
-  - `1` = `På för DX` *(default)*
-  - `2` = `På för Contest`
-  - `3` = `På för båda`
-- **Gradering & färgkodning:** `0..9` (grön `CP_SW_OK` för S0–S7, gul `CP_SW_WARN` för S8–S9) samt **`+10, +20, +40, +60`** i **rött + fetstil** (`CP_SW_BAD | A_BOLD`). Styckvis linjär skalning gör att stapel och peak-nål alltid hamnar exakt under respektive siffra oavsett fönsterbredd (ner till 60 kolumner).
-- **Peak-hold (kvarhängande maxvärde):** Visas som en tydlig markör (`┃`) på stapeln + numeriskt maxvärde (`Max: S9+25`). **2,0 sekunders hålltid** vid toppvärde, därefter mjukt fall med **3 dB/s**, samt direkt nollställning vid QSY / frekvensbyte (> 5 kHz).
-
-```text
-┌─ QSO-inmatning ─────────────────────────────────────────────── [LIVE UTC] ─┐
-│  Signal: SM5UEI          RST T: 59          RST R: 59       Namn: Anders   │
-│    DXCC: Sweden        Lokator: JO89        QRB: 0 km        QTH: Linköp.  │
-│Frekvens: 14.195           Band: [20 m]       Mode: SSB       QUJ: -        │
-│   Datum: 2026-12-13        UTC: 19:47    Notering:                         │
-│ S-meter: 0  1  2  3  4  5  6  7  8  9  +10  +20  +40  +60    S9+10         │
-│          ███████████████████████████████░░░░░░░░┃░░░░░░░░░   Max: S9+25    │
-└────────────────────────────────────────────────────────────────────────────┘
-```
-
-**Genomförandeplan:**
-- [x] **CAT / Hamlib (`src/rig_cat.h`, `src/rig_cat.c`):**
-  - Ladda `rig_has_get_level` och `rig_get_level` valfritt via `dlsym` i `load_hamlib_runtime()`.
-  - Utöka `RigSnapshot` med `smeter_supported`, `smeter_valid`, `smeter_db` och `smeter_peak_db` (utan att stega `seq` vid rena S-meteruppdateringar så frekvens-/mode-synk i `main.c` inte påverkas).
-  - Implementera säker runtime-probing, peak-hold (2,0 s hålltid, 3 dB/s fall, QSY-reset > 5 kHz) samt testbara hjälpfunktioner (`rig_cat_has_smeter()`, `rig_cat_format_smeter_text()`, `rig_cat_smeter_peak_update()`).
-- [x] **Inställningar (`src/qsolog.h`, `src/settings.c`):**
-  - Lägg till `SMETER_MODE_OFF/DX/CONTEST/BOTH` och `show_smeter` i `StationSettings` (default `SMETER_MODE_DX`), persistens via `SHOW_SMETER=<0..3>` i `station.conf` samt cyklande fält `S-meter` under *Utseende & Gränssnitt* i `F12`.
-- [x] **TUI & layout (`src/tui.h`, `src/tui.c`):**
-  - Implementera `tui_smeter_extra_rows(st, is_contest)` (0 eller 2 rader), uppdatera `get_avail_log_rows()` samt styckvis linjär `tui_smeter_db_to_col()`.
-  - Implementera `draw_smeter_widget()` (2 rader: skalarad med röda `+10/+20/+40/+60` + realtidsstapel med peak-hold-nål `┃` och numeriska värden) och koppla in i både `draw_main_screen()` (DX) och `draw_contest_main_screen()` (Contest).
-- [x] **Tester & dokumentation (`tests/test_main.c`, `src/help.c`, `manual/manual.tex`, `man/ueilogg.1`):**
-  - Enhetstester för dB→S-text, peak-hold/decay (2 s / 3 dB/s), styckvis linjär kolumnmappning och dynamisk synlighet.
-  - Provkör med `make test`, Hamlib Dummy (#1) samt fysisk radio/rigctld i 80×24, 100×30 och olika färgteman (UEI, Ljus, Monokrom).
-  - Dokumentera S-metern och `SHOW_SMETER`-inställningen i onlinehjälp, manual och man-sida.
-
-## 3.6 Kontextkänslig hjälp (F9)
+## 3.4 Kontextkänslig hjälp (F9)
 
 SYNOPS: När användaren trycker `F9` ska hjälpdialogen automatiskt öppnas direkt på det avsnitt (flik + ev. förscrollad sektion) som motsvarar den vy eller panel där fokus befinner sig. Användaren ska fortfarande kunna bläddra fritt mellan alla övriga flikar med `1–9`, `Tab` och piltangenter.
 
-### 3.6.1 Inventering av kontexter och motsvarande hjälpflikar
+### 3.4.1 Inventering av kontexter och motsvarande hjälpflikar
 Definiera en tydlig `HelpContext`-enum i `src/help.h` som mappar varje del av gränssnittet till rätt hjälpflik (och valfri sektion/ankare):
 - [ ] **Inmatningsrutan (DX-läge)** (`HELP_CTX_INPUT_DX`): Flik *Inmatning & QSO* – fältnavigering, RST, lokator/QRB/QUJ, bandval, `F5` QRZ-uppslag, `Enter` spara.
 - [ ] **Inmatningsrutan (Contest-läge)** (`HELP_CTX_INPUT_CONTEST`): Dedikerad flik *Contest Mode* – `Ctrl+W`, `Ctrl+R` (RUN/S&P), S&P VFO-wipe, utbytesmallar, DUPE/Check Partial, löpnummer och live-poäng.
@@ -296,12 +247,12 @@ Definiera en tydlig `HelpContext`-enum i `src/help.h` som mappar varje del av gr
 - [ ] **Radiostyrning / CAT (`F12 -> Radio`)** (`HELP_CTX_RIG_CAT`): Flik *Radio/CAT* – Hamlib, modellval, serieport/`rigctld`/`flrig`, DTR/RTS, `Ctrl+T` ATU-tuning och live-debug.
 - [ ] **Fildialog & Temaeditor** (`HELP_CTX_FILE_DIALOG`, `HELP_CTX_THEME_EDITOR`): Öppnar relevant hjälpflik för import/export resp. färgteman.
 
-### 3.6.2 Implementation i `src/help.h` och `src/help.c`
+### 3.4.2 Implementation i `src/help.h` och `src/help.c`
 - [ ] Inför `typedef enum { ... } HelpContext;` och funktionen `void run_help_modal_context(const StationSettings *st, HelpContext ctx);` (behåll `run_help_modal()` och `run_help_modal_topic()` som tunna wrappers för bakåtkompatibilitet).
 - [ ] Utöka `NUM_HELP_TOPICS` vid behov (t.ex. separata flikar för *Contest Mode*, *Statistik & Diplom* och *Rymdväder*) och se till att flikraden bryts snyggt på smala terminaler.
 - [ ] Stöd valfri initial scroll-position (t.ex. om två kontexter delar flik) så användaren hamnar direkt på rätt rubrik.
 
-### 3.6.3 Koppling i samtliga vyer och huvudloopen
+### 3.4.3 Koppling i samtliga vyer och huvudloopen
 - [ ] I `src/main.c` (`KEY_F(9)`): välj `HelpContext` utifrån `focus_mode` (`FOCUS_LOG` → `HELP_CTX_LOG`, `FOCUS_CLUSTER` → `HELP_CTX_CLUSTER`, `FOCUS_INPUT` + `contest.enabled` → `HELP_CTX_INPUT_CONTEST`, annars `HELP_CTX_INPUT_DX`).
 - [ ] Lägg till klick-hitbox för rymdvädersrutan (t.ex. klick på `?` eller högerklick på rymdväderstiteln → `HELP_CTX_SPACE_WEATHER`) samt kortkommando/menyval.
 - [ ] Koppla `run_help_modal_context()` i `src/stats_view.c`, `src/settings.c`, `src/rig_settings.c`, `src/theme_editor.c` och `src/file_dialog.c`.
