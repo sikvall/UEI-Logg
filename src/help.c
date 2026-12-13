@@ -360,6 +360,10 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    R-SSB redan i Mode-fältet behålls det valet.",
 			"  * Robust USB-hotplug: Upptäcker urdragen kabel direkt (● CAT blir grå) och",
 			"    återansluter varje sekund med /dev/serial/by-id/-fallback (ttyUSB0->ttyUSB1).",
+			"  * Dynamisk S-meter: Visas automatiskt längst ned i inmatningsrutan (2 rader:",
+			"    S0-S9 + röda +10/+20/+40/+60 dB samt peak-hold 2 s / 3 dB/s) när radion",
+			"    stöder RIG_LEVEL_STRENGTH. Styrs i F12 -> S-meter (Av / DX / Contest / Båda).",
+			"    Kalibrering i Radio/CAT: 6 eller 3 dB/S samt S9-ref HF (-73 dBm) & VHF (-93 dBm).",
 			"",
 			"Live-debugruta & Linux serieportsbehörighet (dialout):",
 			"  * Debugrutan visar trafik som hexdump (hex + |ASCII|): '>' TX, '<' RX,",
@@ -369,7 +373,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"      newgrp dialout",
 			NULL
 		},
-		53
+		57
 	},
 	{
 		"[9] Contest",

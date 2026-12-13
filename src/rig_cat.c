@@ -49,6 +49,8 @@ static int             g_rig_reconfigure = 0;
 
 static RigConfig       g_rig_cfg;
 static RigSnapshot     g_rig_snap;
+static int64_t         g_smeter_peak_hold_until_ms = 0;
+static int64_t         g_smeter_peak_last_decay_ms = 0;
 
 static int             g_cmd_pending = 0;
 static double          g_cmd_freq_hz = 0.0;
@@ -62,7 +64,9 @@ static int             g_dbg_head = 0;
 static int             g_dbg_count = 0;
 static uint64_t        g_dbg_seq = 0;
 static _Atomic int     g_trace_enabled = 0;
+#ifdef HAVE_HAMLIB
 static pthread_mutex_t g_hl_models_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
 
 /* Tillstånd för sammanslagning av Hamlibs flerradiga TX/RX hex-dumpar */
 static RigDebugDir     g_parse_dir = RIG_DIR_INFO;
@@ -89,6 +93,8 @@ typedef vprintf_cb_t (*fn_rig_set_debug_cb_t)(vprintf_cb_t, rig_ptr_t);
 typedef int (*fn_rig_load_all_backends_t)(void);
 typedef int (*fn_rig_list_foreach_t)(int (*)(const struct rig_caps *, rig_ptr_t), rig_ptr_t);
 typedef int (*fn_rig_vfo_op_t)(RIG *, vfo_t, vfo_op_t);
+typedef setting_t (*fn_rig_has_get_level_t)(RIG *, setting_t);
+typedef int (*fn_rig_get_level_t)(RIG *, vfo_t, setting_t, value_t *);
 typedef const char *(*fn_rigerror_t)(int);
 
 static struct {
@@ -113,6 +119,8 @@ static struct {
 	fn_rig_load_all_backends_t rig_load_all_backends;
 	fn_rig_list_foreach_t      rig_list_foreach;
 	fn_rig_vfo_op_t            rig_vfo_op;
+	fn_rig_has_get_level_t     rig_has_get_level;
+	fn_rig_get_level_t         rig_get_level;
 	fn_rigerror_t              rigerror;
 } g_hl;
 #endif
@@ -424,6 +432,8 @@ static void load_hamlib_runtime(void)
 	g_hl.rig_load_all_backends  = (fn_rig_load_all_backends_t)dlsym(dl, "rig_load_all_backends");
 	g_hl.rig_list_foreach       = (fn_rig_list_foreach_t)dlsym(dl, "rig_list_foreach");
 	g_hl.rig_vfo_op             = (fn_rig_vfo_op_t)dlsym(dl, "rig_vfo_op");
+	g_hl.rig_has_get_level      = (fn_rig_has_get_level_t)dlsym(dl, "rig_has_get_level");
+	g_hl.rig_get_level          = (fn_rig_get_level_t)dlsym(dl, "rig_get_level");
 	g_hl.rigerror               = (fn_rigerror_t)dlsym(dl, "rigerror");
 
 	if (!g_hl.rig_init || !g_hl.rig_open || !g_hl.rig_close || !g_hl.rig_cleanup ||
@@ -483,6 +493,9 @@ void rig_config_init_defaults(RigConfig *cfg)
 	cfg->spot_auto_mode      = 0;
 	cfg->qsy_on_form_edit    = 1;
 	cfg->tune_on_band_change = 0;
+	cfg->smeter_db_per_s     = RIG_SMETER_DEFAULT_DB_PER_S;
+	cfg->smeter_s9_hf_dbm    = RIG_SMETER_IARU_S9_HF_DBM;
+	cfg->smeter_s9_vhf_dbm   = RIG_SMETER_IARU_S9_VHF_DBM;
 }
 
 /**
@@ -538,6 +551,128 @@ int rig_cat_user_in_dialout(void)
 	}
 	free(groups);
 	return found;
+}
+
+/**
+ * @brief Returnerar monoton tid i millisekunder för debounce-, peak-hold- och pollningsfönster.
+ */
+static int64_t rig_now_ms(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+		return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000LL);
+	}
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (int64_t)tv.tv_sec * 1000LL + (int64_t)(tv.tv_usec / 1000);
+}
+
+/**
+ * @brief Normaliserar dB per S-enhet till giltigt steg (3 eller 6 dB).
+ */
+static int norm_db_per_s(int db_per_s)
+{
+	return (db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+}
+
+/**
+ * @brief Klampning av S-metervärde i dB rel. S9 till [-9 * db_per_s, +60].
+ */
+static int clamp_smeter_db_step(int db_rel_s9, int db_per_s)
+{
+	int min_db = -9 * norm_db_per_s(db_per_s);
+	if (db_rel_s9 < min_db) return min_db;
+	if (db_rel_s9 > RIG_SMETER_MAX_DB) return RIG_SMETER_MAX_DB;
+	return db_rel_s9;
+}
+
+/**
+ * @brief Beräknar kalibrerad S-meternivå (dB rel. S9) utifrån Hamlibs värde, frekvens och användarens S9-referens.
+ */
+int rig_cat_calibrate_smeter_db(int raw_db_rel_s9, double freq_hz,
+				int db_per_s, int s9_hf_dbm, int s9_vhf_dbm)
+{
+	int is_vhf = (freq_hz >= RIG_SMETER_VHF_FREQ_HZ);
+	int iaru_s9 = is_vhf ? RIG_SMETER_IARU_S9_VHF_DBM : RIG_SMETER_IARU_S9_HF_DBM;
+	int user_s9 = is_vhf ? s9_vhf_dbm : s9_hf_dbm;
+	int signal_dbm = iaru_s9 + raw_db_rel_s9;
+	int adj_db = signal_dbm - user_s9;
+	return clamp_smeter_db_step(adj_db, db_per_s);
+}
+
+/**
+ * @brief Formaterar en S-meternivå (dB rel. S9) med angivet dB/S-steg (3 eller 6) till "S0".."S9+60".
+ */
+void rig_cat_format_smeter_text_ex(int db_rel_s9, int db_per_s, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	int step = norm_db_per_s(db_per_s);
+	int db = clamp_smeter_db_step(db_rel_s9, step);
+	if (db <= 0) {
+		/* S9 = 0 dB, step dB per S-enhet ned till S0 = -9 * step dB */
+		int s_unit = 9 + (2 * db - (db < 0 ? step : 0)) / (2 * step);
+		if (s_unit < 0) s_unit = 0;
+		if (s_unit > 9) s_unit = 9;
+		snprintf(out, out_sz, "S%d", s_unit);
+	} else {
+		snprintf(out, out_sz, "S9+%d", db);
+	}
+}
+
+/**
+ * @brief Formaterar en S-meternivå (dB rel. S9, 6 dB/S) till läsbar text ("S0".."S9", "S9+10".."S9+60").
+ */
+void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz)
+{
+	rig_cat_format_smeter_text_ex(db_rel_s9, RIG_SMETER_DEFAULT_DB_PER_S, out, out_sz);
+}
+
+/**
+ * @brief Klampning av S-metervärde i dB rel. S9 till [-54, +60].
+ */
+static int clamp_smeter_db(int db_rel_s9)
+{
+	return clamp_smeter_db_step(db_rel_s9, RIG_SMETER_DEFAULT_DB_PER_S);
+}
+
+/**
+ * @brief Uppdaterar peak-hold-tillståndet för S-metern (hålltid + mjukt avklingande i dB/s).
+ */
+int rig_cat_smeter_peak_update(int cur_db, int *peak_db,
+			       int64_t *hold_until_ms, int64_t *last_decay_ms,
+			       int64_t now_ms, int hold_ms, int decay_db_per_sec)
+{
+	int cur = clamp_smeter_db(cur_db);
+	if (!peak_db || !hold_until_ms || !last_decay_ms) return cur;
+	if (hold_ms < 0) hold_ms = 0;
+	if (decay_db_per_sec <= 0) decay_db_per_sec = RIG_SMETER_DECAY_DB_SEC;
+
+	int pk = clamp_smeter_db(*peak_db);
+	if (cur >= pk) {
+		pk = cur;
+		*hold_until_ms = now_ms + hold_ms;
+		*last_decay_ms = now_ms + hold_ms;
+	} else if (now_ms > *hold_until_ms) {
+		if (*last_decay_ms < *hold_until_ms) {
+			*last_decay_ms = *hold_until_ms;
+		}
+		int64_t elapsed = now_ms - *last_decay_ms;
+		if (elapsed > 0) {
+			int64_t drop = (elapsed * (int64_t)decay_db_per_sec) / 1000LL;
+			if (drop > 0) {
+				pk -= (int)drop;
+				if (pk < cur) {
+					pk = cur;
+					*last_decay_ms = now_ms;
+				} else {
+					*last_decay_ms += (drop * 1000LL) / (int64_t)decay_db_per_sec;
+				}
+			}
+		}
+	}
+
+	*peak_db = pk;
+	return pk;
 }
 
 /**
@@ -1124,13 +1259,7 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
  */
 static long long now_ms(void)
 {
-	struct timespec ts;
-	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
-		return (long long)ts.tv_sec * 1000LL + (long long)(ts.tv_nsec / 1000000LL);
-	}
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	return (long long)tv.tv_sec * 1000LL + (long long)(tv.tv_usec / 1000);
+	return (long long)rig_now_ms();
 }
 
 /**
@@ -1204,6 +1333,8 @@ static void *rig_cat_thread_fn(void *arg)
 	int consec_errors = 0;
 	long long suppress_poll_until_ms = 0;
 	long long last_khz = -1;
+	double last_smeter_freq_hz = 0.0;
+	int smeter_probe_state = 0; /* 0 = ej kontrollerad, 1 = stöds, -1 = stöds ej */
 	char last_raw_mode[16] = "";
 	char active_port[sizeof(local_cfg.port)] = "";
 	char fallback_by_id[sizeof(local_cfg.port)] = "";
@@ -1256,6 +1387,8 @@ static void *rig_cat_thread_fn(void *arg)
 			}
 			consec_errors = 0;
 			last_khz = -1;
+			last_smeter_freq_hz = 0.0;
+			smeter_probe_state = 0;
 			last_raw_mode[0] = '\0';
 			active_port[0] = '\0';
 			fallback_by_id[0] = '\0';
@@ -1270,6 +1403,13 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.raw_mode[0] = '\0';
 			g_rig_snap.log_mode[0] = '\0';
 			g_rig_snap.passband_hz = 0;
+			g_rig_snap.smeter_supported = 0;
+			g_rig_snap.smeter_valid = 0;
+			g_rig_snap.smeter_db_per_s = norm_db_per_s(local_cfg.smeter_db_per_s);
+			g_rig_snap.smeter_db = -9 * g_rig_snap.smeter_db_per_s;
+			g_rig_snap.smeter_peak_db = -9 * g_rig_snap.smeter_db_per_s;
+			g_smeter_peak_hold_until_ms = 0;
+			g_smeter_peak_last_decay_ms = 0;
 			if (!local_cfg.enabled || !g_hl.loaded) {
 				g_rig_snap.state = RIG_CONN_DISABLED;
 				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
@@ -1291,9 +1431,17 @@ static void *rig_cat_thread_fn(void *arg)
 				rig = NULL;
 				consec_errors = 0;
 				have_active_rdev = 0;
+				smeter_probe_state = 0;
+				last_smeter_freq_hz = 0.0;
 				logged_port_missing = 1;
 				pthread_mutex_lock(&g_rig_mutex);
 				g_rig_snap.state = RIG_CONN_ERROR;
+				g_rig_snap.smeter_supported = 0;
+				g_rig_snap.smeter_valid = 0;
+				g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+				g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
+				g_smeter_peak_hold_until_ms = 0;
+				g_smeter_peak_last_decay_ms = 0;
 				g_rig_snap.seq++;
 				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
 					 "USB bortkopplad – väntar på radio...");
@@ -1353,6 +1501,14 @@ static void *rig_cat_thread_fn(void *arg)
 				if (rig) {
 					consec_errors = 0;
 					logged_port_missing = 0;
+					last_smeter_freq_hz = 0.0;
+					if (g_hl.rig_get_level != NULL &&
+					    (g_hl.rig_has_get_level == NULL ||
+					     g_hl.rig_has_get_level(rig, RIG_LEVEL_STRENGTH) != 0)) {
+						smeter_probe_state = 0; /* Redo att verifiera med första avläsning */
+					} else {
+						smeter_probe_state = -1; /* Radion saknar S-meterstöd */
+					}
 					copy_str(active_port, sizeof(active_port), open_cfg.port);
 					have_active_rdev = 0;
 					if (is_serial_dev) {
@@ -1426,6 +1582,14 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.freq_hz = cmd_freq;
 					copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
 					if (band) copy_str(g_rig_snap.band, sizeof(g_rig_snap.band), band);
+					if (last_smeter_freq_hz > 0.0 && fabs(cmd_freq - last_smeter_freq_hz) > 5000.0) {
+						int min_db = -9 * norm_db_per_s(local_cfg.smeter_db_per_s);
+						g_rig_snap.smeter_db = min_db;
+						g_rig_snap.smeter_peak_db = min_db;
+						g_smeter_peak_hold_until_ms = 0;
+						g_smeter_peak_last_decay_ms = 0;
+						last_smeter_freq_hz = cmd_freq;
+					}
 					g_rig_snap.seq++;
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
@@ -1525,6 +1689,52 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.seq++;
 				}
 				pthread_mutex_unlock(&g_rig_mutex);
+
+				/* Polla S-meter (RIG_LEVEL_STRENGTH) om radion stöder det (stegar ej seq) */
+				if (smeter_probe_state >= 0 && g_hl.rig_get_level != NULL) {
+					value_t sval;
+					memset(&sval, 0, sizeof(sval));
+					int src = g_hl.rig_get_level(rig, RIG_VFO_CURR, RIG_LEVEL_STRENGTH, &sval);
+					if (src == RIG_OK) {
+						int step = norm_db_per_s(local_cfg.smeter_db_per_s);
+						int cur_db = rig_cat_calibrate_smeter_db(sval.i, (double)freq,
+											 step,
+											 local_cfg.smeter_s9_hf_dbm,
+											 local_cfg.smeter_s9_vhf_dbm);
+						int64_t tnow = rig_now_ms();
+						int reset_peak = (smeter_probe_state == 0) ||
+								 (last_smeter_freq_hz > 0.0 &&
+								  fabs((double)freq - last_smeter_freq_hz) > 5000.0);
+						last_smeter_freq_hz = (double)freq;
+						smeter_probe_state = 1;
+
+						pthread_mutex_lock(&g_rig_mutex);
+						g_rig_snap.smeter_supported = 1;
+						g_rig_snap.smeter_valid = 1;
+						g_rig_snap.smeter_db_per_s = step;
+						g_rig_snap.smeter_db = cur_db;
+						if (reset_peak) {
+							g_rig_snap.smeter_peak_db = cur_db;
+							g_smeter_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+							g_smeter_peak_last_decay_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
+						} else {
+							rig_cat_smeter_peak_update(cur_db,
+										   &g_rig_snap.smeter_peak_db,
+										   &g_smeter_peak_hold_until_ms,
+										   &g_smeter_peak_last_decay_ms,
+										   tnow,
+										   RIG_SMETER_PEAK_HOLD_MS,
+										   RIG_SMETER_DECAY_DB_SEC);
+						}
+						pthread_mutex_unlock(&g_rig_mutex);
+					} else if (src == -RIG_ENIMPL || src == -RIG_ENAVAIL || src == -RIG_EINVAL) {
+						smeter_probe_state = -1;
+						pthread_mutex_lock(&g_rig_mutex);
+						g_rig_snap.smeter_supported = 0;
+						g_rig_snap.smeter_valid = 0;
+						pthread_mutex_unlock(&g_rig_mutex);
+					}
+				}
 			} else {
 				/* Hårt I/O-fel (urdragen USB/död fd) kopplar ned omedelbart;
 				 * vanliga timeouts (t.ex. under TX/PTT) tolereras upp till 3 gånger. */
@@ -1541,8 +1751,16 @@ static void *rig_cat_thread_fn(void *arg)
 					rig = NULL;
 					consec_errors = 0;
 					have_active_rdev = 0;
+					smeter_probe_state = 0;
+					last_smeter_freq_hz = 0.0;
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.state = RIG_CONN_ERROR;
+					g_rig_snap.smeter_supported = 0;
+					g_rig_snap.smeter_valid = 0;
+					g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+					g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
+					g_smeter_peak_hold_until_ms = 0;
+					g_smeter_peak_last_decay_ms = 0;
 					g_rig_snap.seq++;
 					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
 						 "Tappade kontakt – återansluter...");
@@ -1597,6 +1815,11 @@ void rig_cat_init(void)
 	rig_config_init_defaults(&g_rig_cfg);
 	memset(&g_rig_snap, 0, sizeof(g_rig_snap));
 	g_rig_snap.state = RIG_CONN_DISABLED;
+	g_rig_snap.smeter_db_per_s = RIG_SMETER_DEFAULT_DB_PER_S;
+	g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+	g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
+	g_smeter_peak_hold_until_ms = 0;
+	g_smeter_peak_last_decay_ms = 0;
 	pthread_mutex_unlock(&g_rig_mutex);
 
 #ifdef HAVE_HAMLIB
@@ -1676,6 +1899,12 @@ void rig_cat_stop(void)
 		g_rig_snap.raw_mode[0] = '\0';
 		g_rig_snap.log_mode[0] = '\0';
 		g_rig_snap.passband_hz = 0;
+		g_rig_snap.smeter_supported = 0;
+		g_rig_snap.smeter_valid = 0;
+		g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+		g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
+		g_smeter_peak_hold_until_ms = 0;
+		g_smeter_peak_last_decay_ms = 0;
 		g_rig_snap.seq++;
 		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Avstängd");
 		pthread_mutex_unlock(&g_rig_mutex);
@@ -1708,12 +1937,36 @@ int rig_cat_is_connected(void)
 }
 
 /**
- * @brief Kopierar ut aktuell trådsäker ögonblicksbild (frekvens, band, mode, status) från CAT-tråden.
+ * @brief Returnerar 1 om CAT är ansluten OCH radion kan lämna S-meterdata, annars 0.
+ */
+int rig_cat_has_smeter(void)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	int ok = (g_rig_snap.state == RIG_CONN_CONNECTED &&
+		  g_rig_snap.smeter_supported &&
+		  g_rig_snap.smeter_valid);
+	pthread_mutex_unlock(&g_rig_mutex);
+	return ok;
+}
+
+/**
+ * @brief Kopierar ut aktuell trådsäker ögonblicksbild (frekvens, band, mode, S-meter, status) från CAT-tråden.
  */
 void rig_cat_get_snapshot(RigSnapshot *out)
 {
 	if (!out) return;
+	int64_t tnow = rig_now_ms();
 	pthread_mutex_lock(&g_rig_mutex);
+	if (g_rig_snap.state == RIG_CONN_CONNECTED &&
+	    g_rig_snap.smeter_supported && g_rig_snap.smeter_valid) {
+		rig_cat_smeter_peak_update(g_rig_snap.smeter_db,
+					   &g_rig_snap.smeter_peak_db,
+					   &g_smeter_peak_hold_until_ms,
+					   &g_smeter_peak_last_decay_ms,
+					   tnow,
+					   RIG_SMETER_PEAK_HOLD_MS,
+					   RIG_SMETER_DECAY_DB_SEC);
+	}
 	*out = g_rig_snap;
 	pthread_mutex_unlock(&g_rig_mutex);
 }

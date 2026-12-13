@@ -208,6 +208,26 @@ void apply_color_theme(int theme_idx);
 void set_custom_theme(const CustomTheme *ct);
 
 /**
+ * @brief Returnerar antal extra rader (0 eller 2) som S-metern tar i inmatningsrutan.
+ * Visas endast om inställningen tillåter det för aktuellt läge, CAT är påslagen och
+ * radion lämnar giltiga S-meterdata.
+ */
+int tui_smeter_extra_rows(const StationSettings *st, int is_contest);
+
+/**
+ * @brief Mappar en S-meternivå (dB rel. S9) styckvis linjärt till kolumnindex [0..bar_w-1]
+ * med valbart dB per S-steg (3 eller 6 dB).
+ */
+int tui_smeter_db_to_col_ex(int db_rel_s9, int db_per_s, int bar_w);
+
+/**
+ * @brief Mappar en S-meternivå (dB rel. S9, -54..+60 vid 6 dB/S) styckvis linjärt till kolumnindex [0..bar_w-1].
+ * Stöder bred skala (bar_w >= 48) och kompakt skala (bar_w == 35) så att värdena landar exakt under
+ * respektive siffra (0..9, +10, +20, +40, +60).
+ */
+int tui_smeter_db_to_col(int db_rel_s9, int bar_w);
+
+/**
  * @brief Beräknar hur många rader i terminalen som är tillgängliga för loggtabellen.
  * @param st Stationsinställningar (eller NULL för standard).
  * @return Antal synliga rader.

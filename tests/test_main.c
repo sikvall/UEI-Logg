@@ -2133,9 +2133,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 36 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup, Cabrillo & Contest) */
-	record_result(STATION_FIELD_COUNT == 36,
-		      "STATION_FIELD_COUNT är 36 (2-kolumns F12 inkl. stationsdata, backup, Cabrillo & Contest)", NULL);
+	/* 1. STATION_FIELD_COUNT är 37 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup, Cabrillo, Contest & S-meter) */
+	record_result(STATION_FIELD_COUNT == 37,
+		      "STATION_FIELD_COUNT är 37 (2-kolumns F12 inkl. stationsdata, backup, Cabrillo, Contest & S-meter)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -5494,6 +5494,148 @@ static void run_contest_row_points_tests(void)
 }
 
 /* ========================================================================= */
+/* [31] Dynamisk S-meter (CAT / Hamlib, peak-hold, skalning & SHOW_SMETER)   */
+/* ========================================================================= */
+static void run_smeter_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [31] Dynamisk S-meter (CAT, peak-hold, skalning & inställning) ===" ANSI_RESET "\n");
+
+	/* 1. dB -> S-text formatering (-54..+60 samt klampning) */
+	{
+		char buf[16];
+		int ok = 1;
+		rig_cat_format_smeter_text(-60, buf, sizeof(buf)); if (strcmp(buf, "S0") != 0) ok = 0;
+		rig_cat_format_smeter_text(-54, buf, sizeof(buf)); if (strcmp(buf, "S0") != 0) ok = 0;
+		rig_cat_format_smeter_text(-48, buf, sizeof(buf)); if (strcmp(buf, "S1") != 0) ok = 0;
+		rig_cat_format_smeter_text(-12, buf, sizeof(buf)); if (strcmp(buf, "S7") != 0) ok = 0;
+		rig_cat_format_smeter_text(-6,  buf, sizeof(buf)); if (strcmp(buf, "S8") != 0) ok = 0;
+		rig_cat_format_smeter_text(0,   buf, sizeof(buf)); if (strcmp(buf, "S9") != 0) ok = 0;
+		rig_cat_format_smeter_text(10,  buf, sizeof(buf)); if (strcmp(buf, "S9+10") != 0) ok = 0;
+		rig_cat_format_smeter_text(20,  buf, sizeof(buf)); if (strcmp(buf, "S9+20") != 0) ok = 0;
+		rig_cat_format_smeter_text(40,  buf, sizeof(buf)); if (strcmp(buf, "S9+40") != 0) ok = 0;
+		rig_cat_format_smeter_text(60,  buf, sizeof(buf)); if (strcmp(buf, "S9+60") != 0) ok = 0;
+		rig_cat_format_smeter_text(80,  buf, sizeof(buf)); if (strcmp(buf, "S9+60") != 0) ok = 0;
+		record_result(ok, "rig_cat_format_smeter_text (-60..+80 dB rel. S9)", ok ? "" : buf);
+	}
+
+	/* 2. Peak-hold: 2,0 s hålltid + exakt 3 dB/s mjukt avklingande */
+	{
+		int peak = RIG_SMETER_MIN_DB;
+		int64_t hold_until = 0, last_decay = 0;
+		int p0 = rig_cat_smeter_peak_update(20, &peak, &hold_until, &last_decay, 1000, 2000, 3);
+		int p1 = rig_cat_smeter_peak_update(-30, &peak, &hold_until, &last_decay, 2900, 2000, 3);
+		/* Efter 1,0 s decay (t = 4000 ms) ska peak ha sjunkit exakt 3 dB: 20 -> 17 */
+		int p2 = rig_cat_smeter_peak_update(-30, &peak, &hold_until, &last_decay, 4000, 2000, 3);
+		/* Efter ytterligare 2,0 s (t = 6000 ms) ska peak ha sjunkit ytterligare 6 dB: 17 -> 11 */
+		int p3 = rig_cat_smeter_peak_update(-30, &peak, &hold_until, &last_decay, 6000, 2000, 3);
+		/* Får aldrig falla under aktuellt värde (-30) */
+		int p4 = rig_cat_smeter_peak_update(-30, &peak, &hold_until, &last_decay, 50000, 2000, 3);
+		int ok = (p0 == 20 && p1 == 20 && p2 == 17 && p3 == 11 && p4 == -30);
+		char det[128];
+		snprintf(det, sizeof(det), "p0=%d p1=%d p2=%d p3=%d p4=%d", p0, p1, p2, p3, p4);
+		record_result(ok, "rig_cat_smeter_peak_update (2.0 s hålltid, 3 dB/s fall)", ok ? "" : det);
+	}
+
+	/* 3. Styckvis linjär skalning (bred 48 kol & kompakt 35 kol) */
+	{
+		int w_s0  = tui_smeter_db_to_col(-54, 48);
+		int w_s9  = tui_smeter_db_to_col(0,   48);
+		int w_p10 = tui_smeter_db_to_col(10,  48);
+		int w_p20 = tui_smeter_db_to_col(20,  48);
+		int w_p40 = tui_smeter_db_to_col(40,  48);
+		int w_p60 = tui_smeter_db_to_col(60,  48);
+		int wide_ok = (w_s0 == 0 && w_s9 == 27 && w_p10 == 32 && w_p20 == 37 && w_p40 == 42 && w_p60 == 47);
+
+		int c_s0  = tui_smeter_db_to_col(-54, 35);
+		int c_s9  = tui_smeter_db_to_col(0,   35);
+		int c_p10 = tui_smeter_db_to_col(10,  35);
+		int c_p20 = tui_smeter_db_to_col(20,  35);
+		int c_p40 = tui_smeter_db_to_col(40,  35);
+		int c_p60 = tui_smeter_db_to_col(60,  35);
+		int comp_ok = (c_s0 == 0 && c_s9 == 18 && c_p10 == 22 && c_p20 == 26 && c_p40 == 30 && c_p60 == 34);
+
+		int mono_ok = 1;
+		int prev = -1;
+		for (int db = -54; db <= 60; ++db) {
+			int col = tui_smeter_db_to_col(db, 48);
+			if (col < prev || col < 0 || col >= 48) { mono_ok = 0; break; }
+			prev = col;
+		}
+		record_result(wide_ok && comp_ok && mono_ok,
+			      "tui_smeter_db_to_col (exakta tick-kolumner & monotonicitet)",
+			      (wide_ok && comp_ok && mono_ok) ? "" : "Felaktig kolumnmappning");
+	}
+
+	/* 4. Dynamisk synlighet (0 rader utan CAT) och SHOW_SMETER default + persistens */
+	{
+		char tmp_conf[128];
+		snprintf(tmp_conf, sizeof(tmp_conf), "/tmp/test_smeter_%ld.conf", (long)getpid());
+		unlink(tmp_conf);
+
+		StationSettings st;
+		load_station_settings(tmp_conf, &st);
+		int def_ok = (st.show_smeter == SMETER_MODE_DX);
+		int hidden_ok = (rig_cat_has_smeter() == 0 &&
+				 tui_smeter_extra_rows(&st, 0) == 0 &&
+				 tui_smeter_extra_rows(&st, 1) == 0);
+
+		st.show_smeter = SMETER_MODE_BOTH;
+		save_station_settings(tmp_conf, &st);
+		StationSettings loaded;
+		load_station_settings(tmp_conf, &loaded);
+		int persist_ok = (loaded.show_smeter == SMETER_MODE_BOTH);
+		unlink(tmp_conf);
+
+		record_result(def_ok && hidden_ok && persist_ok,
+			      "SHOW_SMETER default (DX), dold utan CAT & station.conf roundtrip",
+			      (def_ok && hidden_ok && persist_ok) ? "" : "Fel i SHOW_SMETER-hantering");
+	}
+
+	/* 5. Egen S-meter-kalibrering: 3/6 dB/S, HF -73 dBm, VHF/UHF -93 dBm & station.conf */
+	{
+		/* IARU defaults: HF -73 dBm, VHF -93 dBm -> ingen förskjutning */
+		int hf_std  = rig_cat_calibrate_smeter_db(0, 14195000.0, 6, -73, -93);
+		int vhf_std = rig_cat_calibrate_smeter_db(-12, 145500000.0, 6, -73, -93);
+		/* HF S9-referens ändrad till -79 dBm (+6 dB skift på HF, oförändrat på VHF) */
+		int hf_adj  = rig_cat_calibrate_smeter_db(-6, 14195000.0, 6, -79, -93);
+		int vhf_un  = rig_cat_calibrate_smeter_db(-6, 145500000.0, 6, -79, -93);
+		/* 3 dB/S-skala: -27 dB = S0, -12 dB = S5, 0 dB = S9 */
+		char t_s0[16], t_s5[16], t_s9[16];
+		rig_cat_format_smeter_text_ex(-27, 3, t_s0, sizeof(t_s0));
+		rig_cat_format_smeter_text_ex(-12, 3, t_s5, sizeof(t_s5));
+		rig_cat_format_smeter_text_ex(0,   3, t_s9, sizeof(t_s9));
+		int col_3db_s0 = tui_smeter_db_to_col_ex(-27, 3, 48);
+		int col_3db_s9 = tui_smeter_db_to_col_ex(0,   3, 48);
+
+		/* Persistens i station.conf */
+		char tmp_conf[128];
+		snprintf(tmp_conf, sizeof(tmp_conf), "/tmp/test_smeter_cal_%ld.conf", (long)getpid());
+		unlink(tmp_conf);
+		StationSettings st;
+		load_station_settings(tmp_conf, &st);
+		int def_cal_ok = (st.rig.smeter_db_per_s == 6 &&
+				  st.rig.smeter_s9_hf_dbm == -73 &&
+				  st.rig.smeter_s9_vhf_dbm == -93);
+		st.rig.smeter_db_per_s = 3;
+		st.rig.smeter_s9_hf_dbm = -79;
+		st.rig.smeter_s9_vhf_dbm = -90;
+		save_station_settings(tmp_conf, &st);
+		StationSettings loaded;
+		load_station_settings(tmp_conf, &loaded);
+		unlink(tmp_conf);
+		int pers_cal_ok = (loaded.rig.smeter_db_per_s == 3 &&
+				   loaded.rig.smeter_s9_hf_dbm == -79 &&
+				   loaded.rig.smeter_s9_vhf_dbm == -90);
+
+		int ok = (hf_std == 0 && vhf_std == -12 && hf_adj == 0 && vhf_un == -6 &&
+			  strcmp(t_s0, "S0") == 0 && strcmp(t_s5, "S5") == 0 && strcmp(t_s9, "S9") == 0 &&
+			  col_3db_s0 == 0 && col_3db_s9 == 27 && def_cal_ok && pers_cal_ok);
+		record_result(ok, "S-meter-kalibrering (3/6 dB/S, HF -73 / VHF -93 dBm & station.conf)",
+			      ok ? "" : "Fel i S-meter-kalibrering");
+	}
+}
+
+/* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
 int main(int argc, char *argv[])
@@ -5543,6 +5685,7 @@ int main(int argc, char *argv[])
 	run_prio1_regression_tests();
 	run_prio2_regression_tests();
 	run_contest_row_points_tests();
+	run_smeter_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

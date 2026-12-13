@@ -90,7 +90,14 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 36
+#define STATION_FIELD_COUNT 37
+
+enum {
+	SMETER_MODE_OFF     = 0, /**< Visa aldrig S-meter */
+	SMETER_MODE_DX      = 1, /**< Visa S-meter endast i DX-läge (default) */
+	SMETER_MODE_CONTEST = 2, /**< Visa S-meter endast i Contest-läge */
+	SMETER_MODE_BOTH    = 3  /**< Visa S-meter i både DX- och Contest-läge */
+};
 
 #ifndef KEY_CTRL_HOME
 #define KEY_CTRL_HOME 2001
@@ -241,6 +248,7 @@ typedef struct {
 	int  filter_log;       /**< 1 om loggrader filtreras automatiskt efter inmatad signal */
 	int  show_stats;       /**< 1 om statistikrutan ovanför QSO-inmatningen ska visas (default 1) */
 	int  show_space_weather; /**< 1 om rymdvädersrutan längst ned ska visas (default 1) */
+	int  show_smeter;      /**< S-meter-visningsläge: SMETER_MODE_OFF/DX/CONTEST/BOTH (default SMETER_MODE_DX) */
 	int  mouse_enabled;    /**< 1 om musstyrning i terminalen är aktiverad (default 1) */
 	int  show_notes;       /**< 1 om noteringsrader i loggen ska visas (default 1) */
 	int  show_cluster;     /**< 1 om DX-klusterfönstret till vänster ska visas (F11/Ctrl+D) */

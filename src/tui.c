@@ -1437,6 +1437,194 @@ void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list)
 }
 
 /**
+ * @brief Returnerar antal extra rader (0 eller 2) som S-metern kräver i inmatningsrutan.
+ */
+int tui_smeter_extra_rows(const StationSettings *st, int is_contest)
+{
+	if (!st || !st->rig.enabled) return 0;
+	int mode = st->show_smeter;
+	int allowed = (mode == SMETER_MODE_BOTH) ||
+		      (mode == SMETER_MODE_DX && !is_contest) ||
+		      (mode == SMETER_MODE_CONTEST && is_contest);
+	if (!allowed) return 0;
+	return rig_cat_has_smeter() ? 2 : 0;
+}
+
+/**
+ * @brief Styckvis linjär interpolation från dB rel. S9 till kolumnindex [0..bar_w-1] med valbart dB/S-steg (3 eller 6).
+ */
+int tui_smeter_db_to_col_ex(int db_rel_s9, int db_per_s, int bar_w)
+{
+	if (bar_w <= 1) return 0;
+	int step = (db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+	int min_db = -9 * step;
+	int db = db_rel_s9;
+	if (db < min_db) db = min_db;
+	if (db > RIG_SMETER_MAX_DB) db = RIG_SMETER_MAX_DB;
+
+	/* Exakta tick-kolumner för bred skala (48 kol) resp. kompakt skala (35 kol):
+	 *   S0 (-9*step), S9 (0), +10 (+10), +20 (+20), +40 (+40), +60 (+60) */
+	double c_s0, c_s9, c_p10, c_p20, c_p40, c_p60;
+	if (bar_w >= 48) {
+		c_s0  = 0.0;
+		c_s9  = 27.0;
+		c_p10 = 32.0;
+		c_p20 = 37.0;
+		c_p40 = 42.0;
+		c_p60 = 47.0;
+	} else {
+		double scale = (double)(bar_w - 1) / 34.0;
+		c_s0  = 0.0;
+		c_s9  = 18.0 * scale;
+		c_p10 = 22.0 * scale;
+		c_p20 = 26.0 * scale;
+		c_p40 = 30.0 * scale;
+		c_p60 = 34.0 * scale;
+	}
+
+	double pos = 0.0;
+	if (db <= 0) {
+		pos = c_s0 + ((double)(db - min_db) / (double)(0 - min_db)) * (c_s9 - c_s0);
+	} else if (db <= 10) {
+		pos = c_s9 + ((double)db / 10.0) * (c_p10 - c_s9);
+	} else if (db <= 20) {
+		pos = c_p10 + ((double)(db - 10) / 10.0) * (c_p20 - c_p10);
+	} else if (db <= 40) {
+		pos = c_p20 + ((double)(db - 20) / 20.0) * (c_p40 - c_p20);
+	} else {
+		pos = c_p40 + ((double)(db - 40) / 20.0) * (c_p60 - c_p40);
+	}
+
+	int col = (int)(pos + 0.5);
+	if (col < 0) col = 0;
+	if (col >= bar_w) col = bar_w - 1;
+	return col;
+}
+
+/**
+ * @brief Styckvis linjär interpolation från dB rel. S9 (-54..+60 vid 6 dB/S) till kolumnindex [0..bar_w-1].
+ */
+int tui_smeter_db_to_col(int db_rel_s9, int bar_w)
+{
+	return tui_smeter_db_to_col_ex(db_rel_s9, RIG_SMETER_DEFAULT_DB_PER_S, bar_w);
+}
+
+/**
+ * @brief Ritar 2-raders S-meter (skalarad + realtidsstapel med peak-hold) inne i inmatningsrutan.
+ */
+static void draw_smeter_widget(int y, int main_x, int main_w, int colon_col, const RigSnapshot *snap)
+{
+	if (!snap || !snap->smeter_supported || !snap->smeter_valid) return;
+	int inner_left = main_x + 1;
+	int inner_right = main_x + main_w - 2;
+	if (inner_right - inner_left < 40) return;
+
+	/* Rensa båda raderna med bakgrundsfärg */
+	attron(COLOR_PAIR(CP_MAIN_BG));
+	mvhline(y,     inner_left, ' ', inner_right - inner_left + 1);
+	mvhline(y + 1, inner_left, ' ', inner_right - inner_left + 1);
+	attroff(COLOR_PAIR(CP_MAIN_BG));
+
+	/* Etikett "S-meter:" högerställd mot colon_col */
+	int lbl_x = colon_col - 7;
+	if (lbl_x < inner_left) lbl_x = inner_left;
+	attron(COLOR_PAIR(CP_LABEL));
+	mvprintw(y, lbl_x, "S-meter:");
+	attroff(COLOR_PAIR(CP_LABEL));
+
+	int bar_x = colon_col + 2;
+	if (bar_x < lbl_x + 9) bar_x = lbl_x + 9;
+
+	int reserve_right = (main_w >= 72) ? 12 : 9;
+	int avail_bar = inner_right - bar_x - reserve_right;
+	int wide = (avail_bar >= 48) ? 1 : 0;
+	int bar_w = wide ? 48 : 35;
+	if (bar_x + bar_w > inner_right) {
+		bar_w = inner_right - bar_x + 1;
+		if (bar_w < 14) return;
+	}
+
+	/* Rad 1: Skala 0..9 samt röda +10, +20, +40, +60 */
+	const char *scale_s0_s9 = wide ? "0  1  2  3  4  5  6  7  8  9" :
+					 "0 1 2 3 4 5 6 7 8 9";
+	const char *scale_over  = wide ? "  +10  +20  +40  +60" :
+					 " +10 +20 +40 +60";
+	int s0_s9_len = (int)strlen(scale_s0_s9);
+	attron(COLOR_PAIR(CP_LABEL));
+	mvprintw(y, bar_x, "%.*s", bar_w, scale_s0_s9);
+	attroff(COLOR_PAIR(CP_LABEL));
+	if (bar_w > s0_s9_len) {
+		attron(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
+		mvprintw(y, bar_x + s0_s9_len, "%.*s", bar_w - s0_s9_len, scale_over);
+		attroff(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
+	}
+
+	/* Rad 2: Realtidsstapel (█/░) + kvarhängande peak-hold-markör (┃) */
+	int db_per_s = (snap->smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+	int min_db   = -9 * db_per_s;
+	int s7_db    = -2 * db_per_s;
+	int cur_db   = snap->smeter_db;
+	int peak_db  = snap->smeter_peak_db;
+	if (peak_db < cur_db) peak_db = cur_db;
+
+	int cur_col  = tui_smeter_db_to_col_ex(cur_db, db_per_s, bar_w);
+	int peak_col = tui_smeter_db_to_col_ex(peak_db, db_per_s, bar_w);
+	int s7_col   = tui_smeter_db_to_col_ex(s7_db, db_per_s, bar_w);
+	int s9_col   = tui_smeter_db_to_col_ex(0, db_per_s, bar_w);
+
+	for (int c = 0; c < bar_w; ++c) {
+		int is_filled = (cur_db > min_db && c <= cur_col);
+		int is_peak   = (peak_db > min_db &&
+				 (peak_col > cur_col || cur_db <= min_db) &&
+				 c == peak_col);
+
+		if (is_peak) {
+			int p_pair = (c > s9_col) ? CP_SW_BAD :
+				     (c > s7_col) ? CP_SW_WARN : CP_TITLE;
+			attron(COLOR_PAIR(p_pair) | A_BOLD);
+			mvaddstr(y + 1, bar_x + c, "\xE2\x94\x83"); /* ┃ U+2503 */
+			attroff(COLOR_PAIR(p_pair) | A_BOLD);
+		} else if (is_filled) {
+			int f_pair = (c > s9_col) ? CP_SW_BAD :
+				     (c > s7_col) ? CP_SW_WARN : CP_SW_OK;
+			int f_attr = (c > s9_col) ? A_BOLD : 0;
+			attron(COLOR_PAIR(f_pair) | f_attr);
+			mvaddstr(y + 1, bar_x + c, "\xE2\x96\x88"); /* █ U+2588 */
+			attroff(COLOR_PAIR(f_pair) | f_attr);
+		} else {
+			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
+			mvaddstr(y + 1, bar_x + c, "\xE2\x96\x91"); /* ░ U+2591 */
+			attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+		}
+	}
+
+	/* Numerisk avläsning till höger om mätaren (realtid på rad 1, max på rad 2) */
+	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
+	int txt_avail = inner_right - txt_x + 1;
+	if (txt_avail >= 4) {
+		char cur_txt[16], peak_txt[16], peak_line[24];
+		rig_cat_format_smeter_text_ex(cur_db, db_per_s, cur_txt, sizeof(cur_txt));
+		rig_cat_format_smeter_text_ex(peak_db, db_per_s, peak_txt, sizeof(peak_txt));
+		if (txt_avail >= 10) {
+			snprintf(peak_line, sizeof(peak_line), "Max: %s", peak_txt);
+		} else {
+			snprintf(peak_line, sizeof(peak_line), "P:%s", peak_txt);
+		}
+
+		int cur_pair = (cur_db > 0) ? CP_SW_BAD :
+			       (cur_db > s7_db) ? CP_SW_WARN : CP_SW_OK;
+		attron(COLOR_PAIR(cur_pair) | A_BOLD);
+		mvprintw(y, txt_x, "%-*.*s", txt_avail, txt_avail, cur_txt);
+		attroff(COLOR_PAIR(cur_pair) | A_BOLD);
+
+		int pk_pair = (peak_db > 0) ? CP_SW_BAD : CP_LABEL;
+		attron(COLOR_PAIR(pk_pair) | (peak_db > 0 ? A_BOLD : 0));
+		mvprintw(y + 1, txt_x, "%-*.*s", txt_avail, txt_avail, peak_line);
+		attroff(COLOR_PAIR(pk_pair) | (peak_db > 0 ? A_BOLD : 0));
+	}
+}
+
+/**
  * @brief Beräknar tillgängligt antal synliga rader för logglistan.
  * Om fönstret har minst 30 rader och statistikrutan är aktiverad visas statistikrutan (4 rader).
  * Om fönstret har minst 25 rader visas rymdvädersrutan (4 rader).
@@ -1448,10 +1636,11 @@ int get_avail_log_rows(const StationSettings *st)
 {
 	int show_stats = (st == NULL || st->show_stats);
 	int stats_reserved = (show_stats && LINES >= 30) ? 4 : 0;
-	int top_reserved   = 1 + stats_reserved + 6; /* Topbar (1) + Stats (0 el. 4) + Input box (6) */
-	int bot_reserved   = 1;                      /* Endast F-tangentrad (1) */
+	int smeter_rows    = tui_smeter_extra_rows(st, 0);
+	int top_reserved   = 1 + stats_reserved + 6 + smeter_rows; /* Topbar (1) + Stats (0 el. 4) + Input box (6 el. 8) */
+	int bot_reserved   = 1;                                    /* Endast F-tangentrad (1) */
 	int show_sw        = (st == NULL || st->show_space_weather);
-	int sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;  /* Rymdvädersbox (0 el. 4) */
+	int sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;     /* Rymdvädersbox (0 el. 4) */
 	int log_h = LINES - top_reserved - bot_reserved - sw_reserved;
 	int avail = log_h - 3; /* minus övre ram, kolumnrubriker och undre ram */
 	return (avail > 0) ? avail : 1;
@@ -2295,9 +2484,10 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		draw_contest_stats_box(1, main_x, main_w, cs, st, log_list, qso->band);
 	}
 
-	/* 2. Contest-inmatningsruta (6 rader: 4 inre rader) */
+	/* 2. Contest-inmatningsruta (6 rader, eller 8 rader med aktiv S-meter) */
 	int input_top = 1 + stat_h;
-	int input_h = 6;
+	int smeter_rows = tui_smeter_extra_rows(st, 1);
+	int input_h = 6 + smeter_rows;
 	char box_title[96];
 	snprintf(box_title, sizeof(box_title), "Contest: %s [%s]",
 		 cs->rule.id, cs->work_mode == CONTEST_WORK_SP ? "S&P" : "RUN");
@@ -2509,6 +2699,13 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 			mvprintw(input_top + 4, main_x + main_w - 2 - wb_w, "%s", wb_str);
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 		}
+	}
+
+	/* Inre rad 5-6 (valfri): Dynamisk S-meter i Contest-läge */
+	if (smeter_rows > 0) {
+		RigSnapshot rsnap;
+		rig_cat_get_snapshot(&rsnap);
+		draw_smeter_widget(input_top + 5, main_x, main_w, main_x + 9, &rsnap);
 	}
 
 	/* Registrera klickytor för Contest-fälten */
@@ -2792,9 +2989,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		draw_stats_box(1, main_x, main_w, log_list);
 	}
 
-	/* RITA INMATNINGSSEKTIONEN */
+	/* RITA INMATNINGSSEKTIONEN (6 rader, eller 8 rader med aktiv S-meter) */
 	int input_top = 1 + stat_h;
-	int input_h = 6;
+	int smeter_rows = tui_smeter_extra_rows(st, 0);
+	int input_h = 6 + smeter_rows;
 	draw_box_with_title(input_top, main_x, input_h, main_w, "QSO-inmatning", (focus_mode == FOCUS_INPUT));
 
 	int badge_w = 13;
@@ -2917,6 +3115,13 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	draw_field_aligned(input_top + 4, c1, "Datum",    qso->date,     10,     (focus_mode == FOCUS_INPUT && active_field == FLD_DATE), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c2, "UTC",      qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c3, lbl_not,    qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
+
+	/* Rad 5-6 (valfri): Dynamisk S-meter när CAT är ansluten och radion lämnar S-värde */
+	if (smeter_rows > 0) {
+		RigSnapshot rsnap;
+		rig_cat_get_snapshot(&rsnap);
+		draw_smeter_widget(input_top + 5, main_x, main_w, c1, &rsnap);
+	}
 
 	/* Registrera klickytor för samtliga 13 inmatningsfält (etikett + fält) */
 	g_main_hb.fields[FLD_CALL] = (UiRect1D){ input_top + 1, main_x + 1, c1 + 1 + 10 };

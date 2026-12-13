@@ -200,15 +200,17 @@ modules/tui_theme/
 
 I contest-filerna som beskriver respektive contest ska vi lägga till reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt under contest beräkna poäng för varje rad, multiplier och liknande som vi får och hålla koll på poängen hela tiden, fylla i POINTS CLAIMED och liknande för cabrilloexport.
 
-- [ ] Gå igenom regelfilerna och leta upp reglerna
-- [ ] Implementera reglerna för poängberäkning i filerna
+- [ ] Gå igenom regelfilerna och leta upp reglerna online och implementera dem i contestregelspråket
+- [ ] Implementera reglerna för poängberäkning i filerna vi redan har
 - [ ] Implementera inläsning och automatiskt poängberäkning i contestläge
 - [ ] Visa vilken poäng vi skulle få för varje signal vi loggar i loggrutan
-- [ ] Visa poäng för varje rad i QSO-loggen
+- [ ] Visa poäng för varje rad i QSO-loggen när de loggats (eller DUP) om duplikat
 
 ### 3.4.2 EDI Export
 
-EDI (REG1TEST)-export (`.edi`): För nordiska och europeiska VHF/UHF-tester (som NAC). Se till att beskriva detta väl i mansida, onlinehjälp och manualen i LaTeX.
+- [ ] EDI (REG1TEST)-export (`.edi`): 
+    - För nordiska och europeiska VHF/UHF-tester (som NAC). 
+    - Se till att beskriva detta väl i mansida, onlinehjälp och manualen i LaTeX.
 
 ### 3.4.3 Efterinmatningsläge (Post-contest)
 
@@ -226,29 +228,56 @@ Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
 
 ### 3.4.4 Fler standardregelfiler i `contests/`
 
-Det finns förstås oräkneligt antal tester, se till att contestfilerna är så väldokumenterade att det är enkelt att skapa egna! Gå igenom regler för poängberäkning för de contests vi har och försök införa dem i regelfilerna så att det fungerar som tänktn.
+Det finns förstås oräkneligt antal tester, 
+- se till att contestfilerna är så väldokumenterade att det är enkelt att skapa egna! 
+- Gå igenom regler för poängberäkning för de contests vi har och 
+- försök införa dem i regelfilerna så att det fungerar som tänktn.
 
-Finns det fler som vi borde ha med här?
-
-    - [ ] `cq-wpx.contest`, 
-    - [ ] `iaru-hf.contest`, 
-    - [ ] `ssa-mt.contest`, 
 
 ## 3.5 Gui-förbättringar
 
 ### 3.5.1 Lägga till en S-meter
 
-Först ska vi undersöka om detta går att implementera:
+**Förstudie & slutsats (genomförbarhet):**
+- **Ja, fullt genomförbart utan nya beroenden.** UEI-Logg laddar redan `libhamlib.so.4` dynamiskt via `dlopen()` i `src/rig_cat.c` och kör en dedikerad bakgrundstråd (`rig_cat_thread_fn`), samtidigt som huvudloopen i `src/main.c` redan anpassar ncurses-timeouten (40–250 ms) efter `station.rig.poll_ms`.
+- **Kalibrering via Hamlib (`RIG_LEVEL_STRENGTH`):** I stället för råa ADC-värden (`RIG_LEVEL_RAWSTR`) används Hamlibs förkalibrerade `rig_get_level(rig, RIG_VFO_CURR, RIG_LEVEL_STRENGTH, &val)` tillsammans med `rig_has_get_level(rig, RIG_LEVEL_STRENGTH)`. Varje Hamlib-radiobackend (Icom, Yaesu, Kenwood, Elecraft, `rigctld`, `flrig` m.fl.) har modellspecifika kalibreringstabeller (`str_cal`) som direkt levererar signalstyrkan i **dB relativt S9** (`-54 dB` = S0, `0 dB` = S9, `+10..+60 dB` = S9+10..S9+60). Ingen manuell kalibrering krävs. Kan även testas utan fysisk radio via Hamlib Dummy (modell #1).
+- **Säker förmågedetektering:** Vid anslutning kontrolleras `rig_has_get_level(..., RIG_LEVEL_STRENGTH)` och minst en lyckad `RIG_OK`-avläsning krävs innan S-metern tänds. Svarar radion `-RIG_ENIMPL`/`-RIG_ENAVAIL`/`-RIG_EINVAL` stängs S-meter-pollning av för den anslutningen så seriebussen aldrig belastas i onödan. Vid nedkoppling eller urdragen USB försvinner S-metern direkt.
 
-Vi skulle kunna lägga till en S-meter kanske som läses från radion men bara visas om det finns en CAT-anslutning. Om det gör det, och det samtidigt går att läsa S-meterdata från radion så kan vi göra det. S-metern ska gå från S0-S9 och med röda markeringar för +10, +20, +40 och +60 dB över.
+**Fastställda designval & visuellt utseende (Alternativ A – 2 rader):**
+- **Placering & dynamisk höjd:** Två extra rader längst ned inne i inmatningsrutan (`input_h = 8` i stället för `6`). När S-metern är avstängd, CAT saknas eller radion inte lämnar S-meterdata tas båda raderna bort helt (`input_h = 6`) och loggtabellen får full höjd.
+- **Inställning i `F12` (*Utseende & Gränssnitt*, `SHOW_SMETER` i `station.conf`):** Cyklar mellan:
+  - `0` = `Av`
+  - `1` = `På för DX` *(default)*
+  - `2` = `På för Contest`
+  - `3` = `På för båda`
+- **Gradering & färgkodning:** `0..9` (grön `CP_SW_OK` för S0–S7, gul `CP_SW_WARN` för S8–S9) samt **`+10, +20, +40, +60`** i **rött + fetstil** (`CP_SW_BAD | A_BOLD`). Styckvis linjär skalning gör att stapel och peak-nål alltid hamnar exakt under respektive siffra oavsett fönsterbredd (ner till 60 kolumner).
+- **Peak-hold (kvarhängande maxvärde):** Visas som en tydlig markör (`┃`) på stapeln + numeriskt maxvärde (`Max: S9+25`). **2,0 sekunders hålltid** vid toppvärde, därefter mjukt fall med **3 dB/s**, samt direkt nollställning vid QSY / frekvensbyte (> 5 kHz).
 
-Indikering ska visa ett kvarhängande maxvärde medan själva mätaren visar i realtid vad som tas mot.
+```text
+┌─ QSO-inmatning ─────────────────────────────────────────────── [LIVE UTC] ─┐
+│  Signal: SM5UEI          RST T: 59          RST R: 59       Namn: Anders   │
+│    DXCC: Sweden        Lokator: JO89        QRB: 0 km        QTH: Linköp.  │
+│Frekvens: 14.195           Band: [20 m]       Mode: SSB       QUJ: -        │
+│   Datum: 2026-12-13        UTC: 19:47    Notering:                         │
+│ S-meter: 0  1  2  3  4  5  6  7  8  9  +10  +20  +40  +60    S9+10         │
+│          ███████████████████████████████░░░░░░░░┃░░░░░░░░░   Max: S9+25    │
+└────────────────────────────────────────────────────────────────────────────┘
+```
 
-Om det går att implementera gör följande:
-
-    - [ ] Dynamisk S-meter som bara visas om CAT-anslutning finns och S-värde kan läsas från radion
-    - [ ] Graderas 0-9 samt 10, 20, 40 och 60 dB över som röda värden
-    - [ ] Placera mätaren vid inmatningsrutan, en ny rad under de andra raderna, ta bort raden helt om den inte kan visas, ingen CAT-förbindelse finns eller värdet inte kan läsas från radion.
+**Genomförandeplan:**
+- [x] **CAT / Hamlib (`src/rig_cat.h`, `src/rig_cat.c`):**
+  - Ladda `rig_has_get_level` och `rig_get_level` valfritt via `dlsym` i `load_hamlib_runtime()`.
+  - Utöka `RigSnapshot` med `smeter_supported`, `smeter_valid`, `smeter_db` och `smeter_peak_db` (utan att stega `seq` vid rena S-meteruppdateringar så frekvens-/mode-synk i `main.c` inte påverkas).
+  - Implementera säker runtime-probing, peak-hold (2,0 s hålltid, 3 dB/s fall, QSY-reset > 5 kHz) samt testbara hjälpfunktioner (`rig_cat_has_smeter()`, `rig_cat_format_smeter_text()`, `rig_cat_smeter_peak_update()`).
+- [x] **Inställningar (`src/qsolog.h`, `src/settings.c`):**
+  - Lägg till `SMETER_MODE_OFF/DX/CONTEST/BOTH` och `show_smeter` i `StationSettings` (default `SMETER_MODE_DX`), persistens via `SHOW_SMETER=<0..3>` i `station.conf` samt cyklande fält `S-meter` under *Utseende & Gränssnitt* i `F12`.
+- [x] **TUI & layout (`src/tui.h`, `src/tui.c`):**
+  - Implementera `tui_smeter_extra_rows(st, is_contest)` (0 eller 2 rader), uppdatera `get_avail_log_rows()` samt styckvis linjär `tui_smeter_db_to_col()`.
+  - Implementera `draw_smeter_widget()` (2 rader: skalarad med röda `+10/+20/+40/+60` + realtidsstapel med peak-hold-nål `┃` och numeriska värden) och koppla in i både `draw_main_screen()` (DX) och `draw_contest_main_screen()` (Contest).
+- [x] **Tester & dokumentation (`tests/test_main.c`, `src/help.c`, `manual/manual.tex`, `man/ueilogg.1`):**
+  - Enhetstester för dB→S-text, peak-hold/decay (2 s / 3 dB/s), styckvis linjär kolumnmappning och dynamisk synlighet.
+  - Provkör med `make test`, Hamlib Dummy (#1) samt fysisk radio/rigctld i 80×24, 100×30 och olika färgteman (UEI, Ljus, Monokrom).
+  - Dokumentera S-metern och `SHOW_SMETER`-inställningen i onlinehjälp, manual och man-sida.
 
 ## 3.6 Kontextkänslig hjälp (F9)
 

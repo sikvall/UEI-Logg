@@ -54,6 +54,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	st->qrz_log_enabled = QRZ_LOG_OFF;
 	st->show_stats = 1;
 	st->show_space_weather = 1;
+	st->show_smeter = SMETER_MODE_DX;
 	st->mouse_enabled = 1;
 	st->show_notes = 1;
 	st->show_cluster = 0;
@@ -188,6 +189,10 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->show_stats = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_SW") == 0 || strcasecmp(key, "SHOW_SPACE_WEATHER") == 0 || strcasecmp(key, "SPACE_WEATHER") == 0) {
 			st->show_space_weather = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "SHOW_SMETER") == 0 || strcasecmp(key, "SMETER") == 0) {
+			int sm = atoi(val);
+			if (sm < SMETER_MODE_OFF || sm > SMETER_MODE_BOTH) sm = SMETER_MODE_DX;
+			st->show_smeter = sm;
 		} else if (strcasecmp(key, "MOUSE_ENABLED") == 0 || strcasecmp(key, "MOUSE") == 0) {
 			st->mouse_enabled = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_NOTES") == 0 || strcasecmp(key, "NOTES") == 0) {
@@ -265,6 +270,15 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->rig.qsy_on_form_edit = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "RIG_TUNE_ON_BAND_CHANGE") == 0) {
 			st->rig.tune_on_band_change = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "RIG_SMETER_DB_PER_S") == 0) {
+			int step = atoi(val);
+			st->rig.smeter_db_per_s = (step == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+		} else if (strcasecmp(key, "RIG_SMETER_S9_HF_DBM") == 0) {
+			int dbm = atoi(val);
+			if (dbm >= -120 && dbm <= -40) st->rig.smeter_s9_hf_dbm = dbm;
+		} else if (strcasecmp(key, "RIG_SMETER_S9_VHF_DBM") == 0) {
+			int dbm = atoi(val);
+			if (dbm >= -120 && dbm <= -40) st->rig.smeter_s9_vhf_dbm = dbm;
 		}
 	}
 	fclose(fp);
@@ -642,6 +656,9 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "FILTER_LOG=%d\n", st->filter_log ? 1 : 0);
 	fprintf(fp, "SHOW_STATS=%d\n", st->show_stats ? 1 : 0);
 	fprintf(fp, "SHOW_SW=%d\n", st->show_space_weather ? 1 : 0);
+	fprintf(fp, "SHOW_SMETER=%d\n",
+		(st->show_smeter >= SMETER_MODE_OFF && st->show_smeter <= SMETER_MODE_BOTH) ?
+		st->show_smeter : SMETER_MODE_DX);
 	fprintf(fp, "MOUSE_ENABLED=%d\n", st->mouse_enabled ? 1 : 0);
 	fprintf(fp, "SHOW_NOTES=%d\n", st->show_notes ? 1 : 0);
 	fprintf(fp, "SHOW_CLUSTER=%d\n", st->show_cluster ? 1 : 0);
@@ -672,6 +689,10 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "RIG_SPOT_AUTO_MODE=%d\n", st->rig.spot_auto_mode);
 	fprintf(fp, "RIG_QSY_ON_FORM_EDIT=%d\n", st->rig.qsy_on_form_edit ? 1 : 0);
 	fprintf(fp, "RIG_TUNE_ON_BAND_CHANGE=%d\n", st->rig.tune_on_band_change ? 1 : 0);
+	fprintf(fp, "RIG_SMETER_DB_PER_S=%d\n",
+		(st->rig.smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S);
+	fprintf(fp, "RIG_SMETER_S9_HF_DBM=%d\n", st->rig.smeter_s9_hf_dbm);
+	fprintf(fp, "RIG_SMETER_S9_VHF_DBM=%d\n", st->rig.smeter_s9_vhf_dbm);
 
 	/* Beräkna och lägg till CHECKSUM-rad sist i filen */
 	uint64_t checksum = 0;
@@ -1639,13 +1660,14 @@ enum {
 	SET_FLD_QRZ_LOG,
 	SET_FLD_QRZ_SYNC_UP,
 	SET_FLD_QRZ_SYNC_DOWN,
-	/* Höger kolumn: Utseende & Gränssnitt (7 fält) */
+	/* Höger kolumn: Utseende & Gränssnitt (8 fält) */
 	SET_FLD_THEME,
 	SET_FLD_CUSTOM_THEME,
 	SET_FLD_AUTO_RST,
 	SET_FLD_FILTER_LOG,
 	SET_FLD_SHOW_STATS,
 	SET_FLD_SHOW_SW,
+	SET_FLD_SHOW_SMETER,
 	SET_FLD_MOUSE,
 	/* Höger kolumn: Import, Export & Logg (5 fält) */
 	SET_FLD_IMPORT_ADIF,
@@ -1882,6 +1904,14 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 	case SET_FLD_SHOW_SW:
 		draw_settings_toggle_row(y, colon_col, fcol, fw, "Rymdväder", edit->show_space_weather ? "På" : "Av", is_act, cur_y, cur_x);
 		break;
+	case SET_FLD_SHOW_SMETER: {
+		const char *sm_txt = (edit->show_smeter == SMETER_MODE_OFF) ? "Av" :
+				     (edit->show_smeter == SMETER_MODE_DX) ? "På för DX" :
+				     (edit->show_smeter == SMETER_MODE_CONTEST) ? "På för Contest" :
+				     "På för båda";
+		draw_settings_toggle_row(y, colon_col, fcol, fw, "S-meter", sm_txt, is_act, cur_y, cur_x);
+		break;
+	}
 	case SET_FLD_MOUSE:
 		draw_settings_toggle_row(y, colon_col, fcol, fw, "Musstyrning", edit->mouse_enabled ? "På" : "Av", is_act, cur_y, cur_x);
 		break;
@@ -4036,6 +4066,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				edit.show_stats = !edit.show_stats;
 			} else if (active == SET_FLD_SHOW_SW) {
 				edit.show_space_weather = !edit.show_space_weather;
+			} else if (active == SET_FLD_SHOW_SMETER) {
+				int sm = (edit.show_smeter >= 0 && edit.show_smeter <= 3) ? edit.show_smeter : SMETER_MODE_DX;
+				edit.show_smeter = (ch == KEY_LEFT) ? (sm + 3) % 4 : (sm + 1) % 4;
 			} else if (active == SET_FLD_MOUSE) {
 				edit.mouse_enabled = !edit.mouse_enabled;
 			}

@@ -20,6 +20,15 @@ extern "C" {
 
 #define RIG_DEBUG_RING_SIZE      256
 
+#define RIG_SMETER_MIN_DB           (-54) /* S0 vid 6 dB/S = -54 dB rel. S9 */
+#define RIG_SMETER_MAX_DB           60    /* S9+60 = +60 dB rel. S9 */
+#define RIG_SMETER_PEAK_HOLD_MS     2000  /* 2,0 s kvarhängande maxvärde */
+#define RIG_SMETER_DECAY_DB_SEC     3     /* 3 dB/s mjukt avklingande */
+#define RIG_SMETER_DEFAULT_DB_PER_S 6     /* IARU Region 1: 6 dB per S-enhet */
+#define RIG_SMETER_IARU_S9_HF_DBM   (-73) /* IARU Region 1 HF (<30 MHz): S9 = -73 dBm */
+#define RIG_SMETER_IARU_S9_VHF_DBM  (-93) /* IARU Region 1 VHF/UHF (>=30 MHz): S9 = -93 dBm */
+#define RIG_SMETER_VHF_FREQ_HZ      30000000.0
+
 enum {
 	RIG_CONN_TYPE_SERIAL  = 0, /* USB / RS-232 direkt mot radio */
 	RIG_CONN_TYPE_RIGCTLD = 1, /* Hamlib rigctld över TCP (127.0.0.1:4532) */
@@ -80,6 +89,9 @@ typedef struct {
 	int  spot_auto_mode;      /* 1 = sätt även mode när info finns i spotten (2 = inkl. bandplan) */
 	int  qsy_on_form_edit;    /* 1 = manuell inmatning av frekvens/band/mode styr radion */
 	int  tune_on_band_change; /* 1 = kör antennavstämning (RIG_OP_TUNE) vid QSY till nytt band (default 0) */
+	int  smeter_db_per_s;     /* Kalibrering: dB per S-steg (6 = IARU-standard, eller 3) */
+	int  smeter_s9_hf_dbm;    /* Kalibrering: S9-referens på HF (<30 MHz) i dBm (default -73) */
+	int  smeter_s9_vhf_dbm;   /* Kalibrering: S9-referens på VHF/UHF (>=30 MHz) i dBm (default -93) */
 } RigConfig;
 
 typedef struct {
@@ -90,6 +102,11 @@ typedef struct {
 	char         raw_mode[16];     /* Hamlib-mode ("USB", "LSB", "CW", "PKTUSB", ...) */
 	char         log_mode[16];     /* Mappat logg-mode ("SSB", "CW", "DATA", ...) */
 	int          passband_hz;      /* Filterbredd i Hz */
+	int          smeter_supported; /* 1 om ansluten radio stöder och har lämnat S-meterdata */
+	int          smeter_valid;     /* 1 om aktuellt S-värde är giltigt */
+	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */
+	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
+	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
 	int          perm_denied;      /* 1 om senaste felet var EACCES (dialout saknas) */
 	uint64_t     seq;              /* Ökar vid varje faktisk ändring från radion */
 	char         status_msg[128];  /* Läsbart tillstånd för UI/F12 */
@@ -135,6 +152,8 @@ int         rig_cat_has_hamlib(void);
 const char *rig_cat_hamlib_version(void);
 /** @brief Returnerar 1 om aktiv anslutning mot radion är uppe, annars 0. */
 int         rig_cat_is_connected(void);
+/** @brief Returnerar 1 om CAT är ansluten OCH radion kan lämna S-meterdata, annars 0. */
+int         rig_cat_has_smeter(void);
 /** @brief Hämtar en trådsäker ögonblicksbild av senaste lästa frekvens, band och mode. */
 void        rig_cat_get_snapshot(RigSnapshot *out);
 
@@ -171,6 +190,17 @@ void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz);
 int  rig_cat_user_in_dialout(void);
 /** @brief Formaterar frekvens i Hz till MHz med 3 decimaler (MMMM.KKK). */
 void rig_cat_format_freq_mmmm_kkk(double freq_hz, char *out, size_t out_sz);
+/** @brief Beräknar kalibrerad S-meternivå (dB rel. S9) utifrån Hamlibs värde, frekvens och S9-referens. */
+int  rig_cat_calibrate_smeter_db(int raw_db_rel_s9, double freq_hz,
+				 int db_per_s, int s9_hf_dbm, int s9_vhf_dbm);
+/** @brief Formaterar en S-meternivå (dB rel. S9) med angivet dB/S-steg (3 eller 6) till "S0".."S9+60". */
+void rig_cat_format_smeter_text_ex(int db_rel_s9, int db_per_s, char *out, size_t out_sz);
+/** @brief Formaterar en S-meternivå (dB rel. S9, 6 dB/S) till läsbar text ("S0".."S9", "S9+10".."S9+60"). */
+void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz);
+/** @brief Uppdaterar peak-hold-tillståndet för S-metern (hålltid + mjukt avklingande i dB/s). */
+int  rig_cat_smeter_peak_update(int cur_db, int *peak_db,
+				int64_t *hold_until_ms, int64_t *last_decay_ms,
+				int64_t now_ms, int hold_ms, int decay_db_per_sec);
 /** @brief Översätter Hamlibs råmode (t.ex. USB/LSB/PKTUSB) till loggbokens mode enligt vald synkpolicy. */
 void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
 				    int sync_mode_policy, char *out_mode, size_t out_sz);

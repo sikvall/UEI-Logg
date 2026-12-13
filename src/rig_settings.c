@@ -24,7 +24,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
-#define RIG_SETTINGS_FIELDS 15
+#define RIG_SETTINGS_FIELDS 18
 
 static const int BAUD_OPTIONS[] = { 0, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
 #define BAUD_OPTION_COUNT 9
@@ -761,7 +761,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 		} else {
 			dbg_x = 2;
 			dbg_w = COLS - 4;
-			dbg_y = 18;
+			dbg_y = 20;
 			dbg_h = LINES - dbg_y - 3;
 		}
 
@@ -845,6 +845,31 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			draw_rig_toggle_row(r0 + 14, colon_col, fcol, val_w, "ATU vid bandbyte",
 					    edit->rig.tune_on_band_change ? "På (RIG_OP_TUNE)" : "Av",
 					    active == 14, &cur_y, &cur_x);
+
+			char sm_step_str[32], sm_hf_str[32], sm_vhf_str[32];
+			int cur_step = (edit->rig.smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
+			snprintf(sm_step_str, sizeof(sm_step_str), "%d dB/S%s",
+				 cur_step, (cur_step == 6) ? " (IARU std)" : "");
+			if (edit->rig.smeter_s9_hf_dbm == RIG_SMETER_IARU_S9_HF_DBM) {
+				snprintf(sm_hf_str, sizeof(sm_hf_str), "%d dBm (IARU std)",
+					 edit->rig.smeter_s9_hf_dbm);
+			} else {
+				snprintf(sm_hf_str, sizeof(sm_hf_str), "%d dBm (std %d)",
+					 edit->rig.smeter_s9_hf_dbm, RIG_SMETER_IARU_S9_HF_DBM);
+			}
+			if (edit->rig.smeter_s9_vhf_dbm == RIG_SMETER_IARU_S9_VHF_DBM) {
+				snprintf(sm_vhf_str, sizeof(sm_vhf_str), "%d dBm (IARU std)",
+					 edit->rig.smeter_s9_vhf_dbm);
+			} else {
+				snprintf(sm_vhf_str, sizeof(sm_vhf_str), "%d dBm (std %d)",
+					 edit->rig.smeter_s9_vhf_dbm, RIG_SMETER_IARU_S9_VHF_DBM);
+			}
+			draw_rig_toggle_row(r0 + 15, colon_col, fcol, val_w, "S-meter steg",
+					    sm_step_str, active == 15, &cur_y, &cur_x);
+			draw_rig_toggle_row(r0 + 16, colon_col, fcol, val_w, "S9 ref HF (<30M)",
+					    sm_hf_str, active == 16, &cur_y, &cur_x);
+			draw_rig_toggle_row(r0 + 17, colon_col, fcol, val_w, "S9 ref VHF/UHF",
+					    sm_vhf_str, active == 17, &cur_y, &cur_x);
 
 			/* Permanent dialout-påminnelse (varningsfärg om användaren saknas i dialout) */
 			const char *usr = getenv("USER");
@@ -1073,10 +1098,20 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		}
 
+		/* Snabb återställning av S9-referens (HF/VHF) till IARU-standard med r/Backspace/Del */
+		if ((active == 16 || active == 17) &&
+		    (ch == 'r' || ch == 'R' || ch == KEY_BACKSPACE || ch == 127 || ch == KEY_DC)) {
+			if (active == 16) edit->rig.smeter_s9_hf_dbm = RIG_SMETER_IARU_S9_HF_DBM;
+			else edit->rig.smeter_s9_vhf_dbm = RIG_SMETER_IARU_S9_VHF_DBM;
+			apply_and_save_rig_settings(edit);
+			need_full_redraw = 1;
+			continue;
+		}
+
 		/* Hantera val-/cykelfält */
 		int step = 0;
-		if (ch == ' ' || ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == KEY_RIGHT) step = 1;
-		else if (ch == KEY_LEFT) step = -1;
+		if (ch == ' ' || ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == KEY_RIGHT || ch == '+') step = 1;
+		else if (ch == KEY_LEFT || ch == '-') step = -1;
 
 		if (step != 0) {
 			switch (active) {
@@ -1143,6 +1178,19 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				break;
 			case 14:
 				edit->rig.tune_on_band_change = !edit->rig.tune_on_band_change;
+				break;
+			case 15:
+				edit->rig.smeter_db_per_s = (edit->rig.smeter_db_per_s == 3) ? 6 : 3;
+				break;
+			case 16:
+				edit->rig.smeter_s9_hf_dbm += step;
+				if (edit->rig.smeter_s9_hf_dbm < -120) edit->rig.smeter_s9_hf_dbm = -120;
+				if (edit->rig.smeter_s9_hf_dbm > -40) edit->rig.smeter_s9_hf_dbm = -40;
+				break;
+			case 17:
+				edit->rig.smeter_s9_vhf_dbm += step;
+				if (edit->rig.smeter_s9_vhf_dbm < -120) edit->rig.smeter_s9_vhf_dbm = -120;
+				if (edit->rig.smeter_s9_vhf_dbm > -40) edit->rig.smeter_s9_vhf_dbm = -40;
 				break;
 			default:
 				break;
