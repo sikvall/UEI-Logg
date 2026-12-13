@@ -15,6 +15,7 @@
 #include "rig_cat.h"
 #include "util.h"
 #include <ctype.h>
+#include <math.h>
 #include "theme_editor.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1510,11 +1511,164 @@ int tui_smeter_db_to_col(int db_rel_s9, int bar_w)
 }
 
 /**
+ * @brief Mappar TX-uteffekt (0..max_w) linjärt till kolumnindex [0..bar_w-1].
+ */
+int tui_tx_power_to_col(float power_w, float max_w, int bar_w)
+{
+	if (bar_w <= 1) return 0;
+	if (!isfinite(max_w) || max_w <= 0.0f) max_w = 100.0f;
+	if (!isfinite(power_w) || power_w <= 0.0f) return 0;
+	float frac = power_w / max_w;
+	if (frac > 1.0f) frac = 1.0f;
+	int col = (int)(frac * (float)(bar_w - 1) + 0.5f);
+	if (col < 0) col = 0;
+	if (col >= bar_w) col = bar_w - 1;
+	return col;
+}
+
+/**
+ * @brief Formaterar en kort skaletikett för TX-effektmätaren (t.ex. "25", "7.5", "100W", "100%").
+ */
+static void format_tx_tick_label(float val, int with_unit, int is_pct, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	const char *unit = with_unit ? (is_pct ? "%" : "W") : "";
+	int iv = (int)(val + 0.5f);
+	if (fabsf(val - (float)iv) < 0.05f) {
+		snprintf(out, out_sz, "%d%s", iv, unit);
+	} else {
+		snprintf(out, out_sz, "%.1f%s", (double)val, unit);
+	}
+}
+
+/**
+ * @brief Ritar 2-raders TX-uteffektsmätare på samma plats som S-metern under sändning (PTT aktiv).
+ */
+static void draw_tx_power_widget(int y, int main_x, int main_w, int colon_col, const RigSnapshot *snap)
+{
+	int inner_left = main_x + 1;
+	int inner_right = main_x + main_w - 2;
+	if (inner_right - inner_left < 40) return;
+
+	attron(COLOR_PAIR(CP_MAIN_BG));
+	mvhline(y,     inner_left, ' ', inner_right - inner_left + 1);
+	mvhline(y + 1, inner_left, ' ', inner_right - inner_left + 1);
+	attroff(COLOR_PAIR(CP_MAIN_BG));
+
+	/* Tydlig röd TX-etikett högerställd mot colon_col */
+	int lbl_x = colon_col - 6;
+	if (lbl_x < inner_left) lbl_x = inner_left;
+	attron(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
+	mvprintw(y, lbl_x, "TX Pwr:");
+	attroff(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
+
+	int bar_x = colon_col + 2;
+	if (bar_x < lbl_x + 8) bar_x = lbl_x + 8;
+
+	int reserve_right = (main_w >= 72) ? 12 : 9;
+	int avail_bar = inner_right - bar_x - reserve_right;
+	int wide = (avail_bar >= 48) ? 1 : 0;
+	int bar_w = wide ? 48 : 35;
+	if (bar_x + bar_w > inner_right) {
+		bar_w = inner_right - bar_x + 1;
+		if (bar_w < 14) return;
+	}
+
+	float max_w = (snap->tx_power_max_w > 0.0f) ? snap->tx_power_max_w : 100.0f;
+	int is_pct = snap->tx_power_is_pct;
+	if (is_pct) max_w = 100.0f;
+
+	/* Rad 1: Skala 0, 25%, 50%, 75%, 100% (t.ex. 0  25  50  75  100W) */
+	static const float FRACS[5] = { 0.0f, 0.25f, 0.50f, 0.75f, 1.0f };
+	for (int i = 0; i < 5; ++i) {
+		char lbl[16];
+		format_tx_tick_label(max_w * FRACS[i], (i == 4), is_pct, lbl, sizeof(lbl));
+		int llen = (int)strlen(lbl);
+		int col = (int)(FRACS[i] * (float)(bar_w - 1) + 0.5f);
+		if (i == 4) col = bar_w - llen;
+		else if (i > 0) col -= llen / 2;
+		if (col < 0) col = 0;
+		if (col + llen > bar_w) col = bar_w - llen;
+		if (col < 0) continue;
+
+		int pair = (i == 4) ? CP_SW_BAD : CP_LABEL;
+		int attr = (i == 4) ? A_BOLD : 0;
+		attron(COLOR_PAIR(pair) | attr);
+		mvprintw(y, bar_x + col, "%s", lbl);
+		attroff(COLOR_PAIR(pair) | attr);
+	}
+
+	/* Rad 2: Realtidsstapel (█/░) + kvarhängande PEP peak-hold-markör (┃) */
+	float cur_w = (snap->tx_power_w > 0.0f) ? snap->tx_power_w : 0.0f;
+	float peak_w = (snap->tx_power_peak_w > cur_w) ? snap->tx_power_peak_w : cur_w;
+	int cur_col  = tui_tx_power_to_col(cur_w, max_w, bar_w);
+	int peak_col = tui_tx_power_to_col(peak_w, max_w, bar_w);
+	int p50_col  = tui_tx_power_to_col(max_w * 0.50f, max_w, bar_w);
+	int p85_col  = tui_tx_power_to_col(max_w * 0.85f, max_w, bar_w);
+
+	for (int c = 0; c < bar_w; ++c) {
+		int is_filled = (cur_w > 0.05f && c <= cur_col);
+		int is_peak   = (peak_w > 0.05f &&
+				 (peak_col > cur_col || cur_w <= 0.05f) &&
+				 c == peak_col);
+
+		if (is_peak) {
+			int p_pair = (c > p85_col) ? CP_SW_BAD :
+				     (c > p50_col) ? CP_SW_WARN : CP_TITLE;
+			attron(COLOR_PAIR(p_pair) | A_BOLD);
+			mvaddstr(y + 1, bar_x + c, "\xE2\x94\x83"); /* ┃ U+2503 */
+			attroff(COLOR_PAIR(p_pair) | A_BOLD);
+		} else if (is_filled) {
+			int f_pair = (c > p85_col) ? CP_SW_BAD :
+				     (c > p50_col) ? CP_SW_WARN : CP_SW_OK;
+			int f_attr = (c > p85_col) ? A_BOLD : 0;
+			attron(COLOR_PAIR(f_pair) | f_attr);
+			mvaddstr(y + 1, bar_x + c, "\xE2\x96\x88"); /* █ U+2588 */
+			attroff(COLOR_PAIR(f_pair) | f_attr);
+		} else {
+			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
+			mvaddstr(y + 1, bar_x + c, "\xE2\x96\x91"); /* ░ U+2591 */
+			attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
+		}
+	}
+
+	/* Numerisk uteffekt till höger (realtid på rad 1, PEP-max på rad 2) */
+	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
+	int txt_avail = inner_right - txt_x + 1;
+	if (txt_avail >= 4) {
+		char cur_txt[16], peak_txt[16], peak_line[24];
+		rig_cat_format_tx_power_text(cur_w, is_pct, cur_txt, sizeof(cur_txt));
+		rig_cat_format_tx_power_text(peak_w, is_pct, peak_txt, sizeof(peak_txt));
+		if (txt_avail >= 10) {
+			snprintf(peak_line, sizeof(peak_line), "Max: %s", peak_txt);
+		} else {
+			snprintf(peak_line, sizeof(peak_line), "P:%s", peak_txt);
+		}
+
+		int cur_pair = (cur_w > max_w * 0.85f) ? CP_SW_BAD :
+			       (cur_w > max_w * 0.50f) ? CP_SW_WARN : CP_SW_OK;
+		attron(COLOR_PAIR(cur_pair) | A_BOLD);
+		mvprintw(y, txt_x, "%-*.*s", txt_avail, txt_avail, cur_txt);
+		attroff(COLOR_PAIR(cur_pair) | A_BOLD);
+
+		int pk_pair = (peak_w > max_w * 0.85f) ? CP_SW_BAD : CP_LABEL;
+		attron(COLOR_PAIR(pk_pair) | (peak_w > max_w * 0.85f ? A_BOLD : 0));
+		mvprintw(y + 1, txt_x, "%-*.*s", txt_avail, txt_avail, peak_line);
+		attroff(COLOR_PAIR(pk_pair) | (peak_w > max_w * 0.85f ? A_BOLD : 0));
+	}
+}
+
+/**
  * @brief Ritar 2-raders S-meter (skalarad + realtidsstapel med peak-hold) inne i inmatningsrutan.
  */
 static void draw_smeter_widget(int y, int main_x, int main_w, int colon_col, const RigSnapshot *snap)
 {
-	if (!snap || !snap->smeter_supported || !snap->smeter_valid) return;
+	if (!snap) return;
+	if (snap->tx_active && snap->tx_power_supported && snap->tx_power_valid) {
+		draw_tx_power_widget(y, main_x, main_w, colon_col, snap);
+		return;
+	}
+	if (!snap->smeter_supported || !snap->smeter_valid) return;
 	int inner_left = main_x + 1;
 	int inner_right = main_x + main_w - 2;
 	if (inner_right - inner_left < 40) return;

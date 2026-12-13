@@ -5633,6 +5633,39 @@ static void run_smeter_tests(void)
 		record_result(ok, "S-meter-kalibrering (3/6 dB/S, HF -73 / VHF -93 dBm & station.conf)",
 			      ok ? "" : "Fel i S-meter-kalibrering");
 	}
+
+	/* 6. TX-uteffektsmätare: maxskala, textformatering, kolumnmappning & PEP peak-hold */
+	{
+		int snap_ok = (rig_cat_snap_tx_max_watts(5.0f) == 10.0f &&
+			       rig_cat_snap_tx_max_watts(100.0f) == 100.0f &&
+			       rig_cat_snap_tx_max_watts(150.0f) == 200.0f &&
+			       rig_cat_snap_tx_max_watts(0.0f) == 100.0f);
+
+		char f0[16], f_qrp[16], f_hi[16], f_pct[16];
+		rig_cat_format_tx_power_text(0.0f,   0, f0,    sizeof(f0));
+		rig_cat_format_tx_power_text(4.5f,   0, f_qrp, sizeof(f_qrp));
+		rig_cat_format_tx_power_text(82.4f,  0, f_hi,  sizeof(f_hi));
+		rig_cat_format_tx_power_text(75.0f,  1, f_pct, sizeof(f_pct));
+		int fmt_ok = (strcmp(f0, "0 W") == 0 && strcmp(f_qrp, "4.5 W") == 0 &&
+			      strcmp(f_hi, "82 W") == 0 && strcmp(f_pct, "75%") == 0);
+
+		int col_ok = (tui_tx_power_to_col(0.0f, 100.0f, 48) == 0 &&
+			      tui_tx_power_to_col(50.0f, 100.0f, 48) == 24 &&
+			      tui_tx_power_to_col(100.0f, 100.0f, 48) == 47);
+
+		float pk = 0.0f;
+		int64_t hu = 0, ld = 0;
+		float p0 = rig_cat_tx_peak_update(90.0f, 100.0f, &pk, &hu, &ld, 1000, 2000);
+		float p1 = rig_cat_tx_peak_update(20.0f, 100.0f, &pk, &hu, &ld, 2900, 2000);
+		float p2 = rig_cat_tx_peak_update(20.0f, 100.0f, &pk, &hu, &ld, 4000, 2000); /* 1s decay = -15 W -> 75 W */
+		float p3 = rig_cat_tx_peak_update(20.0f, 100.0f, &pk, &hu, &ld, 20000, 2000); /* clamp at 20 W */
+		int pk_ok = (fabsf(p0 - 90.0f) < 0.01f && fabsf(p1 - 90.0f) < 0.01f &&
+			     fabsf(p2 - 75.0f) < 0.1f && fabsf(p3 - 20.0f) < 0.01f);
+
+		record_result(snap_ok && fmt_ok && col_ok && pk_ok,
+			      "TX-uteffektsmätare (skalmax, W/%-format, kolumn & PEP peak-hold)",
+			      (snap_ok && fmt_ok && col_ok && pk_ok) ? "" : "Fel i TX-effektmätare");
+	}
 }
 
 /* ========================================================================= */

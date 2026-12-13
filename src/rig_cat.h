@@ -107,6 +107,13 @@ typedef struct {
 	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */
 	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
 	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
+	int          tx_active;        /* 1 om radion sänder just nu (PTT aktiv) */
+	int          tx_power_supported; /* 1 om radion kan lämna uteffekt under TX */
+	int          tx_power_valid;   /* 1 om aktuellt TX-effektvärde är giltigt */
+	int          tx_power_is_pct;  /* 1 om värdet anges i % (0..100) i stället för watt */
+	float        tx_power_w;       /* Aktuell uteffekt i watt (eller % om tx_power_is_pct) */
+	float        tx_power_peak_w;  /* Kvarhängande maxeffekt (PEP peak-hold) i watt (eller %) */
+	float        tx_power_max_w;   /* Skalans maxeffekt i watt (t.ex. 10, 25, 50, 100, 200) */
 	int          perm_denied;      /* 1 om senaste felet var EACCES (dialout saknas) */
 	uint64_t     seq;              /* Ökar vid varje faktisk ändring från radion */
 	char         status_msg[128];  /* Läsbart tillstånd för UI/F12 */
@@ -201,6 +208,14 @@ void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz);
 int  rig_cat_smeter_peak_update(int cur_db, int *peak_db,
 				int64_t *hold_until_ms, int64_t *last_decay_ms,
 				int64_t now_ms, int hold_ms, int decay_db_per_sec);
+/** @brief Avrundar radions maxeffekt (W) till ett jämnt skalmax (10, 25, 50, 100, 200, 500, 1000 W). */
+float rig_cat_snap_tx_max_watts(float max_w);
+/** @brief Formaterar uteffekt (W eller %) till kompakt text ("0 W", "4.5 W", "82 W", "75%"). */
+void  rig_cat_format_tx_power_text(float power_w, int is_pct, char *out, size_t out_sz);
+/** @brief Uppdaterar peak-hold för TX-uteffekt (2,0 s hålltid + mjukt fall i W/s). */
+float rig_cat_tx_peak_update(float cur_w, float max_w, float *peak_w,
+			     int64_t *hold_until_ms, int64_t *last_decay_ms,
+			     int64_t now_ms, int hold_ms);
 /** @brief Översätter Hamlibs råmode (t.ex. USB/LSB/PKTUSB) till loggbokens mode enligt vald synkpolicy. */
 void rig_cat_map_hamlib_mode_to_log(const char *raw_mode, const char *current_log_mode,
 				    int sync_mode_policy, char *out_mode, size_t out_sz);

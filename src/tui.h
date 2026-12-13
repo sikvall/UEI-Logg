@@ -228,6 +228,11 @@ int tui_smeter_db_to_col_ex(int db_rel_s9, int db_per_s, int bar_w);
 int tui_smeter_db_to_col(int db_rel_s9, int bar_w);
 
 /**
+ * @brief Mappar TX-uteffekt (0..max_w) linjärt till kolumnindex [0..bar_w-1].
+ */
+int tui_tx_power_to_col(float power_w, float max_w, int bar_w);
+
+/**
  * @brief Beräknar hur många rader i terminalen som är tillgängliga för loggtabellen.
  * @param st Stationsinställningar (eller NULL för standard).
  * @return Antal synliga rader.
