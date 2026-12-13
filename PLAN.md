@@ -14,164 +14,16 @@ uppdatera den.
 # 2. Buggar som ska åtgärdas
 
 ## 2.1 Prio 0 - Otroligt viktiga att lösa snabbt
-- [x] **Shell-kommandoinjektion i `contest_open_in_editor()`** (`src/settings.c:2798-2819`): `system()` anropas med okvoterad `$EDITOR`/`$VISUAL` och `'%s'` runt `file_path`; enkelcitat i `$HOME` eller `.contest`-filnamn möjliggör godtycklig kommandoexekvering.
-  - *Förslag:* Ersätt `system()` med `fork()` + `execlp(ed, ed, file_path, (char *)NULL)` (med fallback till `vi`) + `waitpid()`.
-- [x] **Oinitierad stackbuffert (`calc_band[16]`) ger UB och korrupt banddata** (`src/logg.c:956-960`, `src/logg.c:1041-1045`, `src/util.c:786-793`): `resolve_band_from_freq()` lämnar `band_out` orörd vid ogiltig frekvens, så `calc_band[0] != '\0'` läser oinitierat stackminne och kan kopiera skräp till `qso->band`.
-  - *Förslag:* Initiera `char calc_band[16] = "";` på båda ställena och nollställ `band_out[0] = '\0'` i `resolve_band_from_freq()` när `guessed == NULL`.
-- [x] **Out-of-bounds pekararitmetik (C UB) i `extract_card_value()`** (`src/space_weather.c:86`): `pos > html + 250` bildar en pekare förbi strängens slut när `html` är kortare än 250 byte (UB / UBSan-krasch).
-  - *Förslag:* Ändra till `((size_t)(pos - html) > 250) ? (pos - 250) : html`.
-- [x] **Oskyddad skrivning och in-place-trunkering i ADIF-sparfunktioner** (`src/logg.c:385-431`): `save_all_qsos_adif()` öppnar loggfilen direkt med `"w"` (förstör befintlig logg vid krasch/full disk) och varken `save_all_qsos_adif()` eller `append_qso_adif()` kontrollerar `ferror(fp)` eller `fclose(fp)`.
-  - *Förslag:* Skriv till temporärfil (`<fil>.tmp.<pid>`), kontrollera `ferror(fp)` och `fclose(fp) == 0` och byt ut atomärt via `rename()`. Kontrollera `ferror`/`fclose` även i `append_qso_adif()`.
-- [x] **Icke-atomär backup/rename kan lämna användaren utan `dxcc.txt`** (`src/dxcc_tool.c:680-695`): `dxcc.txt` döps om till `.bak` innan `tmp_name` döps om till `dxcc.txt`. Om andra `rename()` misslyckas återställs aldrig `.bak`.
-  - *Förslag:* Kopiera/hårdlänka backupen innan atomär `rename(tmp_name, dxcc_file)`, eller återställ `rename(bak_name, dxcc_file)` på felvägen.
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
-- [x] **Huvudloopen fryser UI 2–3 s varje tick vid misslyckad QTH-geokodning** (`src/main.c:730-734`): När `current_quj == "-"` och `current_qrb != "-"` anropas `compute_quj_str()` på varje loop-varv (40–250 ms), vilket blockerar på Nominatim HTTP-timeout vid offline/HTTP 429.
-  - *Förslag:* Ta bort det ovillkorliga per-tick-anropet och beräkna i stället `current_quj` enbart när `current_qrb` faktiskt uppdateras (t.ex. via `poll_qrz_background_result()`).
-- [x] **Contest S&P VFO-wipe raderar anropssignal direkt efter programmatisk QSY** (`src/main.c:665-679`, `1354-1359`, `1940-1944`): Val av DX-klusterspot, Ctrl+Pil eller formulär-QSY uppdaterar inte `last_cat_freq_hz`, så nästa CAT-poll triggar S&P VFO-wipe och tömmer anropssignalen.
-  - *Förslag:* Uppdatera `last_cat_freq_hz` till målfrekvensen (eller undertryck VFO-wipe tills målfrekvensen nåtts) vid varje `rig_cat_qsy_async()`.
-- [x] **Contest S&P VFO-wipe lämnar UTC-klockan frusen & CAT-modebyte ger fel markörposition** (`src/main.c:665-687`): VFO-wipe återställer inte `time_frozen = 0`, och `contest_update_sent_rst_for_mode()` uppdaterar inte `contest_sent_cursor_after_nr` när `59`/`599` ändrar längd.
-  - *Förslag:* Sätt `time_frozen = 0` vid VFO-wipe och räkna om `contest_sent_cursor_after_nr` efter `contest_update_sent_rst_for_mode()`.
-- [x] **Musklick på fält i Contest-läge kör DX-lägets leave-hanterare** (`src/main.c:919-930`): Anropar `apply_field_defaults_on_leave()` i stället för `contest_commit_field_on_leave()`, vilket triggar QRZ-uppslag och hoppar över contest-autofyll.
-  - *Förslag:* Förgrena på `contest.enabled` så att `contest_commit_field_on_leave()` anropas i tävlingsläge.
-- [x] **Öppna/stänga F12 i Contest-läge raderar påbörjad `contest_rcvd` / korrumperar redigerat QSO** (`src/main.c:1249-1263`): Villkoret `editing_index < 0` kör `contest_prepare_new_entry()` även när tävlingsläget redan var aktivt, och `!was_contest` skriver över ett redigerat QSO.
-  - *Förslag:* Separera `editing_index >= 0` och `< 0` (som vid Ctrl+W) och kör endast `contest_prepare_new_entry()` vid faktisk regelförändring eller nytt läge när inget QSO redigeras.
-- [x] **Contest-läge tömmer `contest_sent`/`contest_rcvd` även när `try_save_current_qso()` misslyckas** (`src/main.c:2345-2365`): Vid DB-fel bevaras `current_qso`, men contest-fälten nollställs ändå.
-  - *Förslag:* Kontrollera om QSO:t faktiskt sparades (`log_list.count` ökade eller `editing_index` lämnade redigeringsläge) innan `contest_prepare_new_entry()` anropas.
-- [x] **Inkonsekvent `filter_log`-kontroll i Contest-läge kastar ut `KEY_DOWN` ur `FOCUS_LOG`** (`src/main.c:150` vs `738-739`, `1041-1042`, `1393-1394`, `2579-2580`): `enter_log_focus_from_input()` stänger av `filter_log` i Contest-läge men huvudloopen gör det inte.
-  - *Förslag:* Använd en gemensam hjälpfunktion med `!contest.enabled && station.filter_log` på alla fem ställen.
-- [x] **`is_scandinavian_dxcc()` saknar svenska DXCC-namn (fel SAC-poäng)** (`src/contest.c:1272-1287`): `dxcc.txt` använder svenska namn (`Norge`, `Danmark`, `Åland`, `Märket`, `Island`, `Färöarna`, `Grönland`, `Björnön`), men funktionen kontrollerar mestadels engelska namn → nordiska QSO ger 2/3 p i stället för 0 p i SAC.
-  - *Förslag:* Lägg till samtliga svenska namnvarianter i `is_scandinavian_dxcc()`.
-- [x] **CQ-zon 40 mappas till Oceanien & zon 20 helt till Asien i Contest och WAC-statistik** (`src/contest.c:1250-1259`, `src/stats_view.c:150`): Zon 40 är Island/Grönland/Svalbard/Jan Mayen (EU/NA), aldrig Oceanien; zon 20 innehåller även europeiska länder (SV, LZ, YO m.fl.).
-  - *Förslag:* Ta bort `|| cqz == 40` från Oceanien och använd exakt DXCC-kontinent (`# @E:` i `dxcc.c`) där tillgängligt.
-- [x] **`contest_check_partial()` döljer `60m`, `2m` och `3cm` p.g.a. `strstr()` utan avgränsare** (`src/contest.c:1157`, `1179`): `"60m"` matchar inuti `"160m"`, `"2m"` i `"12m"` och `"3cm"` i `"13cm"`/`"23cm"`.
-  - *Förslag:* Ersätt `strstr()` med en token-jämförelse som kontrollerar avgränsartecken.
-- [x] **CQ-zon-multiplikatorer normaliserar inte inledande nollor (`"05"` vs `"5"`)** (`src/contest.c:1012`, `1378`): `"05"` och `"5"` på samma band räknas som två olika multiplikatorer.
-  - *Förslag:* Tolka CQZ som heltal (`1..40`) före jämförelse och nyckelformatering (`"Z:%s:%d"`).
-- [x] **`contest_compute_stats()` exkluderar inte dubblett-QSO:n från poängberäkningen** (`src/contest.c:1345-1453`): Dubbletter räknas in i `total_score` trots `rule->dupe_rule`.
-  - *Förslag:* Håll reda på redan räknade QSO-nycklar enligt `rule->dupe_rule` och hoppa över poäng/multiplikatorer för dubbletter.
-- [x] **`is_modifier_suffix()` saknar `/B` och `/R` i `dxcc.c`** (`src/dxcc.c:236-249`, `340-343`): `SM5UEI/B` matchas mot prefix `B` (Kina) och `SM5UEI/R` mot `R` (Ryssland).
-  - *Förslag:* Lägg till `"B"`, `"R"` och `"T"` i `is_modifier_suffix()`.
-- [x] **`dxcc_tool.c` hanterar inte snedstrecksprefix (`3D2/R`, `VP8/G`, `HK0/M`) eller numeriska suffix (`/0`–`/9`, `/J`)** (`src/dxcc_tool.c:1139-1193`): `cmd_lookup()` delar på `/` utan att först matcha regler med `/` och saknar siffersuffix i `is_mod`.
-  - *Förslag:* Matcha `/`-regler före split (som i `dxcc.c:311-320`) och lägg till enskilda siffror samt `"J"` i `is_mod`.
-- [x] **Inaktuell `orig_db_name` i `run_settings_modal()` bryter byte tillbaka till ursprungsdatabasen** (`src/settings.c:3650-3651`, `3767-3770`, `3878-3882`, `3949-3952`): `orig_db_name` uppdateras inte efter `save_and_apply_settings()` i tema-/toggle-hanterare, vilket kan lämna `station.conf` och öppen SQLite-DB helt osynkade.
-  - *Förslag:* Uppdatera `orig_db_name` från `st->db_name` efter varje `save_and_apply_settings()`.
-- [x] **`run_contest_setup_modal()` korrumperar gamla DB:n vid misslyckat DB-byte och tappar F12-ändringar vid DX-byte** (`src/settings.c:3027-3054`, `3753-3760`): `save_and_apply_settings()` returnerar `void`, så misslyckat DB-byte upptäcks inte och `contest_enabled=1` skrivs till fel databas.
-  - *Förslag:* Låt `save_and_apply_settings()` returnera felstatus (`0`/`-1`), avbryt contest-aktivering vid fel, och spara/bevara F12-ändringar vid `CS_DX`.
-- [x] **OOB/division med noll och tyst filöverskrivning vid ny tävling från mall** (`src/settings.c:2987-3016`): `rule_count == 0` ger `% 0` (SIGFPE), `rule_idx` klampas inte, `egen-tavling-N.contest` kan skriva över befintlig fil och `my_exch` uppdateras inte.
-  - *Förslag:* Kontrollera `rule_count <= 0`, klampa `rule_idx`, välj första lediga filnamn (`access(..., F_OK) != 0`) och kopiera `sel_rule.my_exch`.
-- [x] **Minnesläcka av `unescaped_copy` vid DB-fel i `import_qsos_from_memory()`** (`src/settings.c:831-839`, `945-956`).
-  - *Förslag:* Anropa `free(unescaped_copy)` före `return -1` på rad 947.
-- [x] **Saknad `KEY_CODE_YES`-kontroll på `get_wch()` i inställningsdialoger** (`src/settings.c:2319`, `2548`, `3242`, `3673`): Unicode-tecken i intervallet 258–511 kolliderar med ncurses `KEY_*` och utlöser navigering/radering/stängning.
-  - *Förslag:* Kontrollera `input_res == KEY_CODE_YES || wch < 256` som i `run_contest_setup_modal()`.
-- [x] **`Tab` i `run_file_dialog()` (Spara-läge) kan inte växla tillbaka från fillistan till filnamnsfältet** (`src/file_dialog.c:497-503`): Sätter alltid `focus_area = 1`.
-  - *Förslag:* Växla `focus_area = 1 - focus_area` vid `ch == '\t'`.
-- [x] **`O(N^2)`-prestandabugg vid inläsning av stora ADIF-filer** (`src/util.c:1302-1303`): `strlen(val_start)` skannar hela återstående filbufferten för varje enskild ADIF-tagg.
-  - *Förslag:* Ersätt med `size_t byte_len = strnlen(val_start, (size_t)declared_len);`.
-- [x] **`sanitize_to_utf8()` kapar mitt i flerbyte-UTF-8-tecken (orsakar mojibake)** (`src/util.c:1138-1142`, `1213-1219`): Rå byte-kapning lämnar ofullständiga UTF-8-sekvenser, som vid nästa körning utlöser Latin-1-fallback och dubbelkodar hela strängen.
-  - *Förslag:* Trimma avslutande ofullständiga UTF-8-sekvenser efter kopiering och korrigera gränskontrollen i Latin-1-loopen.
-- [x] **Fraktionsband (`1.25 m`, `1.25 cm`) korrumperas till `125 m`/`125M` och `125 cm`/`125CM`** (`src/util.c:921-961`): `format_band_display()` filtrerar bort decimalpunkten `'.'`.
-  - *Förslag:* Tillåt en inre decimalpunkt `'.'` i sifferbufferten i `format_band_display()`.
-- [x] **Off-by-one i loggtabellens radantal skriver över undre ramlinjen** (`src/tui.c:1420`, `2901`): `log_h - 2` används i stället för `log_h - 3` (som i contest-vyn), vilket skriver över ramens nederkant och gör PgUp/PgDn 1 rad för långt.
-  - *Förslag:* Ändra `log_h - 2` till `log_h - 3` på båda ställena.
-- [x] **Inmatningsformulär och rymdväderbox svämmar över högerkanten på smala terminaler** (`src/tui.c:1672-1732`, `2727-2780`): På 60–80 kolumner (särskilt med DX-kluster aktivt) ritas `Namn`/`QTH`/`QUJ` och kolumn 3 i rymdvädret utanför boxen/terminalen.
-  - *Förslag:* Anpassa kolumnpositioner proportionellt för smala bredder, klampa aldrig fältbredd över tillgängligt utrymme och klipp alla värden med `utf8_pad_or_clip()`.
-- [x] **`active_port[128]` / `fallback_by_id[128]` trunkerar långa `/dev/serial/by-id/`-sökvägar (oändlig reconnect-loop)** (`src/rig_cat.c:1208-1209`, `1277-1296`, `1350-1360`): `RigConfig.port` är 256 byte, men tråden kapar till 127 byte → `stat()` misslyckas direkt och kopplar ner/återansluter i evighet.
-  - *Förslag:* Ändra buffertstorlekarna till `sizeof(local_cfg.port)` (256 byte).
-- [x] **`run_port_scanner_modal()` saknar scrollning** (`src/rig_settings.c:551-634`): Portar med index `>= vis` ritas aldrig ut och kan inte väljas med mus eller ses med piltangenter.
-  - *Förslag:* Lägg till `int scroll = 0` med samma scroll-logik som i `run_model_picker_modal()`.
-- [x] **Tyst trunkering av ADIF och POST-body vid uppladdning till QRZ Logbook** (`src/qrz.c:836-847`, `905-907`, `1092-1115`): `adif_buf[1024]` expanderar upp till 3× vid URL-kodning (särskilt med `åäö`), vilket trunkerar `post_fields[2560]` och klipper `<EOR>` eller `%XX`.
-  - *Förslag:* Allokera `post_fields` dynamiskt (`strlen(k) + strlen(a) + 64`), öka `adif_buf` till 2048 och reservera plats för `<EOR>` i `append_adif_tag_buf()`.
-- [x] **`qrz_logbook_fetch()` tolkar HTTP-felsidor (HTML) som giltig ADIF och saknar OOM-kontroll på `strdup()`** (`src/qrz.c:1340-1434`): `CURLINFO_RESPONSE_CODE` kontrolleras inte; `<html>` matchas av `strchr(resp.data, '<')`, och `strdup()`-fel returnerar `NULL` med nollskild längd och status `1`.
-  - *Förslag:* Kräv `http_code == 200`, verifiera giltig ADIF-struktur och kontrollera `strdup() != NULL`.
-- [x] **Telnet NUL-byte (`\r\0`) och delade IAC-sekvenser klipper rader och tappar DX-spots** (`src/dxcluster.c:475-517`, `668-705`): `\0` släpps igenom till `line_acc`/`clean_buf` och trunkerar C-strängar; `handle_telnet_iac` saknar tillstånd över `recv()`-gränser och hanterar inte `IAC SB ... IAC SE`.
-  - *Förslag:* Filtrera bort `\0` i `handle_telnet_iac` och radloopen, samt gör IAC-parsern tillståndsbaserad per anslutning inkl. subförhandling.
-- [x] **`make dist` och `make release` faller när `dxcc.txt` saknas i rotkatalogen** (`Makefile:154`, `245`): Till skillnad från `install:` saknas `[ -f dxcc.txt ]`-skydd.
-  - *Förslag:* Lägg till `@if [ -f dxcc.txt ]; then ... fi` i `dist:` och `release:`.
-- [x] **Anpassad `--prefix`/`--datadir` skickas inte som `-DSYSTEM_DATA_DIR=...` till `CFLAGS`** (`configure:299`, `487`, `607`): Installerade datafiler under t.ex. `/opt/ueilogg` hittas inte vid körning.
-  - *Förslag:* Lägg till `-DSYSTEM_DATA_DIR=\\\"${app_datadir}\\\"` i `FINAL_CFLAGS` (och motsvarande i `Makefile`).
 
 ## 2.3 Prio 2 - Viktiga men kan vänta
-- [x] **Minne och DB hamnar i osynk om `db_update_qso()` / `save_all_qsos_adif()` misslyckas** (`src/logg.c:1081-1098`): `log_list->items[idx]` skrivs över innan DB-uppdateringen lyckats.
-  - *Förslag:* Spara `QSO prev` och återställ vid fel, eller uppdatera minneslistan först efter lyckad DB-skrivning.
-- [x] **`parse_double_c()` stödjer inte decimalkomma (`,`) trots kontraktet i `util.h`** (`src/util.c:165` vs `src/util.h:70`).
-  - *Förslag:* Ändra `if (*p == '.')` till `if (*p == '.' || *p == ',')`.
-- [x] **Float-till-heltal-overflow (UB) på extrema frekvenser** (`src/util.c:581-582`, `653-661`, `754-755`): `double` konverteras till `unsigned long`/`long` utan övre gränskontroll.
-  - *Förslag:* Begränsa/avvisa orimliga frekvenser (`mhz < 1e12`, `lambda_m < 1e12`) före typkonvertering.
-- [x] **`db_batch_insert()` returnerar `0` i stället för `-1` när DB är stängd** (`src/db.c:609`).
-  - *Förslag:* Returnera `-1` om `s_db == NULL` eller `count > 0 && qsos == NULL`.
-- [x] **Icke-trådsäkra `static`-buffertar i sökvägshjälpare och oskyddad `g_my_call`-läsning** (`src/util.c:1464-1729`, `src/dxcluster.c:293-312`).
-  - *Förslag:* Märk statiska sökvägsbuffertar med `_Thread_local` och kopiera `g_my_call` under `g_cluster_mutex`.
-- [x] **`utf8_encode_wchar()` skriver ogiltig UTF-8 om `out_sz < MB_CUR_MAX + 1`** (`src/util.c:320-335`).
-  - *Förslag:* Koda först till lokal `char tmp[MB_LEN_MAX]` via `wcrtomb` och kopiera endast om resultatet ryms i `out_sz`.
-- [x] **Obegränsad `CURLOPT_FOLLOWLOCATION` tillåter HTTPS→HTTP-nedgradering med inloggningsuppgifter** (`src/qrz.c:398, 467, 1129, 1261, 1338`, `src/space_weather.c:371`).
-  - *Förslag:* Sätt `CURLOPT_REDIR_PROTOCOLS_STR` till `"https"` och `CURLOPT_MAXREDIRS` till `3L`.
-- [x] **Race condition vid samtidig QRZ-sessionstimeout ogiltigförklarar ny sessionsnyckel** (`src/qrz.c:609-630`).
-  - *Förslag:* Kontrollera under `g_qrz_login_mutex` om `g_qrz_session_key` redan uppdaterats jämfört med `active_key` innan ny inloggning görs.
-- [x] **`dxcluster_get_spots()` stänger av bandfiltrering för band utanför `BAND_OPTIONS`** (`src/dxcluster.c:237-251`): T.ex. `630 m` eller `2200 m` ger `filter_band_idx == -1` och visar alla band.
-  - *Förslag:* Fall tillbaka på `strcasecmp(g_spots[i].band, band_filter) != 0` när `band_filter` är icke-tom men inte finns i `BAND_OPTIONS`.
-- [x] **Utgående DX-spots tappas vid `EAGAIN`/täta anrop och login-`send()`-fel ignoreras** (`src/dxcluster.c:626-678`).
-  - *Förslag:* Kontrollera returvärden från `send()`, behåll ej skickat kommando vid `EAGAIN` och överväg en liten ringbuffert.
-- [x] **Möjlig oändlig busy-loop vid fel från `pthread_cond_timedwait` i rymdväderstråden** (`src/space_weather.c:416-423`).
-  - *Förslag:* Kontrollera returvärdet från `clock_gettime()` och bryt loopen vid valfritt `rc != 0`.
-- [x] **`pthread_cond_timedwait` i `rig_cat.c` använder `CLOCK_REALTIME` i stället för `CLOCK_MONOTONIC`** (`src/rig_cat.c:42`, `1551-1563`): Bakåthopp i systemklockan (NTP) fryser CAT-pollingen.
-  - *Förslag:* Initiera `g_rig_cond` med `pthread_condattr_setclock(..., CLOCK_MONOTONIC)`.
-- [x] **`rig_cat_stop()` inkrementerar inte `seq` och rensar inte gamla snapshot-fält** (`src/rig_cat.c:1266-1273`, `1388-1401`, `1654-1658`): Kan missa UI-uppdatering och trigga oönskad `RIG_OP_TUNE` efter omkonfigurering.
-  - *Förslag:* Öka `g_rig_snap.seq++` i `rig_cat_stop()` och nollställ frekvens-/band-/mode-fält vid stopp och `need_reconf`.
-- [x] **`open_rig_from_config()` accepterar ogiltiga CI-V-adresser med efterföljande skräptecken** (`src/rig_cat.c:1093-1097`): T.ex. `"9G"` tolkas som `0x09`.
-  - *Förslag:* Kräv `*endp == '\0'` efter `strtoul()`.
-- [x] **CAT-debugbuffert tappar flerraders paket >256 byte och nyaste poster i `draw_rig_debug_box()`** (`src/rig_cat.c:302-353`, `src/rig_settings.c:204-268`).
-  - *Förslag:* Klampa `g_parse_expected` till `sizeof(g_parse_buf)` i stället för `0`, och bygg de synliga raderna i `draw_rig_debug_box()` bakifrån (nyast först).
-- [x] **Växling av `conn_type` lämnar fel port/adress & modell-/portmodaler ritar om i 20 Hz** (`src/rig_settings.c:344-409`, `560-587`, `1051-1063`).
-  - *Förslag:* Byt standardport även mellan `rigctld` (`4532`) och `flrig` (`12345`) samt från `localhost:` till `/dev/ttyUSB0`; använd `timeout(-1)` (eller dirty-flagga) i modalerna.
-- [x] **`load_station_settings()` använder `char line[256]` (för liten för `RIG_PORT=` på 256 tecken)** (`src/settings.c:79-80`).
-  - *Förslag:* Öka till `char line[1024]` (som i checksumma-funktionerna).
-- [x] **Okontrollerade skrivfel, `strdup()`-NULL och `SET_FLD_CLEAR_LOG`-tillstånd i `settings.c`** (`src/settings.c:1193-1194`, `2458-2496`, `3598-3604`, `3917-3930`): `export_qsos_csv()` och `save_and_apply_settings()` ignorerar skrivfel; `run_db_picker_dropdown()` saknar NULL-kontroll på `strdup()`; rensning av logg nollställer inte `qso->id` och avbryt återställer `st->theme` i stället för `edit.theme`.
-  - *Förslag:* Kontrollera `ferror`/`fclose` och returvärden, kontrollera `strdup()`, nollställ `qso->id = 0` och använd `edit.theme` vid avbryt.
-- [x] **`contest_format_qso_sent/rcvd()` placerar `RST` fel vid `NR`-först-mallar med >2 tokens & saknat `buf_sz == 0`-skydd** (`src/contest.c:599`, `849-894`).
-  - *Förslag:* Emittera tokens i mallens faktiska ordning och lägg till `|| buf_sz == 0` på rad 599.
-- [x] **QRB/QUJ-kantfall: `"0°"` vid 0 km, icke-numerisk `distance` → `"0"` och QTH-cache som aldrig evikterar** (`src/qrb.c:192-198`, `462-466`, `501-504`).
-  - *Förslag:* Returnera `"-"` i `format_quj_display()` när avstånd `< 0.05` km, använd `strtol()` i `format_qrb_display()` och ringbuffert-eviktering i `store_qth_cache()`.
-- [x] **Band-dropdown i Contest-läge ritar om DX-skärmen bakom popupen** (`src/tui.c:3205-3275`).
-  - *Förslag:* Skicka med `const ContestState *contest` till `run_band_dropdown()` och sätt `mv.contest`.
-- [x] **UTF-8 byte-trunkering (`%.*s` / `%-20s`) klipper flerbytetecken och förskjuter staplar** (`src/tui.c:2114, 2297, 2392, 2420, 2721`, `src/stats_view.c:1103-1104`).
-  - *Förslag:* Använd `utf8_pad_or_clip()` för kolumnbaserad klippning och utfyllnad.
-- [x] **`draw_progress_modal()` tappar färg/fetstil efter `draw_box_with_title()` & oklippta `call`/`mode` i loggtabell** (`src/tui.c:1046-1061`, `2982`, `2991`).
-  - *Förslag:* Aktivera attribut igen före `mvprintw` i progressmodalen och använd precision (`%-10.10s`, `%-4.4s`, `%6.6s`) i loggtabellen.
-- [x] **`show_statistics_view()` saknar skydd mot mycket små terminalfönster** (`src/stats_view.c:1217-1227`, `1354-1360`).
-  - *Förslag:* Lägg till minimistorlekskontroll (`LINES < 12 || COLS < 40`) och klampa aldrig `inner_w` större än `dialog_w - 6`.
-- [x] **Layout-, UTF-8- och trunkeringsbuggar i `file_dialog.c` och `theme_editor.c`** (`src/file_dialog.c:274-307, 384-428, 511-517, 609-613`, `src/theme_editor.c:310-377, 408-448, 500-516`): Undre ramlinje skrivs över, smala terminaler/resize hanteras inte, UTF-8 kapas på byte-gräns och för långa filsökvägar returneras tyst trunkerade.
-  - *Förslag:* Justera `bot_y`, klampa mot `LINES`/`COLS`, använd `utf8_pad_or_clip()`, räkna om popup-koordinater i loopen och kontrollera `snprintf`-returvärde i `run_file_dialog()`.
-- [x] **Contest-markör återställs vid fokusbyte & nätverksanrop kan triggas vid programavslut** (`src/main.c:993-999, 1056-1062, 1402-1408, 2118-2123, 2669-2674`).
-  - *Förslag:* Använd en hjälpfunktion för contest-markör vid återkomst till `FOCUS_INPUT` och normalisera enbart `FLD_FREQ`/`FLD_BAND`/`FLD_MODE` vid avslut.
-- [x] **Användarens `LDFLAGS` placeras efter `-l`-bibliotek i `configure`** (`configure:527-528`): Flaggar som `-Wl,--as-needed` får ingen verkan.
-  - *Förslag:* Placera `${LDFLAGS:-}` före biblioteksflaggorna i `FINAL_LDFLAGS` och `FINAL_TOOL_LDFLAGS`.
 
 ## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
-- [x] **Hårdkodad utvecklarsökväg (`/home/anders/Documents/UEI-Logg/dxcc.txt`) & förutsägbart tempfilsnamn** (`src/util.c:1652-1654, 1712`, `src/dxcc.c:158-160`).
-  - *Förslag:* Ta bort den hårdkodade sökvägen och inkludera `getpid()` + längdkontroll i `copy_file_contents()`.
-- [x] **`rig_cat_format_freq_mmmm_kkk()` saknar `isfinite()`-skydd mot `NaN`/`Inf`** (`src/rig_cat.c:546-556`).
-  - *Förslag:* Ändra villkoret till `if (!isfinite(freq_hz) || freq_hz <= 0.0)`.
-- [x] **Felaktig returvärdesdokumentation i headerfiler** (`src/settings.h:64, 180`, `src/logg.h:91, 100`): Dokumenterar `1/0` men koden returnerar `0/-1`.
-  - *Förslag:* Uppdatera `@return`-kommentarerna till `0 vid framgång, -1 vid fel`.
-- [x] **Oklippt fotrad i `run_cabrillo_export_modal()` svämmar över ram på smala terminaler** (`src/settings.c:3236`).
-  - *Förslag:* Klipp med `utf8_pad_or_clip()` till `COLS - 6`.
-- [x] **Header i genererad `dxcc.txt` anger regelantal före deduplicering** (`src/dxcc_tool.c:624-625`).
-  - *Förslag:* Deduplicera (eller beräkna deduplicerat antal) innan headern skrivs.
-- [x] **Mindre TUI-detaljer i `stats_view.c`, `tui.c` och `help.c`** (`src/stats_view.c:1504-1505`, `src/tui.c:2374`, `src/help.c:486-499`): `show_statistics_view()` återställer inte `timeout(250)`, `attroff` i `draw_contest_main_screen()` OR:ar två `COLOR_PAIR`-index och dolda hjälpflikar på smala terminaler förblir klickbara.
-  - *Förslag:* Lägg till `timeout(250)`, spara valt attribut i en lokal variabel och sätt `tab_row[t] = -1` för ej utritade flikar.
-- [x] **`log_list.items` frigörs inte på felvägen vid `db_load_all_qsos()`-fel** (`src/main.c:535-542`).
-  - *Förslag:* Lägg till `free(log_list.items);` före `return 1;`.
-- [x] **Kompilatorvarningar vid strikt bygge** (`src/main.c:1538`, `src/dxcc_tool.c:12`, `src/file_dialog.c:9`, `src/help.c:17`, `src/stats_view.c:13`): Redundant `ch == KEY_IC || ch == 331` (`-Wlogical-op`) och omdefinierad `_XOPEN_SOURCE` utan `#ifndef`.
-  - *Förslag:* Ta bort det dubbla villkoret och skydda `#define _XOPEN_SOURCE 700` med `#ifndef _XOPEN_SOURCE`.
-
 
 # 3. Planer för nya funktioner
 
 ## 3.1 Enkla förbättringar
-    - [x] Sömlöst gå mellan contest- och DX-mode, genom att använda en funktionstangent (Ctrl+M)
-    - [x] Fixa så alla fält kan ändras i Contest-läge
-    - [x] Poäng per rad i contestläge för loggraderna, ska utgå från reglerna för respektive tävling
 
 ## 3.2 Uppladdning till andra loggböcker
 - [ ] Direktuppladdning eller smidig export mot t.ex. 
@@ -179,44 +31,139 @@ uppdatera den.
     - [ ] eQSL och 
     - [ ] LoTW (via `tqsl`) 
 
-## 3.3 Teman - gör dem mer generella och återanvändningsbara
+## 3.3 Teman – bryt ut till fristående TUI-modul och portabelt temaspråk
 
-SYNOPS: Idén är att vi ska kunna exportera och importera teman
-mellan olika applikationer som har liknande TUI. Detta innebär att
-temafilerna bör vara rena textfiler men beskrivna tydligt så att
-både en människa och en agent enkelt kan skriva en importör för dem
-och återanvända dem enkelt. På så vis kan vi flytta temafiler mellan
-applikationer, enkelt skapa nya och justera dem utan att ändra i
-källkoden. När man väljer tema läser vi in filerna från
-temakatalogen och låter användaren applicera valt tema.
+**SYNOPS:** Målet är att helt bryta ut temahanteringen (färgmodell, temaspråk, inläsning/sparning, ncurses-färgpar, temaväljare och temaeditor) ur UEI-Logg till en **fristående, återanvändbar modul** utan beroenden till UEI-Logg (`qsolog.h`, `StationSettings`, `QSO`, `help.h` m.fl.). Samtidigt definieras ett **öppet, självdokumenterande temaspråk** (`.theme`-filer + specifikationen `themelang.md`) som både människor och AI-agenter enkelt kan förstå, validera och återanvända i andra TUI-program (i C eller andra språk). Alla temakonfigurationer sparas som separata `.theme`-filer i en dedikerad temakatalog.
 
-### 3.3.1 Skapa ett särskilt temaspråk
+---
 
-Språket ska vara enkelt att förstå, ha enkla nyckelord på engelska och vara fritt utbytbart mellan applikationer och enkelt att begripa vad varje värde egentligen innebär. KEYWORD=VALUE är ett föredraget sätt. Rader som börjar med # ska behandlas som rena kommentarer och ignoreras, även om det finns whitespace 
+### 3.3.1 Nulägesanalys – kopplingar i dagens kodbas
 
-### 3.3.2 Temafärger skall gå att utbyta mellan olika applikationer med liknande typ av TUI
+Vid genomgång av koden identifieras följande kopplingar som behöver lösas upp:
 
-Färgerna måste vara enkelt relaterbara och därmed ha nyckelord som kan tänkas betyda samma sak i olika applikationer, exempelvis BACKGROUND_COLOR eller NORMAL_TEXT liksom HEADER eller HIGHLIGHT. Dessa är bara exempel, du får hitta på erforderliga nyckelord så det fungerar.
+1. **Hårdkodade teman och datatyper i kärnan:**
+   - `src/qsolog.h:120-160`: `THEME_NAMES[]`, `THEME_COUNT` (16), `THEME_DEFAULT` (0), `THEME_CUSTOM` (15) och `CustomTheme` (19 heltal som indexerar en låst 22-färgspalett) ligger i applikationens globala header och är inbäddade direkt i `StationSettings` (`theme` + `custom_theme`).
+   - `src/tui.c:25-45, 341-1026`: `apply_color_theme()` innehåller en ~680 rader lång `switch (theme_idx)` med 15 hårdkodade teman och direktanrop till `init_pair()`, plus globala tillståndsvariabler (`g_custom_theme`, `s_active_theme`).
+   - `src/tui.c:2063, 2078`: Dold specialkoppling i DX-klustret: `(s_active_theme == 0) ? CP_TITLE : CP_SW_WARN` kontrollerar direkt om UEI-temat är aktivt.
+2. **Blandning av generella och applikationsspecifika färgpar (`src/tui.h:21-68`):**
+   - Totalt 46 `CP_*`-par blandas i samma enum: generella TUI-roller (`CP_MAIN_BG`, `CP_TOPBAR`, `CP_BORDER`, `CP_BORDER_ACTIVE`, `CP_TITLE`, `CP_LABEL`, `CP_FIELD_ACTIVE`, `CP_LOG_SELECTED`, `CP_STATUS_OK`, `CP_STATUS_WARN` m.fl.) samt UEI-Logg-specifika par (`CP_SW_*`, `CP_FLAG_*`, `CP_TOPBAR_CAT_*`, `CP_FROZEN_BADGE`, `CP_LIVE_BADGE`).
+3. **Temaeditorn är hårt knuten till UEI-Logg (`src/theme_editor.h`, `src/theme_editor.c`):**
+   - Tar `StationSettings *edit` som parameter, inkluderar `qsolog.h`, `help.h`, `tui.h`, `util.h`.
+   - Anropar `draw_top_bar(edit)`, `run_help_modal_topic(edit, 5)`, `tui_request_quit()`, `draw_box_with_title()` och ritar hårdkodad radioamatör-förhandsgranskning (`"SM5UEI"`, `"QSO-inmatning"`, `"Loggtabell"`).
+   - Begränsad till en statisk 22-färgspalett och kan bara redigera *en enda* `CUSTOM_THEME`-rad i `station.conf`.
+   - *(Mindre befintlig bugg att rätta vid utbrytning: `src/theme_editor.c:778` anropar `apply_custom_theme_pairs(&temp)` i stället för `apply_preview_pairs(&temp)` vid snabbval `1`–`8` i mallpopupen.)*
+4. **Inställningar och persistens (`src/settings.c`):**
+   - `station.conf` lagrar `THEME=<0..15>` och `CUSTOM_THEME=<19 kommateckenseparerade palettindex>` (`src/settings.c:114-157, 615-635`).
+   - `run_theme_dropdown()` (`src/settings.c:2263-2434`) itererar över det statiska antalet `THEME_COUNT` och `THEME_NAMES[]`.
 
-### 3.3.3 Beskriv temaspråket väl i själva temafilen så att det också kan tolkas av agenter och människor samt användas i andra applikationer
+---
 
-I temafilen är det viktigt att beskriva vad värdena egentligen är, min och max-värden eller vad som nu är okej eller inte. Det kan göras som tillägg till nyckelordet exempelvis PERCENT[0-100]=66 indikerar att värdet KAN vara 0-100 men är just nu 66. 
+### 3.3.2 Design av temaspråket (`.theme`) och specifikationen `themelang.md`
 
-För textsträngar bör värdet i stället indikera en maximal förväntad längd. Beskrivningar i filen bör vara som kommentarer och inledas med # 
+**Huvudfokus: portabilitet.** Temaspråket ska vara **ren 7-bitars ASCII** (inga teckenkodnings- eller locale-problem mellan olika OS, terminaler, editorer eller kompilatorer), ha begripliga värden på engelska och innehålla tydliga `#`-kommentarer i själva filen som förklarar hur varje nyckel används. Det gör filerna direkt läsbara för människor och entydiga för både parsers och AI-agenter i godtyckliga TUI-projekt (oavsett språk eller ramverk).
 
-### 3.3.4 Exportera nuvarande teman till separata filer i temaspråket
+- **Teckenkodning och syntax (ren ASCII, `KEY=VALUE` med självdokumenterande begränsningar):**
+  - Alla `.theme`-filer skrivs i **ren 7-bitars ASCII** (LF radslut).
+  - Rader där tecknet # används så ignoreras allt efter tecknet på samma rad.
+  - Varje `.theme`-fil innehåller en kort kommentarsheader som beskriver formatet samt sektions- och nyckelkommentarer som visar exakt hur respektive färg används i gränssnittet.
+  - Format: `KEYWORD=VALUE` eller självdokumenterande `KEYWORD[constraint]=VALUE`.
+  - Exempel på inbäddade begränsningar i nyckeln (skrivs ut av exportören/mallar, valfria vid inläsning så enkel `KEY=VALUE` alltid accepteras):
+    - Sträng med maxlängd: `NAME[max:48]=UEI Theme`
+    - Enum-val: `VARIANT[dark|light|mono]=dark`
+    - Heltalsintervall: `FORMAT_VERSION[1..1]=1`
+    - Färgvärde: `BACKGROUND[color]=17/blue` (med kommentar t.ex. `# Deep navy background (256-color 17, 8-color fallback: blue)`)
+- **Begriplig och portabel färgsyntax (`[color]`):**
+  - Värdena ska vara direkt begripliga utan att man behöver slå upp kryptiska koder, samtidigt som de fungerar i 8-färgers, 256-färgers och truecolor-terminaler:
+    1. **Standardnamn (ANSI / beskrivande namn):** `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `default` samt ett litet portabelt set namngivna nyanser (t.ex. `dark_gray`, `light_gray`, `navy`, `orange`, `amber`, `forest_green`, `crimson`, `frost_blue`) definierade i `themelang.md`.
+    2. **256-färg + explicit 8-färgsfallback:** `<0..255>/<ansi8>`, t.ex. `17/blue`, `208/yellow`, `236/black`, `255/white` – så 8-färgsterminaler alltid får en medveten fallback.
+    3. **Hex-RGB (`#RRGGBB`):** t.ex. `#282a36` (kvantiseras deterministiskt till närmaste xterm-256 + ANSI-8 i ncurses, och kan användas direkt i truecolor-TUI:er).
+  - Varje genererad/exporterad `.theme`-fil kan även ha en kort kommentar vid varje färgnyckel som förklarar rollen (t.ex. `# Active input field background`).
+- **Applikationsneutrala semantiska färgnycklar (kärnuppsättning):**
+  - **Metadata:** `FORMAT_VERSION`, `ID` (filstams-ID, t.ex. `uei`), `NAME`, `DESCRIPTION`, `AUTHOR`, `VARIANT` (`dark` | `light` | `mono`).
+  - **Ytor & text:** `BACKGROUND`, `BACKGROUND_ALT` (subtil avvikande bakgrund, t.ex. nya/markanta rader), `TEXT`, `TEXT_MUTED`.
+  - **Ramar & rubriker:** `BORDER`, `BORDER_ACTIVE`, `HEADER`, `TABLE_HEADER`, `LABEL`.
+  - **Topplist & funktionstangenter:** `TOPBAR_BG`, `TOPBAR_FG`, `TOPBAR_ACCENT`, `FKEY_NUM_BG`, `FKEY_NUM_FG`, `FKEY_LABEL_BG`, `FKEY_LABEL_FG`.
+  - **Inmatning, fokus & markering:** `INPUT_BG`, `INPUT_FG`, `INPUT_ACTIVE_BG`, `INPUT_ACTIVE_FG`, `SELECTED_BG`, `SELECTED_FG`, `MARKED_BG`, `MARKED_FG`.
+  - **Semantisk status & märken (badges):** `STATUS_OK`, `STATUS_WARN`, `STATUS_ERROR`, `STATUS_SEVERE`, `STATUS_BAR_BG`, `STATUS_BAR_FG`, `BADGE_INFO_BG`, `BADGE_INFO_FG`, `BADGE_OK_BG`, `BADGE_OK_FG`, `BADGE_WARN_BG`, `BADGE_WARN_FG`.
+  - **Generella radmarkeringar:** `ROW_GREEN_BG`, `ROW_GREEN_FG`, `ROW_YELLOW_BG`, `ROW_YELLOW_FG`, `ROW_RED_BG`, `ROW_RED_FG` (`FG` kan utelämnas eller sättas till `auto` för automatisk kontrastfärg).
+  - **Applikationsspecifika tillägg (valfria):** `EXT.<app>.<nyckel>=<värde>` (t.ex. `EXT.ueilogg.CLUSTER_NEW[color]=255/white`, `EXT.ueilogg.CAT_ON[color]=46/green`). Andra applikationer ignorerar okända `EXT.*`-nycklar utan fel, vilket bevarar full korskompatibilitet.
+- **Härledningsregler (fallbacks):**
+  - Endast en liten kärna (t.ex. `NAME`, `BACKGROUND`, `TEXT`) krävs för ett giltigt tema; alla utelämnade nycklar härleds deterministiskt från kärnfärgerna (t.ex. `BACKGROUND_ALT` som ljusare/mörkare nyans av `BACKGROUND`, `INPUT_BG = BACKGROUND`, `TABLE_HEADER = HEADER`). Detta dokumenteras exakt i `themelang.md`.
+- **Dokumentation (`themelang.md`):**
+  - Egen fristående specifikationsfil i projektroten (och installerad i `$(DOCDIR)/themelang.md`) med: formell grammatik, komplett nyckeltabell med beskrivning och standardhärledning, färgkonverteringsregler, minimalt exempel, fullständigt referensexempel samt en särskild sektion *"Guide för AI-agenter och portning till andra TUI-program"*.
 
-Vi provar här att extrahera teman från att vara direkt beskrivna i källkoden till separata temafiler i det språket som vi skapat. Språket ska också dokumenteras i en egen dokumentationsfil themelang.md som ska fungerar som input till en AI-modell eller dokumentation för en människa som ska jobba med det.
+---
 
-### 3.3.5 Implementera inläsning av teman vid uppstart
+### 3.3.3 Arkitektur för den fristående modulen (`modules/tui_theme/`)
 
-Inläsningen kan vänta tills användaren behöver välja tema. Dels ska temafilerna har rimliga namn men även inne i tema-filen ska det finnas ett NAME=uei-tema eller liknande som visar vad namnet som ska visas är.
+För att modulen enkelt ska kunna kopieras, länkas som statiskt bibliotek eller läggas in som git-submodul i andra TUI-projekt byggs den helt utan beroenden till UEI-Logg (`src/`). Enda externa beroendet för UI-delen är `ncursesw`; kärnparsern är 100 % standard C11 (POSIX för katalogskanning).
 
-### 3.3.6 Låt programmet skriva ner standardteman
+```text
+modules/tui_theme/
+├── tui_theme.h            # Publikt kärn-API: TuiColor, TuiTheme, parser, writer, katalogregister (ingen ncurses!)
+├── tui_theme.c            # Implementation av .theme-parser, validerare, serialiserare, katalogskanning & seeding
+├── tui_theme_ncurses.h    # Publikt ncurses-API: generiska TUI_CP_* färgpar, apply & färgupplösning
+├── tui_theme_ncurses.c    # Mappar TuiTheme -> ncurses init_pair() med 256/8-färgsfallback & kontrastberäkning
+├── tui_theme_ui.h         # Publikt UI-API: temaväljare (dropdown/lista) och interaktiv temaeditor
+├── tui_theme_ui.c         # Självständig ncurses-väljare & editor (med egna UTF-8/box-hjälpare + callbacks)
+└── tests/                 # Fristående enhetstester för parser, validering, fallback och round-trip sparning
+```
 
-Vi avslutar med att exportera alla temainställningarna till dessa filer och vid installationen ska de installeras i antingen användares .ueilogg/theme eller på ett lämpligt ställe för alla användare i systemet. Dokumentera detta.
+**Viktiga designprinciper för återanvändbarhet:**
+1. **Tre separata lager:** En annan applikation som inte använder ncurses kan använda enbart `tui_theme.h/.c`. En ncurses-applikation lägger till `tui_theme_ncurses.h/.c` och valfritt `tui_theme_ui.h/.c`.
+2. **Callbacks i stället för hård koppling i UI-lagret:**
+   - `TuiThemeUiCallbacks` med valfria funktionspekare: `draw_background(void *ctx)`, `draw_topbar(void *ctx)`, `draw_preview(int y, int x, int w, int h, const TuiTheme *preview, int preview_pair_base, void *ctx)`, `on_help(void *ctx)`, `on_quit(void *ctx)`.
+   - Om callbacks är `NULL` använder modulen inbyggda generiska standardritare (generisk förhandsgranskning med formulär, tabell och statusrad).
+3. **Konfigurerbar färgpar-bas (`pair_base` / `preview_pair_base`):**
+   - Modulen krockar aldrig med värdprogrammets egna ncurses-färgpar.
+4. **Tunn adapter i UEI-Logg (`src/ueilogg_theme.h` / `src/ueilogg_theme.c`):**
+   - Mappar `TuiTheme` till UEI-Loggs befintliga `CP_*`-enum (och härleder applikationsspecifika par som `CP_SW_*`, `CP_FLAG_*`, `CP_TOPBAR_CAT_*` samt en ny `CP_CLUSTER_NEW` som ersätter hårdkodade `s_active_theme == 0`).
+   - Därmed behöver övriga vyer i UEI-Logg (`tui.c`, `stats_view.c`, `rig_settings.c`, `file_dialog.c`, `help.c`) i princip **inte** ändras i sina `COLOR_PAIR(CP_*)`-anrop!
 
-Provkör och bygg. 
+---
+
+### 3.3.4 Katalogstruktur, lagring och upptäckt av temafiler
+
+- **Separata temafiler i temakataloger (med tydlig prioritetsordning):**
+  1. **Applikationens användarkatalog (högst prioritet, skrivbar):** `~/.ueilogg/themes/*.theme`
+  2. **Delad användarkatalog för alla TUI-program (valfri, läsbar):** `~/.config/tui-themes/*.theme` (eller `$XDG_CONFIG_HOME/tui-themes/`) – gör att ett tema sparat i ett TUI-program automatiskt dyker upp i övriga TUI-program!
+  3. **Systemkatalog (läsbar fallback):** `$(DATADIR)/themes/*.theme` (t.ex. `/usr/share/ueilogg/themes/` eller `/usr/local/share/ueilogg/themes/`).
+  - Om samma `ID` (filnamnsstam) finns på flera nivåer vinner användarens egen version.
+- **Standardteman som exporteras till `themes/` i repot:**
+  - Samtliga 15 nuvarande teman extraheras ur `src/tui.c` till egna väldokumenterade `.theme`-filer i `themes/`:
+    `uei.theme`, `turbo-pascal.theme`, `mc-darkfar.theme`, `mc-gotar.theme`, `mc-sand.theme`, `mc-matrix.theme`, `light.theme`, `monochrome.theme`, `amber-crt.theme`, `arctic-night.theme`, `field-day.theme`, `crimson-night.theme`, `solarized-dark.theme`, `dracula.theme`, `military-radio.theme` samt `TEMPLATE.theme`.
+- **Säker seeding och fallback:**
+  - Vid behov kopieras saknade standardfiler till `~/.ueilogg/themes/` (samma mönster som `ensure_contests_seeded()` i `src/util.c`), utan att någonsin skriva över användarens egna redigerade temafiler.
+  - VIKTIGT: Ett minimalt inkompilerat nödfallstema (UEI-standard) behålls i C-koden enbart om samtliga temakataloger saknas eller är oläsbara.
+- **Lättviktsuppstart & lat inläsning:**
+  - Vid programstart laddas enbart den aktiva temafilen (`THEME_ID` i `station.conf`, t.ex. `THEME_ID=uei`).
+  - Fullständig skanning av temakatalogerna sker först när användaren öppnar temaväljaren eller temaeditorn i `F12`, vilket håller uppstarten snabb och gör att nya `.theme`-filer plockas upp direkt utan omstart.
+- **Redigering och sparning som ny temafil:**
+  - I temaeditorn kan användaren redigera valfritt tema (eller skapa en kopia från mall) och spara som en separat `.theme`-fil i `~/.ueilogg/themes/` (t.ex. `mitt-tema.theme` med eget `NAME=...`), i stället för att vara låst till en enda `CUSTOM_THEME`-rad i `station.conf`.
+- **Bakåtkompatibilitet med befintlig `station.conf`:**
+  - Ny nyckel: `THEME_ID=<id>` (t.ex. `THEME_ID=uei`).
+  - Äldre `THEME=0..14` mappas automatiskt till motsvarande `THEME_ID` vid inläsning.
+  - Äldre `THEME=15` + `CUSTOM_THEME=<19 heltal>` migreras automatiskt en gång till `~/.ueilogg/themes/custom.theme` och aktiveras som `THEME_ID=custom`.
+
+---
+
+### 3.3.5 Stegvis genomförandeplan
+
+- [ ] **Steg 1 – Specifikation (`themelang.md`):** Skriv den fullständiga specifikationen för `.theme`-språket (grammatik, `KEY[constraint]=VALUE`, färgsyntax, semantiska nycklar, fallback-regler, `EXT.*`-tillägg och guide för människor + AI-agenter).
+- [ ] **Steg 2 – Kärnmodul (`modules/tui_theme/tui_theme.{h,c}`):** Implementera datastrukturer (`TuiColor`, `TuiTheme`, `TuiThemeList`), parser med radnumrerad felrapportering, serialiserare (skriver självdokumenterande `.theme`-filer), färgkvantisering (`#RRGGBB` → 256/8) och katalogskanning/seeding. Skriv enhetstester.
+- [ ] **Steg 3 – ncurses-backend (`modules/tui_theme/tui_theme_ncurses.{h,c}`):** Implementera generisk `TUI_CP_*`-initiering, kontrastberäkning och färgupplösningshjälpare utan beroende till `qsolog.h`.
+- [ ] **Steg 4 – Återanvändbart UI (`modules/tui_theme/tui_theme_ui.{h,c}`):** Flytta ut och generalisera temaväljaren och temaeditorn med callbacks, egen UTF-8/box-ritning, stöd för full 256-färgspalett + snabbpalett samt "Spara / Spara som ny `.theme`-fil". Rätta samtidigt preset-snabbvalsbuggen (`apply_preview_pairs`).
+- [ ] **Steg 5 – Exportera standardteman (`themes/*.theme`):** Konvertera alla 15 nuvarande teman från `src/tui.c` + skapa `themes/TEMPLATE.theme`. Verifiera visuellt att varje exporterat tema matchar det ursprungliga utseendet.
+- [ ] **Steg 6 – Integrera i UEI-Logg (`src/ueilogg_theme.{h,c}`):**
+  - Skapa tunn adapter som mappar `TuiTheme` → UEI-Loggs `CP_*` (inkl. `CP_CLUSTER_NEW` som tar bort `s_active_theme == 0`-specialfallet i `src/tui.c`).
+  - Rensa bort den 680-raders hårdkodade `switch`-satsen ur `src/tui.c`, ta bort `CustomTheme`/`THEME_NAMES`/`THEME_COUNT` ur `src/qsolog.h` och ersätt `src/theme_editor.{h,c}` med modulens UI.
+  - Uppdatera `src/settings.c` för `THEME_ID` + automatisk migrering av äldre `THEME`/`CUSTOM_THEME`.
+  - Uppdatera `src/util.c`/`src/main.c` för `themes/`-katalog och seeding.
+- [ ] **Steg 7 – Bygge, paketering, tester och dokumentation:**
+  - Uppdatera `Makefile` (kompilera `modules/tui_theme/*.c`, bygg ev. fristående testmål, installera `themes/*.theme` i `$(DATADIR)/themes/` och `themelang.md` i `$(DOCDIR)/`, inkludera i `dist`, `deb`, `rpm`, `arch`, `alpine`, `release`).
+  - Uppdatera `tests/test_main.c` med tester för `.theme`-parser, round-trip sparning, katalogprioritet och migrering av gammal `station.conf`.
+  - Uppdatera onlinehjälpen (`src/help.c`), manualen (`manual/manual.tex`) och `man/ueilogg.1`.
+  - Bygg, kör `make test` och provkör i både 256-färgers och 8-färgers terminal (`TERM=xterm`).
 
 ## 3.4 Framtida utbyggnad av Contestläget
 
