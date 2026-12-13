@@ -362,7 +362,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    återansluter varje sekund med /dev/serial/by-id/-fallback (ttyUSB0->ttyUSB1).",
 			"  * Dynamisk S-meter & TX-effekt: 2-raders S0-S9 + röda +10/+20/+40/+60 dB med",
 			"    peak-hold (2 s / 3 dB/s) & dBm-avläsning; växlar vid TX/PTT till uteffekt i",
-			"    watt (5x medelvärde). Placeras till höger vid >140 kol. Styrs i F12 -> S-meter.",
+			"    watt (5x medelvärde). Styrs i F12 -> S-meter (Av / DX / Contest / Båda).",
 			"    Kalibrering i Radio/CAT: 6 eller 3 dB/S samt S9-ref HF (-73 dBm) & VHF (-93 dBm).",
 			"",
 			"Live-debugruta & Linux serieportsbehörighet (dialout):",

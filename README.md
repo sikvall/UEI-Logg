@@ -1,6 +1,6 @@
 # UEI-Logg
 
-**UEI-Logg** (`v1.5.0`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.5.1`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
@@ -8,7 +8,7 @@
 
 - **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ — samt komplett **Contest Mode** (`F12` → *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
-- **Radiostyrning (CAT) & dynamisk S-meter / TX-effekt**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid, QSY:ar direkt från formulär och DX-kluster samt visar en dynamisk 2-raders **S-meter** (`S0–S9` + röda `+10/+20/+40/+60 dB`, peak-hold och dBm-avläsning) som under sändning (PTT) växlar automatiskt till **TX-uteffekt** i watt med 5x medelvärde (placeras till höger om fälten vid `> 140` kolumner, valbar för DX/Contest i `F12` och kalibrerbar i `F12 -> Radiostyrning`).
+- **Radiostyrning (CAT) & dynamisk S-meter / TX-effekt**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid, QSY:ar direkt från formulär och DX-kluster samt visar en dynamisk 2-raders **S-meter** (`S0–S9` + röda `+10/+20/+40/+60 dB`, peak-hold och dBm-avläsning) som under sändning (PTT) växlar automatiskt till **TX-uteffekt** i watt med 5x medelvärde (valbar för DX/Contest i `F12` och kalibrerbar i `F12 -> Radiostyrning`).
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
 - **Live-statistik, utökad statistikvy (`Ctrl+A`) & rymdväder**: Löpande loggstatistik överst, separat 5-fliks statistikskärm med band-/mode-matris, veckodagar, vecka/månad/år, streaks, diplom (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filter (`y`/`b`) och Markdown-export (`e`), samt aktuella HF-konditioner längst ned.
 - **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/` (med automatisk backup), fullt stöd för ADIF 3.1.8, CSV (Excel/LibreOffice) och **Cabrillo 3.0** samt 16 färgteman och egen färgprofilseditor.

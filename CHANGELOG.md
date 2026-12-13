@@ -2,10 +2,21 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.5.1] - 2026-12-13
+
+### Nyheter & förbättringar
+- **TX-uteffektsmätare under sändning (PTT)**: Samma 2-raders mätare växlar nu automatiskt från S-meter till uteffekt i watt under sändning (`rig_get_ptt` + `RIG_LEVEL_RFPOWER_METER_WATTS`, med fallback till `RIG_LEVEL_RFPOWER_METER` + `rig_power2mW` eller `%`), med automatisk maxskala (`10–1000 W`), **5-punkters glidande medelvärde** för lugn avläsning och eget PEP peak-hold.
+- **Renare layout & högerjusterad dBm-avläsning**: S-meter/TX-mätaren ligger alltid vänsterställd under inmatningsfälten utan `"S-meter:"`-etikett, med realtids- och peak-värde i **dBm** (`%4d dBm`) rakt ovanför varandra i olika färger.
+- **Valbar återgångshastighet för peak-hold**: Ny inställning **`S-meter återgång`** (`RIG_SMETER_DECAY_DB_SEC`) under `F12` → `Radiostyrning` för att välja **`3 dB/s`** (standard) eller **`6 dB/s`** (snabb).
+
+### Buggfixar
+- **Fryst UI/S-meter efter musklick åtgärdad**: Lade till `BUTTON1_RELEASED | BUTTON3_RELEASED` i `mousemask` (`src/tui.c`) och POSIX `poll(STDIN_FILENO)` före `get_wch()` i huvudloopen (`src/main.c`) så att `libncursesw` aldrig kan blockera timeout-uppdateringen efter musklick i DX-klustret eller inmatningsfälten.
+- **S-meter/TX-pollning under QSY/ATU**: Mätarpollningen i `src/rig_cat.c` fortsätter nu kontinuerligt även under QSY/ATU-debounce och stänger aldrig av en redan bekräftad mätare vid tillfälliga fel under bandreläomslag.
+
 ## [1.5.0] - 2026-12-13
 
 ### Nyheter
-- **Dynamisk S-meter & TX-uteffektsmätare via CAT/Hamlib med egen kalibrering**: Visar automatiskt en 2-raders S-meter i inmatningsrutan (live även under pågående inmatning och med fryst klocka) när en ansluten radio stöder kalibrerad signalstyrka (`RIG_LEVEL_STRENGTH` via `rig_has_get_level`/`rig_get_level`). Graderad `S0–S9` (grön/gul) samt `+10`, `+20`, `+40` och `+60 dB` i rött, med realtidsstapel, kvarhängande peak-hold (`┃`, 2,0 s hålltid, valbar återgång `3` eller `6 dB/s`, direkt nollställning vid QSY > 5 kHz) och högerjusterad **dBm**-avläsning (`%4d dBm`, realtid och peak rakt ovanför varandra i olika färger utan etikett). Vänsterställs under inmatningsfälten vid `≤ 140` kolumner och flyttas automatiskt till höger om fälten (centrerad bakom en vertikal skiljelinje) vid **`> 140` kolumner**, vilket krymper inmatningsrutan 2 rader och ger mer plats åt loggtabellen. **Under sändning (PTT aktiv via `rig_get_ptt`)** växlar samma 2-raders mätare automatiskt till **TX-uteffekt** i watt (`RIG_LEVEL_RFPOWER_METER_WATTS`, eller `RIG_LEVEL_RFPOWER_METER` + `rig_power2mW` med %-fallback) med automatisk maxskala (`10–1000 W`), **5-punkters glidande medelvärde** för lugn avläsning och eget PEP peak-hold. Tas bort helt när CAT saknas eller radion inte lämnar mätdata. Visningsläge styrs via **`F12` → `S-meter`** (`SHOW_SMETER`: *Av*, *På för DX* [default], *På för Contest*, *På för båda*), och kalibreringen kan anpassas under **`F12` → `Radiostyrning`**: skalsteg **`6 dB/S`** (IARU-standard, default) eller **`3 dB/S`**, samt S9-referensnivå i dBm för **HF (< 30 MHz, default `-73 dBm`)** och **VHF/UHF (≥ 30 MHz, default `-93 dBm`)** (`RIG_SMETER_DB_PER_S`, `RIG_SMETER_S9_HF_DBM`, `RIG_SMETER_S9_VHF_DBM`, `RIG_SMETER_DECAY_DB_SEC`).
+- **Dynamisk S-meter via CAT/Hamlib med egen kalibrering**: Visar automatiskt en 2-raders S-meter i inmatningsrutan (live även under pågående inmatning och med fryst klocka) när en ansluten radio stöder kalibrerad signalstyrka (`RIG_LEVEL_STRENGTH` via `rig_has_get_level`/`rig_get_level`). Graderad `S0–S9` (grön/gul) samt `+10`, `+20`, `+40` och `+60 dB` i rött, med realtidsstapel, kvarhängande peak-hold (`┃`, 2,0 s hålltid, 3 dB/s avklingande, direkt nollställning vid QSY > 5 kHz) och styckvis linjär skalning ned till 60 kolumners terminalbredd. Tas bort helt när CAT saknas eller radion inte lämnar S-meterdata. Visningsläge styrs via **`F12` → `S-meter`** (`SHOW_SMETER`: *Av*, *På för DX* [default], *På för Contest*, *På för båda*), och kalibreringen kan anpassas under **`F12` → `Radiostyrning`**: skalsteg **`6 dB/S`** (IARU-standard, default) eller **`3 dB/S`**, samt S9-referensnivå i dBm för **HF (< 30 MHz, default `-73 dBm`)** och **VHF/UHF (≥ 30 MHz, default `-93 dBm`)** (`RIG_SMETER_DB_PER_S`, `RIG_SMETER_S9_HF_DBM`, `RIG_SMETER_S9_VHF_DBM`).
 
 ## [1.4.0] - 2026-12-13
 

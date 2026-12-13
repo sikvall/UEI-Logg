@@ -1454,21 +1454,11 @@ int tui_smeter_is_visible(const StationSettings *st, int is_contest)
 }
 
 /**
- * @brief Returnerar 1 om mätaren får plats sida vid sida till höger om inmatningsfälten (COLS > 140).
- */
-int tui_smeter_is_side_by_side(const StationSettings *st, int is_contest)
-{
-	if (!tui_smeter_is_visible(st, is_contest)) return 0;
-	return (COLS > 140) ? 1 : 0;
-}
-
-/**
  * @brief Returnerar antal extra rader (0 eller 2) som S-metern kräver i inmatningsrutan.
  */
 int tui_smeter_extra_rows(const StationSettings *st, int is_contest)
 {
-	if (!tui_smeter_is_visible(st, is_contest)) return 0;
-	return tui_smeter_is_side_by_side(st, is_contest) ? 0 : 2;
+	return tui_smeter_is_visible(st, is_contest) ? 2 : 0;
 }
 
 /**
@@ -1786,33 +1776,6 @@ static void draw_smeter_widget(int y, int main_x, int main_w, const RigSnapshot 
 	int inner_left = main_x + 2;
 	int inner_right = main_x + main_w - 2;
 	draw_smeter_widget_region(y, inner_left, inner_right, snap);
-}
-
-/**
- * @brief Ritar mätaren sida vid sida till höger om fälten (vertikalt och horisontellt centrerad).
- */
-static void draw_smeter_widget_side(int input_top, int sep_x, int box_right, int has_focus, const RigSnapshot *snap)
-{
-	int region_left = sep_x + 1;
-	int region_right = box_right - 1;
-	int region_w = region_right - region_left + 1;
-	if (region_w < 36) return;
-
-	/* Diskret vertikal skiljelinje mellan formulärfält och mätare */
-	int b_pair = has_focus ? CP_BORDER_ACTIVE : CP_BORDER;
-	attron(COLOR_PAIR(b_pair));
-	for (int r = 1; r <= 4; ++r) {
-		mvaddch(input_top + r, sep_x, ACS_VLINE);
-	}
-	attroff(COLOR_PAIR(b_pair));
-
-	/* Centrera mätaren horisontellt i högerpanelen och vertikalt på rad 2–3 */
-	int need_w = (region_w >= 58) ? 58 : ((region_w >= 44) ? 44 : region_w);
-	int pad = (region_w > need_w) ? (region_w - need_w) / 2 : 0;
-	int ml = region_left + pad;
-	int mr = ml + need_w - 1;
-	if (mr > region_right) mr = region_right;
-	draw_smeter_widget_region(input_top + 2, ml, mr, snap);
 }
 
 /**
@@ -2675,21 +2638,11 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		draw_contest_stats_box(1, main_x, main_w, cs, st, log_list, qso->band);
 	}
 
-	/* 2. Contest-inmatningsruta (6 rader, eller 8 rader med staplad S-meter) */
+	/* 2. Contest-inmatningsruta (6 rader, eller 8 rader med aktiv S-meter/TX-mätare) */
 	int input_top = 1 + stat_h;
-	int smeter_vis  = tui_smeter_is_visible(st, 1);
-	int smeter_side = tui_smeter_is_side_by_side(st, 1);
 	int smeter_rows = tui_smeter_extra_rows(st, 1);
 	int input_h = 6 + smeter_rows;
-	/* Vid bred skärm (COLS > 140) med aktiv mätare reserveras högerdelen för mätaren */
 	int form_w = main_w;
-	int smeter_sep_x = 0;
-	if (smeter_side && main_w >= 124) {
-		form_w = 82;
-		smeter_sep_x = main_x + form_w;
-	} else {
-		smeter_side = 0;
-	}
 	char box_title[96];
 	snprintf(box_title, sizeof(box_title), "Contest: %s [%s]",
 		 cs->rule.id, cs->work_mode == CONTEST_WORK_SP ? "S&P" : "RUN");
@@ -2903,16 +2856,11 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		}
 	}
 
-	/* Dynamisk S-meter / TX-effektmätare i Contest-läge (sida vid sida vid COLS > 150, annars under) */
-	if (smeter_vis) {
+	/* Dynamisk S-meter / TX-effektmätare i Contest-läge */
+	if (smeter_rows > 0) {
 		RigSnapshot rsnap;
 		rig_cat_get_snapshot(&rsnap);
-		if (smeter_side) {
-			draw_smeter_widget_side(input_top, smeter_sep_x, main_x + main_w - 1,
-						(focus_mode == FOCUS_INPUT), &rsnap);
-		} else if (smeter_rows > 0) {
-			draw_smeter_widget(input_top + 5, main_x, main_w, &rsnap);
-		}
+		draw_smeter_widget(input_top + 5, main_x, main_w, &rsnap);
 	}
 
 	/* Registrera klickytor för Contest-fälten */
@@ -3196,10 +3144,8 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		draw_stats_box(1, main_x, main_w, log_list);
 	}
 
-	/* RITA INMATNINGSSEKTIONEN (6 rader, eller 8 rader med staplad S-meter vid COLS <= 150) */
+	/* RITA INMATNINGSSEKTIONEN (6 rader, eller 8 rader med aktiv S-meter/TX-mätare) */
 	int input_top = 1 + stat_h;
-	int smeter_vis  = tui_smeter_is_visible(st, 0);
-	int smeter_side = tui_smeter_is_side_by_side(st, 0);
 	int smeter_rows = tui_smeter_extra_rows(st, 0);
 	int input_h = 6 + smeter_rows;
 	draw_box_with_title(input_top, main_x, input_h, main_w, "QSO-inmatning", (focus_mode == FOCUS_INPUT));
@@ -3318,8 +3264,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	}
 
 	/* Rad 4 (y = 9): Datum, UTC, Notering */
-	int smeter_sep_x = (smeter_side && main_w >= 124) ? (c4 + 2 + form_w_name + 1) : 0;
-	int comm_right_limit = (smeter_sep_x > 0) ? (smeter_sep_x - 1) : (main_x + main_w - 2);
+	int comm_right_limit = main_x + main_w - 2;
 	int comm_w = comm_right_limit - (c3 + 2) + 1;
 	if (comm_w < 5) comm_w = 5;
 	const char *lbl_not = (main_w >= 88) ? "Notering" : "Not";
@@ -3327,16 +3272,11 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	draw_field_aligned(input_top + 4, c2, "UTC",      qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c3, lbl_not,    qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
 
-	/* Dynamisk S-meter / TX-effektmätare (sida vid sida vid COLS > 140, annars 2 extra rader under) */
-	if (smeter_vis) {
+	/* Dynamisk S-meter / TX-effektmätare (vänsterställd under fälten) */
+	if (smeter_rows > 0) {
 		RigSnapshot rsnap;
 		rig_cat_get_snapshot(&rsnap);
-		if (smeter_sep_x > 0) {
-			draw_smeter_widget_side(input_top, smeter_sep_x, main_x + main_w - 1,
-						(focus_mode == FOCUS_INPUT), &rsnap);
-		} else if (smeter_rows > 0) {
-			draw_smeter_widget(input_top + 5, main_x, main_w, &rsnap);
-		}
+		draw_smeter_widget(input_top + 5, main_x, main_w, &rsnap);
 	}
 
 	/* Registrera klickytor för samtliga 13 inmatningsfält (etikett + fält) */
