@@ -618,6 +618,7 @@ int rig_cat_calibrate_smeter_db(int raw_db_rel_s9, double freq_hz,
 	int is_vhf = (freq_hz >= RIG_SMETER_VHF_FREQ_HZ);
 	int iaru_s9 = is_vhf ? RIG_SMETER_IARU_S9_VHF_DBM : RIG_SMETER_IARU_S9_HF_DBM;
 	int user_s9 = is_vhf ? s9_vhf_dbm : s9_hf_dbm;
+	if (user_s9 < -120 || user_s9 > -40) user_s9 = iaru_s9;
 	int signal_dbm = iaru_s9 + raw_db_rel_s9;
 	int adj_db = signal_dbm - user_s9;
 	return clamp_smeter_db_step(adj_db, db_per_s);
@@ -1626,6 +1627,7 @@ static void *rig_cat_thread_fn(void *arg)
 	int tx_pwr_mode = 0;        /* 0 = ingen, 1 = RFPOWER_METER_WATTS, 2 = RFPOWER_METER (0..1) */
 	int tx_pwr_confirmed = 0;   /* 1 när minst en lyckad TX-effektläsning gjorts */
 	int prev_tx_active = 0;
+	int ptt_miss_cnt = 0;
 	rmode_t last_rmode = RIG_MODE_NONE;
 	float tx_max_w_cached = 100.0f;
 	double tx_max_w_freq_hz = -1.0;
@@ -1694,6 +1696,7 @@ static void *rig_cat_thread_fn(void *arg)
 			tx_pwr_mode = 0;
 			tx_pwr_confirmed = 0;
 			prev_tx_active = 0;
+			ptt_miss_cnt = 0;
 			last_rmode = RIG_MODE_NONE;
 			tx_max_w_cached = 100.0f;
 			tx_max_w_freq_hz = -1.0;
@@ -1763,6 +1766,7 @@ static void *rig_cat_thread_fn(void *arg)
 				tx_pwr_mode = 0;
 				tx_pwr_confirmed = 0;
 				prev_tx_active = 0;
+				ptt_miss_cnt = 0;
 				last_rmode = RIG_MODE_NONE;
 				last_smeter_freq_hz = 0.0;
 				logged_port_missing = 1;
@@ -1857,12 +1861,11 @@ static void *rig_cat_thread_fn(void *arg)
 					tx_pwr_mode = 0;
 					tx_pwr_confirmed = 0;
 					prev_tx_active = 0;
+					ptt_miss_cnt = 0;
 					last_rmode = RIG_MODE_NONE;
 					tx_max_w_cached = 100.0f;
-			tx_max_w_freq_hz = -1.0;
-			tx_max_w_rmode = RIG_MODE_NONE;
-			cached_model_id = -1;
-			cached_model_name[0] = '\0';
+					tx_max_w_freq_hz = -1.0;
+					tx_max_w_rmode = RIG_MODE_NONE;
 					if (g_hl.rig_get_level != NULL && g_hl.rig_has_get_level != NULL) {
 						if (g_hl.rig_has_get_level(rig, RIG_LEVEL_RFPOWER_METER_WATTS) != 0) {
 							tx_pwr_mode = 1;
@@ -2074,6 +2077,7 @@ static void *rig_cat_thread_fn(void *arg)
 					tx_pwr_mode = 0;
 					tx_pwr_confirmed = 0;
 					prev_tx_active = 0;
+					ptt_miss_cnt = 0;
 					last_rmode = RIG_MODE_NONE;
 					last_smeter_freq_hz = 0.0;
 					pthread_mutex_lock(&g_rig_mutex);
@@ -2105,15 +2109,21 @@ static void *rig_cat_thread_fn(void *arg)
 		/* Polla PTT + TX-effekt eller S-meter kontinuerligt (även under QSY/ATU-debounce) */
 		if (rig != NULL) {
 			int is_tx = 0;
-			if (ptt_probe_state >= 0 && tx_pwr_mode > 0 && g_hl.rig_get_ptt != NULL) {
+			if (ptt_probe_state >= 0 && (tx_pwr_mode > 0 || smeter_probe_state >= 0) &&
+			    g_hl.rig_get_ptt != NULL) {
 				ptt_t ptt = RIG_PTT_OFF;
 				int prc = g_hl.rig_get_ptt(rig, RIG_VFO_CURR, &ptt);
 				if (prc == RIG_OK) {
 					ptt_probe_state = 1;
+					ptt_miss_cnt = 0;
 					is_tx = (ptt != RIG_PTT_OFF) ? 1 : 0;
 				} else if (ptt_probe_state == 0 &&
 					   (prc == -RIG_ENIMPL || prc == -RIG_ENAVAIL || prc == -RIG_EINVAL)) {
 					ptt_probe_state = -1;
+					ptt_miss_cnt = 0;
+				} else if (prev_tx_active && ++ptt_miss_cnt < 3) {
+					/* Tolerera upp till 2 tillfälliga CAT-timeouts under pågående TX */
+					is_tx = 1;
 				}
 			}
 
@@ -2152,6 +2162,10 @@ static void *rig_cat_thread_fn(void *arg)
 						if (g_hl.rig_power2mW != NULL && last_rmode != RIG_MODE_NONE && meter_freq_hz > 0.0 &&
 						    g_hl.rig_power2mW(rig, &mw, frac, (freq_t)meter_freq_hz, last_rmode) == RIG_OK) {
 							cur_w = (float)mw / 1000.0f;
+							if (cur_w > max_w) {
+								max_w = rig_cat_snap_tx_max_watts(cur_w);
+								tx_max_w_cached = max_w;
+							}
 						} else {
 							cur_w = frac * 100.0f;
 							max_w = 100.0f;
@@ -2195,9 +2209,13 @@ static void *rig_cat_thread_fn(void *arg)
 						tx_pwr_mode = 0;
 					}
 				}
+			} else if (is_tx) {
+				/* Radio utan TX-effektmätare sänder: hoppa över S-meter och aktivera TX-guard vid TX->RX */
+				prev_tx_active = 1;
 			} else {
 				if (prev_tx_active) {
 					prev_tx_active = 0;
+					ptt_miss_cnt = 0;
 					rig_cat_tx_avg_reset(&tx_pwr_avg);
 					rig_cat_smeter_avg_reset(&smeter_avg);
 					smeter_floor_block(rig_now_ms() + RIG_SMETER_FLOOR_TX_GUARD_MS);

@@ -495,8 +495,9 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 	} else if (strcasecmp(tag, "BAND") == 0) {
 		format_band_display(val, qso->band, sizeof(qso->band));
 	} else if (strcasecmp(tag, "MODE") == 0) {
-		/* Bevara mer specifik SUBMODE (t.ex. FT4, LSB, USB) om generell MODE kommer efter SUBMODE */
-		int keep_sub = (strcasecmp(val, "MFSK") == 0 || strcasecmp(val, "DATA") == 0) ||
+		/* Bevara mer specifik SUBMODE (t.ex. FT4, PSK31, LSB, USB) om generell MODE kommer efter SUBMODE */
+		int keep_sub = (strcasecmp(val, "MFSK") == 0 || strcasecmp(val, "DATA") == 0 ||
+				strcasecmp(val, "PSK") == 0) ||
 			       (strcasecmp(val, "SSB") == 0 &&
 				(strcasecmp(qso->mode, "LSB") == 0 || strcasecmp(qso->mode, "USB") == 0));
 		if (qso->mode[0] == '\0' || !keep_sub) {
@@ -505,7 +506,7 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 	} else if (strcasecmp(tag, "SUBMODE") == 0) {
 		if (val[0] != '\0' &&
 		    (qso->mode[0] == '\0' || strcasecmp(qso->mode, "MFSK") == 0 ||
-		     strcasecmp(qso->mode, "DATA") == 0 ||
+		     strcasecmp(qso->mode, "DATA") == 0 || strcasecmp(qso->mode, "PSK") == 0 ||
 		     (strcasecmp(qso->mode, "SSB") == 0 &&
 		      (strcasecmp(val, "LSB") == 0 || strcasecmp(val, "USB") == 0)))) {
 			copy_str(qso->mode, sizeof(qso->mode), val);

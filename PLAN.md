@@ -13,10 +13,7 @@ uppdatera den.
 
 # 2. Buggar som ska åtgärdas
 
-*(Resultat från genomgång av ändringarna 2026-12-12 – 2026-12-14, `4e88d93..HEAD`. Körning av hela testsviten under AddressSanitizer + UndefinedBehaviorSanitizer visade 0 minnesfel och 0 odefinierat beteende i egen kod; 8 rapporterade 16-bytesallokeringar i LeakSanitizer härrör inifrån `libhamlib.so` vid `rig_init`.)*
-
 ## 2.1 Prio 0 - Otroligt viktiga att lösa snabbt
-*(Inga öppna Prio 0-buggar identifierade.)*
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
 - [ ] **`src/qrb.c:567, 578` – Osynkroniserat datarace på `g_qth_cache`:** `update_qso_qrb()` anropar `lookup_qth_cache()` utan `g_qth_mutex` samtidigt som geokodningstråden (`qrb_geo_worker_fn`) skriver till `g_qth_cache[]`. *Fix:* Lås `g_qth_mutex` runt `lookup_qth_cache()`.

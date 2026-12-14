@@ -5,6 +5,7 @@
 
 #include "qrz.h"
 #include "qrb.h"
+#include "dxcc.h"
 #include "util.h"
 #include <ctype.h>
 #include <curl/curl.h>
@@ -54,10 +55,13 @@ typedef struct {
 	char res_name[64];
 	char res_qth[64];
 	char res_grid[16];
+	int  res_force_overwrite;
+	int  req_force_overwrite;
 } QrzAsyncState;
 
 typedef struct {
 	int  req_id;
+	int  force_overwrite;
 	char user[36];
 	char pass[36];
 	char call[32];
@@ -399,7 +403,7 @@ static int qrz_login_fetch_key(const char *username, const char *password,
 	}
 
 	CURL *curl = curl_easy_init();
-	if (!curl) return -1;
+	if (!curl) return 0;
 
 	char *enc_user = curl_easy_escape(curl, username, 0);
 	char *enc_pass = curl_easy_escape(curl, password, 0);
@@ -732,6 +736,7 @@ static void *qrz_worker_thread(void *raw_arg)
 		if (!atomic_load(&g_qrz_abort) && g_qrz_async.req_id == job.req_id) {
 			g_qrz_async.res_id = job.req_id;
 			g_qrz_async.res_found = hit;
+			g_qrz_async.res_force_overwrite = job.force_overwrite;
 			copy_str(g_qrz_async.res_call, sizeof(g_qrz_async.res_call), job.call);
 			copy_str(g_qrz_async.res_name, sizeof(g_qrz_async.res_name), name);
 			copy_str(g_qrz_async.res_qth,  sizeof(g_qrz_async.res_qth),  qth);
@@ -747,14 +752,16 @@ static void *qrz_worker_thread(void *raw_arg)
 /**
  * @brief Köar en asynkron bakgrundssökning mot QRZ.COM på en återanvändbar arbetstråd.
  */
-void start_qrz_background_lookup(const char *username, const char *password, const char *call_in)
+void start_qrz_background_lookup_ex(const char *username, const char *password,
+				    const char *call_in, int force_overwrite)
 {
 	if (atomic_load(&g_qrz_abort)) return;
 	if (username == NULL || username[0] == '\0' || password == NULL || password[0] == '\0') return;
 	if (call_in == NULL || call_in[0] == '\0') return;
 
 	pthread_mutex_lock(&g_qrz_mutex);
-	if (g_qrz_async.active && strcasecmp(g_qrz_async.req_call, call_in) == 0) {
+	if (g_qrz_async.active && strcasecmp(g_qrz_async.req_call, call_in) == 0 &&
+	    (!force_overwrite || g_qrz_async.req_force_overwrite)) {
 		pthread_mutex_unlock(&g_qrz_mutex);
 		return;
 	}
@@ -762,10 +769,12 @@ void start_qrz_background_lookup(const char *username, const char *password, con
 	g_qrz_async.req_id++;
 	copy_str(g_qrz_async.req_call, sizeof(g_qrz_async.req_call), call_in);
 	to_upper_str(g_qrz_async.req_call);
+	g_qrz_async.req_force_overwrite = force_overwrite ? 1 : 0;
 	g_qrz_async.has_result = 0;
 	g_qrz_async.active = 1;
 
 	g_qrz_pending_job.req_id = g_qrz_async.req_id;
+	g_qrz_pending_job.force_overwrite = force_overwrite ? 1 : 0;
 	copy_str(g_qrz_pending_job.user, sizeof(g_qrz_pending_job.user), username);
 	copy_str(g_qrz_pending_job.pass, sizeof(g_qrz_pending_job.pass), password);
 	copy_str(g_qrz_pending_job.call, sizeof(g_qrz_pending_job.call), g_qrz_async.req_call);
@@ -781,6 +790,11 @@ void start_qrz_background_lookup(const char *username, const char *password, con
 	}
 	pthread_cond_signal(&g_qrz_work_cond);
 	pthread_mutex_unlock(&g_qrz_mutex);
+}
+
+void start_qrz_background_lookup(const char *username, const char *password, const char *call_in)
+{
+	start_qrz_background_lookup_ex(username, password, call_in, 0);
 }
 
 /**
@@ -801,12 +815,14 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 {
 	int has_result = 0;
 	int res_found = 0;
+	int res_force = 0;
 	char res_call[32] = "", res_name[64] = "", res_qth[64] = "", res_grid[16] = "";
 
 	pthread_mutex_lock(&g_qrz_mutex);
 	if (g_qrz_async.has_result) {
 		has_result = 1;
 		res_found = g_qrz_async.res_found;
+		res_force = g_qrz_async.res_force_overwrite;
 		copy_str(res_call, sizeof(res_call), g_qrz_async.res_call);
 		copy_str(res_name, sizeof(res_name), g_qrz_async.res_name);
 		copy_str(res_qth,  sizeof(res_qth),  g_qrz_async.res_qth);
@@ -835,26 +851,29 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 		}
 
 		int updated = 0;
-		if (qso->name[0] == '\0' && res_name[0] != '\0') {
+		if ((res_force || qso->name[0] == '\0') && res_name[0] != '\0') {
 			copy_str(qso->name, sizeof(qso->name), res_name);
 			if (active_field == FLD_NAME && cursor_pos) {
 				*cursor_pos = utf8_display_width(qso->name);
 			}
 			updated = 1;
 		}
-		if (qso->qth[0] == '\0' && res_qth[0] != '\0') {
+		if ((res_force || qso->qth[0] == '\0') && res_qth[0] != '\0') {
 			copy_str(qso->qth, sizeof(qso->qth), res_qth);
 			if (active_field == FLD_QTH && cursor_pos) {
 				*cursor_pos = utf8_display_width(qso->qth);
 			}
 			updated = 1;
 		}
-		if (qso->gridsquare[0] == '\0' && res_grid[0] != '\0') {
+		if ((res_force || qso->gridsquare[0] == '\0') && res_grid[0] != '\0') {
 			copy_str(qso->gridsquare, sizeof(qso->gridsquare), res_grid);
 			if (active_field == FLD_GRID && cursor_pos) {
 				*cursor_pos = utf8_display_width(qso->gridsquare);
 			}
 			updated = 1;
+		}
+		if (qso->dxcc[0] == '\0' && qso->call[0] != '\0') {
+			lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		}
 
 		if (current_qrb && qrb_sz > 0) {

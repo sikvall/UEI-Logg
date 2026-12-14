@@ -68,6 +68,12 @@ void store_qrz_cache(const char *call_in, const char *name, const char *qth, con
 void start_qrz_background_lookup(const char *username, const char *password, const char *call_in);
 
 /**
+ * @brief Startar asynkron QRZ.COM-uppslagning med valfri överskrivning av befintliga fält (t.ex. manuellt F5).
+ */
+void start_qrz_background_lookup_ex(const char *username, const char *password,
+				    const char *call_in, int force_overwrite);
+
+/**
  * @brief Kontrollerar om QRZ-bakgrundsuppslagningen har slutförts och uppdaterar formuläret.
  * @param qso Det aktiva QSO:t.
  * @param st Min stations inställningar.

@@ -881,23 +881,25 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 					    (cur_dec == 6) ? "6 dB/s (Snabb)" : "3 dB/s (Standard)",
 					    active == 18, &cur_y, &cur_x);
 
-			/* Permanent dialout-påminnelse (varningsfärg om användaren saknas i dialout) */
-			const char *usr = getenv("USER");
-			char dial_msg[160];
-			int warn_dial = (!has_dialout && edit->rig.conn_type == RIG_CONN_TYPE_SERIAL) || snap.perm_denied;
-			if (warn_dial) {
-				snprintf(dial_msg, sizeof(dial_msg),
-					 "OBS dialout saknas! Kör: sudo usermod -aG dialout %s && newgrp dialout",
-					 (usr && usr[0]) ? usr : "USERNAME");
-			} else {
-				snprintf(dial_msg, sizeof(dial_msg),
-					 "Tips (Linux USB): sudo usermod -aG dialout USERNAME && newgrp dialout");
+			/* Permanent dialout-påminnelse (visas endast när fönstret rymmer alla 19 fält utan krock) */
+			if (LINES >= 24) {
+				const char *usr = getenv("USER");
+				char dial_msg[160];
+				int warn_dial = (!has_dialout && edit->rig.conn_type == RIG_CONN_TYPE_SERIAL) || snap.perm_denied;
+				if (warn_dial) {
+					snprintf(dial_msg, sizeof(dial_msg),
+						 "OBS dialout saknas! Kör: sudo usermod -aG dialout %s && newgrp dialout",
+						 (usr && usr[0]) ? usr : "USERNAME");
+				} else {
+					snprintf(dial_msg, sizeof(dial_msg),
+						 "Tips (Linux USB): sudo usermod -aG dialout USERNAME && newgrp dialout");
+				}
+				char clip_dial[160];
+				utf8_pad_or_clip(clip_dial, sizeof(clip_dial), dial_msg, COLS - 4, 0);
+				attron(COLOR_PAIR(warn_dial ? CP_STATUS_WARN : CP_BORDER) | (warn_dial ? A_BOLD : 0));
+				mvprintw(LINES - 3, 2, "%s", clip_dial);
+				attroff(COLOR_PAIR(warn_dial ? CP_STATUS_WARN : CP_BORDER) | (warn_dial ? A_BOLD : 0));
 			}
-			char clip_dial[160];
-			utf8_pad_or_clip(clip_dial, sizeof(clip_dial), dial_msg, COLS - 4, 0);
-			attron(COLOR_PAIR(warn_dial ? CP_STATUS_WARN : CP_BORDER) | (warn_dial ? A_BOLD : 0));
-			mvprintw(LINES - 3, 2, "%s", clip_dial);
-			attroff(COLOR_PAIR(warn_dial ? CP_STATUS_WARN : CP_BORDER) | (warn_dial ? A_BOLD : 0));
 
 			/* Live-debugruta */
 			draw_rig_debug_box(dbg_y, dbg_x, dbg_h, dbg_w, debug_paused, &snap);
@@ -946,6 +948,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 						else if (mev.x < 62) ch = KEY_F(9);
 						else ch = 27;
 					} else if (mev.y >= 2 && mev.y < 2 + RIG_SETTINGS_FIELDS &&
+						   mev.y < LINES - 2 &&
 						   (!side_by_side || mev.x < dbg_x)) {
 						int clicked = mev.y - 2;
 						if (text_dirty && clicked != active) {

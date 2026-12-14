@@ -714,6 +714,8 @@ int main(int argc, char *argv[])
 			need_redraw = 1;
 			if (current_qrb[0] != '-') {
 				compute_quj_str(&station, &current_qso, current_quj, sizeof(current_quj));
+			} else {
+				copy_str(current_quj, sizeof(current_quj), "-");
 			}
 		} else if (strcmp(prev_status_qrz, status_msg) != 0) {
 			need_redraw = 1;
@@ -927,12 +929,14 @@ int main(int argc, char *argv[])
 								  last_lookup_call, sizeof(last_lookup_call),
 								  status_msg, sizeof(status_msg));
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
+					need_redraw = 1;
 				}
 			}
 			if (focus_mode == FOCUS_INPUT && active_field == FLD_QTH && current_qso.qth[0] != '\0') {
 				idle_ticks_on_qth++;
 				if (idle_ticks_on_qth == geo_idle_target) {
 					compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
+					need_redraw = 1;
 				}
 			}
 			if (focus_mode == FOCUS_INPUT && active_field == FLD_GRID && current_qso.gridsquare[0] != '\0') {
@@ -940,6 +944,7 @@ int main(int argc, char *argv[])
 				if (idle_ticks_on_grid == geo_idle_target) {
 					if (is_valid_locator(current_qso.gridsquare)) {
 						compute_qrb_quj_str(&station, &current_qso, current_qrb, sizeof(current_qrb), current_quj, sizeof(current_quj));
+						need_redraw = 1;
 					}
 				}
 			}
@@ -1752,6 +1757,7 @@ int main(int argc, char *argv[])
 						}
 					}
 					int new_status = all_handled ? 0 : 1;
+					int in_tx = db_is_open() && (db_begin_transaction() == 0);
 					for (size_t mi = 0; mi < log_list.count; ++mi) {
 						if (log_list.items[mi].marked) {
 							log_list.items[mi].handled = new_status;
@@ -1760,12 +1766,11 @@ int main(int argc, char *argv[])
 							}
 						}
 					}
+					if (in_tx) db_commit_transaction();
 					if (editing_index >= 0 && (size_t)editing_index < log_list.count && log_list.items[editing_index].marked) {
 						current_qso.handled = new_status;
 					}
-					if (db_is_open()) {
-						db_save_qso_order(&log_list);
-					} else {
+					if (!db_is_open()) {
 						save_all_qsos_adif(LOG_FILE, &log_list, &station);
 					}
 					snprintf(status_msg, sizeof(status_msg),
@@ -2178,7 +2183,7 @@ int main(int argc, char *argv[])
 
 			if (qrz_ready) {
 				snprintf(status_msg, sizeof(status_msg), "Söker %s i QRZ.COM...", current_qso.call);
-				start_qrz_background_lookup(station.qrz_username, station.qrz_password, current_qso.call);
+				start_qrz_background_lookup_ex(station.qrz_username, station.qrz_password, current_qso.call, 1);
 				need_redraw = 1;
 			} else {
 				/* QRZ.COM kunde inte sökas (helt avslagen eller uppgifter saknas) */

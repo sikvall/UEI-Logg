@@ -807,9 +807,9 @@ static void *dxcluster_worker_thread(void *arg)
 		int64_t last_recv_time = connect_time;
 
 		while (atomic_load(&g_cluster_running) && !atomic_load(&g_cluster_reconfigure)) {
-			/* Skicka eventuellt köade utgående spotkommandon (utanför mutex) */
+			/* Skicka eventuellt köade utgående spotkommandon först när vi är inloggade (utanför mutex) */
 			int send_failed = 0;
-			while (1) {
+			while (logged_in) {
 				char cmd_to_send[256] = "";
 				pthread_mutex_lock(&g_cluster_mutex);
 				if (g_out_q_count > 0) {

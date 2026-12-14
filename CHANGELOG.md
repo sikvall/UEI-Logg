@@ -9,8 +9,11 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Brusgolvsmarkör**: En tunn markör (`│`) i S-meterstapeln söker alltid den lägsta uppmätta nivån under de senaste **30 sekunderna** (ett minvärde per sekund, så bruset hittas även under pågående trafik). S0-avläsningar (tyst mottagare under TX/ATU) räknas aldrig in, och inmatningen pausas 2 s efter PTT, 4 s efter ATU-tune och 1,5 s efter tyst mottagare så att markören inte fastnar på S0 efter sändning. Brusgolvet nollställs tillsammans med peak-hold vid QSY > 5 kHz och ny anslutning.
 - **dBm vid sändning**: TX-uteffektsmätaren visar nu även uteffekten i dBm, t.ex. `TX 100 W 50 dBm` med PEP-värdet rakt under. Om radion bara lämnar relativ effekt (`%`) visas ingen dBm.
 
+### Buggfixar
+- **Stabilitet, CAT & TUI**: Åtgärdade ett antal buggar inom QRB-trådsäkerhet, QRZ-inloggning och `F5`-uppslag, CAT/PTT-hantering och modellnamn vid anslutning, mätarformatering, radioinställningar vid låg terminalhöjd, DX-klusterutkö, ADIF-import (`PSK31`/`PSK63` samt dubblettkontroll), DXCC-prefixprioritet och tävlingsstatistik.
+
 ### Tester
-- Fem nya tester för dBm/S-enhetsformatering, 5-punkters S-metermedelvärde, brusgolvsfönstret och W→dBm-omvandling (totalt 214 tester).
+- Nya tester för S-meter/brusgolv/dBm samt regressionstester för buggfixarna (totalt 217 tester).
 
 ## [1.5.2] - 2026-12-13
 

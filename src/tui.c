@@ -1617,7 +1617,7 @@ static void format_tx_reading(const char *prefix, float power_w, int is_pct, int
 	int dbm = rig_cat_watts_to_dbm(power_w, &dbm_ok);
 	if (txt_avail >= 15 && !is_pct) {
 		if (dbm_ok) snprintf(out, out_sz, "%s%6s%3d dBm", prefix, pw_txt, dbm);
-		else        snprintf(out, out_sz, "%s%6s --- dBm", prefix, pw_txt);
+		else        snprintf(out, out_sz, "%s%6s--- dBm", prefix, pw_txt);
 	} else if (txt_avail >= 8) {
 		snprintf(out, out_sz, "%s%6s", prefix, pw_txt);
 	} else {
@@ -1645,7 +1645,7 @@ static void draw_tx_power_widget(int y, int region_left, int region_right, const
 	int avail_bar = inner_right - bar_x - reserve_right;
 	int wide = (avail_bar >= 48) ? 1 : 0;
 	int bar_w = wide ? 48 : 35;
-	if (bar_x + bar_w > inner_right) {
+	if (bar_x + bar_w - 1 > inner_right) {
 		bar_w = inner_right - bar_x + 1;
 		if (bar_w < 14) return;
 	}
@@ -1753,7 +1753,7 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 	int avail_bar = inner_right - bar_x - reserve_right;
 	int wide = (avail_bar >= 48) ? 1 : 0;
 	int bar_w = wide ? 48 : 35;
-	if (bar_x + bar_w > inner_right) {
+	if (bar_x + bar_w - 1 > inner_right) {
 		bar_w = inner_right - bar_x + 1;
 		if (bar_w < 14) return;
 	}
@@ -1877,7 +1877,7 @@ int get_avail_log_rows_ex(const StationSettings *st, int is_contest)
 	int smeter_rows;
 	int sw_reserved;
 	if (is_contest) {
-		stats_reserved = (show_stats && LINES >= 24) ? 4 : 0;
+		stats_reserved = (LINES >= 24) ? 4 : 0;
 		smeter_rows    = tui_smeter_extra_rows(st, 1);
 		sw_reserved    = 0;
 	} else {

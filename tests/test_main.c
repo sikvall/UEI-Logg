@@ -5979,6 +5979,56 @@ static void run_bughunt_regression_tests(void)
 			      "utf8_contains_ci hanterar både stack-snabbväg och långa strängar med ÅÄÖ",
 			      ok ? "" : "utf8_contains_ci misslyckades");
 	}
+
+	/* 8. ADIF roundtrip för PSK31/PSK63/PSK125 (MODE=PSK + SUBMODE=PSK31) */
+	{
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		assign_adif_field(&q, "MODE", "PSK");
+		assign_adif_field(&q, "SUBMODE", "PSK31");
+		int ok1 = (strcmp(q.mode, "PSK31") == 0);
+		QSO q2;
+		memset(&q2, 0, sizeof(q2));
+		assign_adif_field(&q2, "SUBMODE", "PSK63");
+		assign_adif_field(&q2, "MODE", "PSK");
+		int ok2 = (strcmp(q2.mode, "PSK63") == 0);
+		record_result(ok1 && ok2,
+			      "ADIF-import bevarar SUBMODE PSK31/PSK63 oavsett taggordning",
+			      (ok1 && ok2) ? "" : q.mode);
+	}
+
+	/* 9. ImportHash normaliserar tidsformat (14:25:30 vs 14:25) och matchar tomt band */
+	{
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		QSOList list = {0};
+		QSO ex;
+		memset(&ex, 0, sizeof(ex));
+		copy_str(ex.call, sizeof(ex.call), "SM5ABC");
+		copy_str(ex.date, sizeof(ex.date), "2026-12-14");
+		copy_str(ex.time_utc, sizeof(ex.time_utc), "14:25:30");
+		copy_str(ex.band, sizeof(ex.band), "");
+		copy_str(ex.mode, sizeof(ex.mode), "SSB");
+		qso_list_push(&list, &ex);
+
+		const char *adif = "<CALL:6>SM5ABC <QSO_DATE:8>20261214 <TIME_ON:4>1425 <BAND:3>20m <MODE:3>SSB <EOR>\n";
+		int added = import_qsos_from_memory(adif, strlen(adif), &list, &st, 0, NULL);
+		int ok = (added == 0 && list.count == 1);
+		free(list.items);
+		record_result(ok,
+			      "ImportHash fångar dubblett trots avvikande tidsformat och tomt band",
+			      ok ? "" : "Dubblett missades i import_qsos_from_memory");
+	}
+
+	/* 10. rig_cat_calibrate_smeter_db faller tillbaka till IARU-standard vid ogiltig S9-ref (0) */
+	{
+		int db_hf  = rig_cat_calibrate_smeter_db(0, 14195000.0, 6, 0, 0);
+		int db_vhf = rig_cat_calibrate_smeter_db(-6, 145500000.0, 6, 0, 0);
+		int ok = (db_hf == 0 && db_vhf == -6);
+		record_result(ok,
+			      "rig_cat_calibrate_smeter_db faller tillbaka på IARU-standard vid S9-ref=0",
+			      ok ? "" : "Felaktig kalibrering vid nollinitierad RigConfig");
+	}
 }
 
 /* ========================================================================= */

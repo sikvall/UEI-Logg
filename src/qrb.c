@@ -564,7 +564,10 @@ int update_qso_qrb(const StationSettings *my_st, QSO *target_qso)
 	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
 		have_my_pos = 1;
 	} else if (my_st->qth[0] != '\0') {
-		if (lookup_qth_cache(my_st->qth, &my_lat, &my_lon) == 1) {
+		pthread_mutex_lock(&g_qth_mutex);
+		int hit = lookup_qth_cache(my_st->qth, &my_lat, &my_lon);
+		pthread_mutex_unlock(&g_qth_mutex);
+		if (hit == 1) {
 			have_my_pos = 1;
 		}
 	}
@@ -575,7 +578,10 @@ int update_qso_qrb(const StationSettings *my_st, QSO *target_qso)
 	if (locator_to_latlon(target_qso->gridsquare, &tg_lat, &tg_lon)) {
 		have_tg_pos = 1;
 	} else if (target_qso->gridsquare[0] == '\0' && target_qso->qth[0] != '\0') {
-		if (lookup_qth_cache(target_qso->qth, &tg_lat, &tg_lon) == 1) {
+		pthread_mutex_lock(&g_qth_mutex);
+		int hit = lookup_qth_cache(target_qso->qth, &tg_lat, &tg_lon);
+		pthread_mutex_unlock(&g_qth_mutex);
+		if (hit == 1) {
 			have_tg_pos = 1;
 		}
 	}

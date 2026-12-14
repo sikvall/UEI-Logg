@@ -862,6 +862,9 @@ static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming)
 
 static uint32_t import_qso_hash(const QSO *q)
 {
+	char norm_t[16];
+	normalize_time_adif(q->time_utc, norm_t, sizeof(norm_t));
+
 	uint32_t h = 2166136261u;
 	for (const unsigned char *p = (const unsigned char *)q->call; *p; ++p) {
 		h ^= (uint32_t)toupper(*p); h *= 16777619u;
@@ -871,7 +874,7 @@ static uint32_t import_qso_hash(const QSO *q)
 		h ^= *p; h *= 16777619u;
 	}
 	h ^= 0xFFu; h *= 16777619u;
-	for (const unsigned char *p = (const unsigned char *)q->time_utc; *p; ++p) {
+	for (const unsigned char *p = (const unsigned char *)norm_t; *p; ++p) {
 		h ^= *p; h *= 16777619u;
 	}
 	return h;
@@ -905,7 +908,13 @@ static void import_hash_insert(ImportHash *ih, const QSOList *list, size_t idx)
 	if ((ih->count + 1) * 2 > ih->mask + 1) {
 		size_t ncap = (ih->mask + 1) * 2;
 		size_t *nb = (size_t *)malloc(ncap * sizeof(size_t));
-		if (!nb) return;
+		if (!nb) {
+			free(ih->buckets);
+			ih->buckets = NULL;
+			ih->mask = 0;
+			ih->count = 0;
+			return;
+		}
 		for (size_t i = 0; i < ncap; ++i) nb[i] = (size_t)-1;
 		size_t nmask = ncap - 1;
 		for (size_t i = 0; i <= ih->mask; ++i) {
@@ -935,13 +944,22 @@ static int import_hash_find_dup_and_backfill(const ImportHash *ih, QSOList *list
 		}
 		return 0;
 	}
+	char in_t[16];
+	normalize_time_adif(incoming->time_utc, in_t, sizeof(in_t));
+
 	size_t pos = (size_t)import_qso_hash(incoming) & ih->mask;
 	while (ih->buckets[pos] != (size_t)-1) {
 		QSO *ex = &list->items[ih->buckets[pos]];
+		char ex_t[16];
+		normalize_time_adif(ex->time_utc, ex_t, sizeof(ex_t));
+		int band_match = (ex->band[0] == '\0' || incoming->band[0] == '\0' ||
+				  strcasecmp(ex->band, incoming->band) == 0 ||
+				  (ex->freq[0] != '\0' && incoming->freq[0] != '\0' &&
+				   strcmp(ex->freq, incoming->freq) == 0));
 		if (strcasecmp(ex->call, incoming->call) == 0 &&
 		    strcmp(ex->date, incoming->date) == 0 &&
-		    strcmp(ex->time_utc, incoming->time_utc) == 0 &&
-		    strcasecmp(ex->band, incoming->band) == 0) {
+		    strcmp(ex_t, in_t) == 0 &&
+		    band_match) {
 			if (ex->qrz_logid[0] == '\0' && incoming->qrz_logid[0] != '\0') {
 				copy_str(ex->qrz_logid, sizeof(ex->qrz_logid), incoming->qrz_logid);
 				if (backfilled_out) *backfilled_out = 1;
@@ -1032,9 +1050,12 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 					current.handled = 1;
 				}
 				if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
+					size_t prev_cnt = list->count;
 					qso_list_push(list, &current);
-					import_hash_insert(&ih, list, list->count - 1);
-					imported_count++;
+					if (list->count > prev_cnt) {
+						import_hash_insert(&ih, list, list->count - 1);
+						imported_count++;
+					}
 				}
 			}
 			memset(&current, 0, sizeof(current));
@@ -1065,9 +1086,12 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 			current.handled = 1;
 		}
 		if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
+			size_t prev_cnt = list->count;
 			qso_list_push(list, &current);
-			import_hash_insert(&ih, list, list->count - 1);
-			imported_count++;
+			if (list->count > prev_cnt) {
+				import_hash_insert(&ih, list, list->count - 1);
+				imported_count++;
+			}
 		}
 	}
 	free(ih.buckets);

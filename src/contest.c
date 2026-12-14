@@ -1375,10 +1375,16 @@ static uint64_t contest_list_fingerprint(const ContestState *cs, const StationSe
 		h ^= (uint64_t)cs->rule.score_model; h *= 1099511628211ULL;
 		h ^= (uint64_t)cs->rule.dupe_rule;   h *= 1099511628211ULL;
 		h ^= (uint64_t)cs->rule.mult_rule;   h *= 1099511628211ULL;
+		int rbc = (cs->rule.band_count < CONTEST_MAX_BANDS) ? cs->rule.band_count : CONTEST_MAX_BANDS;
+		h ^= (uint64_t)rbc; h *= 1099511628211ULL;
+		for (int b = 0; b < rbc; ++b) {
+			MIX_STR(cs->rule.bands[b]);
+		}
 	}
 	if (st) {
 		MIX_STR(st->call);
 		MIX_STR(st->gridsquare);
+		MIX_STR(st->cq_zone);
 	}
 	if (list) {
 		h ^= (uint64_t)list->count; h *= 1099511628211ULL;
@@ -1651,7 +1657,7 @@ void contest_compute_row_points(const ContestState *cs, const StationSettings *s
 		normalize_band_key(q->band, bk, sizeof(bk));
 
 		int is_dupe = 0;
-		if (q->call[0] != '\0') {
+		if (dupe_set.keys && q->call[0] != '\0') {
 			char dk[96];
 			build_dupe_key(rule, q, bk, dk, sizeof(dk));
 			if (!keyset_add(&dupe_set, dk)) {
@@ -1739,7 +1745,7 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		}
 
 		/* Kontrollera dubblett enligt regelfilens DUPE_RULE (ger 0 poäng och inga nya mults) */
-		if (q->call[0] != '\0') {
+		if (dupe_set.keys && q->call[0] != '\0') {
 			char dk[96];
 			build_dupe_key(rule, q, bk, dk, sizeof(dk));
 			if (!keyset_add(&dupe_set, dk)) {

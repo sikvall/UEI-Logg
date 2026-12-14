@@ -338,16 +338,21 @@ static const DxccRule *lookup_dxcc_rule(const char *call_in)
 	/* 2. Hantera anrop med snedstreck */
 	char *slash = strchr(call, '/');
 	if (slash != NULL) {
+		const DxccRule *best_slash = NULL;
+		size_t best_slash_len = 0;
 		for (size_t i = 0; i < g_dxcc_db.prefix_count; ++i) {
 			const char *pfx = g_dxcc_db.prefixes[i].key;
 			if (strchr(pfx, '/') != NULL) {
 				size_t plen = strlen(pfx);
-				if (strncmp(call, pfx, plen) == 0 &&
+				if (plen > best_slash_len &&
+				    strncmp(call, pfx, plen) == 0 &&
 				    (call[plen] == '\0' || call[plen] == '/')) {
-					return &g_dxcc_db.prefixes[i];
+					best_slash = &g_dxcc_db.prefixes[i];
+					best_slash_len = plen;
 				}
 			}
 		}
+		if (best_slash != NULL) return best_slash;
 
 		char part1[32], part2[32];
 		size_t len1 = (size_t)(slash - call);

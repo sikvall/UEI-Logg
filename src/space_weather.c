@@ -551,6 +551,8 @@ void space_weather_refresh_async(void)
 {
 	pthread_mutex_lock(&g_sw_mutex);
 	g_sw_trigger = 1;
-	pthread_cond_broadcast(&g_sw_cond);
+	if (g_sw_cond_inited) {
+		pthread_cond_broadcast(&g_sw_cond);
+	}
 	pthread_mutex_unlock(&g_sw_mutex);
 }
