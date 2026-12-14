@@ -357,7 +357,7 @@ Radbaserat UTF-8-protokoll över TCP (`\n`-terminerat, tab-separerade `NYCKEL=V�
 3. **Realtidssynk av nya, redigerade och raderade QSO:n:**
    - Nytt eller redigerat QSO på valfri nod → skickas omedelbart som `QSO_UPSERT` (inkl. `UUID`, `REV`, `DEL`, `ORIGIN`, `OP`, `QRZ_LOGID` och samtliga QSO-fält) till **alla** anslutna peers, som uppdaterar sin databas och ritar om loggtabellen direkt.
    - Radering → `QSO_DELETE` (tombstone `sync_deleted=1`) som sprids likadant.
-   - Loop-skydd: mottagna QSO:n med oförändrad `(sync_uuid, sync_rev)` ignoreras direkt (idempotent).
+   - Loop-skydd: mottagna QSO:n med oförändrad `(sync_uuid, sync_rev)` ignoreras direkt (idempotent).  
 4. **Automatisk löpnummer-koordinator & failover (`STX` i Contest-läge):**
    - **Deterministiskt val utan extra trafik:** Varje nod känner till sin egen `(PRIO, NODE)` och alla anslutna peers `(PRIO, NODE)`. Den online-nod som har **högst `PRIO`** (och vid lika `PRIO`, **lägst `NODE`**) är automatiskt aktiv **löpnummer-koordinator**.
    - **Löpnummerutdelning:** När en nod i Contest-läge ska logga ett QSO skickar den `SERIAL_REQ BAND=<band> UUID=<pending_uuid>` till den aktiva koordinatorn, som atomärt räknar upp räknaren och svarar `SERIAL_GRANT STX=<nr>` (< 5 ms på LAN).
@@ -381,6 +381,8 @@ För att flera datorer på en klubb eller tävling alltid ska kunna kopplas ihop
   - Eftersom UDP-beacon alltid innehåller `V=<proto>` undviker noder att loop-ansluta mot en inkompatibel peer och visar i stället en tydlig varning i statusraden (t.ex. *"Inkompatibel peer på <IP>: protokoll v2 (UEI-Logg v2.0.0), denna nod kör v1"*).
   - Samma kontroll sker vid TCP-handskakning (`HELLO_ACK OK=0 ERR=PROTO_MISMATCH PEER_PROTO=<n> PEER_APP=<ver>`).
 - **Frysta kompatibilitetstester ("gyllene v1-vektorer"):** I `tests/test_main.c` sparas frysta exempelsträngar för protokoll v1 (`BEACON`, `HELLO`, `HELLO_ACK`, `SYNC_INV`, `QSO_UPSERT`, `QSO_DELETE`, `SERIAL_REQ/GRANT`) – inkl. tester med extra okända nycklar och saknade valfria nycklar – så att `make test` omedelbart fångar varje oavsiktlig ändring som bryter bakåtkompatibiliteten.
+- Protokollet ska beskrivas i manualen (och i headerfilen som hör till det) så noga att det kan enkelt återskapas. Här ska beteenden, portnummer, exakt hur de olika kommunikationstyperna som finns beskrivas och för vilken version och det ska hållas uppdaterat vid varje ändring.
+- Vid eventuell inkompatibilitet ska information om detta visas på de klienter som försöker ansluta till någon av de andra att det inte kommer fungera. Den ska då inte göra vidare försök att ansluta annat än om den startas om.
 
 ### 3.6.6 Trådmodell, SQLite-säkerhet & integration i UEI-Logg
 - [ ] **Ny modul `src/net_sync.h` / `src/net_sync.c`:** En enda bakgrundstråd (`net_sync_thread_fn`) med `poll()` över UDP-socket, lokal TCP-lyssnare, anslutna peer-sockets (max 16–32) och en intern `wakeup_pipe[2]` för omedelbar sändning och ren nedstängning (parallellt med `dxcluster` och `rig_cat`).
