@@ -335,6 +335,7 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{F8} & Loggläge & Radera vald / markerade rader efter bekräftelse (även på QRZ.COM vid Automatisk) \\
 \texttt{Ctrl+A} & Allmänt & Utökad statistikskärm (5 flikar, \texttt{y}=År, \texttt{b}=Band, \texttt{r}=Nollställ, \texttt{e}=Exportera) \\
 \texttt{Ctrl+W} & Inmatning & Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan \\
+\texttt{Ctrl+V} & Allmänt & Växla skrivskyddat \textbf{Display Mode} (LAN-skärm med statistik, logg, 60\,s QSO-highlight och rymdväder) \\
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
@@ -871,6 +872,15 @@ Aktivera under \texttt{F12} $\rightarrow$ \textbf{Tävlingsinställningar} $\rig
 	\item \textbf{Konfliktupplösning och anti-entropy:} Varje QSO bär globalt unikt \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} och \texttt{sync\_origin}. Högsta \texttt{sync\_rev} vinner, därefter högst \texttt{sync\_updated\_ms}, därefter lägst \texttt{sync\_origin}. Synkade QSO:n triggar aldrig automatisk QRZ-uppladdning på mottagande noder.
 	\item \textbf{Automatisk löpnummer-koordinator och failover:} Bland alla online-noder (inkl.\ egen nod) väljs noden med högst \texttt{PRIO} (och vid lika \texttt{PRIO}, lägst \texttt{NODE}) automatiskt som löpnummer-koordinator. Vid koordinatorbortfall utser övriga noder direkt samma nya koordinator som fortsätter från $\max(\text{STX}) + 1$.
 	\item \textbf{Versionskompatibilitet:} Protokollversionen (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) är frikopplad från applikationsversionen. Okända fält och icke-kritiska meddelandetyper ignoreras tyst. Vid oförenlig protokollversion (\texttt{V != 1} eller \texttt{ERR=PROTO\_MISMATCH}) visas en tydlig varning och inga vidare anslutningsförsök görs mot den noden förrän efter omstart. Fullständig referens finns i \texttt{src/net\_sync.h}.
+\end{itemize}
+
+\subsection{Display Mode (LAN-ansluten visningsskärm)}
+För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbskärm under tävling eller fältdag) finns ett skrivskyddat \textbf{Display Mode} som kan startas direkt från kommandoraden med \texttt{ueilogg -d} (eller \texttt{--display}, t.ex.\ \texttt{ueilogg --display -l contest.sq3}) eller växlas under körning med \texttt{Ctrl+V}.
+
+\begin{itemize}
+	\item \textbf{Ren visningslayout:} DX-klustret och inmatningsrutan (inkl.\ S-meter) döljs helt och varken DX-kluster eller CAT-radiostyrning startas. Skärmen visar topplisten med \texttt{[DISPLAY]} och klickbar \texttt{● LAN (N)}-indikator, \textbf{statistikrutan} (Contest- eller DX-versionen) överst, \textbf{logglistan} över hela den frigjorda höjden samt \textbf{rymdvädersrutan längst ned} (i både DX- och Contest-läge).
+	\item \textbf{1-minuts highlight på nyanlända QSO:} Varje nytt QSO som anländer över LAN (samt QSO:n loggade under senaste minuten vid växling till Display Mode) markeras tydligt i grönt och fetstil (\texttt{+}) under \textbf{60 sekunder} och återgår därefter automatiskt till normal radfärg. Historiska QSO:n som synkas in vid initial anslutning triggar inte falsk highlight.
+	\item \textbf{Automatisk Contest-följning och skrivskydd:} Om anslutna LAN-peers annonserar ett aktivt \texttt{CONTEST}-ID växlar visningsklienten automatiskt till motsvarande Contest-vy (och tillbaka till DX-läge om tävlingen avslutas). Klienten är helt skrivskyddad (ingen QSO-inmatning, redigering, radering, QRZ-synk eller löpnummerbokning, och \texttt{NET\_SYNC\_PRIO} hålls på \texttt{0}). Bläddring med piltangenter/\texttt{PgUp}/\texttt{PgDn}/\texttt{Home}/\texttt{End}/mushjul, sökning (\texttt{F3}), visning av noter (\texttt{F6}), utökad statistik (\texttt{Ctrl+A}), LAN-status, hjälp (\texttt{F9}) och inställningar (\texttt{F12}) fungerar som vanligt.
 \end{itemize}
 
 \section{Filstruktur och Teknisk Översikt}

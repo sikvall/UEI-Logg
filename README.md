@@ -7,7 +7,7 @@
 ## Vad du får
 
 - **Snabb QSO-loggning, Operatör (`OPERATOR`) & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ, snabb byte av operatörssignal (`Ctrl+P` / `OP <signal>`) med responsiv `OP`-kolumn — samt komplett **Contest Mode** (`F12` → *Tävlingsinställningar*) med färdiga `.contest`-regelfiler, automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
-- **Multi-op LAN-synk (P2P-mesh)**: Nollkonfigurerad UDP-upptäckt + TCP-synk mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med separat UDP-/TCP-port, val av NIC/IP-bindning, matchning på databasnamn + delad PIN (oberoende av huvudsignal), forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen), synk av hanterad-status och radfärg (lokal `INS`-markering) samt automatisk löpnummer-koordinator med failover.
+- **Multi-op LAN-synk (P2P-mesh) & Display Mode (`-d` / `Ctrl+V`)**: Nollkonfigurerad UDP-upptäckt + TCP-synk mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med separat UDP-/TCP-port, val av NIC/IP-bindning, matchning på databasnamn + delad PIN (oberoende av huvudsignal), forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen), synk av hanterad-status och radfärg (lokal `INS`-markering) samt automatisk löpnummer-koordinator med failover. Med **Display Mode** (`ueilogg -d` / `--display` eller `Ctrl+V`) förvandlas en LAN-ansluten klient till en skrivskyddad informationsskärm utan kluster eller inmatningsruta — visar statistik (Contest eller DX, följer automatiskt aktiv tävling över LAN), logglistan med **1 minuts highlight på nyanlända QSO** samt rymdväder längst ned.
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT) & dynamisk S-meter / TX-effekt**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid, QSY:ar direkt från formulär och DX-kluster samt visar en dynamisk 2-raders **S-meter** (`S0–S9` + röda `+10/+20/+40/+60 dB`, peak-hold, brusgolvsmarkör för lägsta nivå senaste 30 s och avläsning i dBm + S-enhet, t.ex. `-73 dBm S9`) som under sändning (PTT) växlar automatiskt till **TX-uteffekt** i watt och dBm med 5x medelvärde (valbar för DX/Contest i `F12` och kalibrerbar i `F12 -> Radiostyrning`).
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
@@ -88,10 +88,11 @@ Första gången du startar:
 2. Fyll i din **anropssignal**, **namn**, **QTH**, **lokator** och ev. **klubb** och **QRZ.COM**-uppgifter. Tomma **CQ-zon**/**ITU-zon** fylls i automatiskt offline (via `@E:`-data i `dxcc.txt` och din lokator) utan att skriva över egna värden, och **Signal**, **Lokator**, **Län** samt **Klubb** (t.ex. `SK5LW`) omvandlas automatiskt till versaler.
 3. Spara med **`F12`** (eller `Enter`). Nu är du redo att logga!
 
-Du kan också starta med en egen databasfil direkt från terminalen:
+Du kan också starta med en egen databasfil direkt från terminalen, eller i skrivskyddat **Display Mode** för en LAN-ansluten informationsskärm:
 
 ```bash
 ./bin/ueilogg -l contest2026.sq3
+./bin/ueilogg --display -l contest2026.sq3
 ```
 
 ---
@@ -131,6 +132,7 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **Ctrl+P** | Byt aktiv operatörssignal (`OP`) snabbt utan att avbryta CAT, kluster eller tävling |
 | **Ctrl+A** | Öppna separat utökad statistikskärm (5 flikar, `y`=År, `b`=Band, `e`=Exportera rapport) |
 | **Ctrl+W** | Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan |
+| **Ctrl+V** | Växla skrivskyddat **Display Mode** (LAN-skärm med statistik, logg, 60 s highlight på nya QSO & rymdväder) |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |
 | **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till DX-kluster / Bandfilter / Spotta aktiv station |
 | **Ctrl+Pilar** / **Ctrl+T** | Stega frekvens (`±1` / `±5 kHz`) / Starta ATU Tune |

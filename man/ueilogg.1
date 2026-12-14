@@ -111,6 +111,13 @@ I inmatningsrutan: växla sömlöst mellan DX-läge och Contest-läge för aktiv
 databas (sparas i databasens \fBcontest_meta\fR). Se avsnittet
 .BR "CONTEST MODE" .
 .TP
+.B Ctrl+V
+Växla skrivskyddat \fBDisplay Mode\fR (visningsläge för LAN-ansluten skärm).
+Döljer DX-kluster och inmatningsruta, visar statistik (DX eller Contest),
+logglistan med 1 minuts highlight på nyanlända QSO samt rymdväder längst ned,
+och följer automatiskt aktivt Contest Mode annonserat över LAN. Kan även
+startas direkt med \fB\-d\fR / \fB\-\-display\fR.
+.TP
 .B Ctrl+R
 I Contest Mode: växla mellan \fBRUN\fR och \fBS&P\fR (Search & Pounce).
 .TP
@@ -313,6 +320,15 @@ Vid varje anslutning/återanslutning körs en forcerad fullsynk av samtliga QSO
 (\fBF5\fR/\fBF7\fR) och radfärger (\fBc\fR/\fBr\fR) synkas i realtid, medan
 \fBINS\fR-markering alltid är lokal. En automatisk löpnummer-koordinator
 (\fBSTX\fR) väljs deterministiskt med sömlös failover vid nodbortfall.
+.TP
+.B Display Mode (visningsklient på LAN)
+Starta en dedikerad skärmklient med \fBueilogg \-d\fR (\fB\-\-display\fR) eller
+växla under körning med \fBCtrl+V\fR. Klienten körs skrivskyddat (ingen inmatning,
+CAT eller DX-kluster, och deltar inte som prioriterad löpnummer-koordinator),
+visar statistik (Contest eller DX) överst, logglistan med \fB1 minuts highlight\fR
+på nyanlända QSO samt rymdväder längst ned, och följer automatiskt aktivt
+\fBCONTEST\fR-ID som annonseras av anslutna LAN-peers. Bläddring med pilar/PgUp/PgDn/mushjul,
+sökning (\fBF3\fR), noter (\fBF6\fR), utökad statistik (\fBCtrl+A\fR) och \fBF12\fR fungerar som vanligt.
 .SH RADIO CONTROL (CAT)
 Radiostyrning konfigureras under \fBF12\fR -> \fBRadiostyrning\fR (eller genom
 att klicka på \fB● CAT\fR i översta statusraden, där grön plupp visar ansluten
