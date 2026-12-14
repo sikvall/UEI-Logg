@@ -302,82 +302,99 @@ För att varje operatör senare ska kunna ha sina egna inställningar delas konf
 
 ---
 
-## 3.6 Nätverkssynkronisering – Multi-op LAN-synk över TCP/IP
+## 3.6 Nätverkssynkronisering – Multi-op LAN-synk (Peer-to-Peer över TCP/IP)
 
-**SYNOPS:** Gör det möjligt att på ett lokalt nätverk (t.ex. en radioklubb eller ett Multi-op-contestläger) koppla ihop flera UEI-Logg-instanser. En dator konfigureras explicit som **Master** och övriga som **Klienter**. Mastern annonserar sig automatiskt var 30:e sekund via UDP-broadcast, klienterna kopplar upp över TCP/IP, loggarna synkas fullständigt åt båda håll vid hopkoppling **utan att några QSO tappas**, centrala löpnummer delas ut av Mastern och varje nytt QSO syns omedelbart hos både Master och alla klienter – alltid med rätt operatörssignal (`OPERATOR`).
+**SYNOPS:** Gör det möjligt att på ett lokalt nätverk (t.ex. en radioklubb eller ett Multi-op-contestläger) koppla ihop flera UEI-Logg-instanser som **jämlika peers (P2P-mesh)** utan Single Point of Failure. Varje dator annonserar sig automatiskt var 30:e sekund via UDP-broadcast, kopplar ihop sig med alla matchande peers över TCP/IP och synkar loggarna fullständigt åt båda håll **utan att några QSO tappas**. Varje nytt QSO syns omedelbart hos alla anslutna datorer – alltid med rätt operatörssignal (`OPERATOR`). För centrala tävlingslöpnummer (`STX`) utses automatiskt en **löpnummer-koordinator** bland aktiva peers med sömlös **automatisk failover** om koordinatorn (eller vilken nod som helst) försvinner.
 
-### 3.6.1 Arkitekturval: Varför hybrid (UDP-broadcast + TCP/IP) i stället för enbart blind UDP-broadcast?
-Ett alternativ som övervägdes var att köra **enbart blind UDP-broadcast** där varje dator helt enkelt sänder ut loggade QSO:n som UDP-paket på nätet och den som vill lyssnar. En närmare analys visar dock att ren blind UDP-broadcast inte klarar kraven för en pålitlig klubb-/contestlogg:
+### 3.6.1 Arkitekturval: P2P-mesh (UDP-broadcast + TCP/IP) med automatisk koordinator
+Tre arkitekturer jämfördes: (1) enbart blind UDP-broadcast, (2) fast Master/Klient, och (3) **P2P-mesh med automatisk löpnummer-koordinator**.
 
-| Egenskap | Enbart blind UDP-broadcast | Hybrid: UDP-broadcast (upptäckt) + TCP/IP (synk) |
-| :--- | :--- | :--- |
-| **Automatisk upptäckt på LAN** | Ja, ingen IP-konfiguration behövs | **Ja**, identiskt (UDP-broadcast var 30:e s) |
-| **Tappade paket (Wi-Fi / RF-störning)** | Tyst QSO-förlust utan återhämtning | **Garanterad leverans** + kvittens (`QSO_ACK`) |
-| **Full loggsynk vid hopkoppling / omstart** | Ej möjlig utan separat begäran/svar | **Full tvåvägs catch-up** (inga QSO tappas) |
-| **Centrala löpnummer (`STX`)** | Risk för dubbletter och tappade svar | **Atomär tilldelning** från Master (`SERIAL_REQ/GRANT`) |
-| **Split-brain-skydd (två mastrar)** | Svårt att samordna | **Direkt larm** när två `MASTER`-beacons hörs |
+| Egenskap | Enbart blind UDP-broadcast | Fast Master/Klient | **Vald: P2P-mesh + auto-koordinator** |
+| :--- | :--- | :--- | :--- |
+| **Automatisk upptäckt på LAN** | Ja (UDP-broadcast var 30 s) | Ja (UDP-broadcast var 30 s) | **Ja** (UDP-broadcast var 30 s + `DISCOVER`) |
+| **Tål att valfri nod försvinner** | Ja, men tappar paket | Nej om Master försvinner | **Ja – 0 avbrott för QSO-synk** |
+| **Garanterad leverans (Wi-Fi/RF)** | Nej (tyst QSO-förlust) | Ja (TCP) | **Ja (TCP med kvittens)** |
+| **Full loggsynk vid hopkoppling** | Nej | Ja | **Ja – tvåvägs union på `sync_uuid`** |
+| **Centrala löpnummer (`STX`)** | Nej (krockrisk) | Ja (via Master) | **Ja – via auto-vald koordinator + failover** |
+| **Konfiguration** | Enkel | Rollval + larm vid 2 mastrar | **Enkel: bara På/Av (+ valfri prio)** |
 
-**Slutsats:** Vi använder **blind UDP-broadcast var 30:e sekund enbart för automatisk upptäckt och split-brain-detektering**, och så fort en klient hör Masterns broadcast upprättas en **persistent TCP/IP-anslutning** i stjärntopologi (`1 Master + N Klienter`) för all loggsynkronisering och löpnummertilldelning.
+**Slutsats:** På ett lokalt nätverk med typiskt 2–16 datorer är full TCP-mesh helt trivialt för en enda `poll()`-tråd i C. **UDP-broadcast var 30:e sekund** används enbart för noll-konfigurerad upptäckt, medan **TCP/IP** sköter garanterad QSO-synk, anti-entropy catch-up och centrala löpnummer.
 
-### 3.6.2 Datamodell: Globalt unika QSO-ID:n, tombstones & outbox
+### 3.6.2 Datamodell: Globalt unika QSO-ID:n, tombstones & revisionshistorik
 Eftersom SQLite `AUTOINCREMENT id` är lokalt per dator införs fyra bakåtkompatibla kolumner i `qsos` (`ALTER TABLE` i `db_open()`):
 - `sync_uuid TEXT UNIQUE`: Globalt unikt ID per QSO (32 hex-tecken UUIDv4 via `getrandom()`/`/dev/urandom`). Backfillas automatiskt för befintliga QSO:n när LAN-synk aktiveras.
-- `sync_rev INTEGER DEFAULT 1`: Monotont ökande revisionsnummer vid varje redigering (för deterministisk konfliktupplösning).
-- `sync_deleted INTEGER DEFAULT 0`: Tombstone (soft-delete) så att raderingar synkas även till klienter som varit offline och inte återuppstår vid catch-up. `db_load_all()` filtrerar `WHERE sync_deleted = 0`.
-- `sync_seq INTEGER DEFAULT 0`: Sekvensnummer tilldelat av Master (`1, 2, 3, ...`) för snabb inkrementell synk.
+- `sync_rev INTEGER DEFAULT 1`: Monotont ökande revisionsnummer vid varje redigering (för deterministisk konfliktupplösning: högsta `sync_rev`, tie-break på `updated_ms`, sedan lägst `origin_node`).
+- `sync_deleted INTEGER DEFAULT 0`: Tombstone (soft-delete) så att raderingar synkas även till noder som varit offline och inte återuppstår vid återanslutning. `db_load_all()` filtrerar `WHERE sync_deleted = 0`.
+- `sync_origin TEXT DEFAULT ''`: `node_id` för den nod som skapade/senast ändrade posten (används för loop-skydd och tie-break).
 
-Metadata i `contest_meta` samt lokal offline-kö:
-- `net_node_id`: Stabilt slump-ID (16 hex) för denna installation.
-- `net_cluster_uuid`: Masterns databas-UUID (skickas i `WELCOME`; används för att veta om `net_last_seq` gäller samma databas eller om full synk krävs).
-- `net_last_seq`: Senaste `sync_seq` mottaget från Master.
-- `sync_outbox (id, sync_uuid, op_type, created_ms)`: Lokal buffert i SQLite så att QSO:n som loggas under tillfälliga nätverksavbrott automatiskt synkas ikapp till Master när anslutningen återkommer.
+Metadata i `contest_meta`:
+- `net_node_id`: Stabilt slump-ID (16 hex) för denna installation (skapas en gång).
+- `net_sync_prio`: Valfri koordinatorprioritet (`0` = normal, `1` = föredragen koordinator, t.ex. klubbens huvuddator).
 
-### 3.6.3 Automatisk upptäckt (UDP-broadcast var 30:e sekund) & split-brain-larm
-- **Rollinställning (`F12` → `Nätverk / Multi-op`):** Explicit val: **`Av`** / **`Master`** / **`Klient`** (sparas som `NET_SYNC_MODE` i `station.conf`).
-- **Portar:** Standard UDP `17373` (`NET_SYNC_PORT`) för broadcast och TCP `17374` (`NET_SYNC_PORT + 1`) på Master. Valfri manuell `NET_SYNC_HOST` för routade nät/VPN där broadcast inte går fram.
-- **Masterns broadcast:**
-  - Skickas var **30:e sekund** till `255.255.255.255` samt till varje aktivt IPv4-gränssnitts riktade broadcast-adress via `getifaddrs()` (så det fungerar även vid flera nätverkskort/Wi-Fi/Docker).
+### 3.6.3 Automatisk upptäckt (UDP-broadcast var 30:e sekund) & P2P-ihopkoppling
+- **Inställning (`F12` → `Nätverk / Multi-op`):** Enkel på/av-växling (`NET_SYNC_ENABLED=0|1`), valfri koordinatorprioritet (`NET_SYNC_PRIO`), basport (`NET_SYNC_PORT`, default `17373`), valfri manuell peer-lista (`NET_SYNC_PEERS` för routade nät/VPN) och valfri delad PIN (`NET_SYNC_PIN`).
+- **Portar:** Alla noder lyssnar på UDP `17373` (`SO_REUSEADDR` + `SO_REUSEPORT`) och binder en egen TCP-lyssnarport (default `17374`, eller automatiskt vald ledig port vid flera instanser på samma maskin — faktisk TCP-port annonseras alltid i UDP-beacon!).
+- **Periodisk broadcast:**
+  - Varje nod skickar en UDP-beacon var **30:e sekund** till `255.255.255.255` samt till varje aktivt IPv4-gränssnitts riktade broadcast-adress via `getifaddrs()`.
+  - Vid uppstart skickas direkt en `UEILOGG_DISCOVER` (upprepas efter 2 s och 5 s) så att övriga noder svarar omedelbart utan 30 s väntetid.
   - Format (ren ASCII, max 512 byte):
-    `UEILOGG_BEACON V=1 ROLE=MASTER NODE=<id> CALL=<station> LOG=<db_namn> TCP=17374 SEQ=<seq> AUTH=<0|1>`
-  - **Split-brain-larm:** Master lyssnar själv på UDP `17373`. Om den tar emot en `BEACON` med `ROLE=MASTER` från en annan `NODE` på samma nätverk visas ett **tydligt larm** i statusraden och i nätverksstatusmodalen (*"LARM: Två mastrar på nätverket! Annan Master hittad på <IP> (<CALL>/<LOG>)"*).
-- **Klientens anslutning:**
-  - Lyssnar på `0.0.0.0:17373` med `SO_REUSEADDR` + `SO_REUSEPORT` (binder *inte* TCP-porten).
-  - Skickar även en direkt `UEILOGG_DISCOVER` vid uppstart (upprepas efter 2 s och 5 s) så att klienten slipper vänta upp till 30 s på nästa beacon; Master svarar direkt med unicast `BEACON`.
-  - Matchar automatiskt på `CALL` (stationssignal) + `LOG` (databasens filnamnsstam, t.ex. `cqww` eller `qsolog`) så att olika loggar/tävlingar på klubben aldrig blandas ihop av misstag, och hämtar Masterns IP direkt från `recvfrom()`.
+    `UEILOGG_BEACON V=1 APP=<version> NODE=<id> PRIO=<0|1> CALL=<station> LOG=<db_namn> TCP=<port> COUNT=<qso_cnt> AUTH=<0|1>`
+- **Deterministisk ihopkoppling (inga dubbla TCP-anslutningar):**
+  - En nod ignorerar egna beacons (`NODE == my_node_id`) och matchar automatiskt på `CALL` (stationssignal) + `LOG` (databasens filnamnsstam, t.ex. `cqww` eller `qsolog`) så att olika loggar på klubben aldrig råkar blandas.
+  - Peerns IP hämtas direkt från `recvfrom()`.
+  - För att undvika att Nod A och Nod B samtidigt öppnar varsin TCP-anslutning mot varandra initierar alltid noden med **lägst `node_id`** (lexikografiskt) utgående TCP-anslutning till den andra noden (och om en krock ändå inträffar stängs dubblettanslutningen deterministiskt).
 
-### 3.6.4 TCP-synkprotokoll, full tvåvägssynk & centrala löpnummer
+### 3.6.4 TCP-synkprotokoll, tvåvägs anti-entropy & automatisk löpnummer-koordinator
 Radbaserat UTF-8-protokoll över TCP (`\n`-terminerat, tab-separerade `NYCKEL=VÄRDE`-fält med enkel escaping av `\t`, `\n`, `\r`, `\\`, icke-blockerande `O_NONBLOCK`, `TCP_NODELAY` och `MSG_NOSIGNAL`):
 
-1. **Handshake (`HELLO` → `WELCOME`):**
-   - Klient skickar `NODE`, `CALL`, `OP` (aktiv operatör), `LOG` och valfri HMAC-autentisering om delad `NET_SYNC_PIN` används.
-   - Master svarar med `OK=1`, `MASTER`, `CLUSTER` (`net_cluster_uuid`), `SEQ`, aktiv `CONTEST` (varnar om klienten inte har samma contest aktiv) samt antal anslutna peers.
-2. **Fullständig tvåvägssynk vid hopkoppling (inga QSO tappas):**
-   - **Fas A (Master → Klient):** Klienten skickar `SYNC_REQ SINCE=<net_last_seq>` (0 vid ny klient eller ändrat `CLUSTER`). Master strömmar alla QSO:n (`SYNC_QSO`, inkl. `UUID`, `REV`, `DEL`, `SEQ`, `OP`, `QRZ_LOGID`, samtliga QSO-fält) och avslutar med `SYNC_DONE`.
-   - **Fas B (Klient → Master):** Klienten skickar direkt alla lokala QSO:n som saknar `sync_seq` eller ligger i `sync_outbox` (`QSO_UPSERT` / `QSO_DELETE`). Master gör union på `sync_uuid`, tilldelar `sync_seq`, sparar i sin databas och sprider dem vidare till alla övriga klienter. Resultatet efter hopkoppling är att **både Master och samtliga klienter har exakt samma kompletta logg utan förlust av några lokala QSO:n**.
+1. **Handshake (`HELLO` ↔ `HELLO_ACK`):**
+   - Båda sidor utbyter `PROTO=1`, `APP=<APP_VERSION>`, `CAPS=<valfria kapabiliteter>`, `NODE`, `PRIO`, `CALL`, `OP` (aktiv operatör), `LOG`, aktiv `CONTEST` (varnar om två peers kör olika contest-regler) samt valfri HMAC-autentisering (`NET_SYNC_PIN`).
+   - Vid oförenlig protokollversion svaras `HELLO_ACK OK=0 ERR=PROTO_MISMATCH PEER_PROTO=<n> PEER_APP=<ver>`.
+2. **Fullständig tvåvägssynk vid hopkoppling/återanslutning (anti-entropy – inga QSO tappas):**
+   - Direkt efter `HELLO_ACK` skickar båda sidor ett kompakt inventeringsmeddelande (`SYNC_INV`) med `(sync_uuid, sync_rev)` (eller blockhashar vid stora loggar) för sina kända poster.
+   - Respektive sida jämför mot sin lokala databas och begär (`SYNC_GET`) enbart de QSO:n som saknas eller har högre `sync_rev` hos peern, varpå peern svarar med `QSO_UPSERT` / `QSO_DELETE` och avslutar med `SYNC_DONE`.
+   - Resultatet är **100 % garanterad konvergens (union på `sync_uuid`)**: oavsett vilken dator som varit offline, kraschat eller startat sent får samtliga noder exakt samma kompletta logg utan att ett enda QSO någonsin tappas.
 3. **Realtidssynk av nya, redigerade och raderade QSO:n:**
-   - Nytt eller redigerat QSO på klient → `QSO_UPSERT` till Master (alltid med QSO:ts `OP` = operatören som körde det). Master sparar, tilldelar `SEQ`, svarar avsändaren med `QSO_ACK` och skickar omedelbart ut `QSO_UPSERT` till alla andra anslutna klienter.
-   - Nytt eller redigerat QSO på Master → Master sparar, tilldelar `SEQ` och skickar omedelbart ut `QSO_UPSERT` till samtliga anslutna klienter.
+   - Nytt eller redigerat QSO på valfri nod → skickas omedelbart som `QSO_UPSERT` (inkl. `UUID`, `REV`, `DEL`, `ORIGIN`, `OP`, `QRZ_LOGID` och samtliga QSO-fält) till **alla** anslutna peers, som uppdaterar sin databas och ritar om loggtabellen direkt.
    - Radering → `QSO_DELETE` (tombstone `sync_deleted=1`) som sprids likadant.
-   - Konfliktupplösning vid samtidig redigering av samma `sync_uuid`: högsta `sync_rev` vinner, med Masterns `sync_seq` som slutlig tie-breaker.
-4. **Centrala löpnummer (`STX`) i Contest-läge:**
-   - När en klient i Contest-läge ska logga ett QSO (eller vid begäran/reservering när anropet knappas in) skickar den `SERIAL_REQ NODE=<id> BAND=<band> UUID=<pending_uuid>` till Master.
-   - Master räknar atomärt upp sitt centrala löpnummer (per tävling eller per band enligt regelfilen), svarar med `SERIAL_GRANT STX=<nr>` (låg latens, < 5 ms på LAN) och markerar numret som utdelat.
-   - Vid tillfälligt nätverksavbrott faller klienten tillbaka på lokalt löpnummer med tydlig varning i statusraden så operatören aldrig blockeras från att logga.
-5. **Keepalive & återanslutning:** `PING`/`PONG` var 10:e sekund; bruten anslutning stängs efter 25 s timeout och klienten återansluter automatiskt utan användaringripande.
+   - Loop-skydd: mottagna QSO:n med oförändrad `(sync_uuid, sync_rev)` ignoreras direkt (idempotent).
+4. **Automatisk löpnummer-koordinator & failover (`STX` i Contest-läge):**
+   - **Deterministiskt val utan extra trafik:** Varje nod känner till sin egen `(PRIO, NODE)` och alla anslutna peers `(PRIO, NODE)`. Den online-nod som har **högst `PRIO`** (och vid lika `PRIO`, **lägst `NODE`**) är automatiskt aktiv **löpnummer-koordinator**.
+   - **Löpnummerutdelning:** När en nod i Contest-läge ska logga ett QSO skickar den `SERIAL_REQ BAND=<band> UUID=<pending_uuid>` till den aktiva koordinatorn, som atomärt räknar upp räknaren och svarar `SERIAL_GRANT STX=<nr>` (< 5 ms på LAN).
+   - **Automatisk failover om koordinatorn försvinner:** Keepalive (`PING`/`PONG`) körs var 5:e sekund; om koordinatorn inte svarar inom ~10–12 s (eller TCP-kopplingen bryts) tas den bort ur aktiva peers. Alla kvarvarande noder räknar omedelbart fram **samma nya koordinator** (nästa nod i `(PRIO, NODE)`-ordningen), som initierar sin räknare från `max(alla kända STX i loggen) + 1` och fortsätter dela ut löpnummer sömlöst!
+   - **Nätverksklyvning (switch-fel):** Om LAN:et delas i två isolerade halvor fortsätter båda halvorna logga med varsin koordinator. När switchen kommer tillbaka gör P2P-synken union på `sync_uuid` så inga QSO tappas, och eventuella dubblett-`STX` som uppstod under klyvningen flaggas tydligt i statusraden.
+5. **Keepalive & automatisk återanslutning:** `PING`/`PONG` var 5:e sekund, timeout efter ~12 s, och automatisk återanslutning så fort noden hörs igen via UDP-beacon eller manuell peer-lista.
 
-### 3.6.5 Trådmodell, SQLite-säkerhet & integration i UEI-Logg
-- [ ] **Ny modul `src/net_sync.h` / `src/net_sync.c`:** En enda bakgrundstråd (`net_sync_thread_fn`) med `poll()` över UDP-socket, TCP-lyssnare (endast Master), anslutna peer-sockets (max 32) och en intern `wakeup_pipe[2]` för omedelbar sändning och ren nedstängning (parallellt med `dxcluster` och `rig_cat`).
-- [ ] **Strikt SQLite-trådsäkerhet:** `s_db` i `src/db.c` skrivs **uteslutande från huvudtråden** via `net_sync_poll_incoming()` i `src/main.c` (så att inga SQLite-trådkrockar kan uppstå). För Masterns `SYNC_REQ`-svar används en separat `SQLITE_OPEN_READONLY`-anslutning i WAL-läge (helt trådsäkert i SQLite).
+### 3.6.5 Protokollversionering & bakåtkompatibilitet
+För att flera datorer på en klubb eller tävling alltid ska kunna kopplas ihop utan versionsstrul – även om olika datorer kör olika patchnivåer – gäller följande strikta kontrakt för nätverkskoden:
+- **Separat protokollversion (`NET_SYNC_PROTO_VERSION`):** Protokollversionen är en egen heltalskonstant i `src/net_sync.h` (startar på `1`), helt frikopplad från applikationens `APP_VERSION` i `src/version.h`. `APP=<version>` skickas bara som läsbar information till nätverksstatusmodalen/loggar och används **aldrig** för kompatibilitetsbeslut.
+- **Ingen brytning mellan patchnivåer eller i onödan:**
+  - **Patchnivåer (`x.y.Z`) får aldrig införa inkompatibla ändringar** i UDP-beacon eller TCP-protokollet (`v1.6.0` och `v1.6.5` ska alltid fungera sömlöst ihop).
+  - **Även minor-releaser (`x.Y.0`) ska behålla samma `PROTO`-version** genom rent additiva utökningar.
+  - Befintliga meddelandetyper, nyckelnamn och deras semantik är **frysta** inom samma `PROTO`-version (får aldrig byta namn, typ eller betydelse).
+- **Framåt- och bakåtkompatibel parsning:**
+  - Okända `NYCKEL=VÄRDE`-fält i ett meddelande ignoreras tyst (avvisar aldrig meddelandet).
+  - Utelämnade nya/valfria fält får alltid deterministiska standardvärden.
+  - Okända icke-kritiska meddelandetyper loggas på debugnivå och ignoreras utan att koppla ned TCP-sessionen.
+- **Kapabilitetsförhandling (`CAPS=`):** Nya frivilliga funktioner (t.ex. `peer_status`, `band_lock`, `chat`) annonseras som kommaseparerade nyckelord i `HELLO`/`HELLO_ACK` och aktiveras endast när *båda* sidor annonserar stöd – utan att höja `PROTO`.
+- **Tydlig felhantering om `PROTO` någon gång måste höjas (sista utväg):**
+  - Eftersom UDP-beacon alltid innehåller `V=<proto>` undviker noder att loop-ansluta mot en inkompatibel peer och visar i stället en tydlig varning i statusraden (t.ex. *"Inkompatibel peer på <IP>: protokoll v2 (UEI-Logg v2.0.0), denna nod kör v1"*).
+  - Samma kontroll sker vid TCP-handskakning (`HELLO_ACK OK=0 ERR=PROTO_MISMATCH PEER_PROTO=<n> PEER_APP=<ver>`).
+- **Frysta kompatibilitetstester ("gyllene v1-vektorer"):** I `tests/test_main.c` sparas frysta exempelsträngar för protokoll v1 (`BEACON`, `HELLO`, `HELLO_ACK`, `SYNC_INV`, `QSO_UPSERT`, `QSO_DELETE`, `SERIAL_REQ/GRANT`) – inkl. tester med extra okända nycklar och saknade valfria nycklar – så att `make test` omedelbart fångar varje oavsiktlig ändring som bryter bakåtkompatibiliteten.
+
+### 3.6.6 Trådmodell, SQLite-säkerhet & integration i UEI-Logg
+- [ ] **Ny modul `src/net_sync.h` / `src/net_sync.c`:** En enda bakgrundstråd (`net_sync_thread_fn`) med `poll()` över UDP-socket, lokal TCP-lyssnare, anslutna peer-sockets (max 16–32) och en intern `wakeup_pipe[2]` för omedelbar sändning och ren nedstängning (parallellt med `dxcluster` och `rig_cat`).
+- [ ] **Strikt SQLite-trådsäkerhet:** `s_db` i `src/db.c` skrivs **uteslutande från huvudtråden** via `net_sync_poll_incoming()` i `src/main.c` (så att inga SQLite-trådkrockar kan uppstå). För `SYNC_INV`/`SYNC_GET`-läsning används en separat `SQLITE_OPEN_READONLY`-anslutning i WAL-läge (helt trådsäkert i SQLite).
 - [ ] **Skydd av användarens UI-tillstånd:** När ett fjärr-QSO kommer in och sorteras in i `log_list` förblir inmatningsfälten (`current_qso`) orörda, och pågående redigering/markering matchas via stabilt `id`/`sync_uuid` (inte bara array-index) så att fel rad aldrig skrivs över. Loggtabellen, statistikrutan och contest-dubblettkontrollen uppdateras direkt (`need_redraw = 1`).
-- [ ] **QRZ-dubblettskydd:** Synkade QSO:n från nätverket triggar **aldrig** automatisk QRZ-uppladdning på mottagande noder (endast ursprungsnoden/Mastern laddar upp, och `qrz_logid` synkas med i `QSO_UPSERT`).
-- [ ] **Topplist & nätverksstatus (`src/tui.c`):** Indikator i topplisten när LAN-synk är aktiv, t.ex. `● LAN M(2)` (Master med 2 anslutna klienter) eller `● LAN C` (klient ansluten), röd blink/varning vid split-brain-larm, samt klickbar modal som listar anslutna klienter, deras aktiva `OP`, IP, band/frekvens och synkstatus.
+- [ ] **QRZ-dubblettskydd:** Synkade QSO:n från nätverket triggar **aldrig** automatisk QRZ-uppladdning på mottagande noder (endast ursprungsnoden laddar upp, och `qrz_logid` synkas med i `QSO_UPSERT`).
+- [ ] **Topplist & nätverksstatus (`src/tui.c`):** Indikator i topplisten när LAN-synk är aktiv, t.ex. `● LAN (3)` (3 peers anslutna; valfri symbol om denna nod är aktiv löpnummer-koordinator), samt klickbar modal som listar alla anslutna peers, deras aktiva `OP`, `APP`-version, IP, band/frekvens och vem som är aktiv löpnummer-koordinator.
 
-### 3.6.6 Genomförandefaser & verifiering
+### 3.6.7 Genomförandefaser & verifiering
 - [ ] **Fas 1 (Förutsättning):** Implementera Avsnitt 3.5 (Operatörssignal `OPERATOR`) så att varje QSO har korrekt `operator_call` innan nätverkssynk byggs.
-- [ ] **Fas 2 (Databas & protokollkärna):** Lägg till `sync_uuid`, `sync_rev`, `sync_deleted`, `sync_seq` och `sync_outbox` i `src/db.c`, plus radparser/serializer i `src/net_sync.c` med enhetstester.
-- [ ] **Fas 3 (UDP-broadcast + TCP Master/Klient):** Implementera discovery (var 30:e s + `DISCOVER`), split-brain-larm, tvåvägs initial synk utan QSO-tapp samt realtidssynk (`QSO_UPSERT`/`QSO_DELETE`).
-- [ ] **Fas 4 (Centrala löpnummer & UI):** Implementera `SERIAL_REQ`/`SERIAL_GRANT` i Contest-läge, topplistindikator, nätverksstatusmodal och inställningar under `F12`.
-- [ ] **Fas 5 (Automatiserade integrationstester i `tests/test_main.c`):** Loopback-test med 1 Master + 2 Klienter i separata temporära SQLite-databaser som verifierar: (1) UDP-upptäckt, (2) tvåvägssynk vid hopkoppling med befintliga QSO:n på båda sidor utan förlust, (3) realtidssynk med korrekt `OP`, (4) centrala löpnummer utan krockar, (5) offline-outbox + catch-up efter avbrott och (6) split-brain-larm vid två mastrar.
+- [ ] **Fas 2 (Databas & protokollkärna):** Lägg till `sync_uuid`, `sync_rev`, `sync_deleted`, `sync_origin` i `src/db.c`, plus radparser/serializer och frysta v1-kompatibilitetstester i `src/net_sync.c` / `tests/test_main.c`.
+- [ ] **Fas 3 (UDP-discovery + P2P TCP-mesh & anti-entropy):** Implementera broadcast var 30:e s + `DISCOVER`, deterministisk peer-ihopkoppling, tvåvägs anti-entropy-synk utan QSO-tapp samt realtidssynk (`QSO_UPSERT`/`QSO_DELETE`).
+- [ ] **Fas 4 (Automatisk löpnummer-koordinator, failover & UI):** Implementera `SERIAL_REQ`/`SERIAL_GRANT` med automatisk koordinatorfailover vid nodbortfall, topplistindikator, nätverksstatusmodal och inställningar under `F12`.
+- [ ] **Fas 5 (Automatiserade integrationstester i `tests/test_main.c`):** Loopback-test med 3 P2P-noder i separata temporära SQLite-databaser som verifierar: (1) UDP-upptäckt utan dubbla kopplingar, (2) tvåvägssynk vid hopkoppling med befintliga QSO:n på alla noder utan förlust, (3) realtidssynk med korrekt `OP`, (4) centrala löpnummer utan krockar, (5) **failover**: döda koordinatorn och verifiera att övriga noder fortsätter synka QSO:n utan avbrott och utser ny koordinator som fortsätter löpnummerserien korrekt, (6) återanslutning av dödad nod med full catch-up, samt (7) frysta v1-kompatibilitetstester.
 
 
 
