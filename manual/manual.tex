@@ -810,7 +810,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 213 omfattande verifieringstester i 31 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 214 omfattande verifieringstester i 31 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -879,7 +879,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (213 tester i 31 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (214 tester i 31 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\

@@ -5,12 +5,12 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ## [1.5.3] - 2026-12-14
 
 ### Nyheter
-- **S-enheter bakom dBm-avläsningen**: S-meterns realtids- och peakvärde visas nu som t.ex. `-73 dBm S9` och `-61 dBm S9+12`, där S-enheten följer vald kalibrering (`3` eller `6 dB/S`). I smala terminaler krymper texten automatiskt till kompakt form och till sist enbart dBm.
-- **Brusgolvsmarkör**: En tunn markör (`│`) i S-meterstapeln visar brusgolvet under de senaste **30 sekunderna**. Varje sekunds lägsta nivå sparas och golvet beräknas som en robust lågpercentil (ca 10 %), så att bruset hittas även när det är trafik på kanalen och enstaka felaktiga dippar ignoreras. S0-avläsningar (tyst mottagare under TX/ATU) räknas aldrig in, och inmatningen pausas 2 s efter PTT, 4 s efter ATU-tune och 1,5 s efter tyst mottagare så att markören inte fastnar på S0 efter sändning. Brusgolvet nollställs tillsammans med peak-hold vid QSY > 5 kHz och ny anslutning.
+- **S-enheter bakom dBm-avläsningen & 5x medelvärde på sifferavläsningen**: S-meterns sifferavläsning på rad 1 visar nu ett 5-punkters glidande medelvärde i dBm följt av S-enhet (t.ex. `-73 dBm S9`), medan visaren (stapeln `█`/`░`) och peak-hold (`┃` + rad 2, t.ex. `-61 dBm S9+12`) fortsatt arbetar helt i ofiltrerad realtid. S-enheten följer vald kalibrering (`3` eller `6 dB/S`), och i smala terminaler krymper texten automatiskt till kompakt form och till sist enbart dBm.
+- **Brusgolvsmarkör**: En tunn markör (`│`) i S-meterstapeln söker alltid den lägsta uppmätta nivån under de senaste **30 sekunderna** (ett minvärde per sekund, så bruset hittas även under pågående trafik). S0-avläsningar (tyst mottagare under TX/ATU) räknas aldrig in, och inmatningen pausas 2 s efter PTT, 4 s efter ATU-tune och 1,5 s efter tyst mottagare så att markören inte fastnar på S0 efter sändning. Brusgolvet nollställs tillsammans med peak-hold vid QSY > 5 kHz och ny anslutning.
 - **dBm vid sändning**: TX-uteffektsmätaren visar nu även uteffekten i dBm, t.ex. `TX 100 W 50 dBm` med PEP-värdet rakt under. Om radion bara lämnar relativ effekt (`%`) visas ingen dBm.
 
 ### Tester
-- Fyra nya tester för dBm/S-enhetsformatering, brusgolvsfönstret (inkl. trafik och felaktiga dippar) och W→dBm-omvandling (totalt 213 tester).
+- Fem nya tester för dBm/S-enhetsformatering, 5-punkters S-metermedelvärde, brusgolvsfönstret och W→dBm-omvandling (totalt 214 tester).
 
 ## [1.5.2] - 2026-12-13
 

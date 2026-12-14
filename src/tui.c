@@ -1777,12 +1777,12 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 	int db_per_s = (snap->smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
 	int min_db   = -9 * db_per_s;
 	int s7_db    = -2 * db_per_s;
-	int cur_db   = snap->smeter_db;
+	int cur_db   = snap->smeter_db;      /* Ofiltrerad realtid för visaren */
+	int avg_db   = snap->smeter_avg_db;  /* 5-punkters medelvärde för sifferavläsningen */
 	int peak_db  = snap->smeter_peak_db;
 	if (peak_db < cur_db) peak_db = cur_db;
 
 	int floor_db = snap->smeter_floor_valid ? snap->smeter_floor_db : min_db;
-	if (floor_db > cur_db) floor_db = cur_db;
 
 	int cur_col  = tui_smeter_db_to_col_ex(cur_db, db_per_s, bar_w);
 	int peak_col = tui_smeter_db_to_col_ex(peak_db, db_per_s, bar_w);
@@ -1823,7 +1823,7 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		}
 	}
 
-	/* Numerisk avläsning i dBm + S-enhet till höger om mätaren (realtid på rad 1, peak på rad 2, exakt ovanför varandra) */
+	/* Numerisk avläsning i dBm + S-enhet till höger om mätaren (5x medel på rad 1, peak på rad 2, exakt ovanför varandra) */
 	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
 	int txt_avail = inner_right - txt_x + 1;
 	if (txt_avail >= 7) {
@@ -1833,15 +1833,15 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		int with_s  = (txt_avail >= 13) ? 1 : 0;
 		char cur_txt[24], peak_txt[24];
 		if (with_s) {
-			rig_cat_format_smeter_dbm_s(cur_db,  s9_ref, db_per_s, compact, cur_txt,  sizeof(cur_txt));
+			rig_cat_format_smeter_dbm_s(avg_db,  s9_ref, db_per_s, compact, cur_txt,  sizeof(cur_txt));
 			rig_cat_format_smeter_dbm_s(peak_db, s9_ref, db_per_s, compact, peak_txt, sizeof(peak_txt));
 		} else {
-			rig_cat_format_smeter_dbm(cur_db,  s9_ref, compact, cur_txt,  sizeof(cur_txt));
+			rig_cat_format_smeter_dbm(avg_db,  s9_ref, compact, cur_txt,  sizeof(cur_txt));
 			rig_cat_format_smeter_dbm(peak_db, s9_ref, compact, peak_txt, sizeof(peak_txt));
 		}
 
-		int cur_pair = (cur_db > 0) ? CP_SW_BAD :
-			       (cur_db > s7_db) ? CP_SW_WARN : CP_SW_OK;
+		int cur_pair = (avg_db > 0) ? CP_SW_BAD :
+			       (avg_db > s7_db) ? CP_SW_WARN : CP_SW_OK;
 		attron(COLOR_PAIR(cur_pair) | A_BOLD);
 		mvprintw(y, txt_x, "%-*.*s", txt_avail, txt_avail, cur_txt);
 		attroff(COLOR_PAIR(cur_pair) | A_BOLD);

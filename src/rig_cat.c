@@ -712,11 +712,7 @@ void rig_cat_smeter_floor_add(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
 }
 
 /**
- * @brief Beräknar brusgolvet som en robust lågpercentil (ca 10 %) av sekundminima i 30 s-fönstret.
- *
- * Det absolut lägsta sekundminimat används när fönstret har färre än 10 sekunder
- * data; därefter hoppas de n/10 lägsta sekunderna över så att enstaka felaktiga
- * dippar (t.ex. mute-övergångar vid TX/ATU som slunkit igenom) inte låser markören.
+ * @brief Beräknar brusgolvet som absolut lägsta uppmätta nivå i det glidande 30 s-fönstret.
  */
 int rig_cat_smeter_floor_get(const RigSmeterFloor *fl, int64_t now_ms, int *valid)
 {
@@ -725,23 +721,19 @@ int rig_cat_smeter_floor_get(const RigSmeterFloor *fl, int64_t now_ms, int *vali
 	if (now_ms < 0) now_ms = 0;
 	int64_t sec = now_ms / 1000LL;
 
-	int vals[RIG_SMETER_FLOOR_WINDOW_SEC];
-	int n = 0;
+	int found = 0;
+	int min_db = RIG_SMETER_MAX_DB;
 	for (int i = 0; i < RIG_SMETER_FLOOR_WINDOW_SEC; ++i) {
 		int64_t bs = fl->bucket_sec[i];
 		if (bs < 0 || bs > sec || sec - bs >= RIG_SMETER_FLOOR_WINDOW_SEC) continue;
-		/* Insättningssortering (max 30 element) */
-		int v = fl->bucket_min_db[i];
-		int j = n++;
-		while (j > 0 && vals[j - 1] > v) {
-			vals[j] = vals[j - 1];
-			--j;
+		if (!found || fl->bucket_min_db[i] < min_db) {
+			min_db = fl->bucket_min_db[i];
+			found = 1;
 		}
-		vals[j] = v;
 	}
-	if (n == 0) return RIG_SMETER_MIN_DB;
+	if (!found) return RIG_SMETER_MIN_DB;
 	if (valid) *valid = 1;
-	return vals[n / 10];
+	return min_db;
 }
 
 /**
@@ -754,6 +746,33 @@ int rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
 	int ok = 0;
 	int floor_db = rig_cat_smeter_floor_get(fl, now_ms, &ok);
 	return ok ? floor_db : cur_db;
+}
+
+/**
+ * @brief Nollställer 5-punkters medelvärdesfilter för S-meterns sifferavläsning.
+ */
+void rig_cat_smeter_avg_reset(RigSmeterAvg *avg)
+{
+	if (!avg) return;
+	memset(avg, 0, sizeof(*avg));
+}
+
+/**
+ * @brief Matar in ett nytt S-metervärde (dB rel. S9) och returnerar avrundat 5-punkters glidande medelvärde.
+ */
+int rig_cat_smeter_avg_push(RigSmeterAvg *avg, int sample_db)
+{
+	if (!avg) return sample_db;
+	avg->samples[avg->idx] = sample_db;
+	avg->idx = (avg->idx + 1) % RIG_SMETER_AVG_SAMPLES;
+	if (avg->count < RIG_SMETER_AVG_SAMPLES) {
+		avg->count++;
+	}
+	int sum = 0;
+	for (int i = 0; i < avg->count; ++i) {
+		sum += avg->samples[i];
+	}
+	return (avg->count > 0) ? (int)lround((double)sum / (double)avg->count) : sample_db;
 }
 
 /**
@@ -1615,6 +1634,8 @@ static void *rig_cat_thread_fn(void *arg)
 	char cached_model_name[64] = "";
 	RigTxPowerAvg tx_pwr_avg;
 	rig_cat_tx_avg_reset(&tx_pwr_avg);
+	RigSmeterAvg smeter_avg;
+	rig_cat_smeter_avg_reset(&smeter_avg);
 	char last_raw_mode[16] = "";
 	char active_port[sizeof(local_cfg.port)] = "";
 	char fallback_by_id[sizeof(local_cfg.port)] = "";
@@ -1680,6 +1701,7 @@ static void *rig_cat_thread_fn(void *arg)
 			cached_model_id = -1;
 			cached_model_name[0] = '\0';
 			rig_cat_tx_avg_reset(&tx_pwr_avg);
+			rig_cat_smeter_avg_reset(&smeter_avg);
 			last_raw_mode[0] = '\0';
 			active_port[0] = '\0';
 			fallback_by_id[0] = '\0';
@@ -1700,6 +1722,7 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.smeter_s9_ref_dbm = local_cfg.smeter_s9_hf_dbm;
 			g_rig_snap.smeter_decay_db_sec = norm_decay_db_sec(local_cfg.smeter_decay_db_sec);
 			g_rig_snap.smeter_db = -9 * g_rig_snap.smeter_db_per_s;
+			g_rig_snap.smeter_avg_db = g_rig_snap.smeter_db;
 			g_rig_snap.smeter_peak_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_smeter_peak_hold_until_ms = 0;
 			g_smeter_peak_last_decay_ms = 0;
@@ -1748,6 +1771,7 @@ static void *rig_cat_thread_fn(void *arg)
 				g_rig_snap.smeter_supported = 0;
 				g_rig_snap.smeter_valid = 0;
 				g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+				g_rig_snap.smeter_avg_db = RIG_SMETER_MIN_DB;
 				g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 				g_smeter_peak_hold_until_ms = 0;
 				g_smeter_peak_last_decay_ms = 0;
@@ -2057,6 +2081,7 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.smeter_supported = 0;
 					g_rig_snap.smeter_valid = 0;
 					g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+					g_rig_snap.smeter_avg_db = RIG_SMETER_MIN_DB;
 					g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 					g_smeter_peak_hold_until_ms = 0;
 					g_smeter_peak_last_decay_ms = 0;
@@ -2174,6 +2199,7 @@ static void *rig_cat_thread_fn(void *arg)
 				if (prev_tx_active) {
 					prev_tx_active = 0;
 					rig_cat_tx_avg_reset(&tx_pwr_avg);
+					rig_cat_smeter_avg_reset(&smeter_avg);
 					smeter_floor_block(rig_now_ms() + RIG_SMETER_FLOOR_TX_GUARD_MS);
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.tx_active = 0;
@@ -2202,6 +2228,10 @@ static void *rig_cat_thread_fn(void *arg)
 						if (meter_freq_hz > 0.0) last_smeter_freq_hz = meter_freq_hz;
 						smeter_probe_state = 1;
 
+						if (reset_peak) {
+							rig_cat_smeter_avg_reset(&smeter_avg);
+						}
+						int avg_db = rig_cat_smeter_avg_push(&smeter_avg, cur_db);
 						int decay_sec = norm_decay_db_sec(local_cfg.smeter_decay_db_sec);
 						pthread_mutex_lock(&g_rig_mutex);
 						g_rig_snap.smeter_supported = 1;
@@ -2212,6 +2242,7 @@ static void *rig_cat_thread_fn(void *arg)
 									       local_cfg.smeter_s9_hf_dbm;
 						g_rig_snap.smeter_decay_db_sec = decay_sec;
 						g_rig_snap.smeter_db = cur_db;
+						g_rig_snap.smeter_avg_db = avg_db;
 						if (reset_peak) {
 							rig_cat_smeter_floor_reset(&g_smeter_floor);
 							g_rig_snap.smeter_floor_valid = 0;
@@ -2322,6 +2353,7 @@ void rig_cat_init(void)
 	g_rig_snap.smeter_s9_ref_dbm = RIG_SMETER_IARU_S9_HF_DBM;
 	g_rig_snap.smeter_decay_db_sec = RIG_SMETER_DECAY_DB_SEC;
 	g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+	g_rig_snap.smeter_avg_db = RIG_SMETER_MIN_DB;
 	g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 	g_smeter_peak_hold_until_ms = 0;
 	g_smeter_peak_last_decay_ms = 0;
@@ -2426,6 +2458,7 @@ void rig_cat_stop(void)
 		g_rig_snap.smeter_supported = 0;
 		g_rig_snap.smeter_valid = 0;
 		g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;
+		g_rig_snap.smeter_avg_db = RIG_SMETER_MIN_DB;
 		g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 		g_smeter_peak_hold_until_ms = 0;
 		g_smeter_peak_last_decay_ms = 0;

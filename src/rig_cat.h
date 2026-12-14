@@ -29,12 +29,19 @@ extern "C" {
 #define RIG_SMETER_IARU_S9_VHF_DBM  (-93) /* IARU Region 1 VHF/UHF (>=30 MHz): S9 = -93 dBm */
 #define RIG_SMETER_VHF_FREQ_HZ      30000000.0
 #define RIG_TX_PWR_AVG_SAMPLES      5     /* 5-punkters glidande medelvärde för stabil TX-effektmätare */
+#define RIG_SMETER_AVG_SAMPLES      5     /* 5-punkters glidande medelvärde för S-meterns sifferavläsning */
 
 typedef struct {
 	float samples[RIG_TX_PWR_AVG_SAMPLES];
 	int   count;
 	int   idx;
 } RigTxPowerAvg;
+
+typedef struct {
+	int samples[RIG_SMETER_AVG_SAMPLES];
+	int count;
+	int idx;
+} RigSmeterAvg;
 
 #define RIG_SMETER_FLOOR_WINDOW_SEC 30    /* Brusgolv: lägsta nivå i ett glidande 30 s-fönster */
 #define RIG_SMETER_FLOOR_TX_GUARD_MS   2000 /* Spärrtid efter TX/PTT innan brusgolvet matas igen (AGC-återhämtning) */
@@ -126,7 +133,8 @@ typedef struct {
 	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */
 	int          smeter_s9_ref_dbm; /* Aktiv S9-referens i dBm (-73 HF / -93 VHF eller egen) */
 	int          smeter_decay_db_sec; /* Aktiv peak-hold återgångshastighet (3 eller 6 dB/s) */
-	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
+	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 (ofiltrerad realtid) */
+	int          smeter_avg_db;    /* 5-punkters glidande medelvärde i dB rel. S9 (för sifferavläsning) */
 	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
 	int          smeter_floor_db;  /* Brusgolv: lägsta nivå senaste 30 s i dB rel. S9 */
 	int          smeter_floor_valid; /* 1 om smeter_floor_db innehåller minst ett mätvärde */
@@ -238,10 +246,14 @@ void rig_cat_format_smeter_dbm_s(int db_rel_s9, int s9_ref_dbm, int db_per_s, in
 void rig_cat_smeter_floor_reset(RigSmeterFloor *fl);
 /** @brief Lägger till ett S-metervärde (dB rel. S9) i brusgolvsfönstret. */
 void rig_cat_smeter_floor_add(RigSmeterFloor *fl, int cur_db, int64_t now_ms);
-/** @brief Beräknar brusgolvet ur 30 s-fönstret (robust lågpercentil av sekundminima); *valid = 0 om fönstret är tomt. */
+/** @brief Beräknar brusgolvet ur 30 s-fönstret (alltid lägsta uppmätta nivå); *valid = 0 om fönstret är tomt. */
 int  rig_cat_smeter_floor_get(const RigSmeterFloor *fl, int64_t now_ms, int *valid);
 /** @brief Bekvämlighet: add + get (returnerar cur_db om fönstret saknar data). */
 int  rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms);
+/** @brief Nollställer 5-punkters medelvärdesfilter för S-meterns sifferavläsning. */
+void rig_cat_smeter_avg_reset(RigSmeterAvg *avg);
+/** @brief Matar in ett nytt S-metervärde (dB rel. S9) och returnerar avrundat 5-punkters glidande medelvärde. */
+int  rig_cat_smeter_avg_push(RigSmeterAvg *avg, int sample_db);
 /** @brief Omvandlar uteffekt i watt till dBm (avrundat heltal); returnerar 0 och sätter *ok=0 om effekten är <= 0. */
 int  rig_cat_watts_to_dbm(float power_w, int *ok);
 /** @brief Uppdaterar peak-hold-tillståndet för S-metern (hålltid + mjukt avklingande i dB/s). */

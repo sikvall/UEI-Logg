@@ -5723,7 +5723,7 @@ static void run_smeter_tests(void)
 		record_result(ok, "rig_cat_smeter_floor_push (brusgolv, 30 s-fönster & reset)", ok ? "" : det);
 	}
 
-	/* 9b. Brusgolv under trafik och med enstaka felaktiga dippar (TX/ATU-mute) */
+	/* 9b. Brusgolv söker alltid absolut lägsta nivån i 30 s-fönstret */
 	{
 		RigSmeterFloor fl;
 		rig_cat_smeter_floor_reset(&fl);
@@ -5737,18 +5737,17 @@ static void run_smeter_tests(void)
 		}
 		int ok_a = 0;
 		int fa = rig_cat_smeter_floor_get(&fl, t0 + 29999, &ok_a);
-		/* Två sekunder med felaktiga dippar (-50) ska inte låsa golvet */
-		rig_cat_smeter_floor_add(&fl, -50, t0 + 30100);
-		rig_cat_smeter_floor_add(&fl, -50, t0 + 31100);
+		/* En lägre uppmätt nivå (-42) ska direkt bli nytt brusgolv */
+		rig_cat_smeter_floor_add(&fl, -42, t0 + 30100);
 		int ok_b = 0;
-		int fb = rig_cat_smeter_floor_get(&fl, t0 + 31200, &ok_b);
+		int fb = rig_cat_smeter_floor_get(&fl, t0 + 30200, &ok_b);
 		/* Tomt fönster (t.ex. efter lång TX) ger ogiltigt golv */
 		int ok_c = 1;
 		rig_cat_smeter_floor_get(&fl, t0 + 120000, &ok_c);
-		int ok = (ok_a && fa == -30 && ok_b && fb == -30 && ok_c == 0);
+		int ok = (ok_a && fa == -30 && ok_b && fb == -42 && ok_c == 0);
 		char det[128];
 		snprintf(det, sizeof(det), "fa=%d(%d) fb=%d(%d) tomt=%d", fa, ok_a, fb, ok_b, ok_c);
-		record_result(ok, "Brusgolv hittar bruset under trafik & ignorerar enstaka dippar", ok ? "" : det);
+		record_result(ok, "Brusgolv söker alltid lägsta nivån under trafik & i 30 s-fönster", ok ? "" : det);
 	}
 
 	/* 10. TX-uteffekt i dBm */
@@ -5762,6 +5761,24 @@ static void run_smeter_tests(void)
 		char det[96];
 		snprintf(det, sizeof(det), "100W=%d 5W=%d 1W=%d ok0=%d", d1, d2, d3, ok0);
 		record_result(ok, "rig_cat_watts_to_dbm (100 W = 50 dBm, 5 W = 37 dBm, 0 W ogiltig)", ok ? "" : det);
+	}
+
+	/* 11. S-meterns 5-punkters glidande medelvärde för sifferavläsningen */
+	{
+		RigSmeterAvg savg;
+		rig_cat_smeter_avg_reset(&savg);
+		int a1 = rig_cat_smeter_avg_push(&savg, -20); /* [-20] -> -20 */
+		int a2 = rig_cat_smeter_avg_push(&savg, -10); /* [-20,-10] -> -15 */
+		rig_cat_smeter_avg_push(&savg, 0);
+		rig_cat_smeter_avg_push(&savg, 0);
+		int a5 = rig_cat_smeter_avg_push(&savg, -20); /* [-20,-10,0,0,-20] = -50/5 = -10 */
+		int a6 = rig_cat_smeter_avg_push(&savg, 10);  /* [-10,0,0,-20,10]  = -20/5 = -4 */
+		rig_cat_smeter_avg_reset(&savg);
+		int a7 = rig_cat_smeter_avg_push(&savg, 15);  /* [15] -> 15 */
+		int ok = (a1 == -20 && a2 == -15 && a5 == -10 && a6 == -4 && a7 == 15);
+		char det[128];
+		snprintf(det, sizeof(det), "a1=%d a2=%d a5=%d a6=%d a7=%d", a1, a2, a5, a6, a7);
+		record_result(ok, "rig_cat_smeter_avg_push (5-punkters medelvärde & reset)", ok ? "" : det);
 	}
 }
 
