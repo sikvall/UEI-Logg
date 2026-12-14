@@ -2103,6 +2103,9 @@ static void *net_sync_thread_fn(void *arg)
 			}
 
 			if (drop) {
+				if (p->out_len > 0 && p->fd >= 0 && !p->connecting) {
+					(void)send(p->fd, p->out_buf, p->out_len, MSG_DONTWAIT | MSG_NOSIGNAL);
+				}
 				remove_peer_locked(node, i, ro_db);
 			}
 		}

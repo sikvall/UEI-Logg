@@ -218,8 +218,15 @@ int64_t db_now_epoch_ms(void);
 /** @brief Läser eller skapar stabilt net_node_id i contest_meta. @return 0 vid framgång, -1 vid fel. */
 int db_get_or_create_node_id(char *out, size_t out_sz);
 
-/** @brief Tilldelar sync_uuid/sync_rev/sync_origin för befintliga QSO:n som saknar sync_uuid. @return Antal uppdaterade eller -1. */
+/** @brief Tilldelar deterministiskt sync_uuid/sync_rev/sync_origin för befintliga QSO:n som saknar sync_uuid. @return Antal uppdaterade eller -1. */
 int db_backfill_sync_uuids(const char *node_id);
+
+/**
+ * @brief Rensar eventuella exakta dubbletter på (call, qso_date, time_utc, band, mode) bland aktiva QSO:n
+ * och återställer kronologisk ordning (sort_order = 0) om dubbletter togs bort.
+ * @return Antal borttagna dubbletter, eller -1 vid fel.
+ */
+int db_deduplicate_qsos(void);
 
 /**
  * @brief Infogar eller uppdaterar ett synkat QSO (inkl. tombstones) med deterministisk konfliktupplösning:

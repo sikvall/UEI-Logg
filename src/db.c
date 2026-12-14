@@ -5,6 +5,7 @@
 
 #include "db.h"
 #include "logg.h"
+#include "net_sync.h"
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,6 +130,9 @@ int db_open(const char *path)
 			(void)db_set_meta("utf8_sanitized_v2", "1");
 		}
 	}
+
+	/* Säkerställ att eventuella dubbletter från tidigare synk rensas bort och ordningen är kronologisk */
+	(void)db_deduplicate_qsos();
 
 	copy_str(s_db_path, sizeof(s_db_path), path);
 	return 0;
@@ -1198,6 +1202,24 @@ int db_get_or_create_node_id(char *out, size_t out_sz)
 	return 0;
 }
 
+static void make_deterministic_qso_uuid(const char *call, const char *date,
+					const char *time_utc, const char *band,
+					const char *mode, char out[36])
+{
+	char c_up[32], d_fmt[16], t_fmt[16], b_up[16], m_up[16];
+	copy_upper_str(c_up, sizeof(c_up), call ? call : "");
+	format_date_yyyy_mm_dd(date ? date : "", d_fmt, sizeof(d_fmt));
+	format_time_hh_mm(time_utc ? time_utc : "", t_fmt, sizeof(t_fmt));
+	copy_upper_str(b_up, sizeof(b_up), band ? band : "");
+	copy_upper_str(m_up, sizeof(m_up), mode ? mode : "");
+	char payload[160];
+	snprintf(payload, sizeof(payload), "%s|%s|%s|%s|%s", c_up, d_fmt, t_fmt, b_up, m_up);
+	char hex64[65];
+	net_sync_hmac_sha256_hex("ueilogg-qso-uuid-v1", payload, hex64);
+	memcpy(out, hex64, 32);
+	out[32] = '\0';
+}
+
 int db_backfill_sync_uuids(const char *node_id)
 {
 	if (s_db == NULL) return -1;
@@ -1210,30 +1232,41 @@ int db_backfill_sync_uuids(const char *node_id)
 
 	sqlite3_stmt *sel = NULL;
 	if (sqlite3_prepare_v2(s_db,
-			       "SELECT id FROM qsos WHERE sync_uuid IS NULL OR sync_uuid = '';",
+			       "SELECT id, call, qso_date, time_utc, band, mode FROM qsos WHERE sync_uuid IS NULL OR sync_uuid = '';",
 			       -1, &sel, NULL) != SQLITE_OK) {
 		return -1;
 	}
-	int64_t *ids = NULL;
+	typedef struct {
+		int64_t id;
+		char uuid[36];
+	} BackfillRow;
+	BackfillRow *rows = NULL;
 	size_t cnt = 0, cap = 0;
 	while (sqlite3_step(sel) == SQLITE_ROW) {
 		if (cnt >= cap) {
 			size_t ncap = (cap == 0) ? 64 : cap * 2;
-			int64_t *nids = (int64_t *)realloc(ids, ncap * sizeof(int64_t));
-			if (!nids) { free(ids); sqlite3_finalize(sel); return -1; }
-			ids = nids;
+			BackfillRow *nr = (BackfillRow *)realloc(rows, ncap * sizeof(BackfillRow));
+			if (!nr) { free(rows); sqlite3_finalize(sel); return -1; }
+			rows = nr;
 			cap = ncap;
 		}
-		ids[cnt++] = sqlite3_column_int64(sel, 0);
+		rows[cnt].id = sqlite3_column_int64(sel, 0);
+		const char *c = (const char *)sqlite3_column_text(sel, 1);
+		const char *d = (const char *)sqlite3_column_text(sel, 2);
+		const char *t = (const char *)sqlite3_column_text(sel, 3);
+		const char *b = (const char *)sqlite3_column_text(sel, 4);
+		const char *m = (const char *)sqlite3_column_text(sel, 5);
+		make_deterministic_qso_uuid(c, d, t, b, m, rows[cnt].uuid);
+		cnt++;
 	}
 	sqlite3_finalize(sel);
 	if (cnt == 0) {
-		free(ids);
+		free(rows);
 		return 0;
 	}
 
 	if (db_begin_transaction() != 0) {
-		free(ids);
+		free(rows);
 		return -1;
 	}
 	sqlite3_stmt *upd = NULL;
@@ -1244,30 +1277,65 @@ int db_backfill_sync_uuids(const char *node_id)
 			       "WHERE id = ?;",
 			       -1, &upd, NULL) != SQLITE_OK) {
 		db_rollback_transaction();
-		free(ids);
+		free(rows);
 		return -1;
 	}
 	int64_t now_ms = db_now_epoch_ms();
 	int updated = 0;
 	for (size_t i = 0; i < cnt; ++i) {
-		char uuid[36];
-		db_generate_uuid_hex(uuid, sizeof(uuid));
 		sqlite3_reset(upd);
-		sqlite3_bind_text(upd, 1, uuid, -1, SQLITE_TRANSIENT);
+		sqlite3_bind_text(upd, 1, rows[i].uuid, -1, SQLITE_TRANSIENT);
 		sqlite3_bind_int64(upd, 2, now_ms);
 		sqlite3_bind_text(upd, 3, eff_node, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_int64(upd, 4, ids[i]);
+		sqlite3_bind_int64(upd, 4, rows[i].id);
 		if (sqlite3_step(upd) == SQLITE_DONE) {
 			updated++;
+		} else {
+			/* Fallback till slump-UUID om samma nyckel redan fanns i samma DB */
+			char rnd_uuid[36];
+			db_generate_uuid_hex(rnd_uuid, sizeof(rnd_uuid));
+			sqlite3_reset(upd);
+			sqlite3_bind_text(upd, 1, rnd_uuid, -1, SQLITE_TRANSIENT);
+			sqlite3_bind_int64(upd, 2, now_ms);
+			sqlite3_bind_text(upd, 3, eff_node, -1, SQLITE_TRANSIENT);
+			sqlite3_bind_int64(upd, 4, rows[i].id);
+			if (sqlite3_step(upd) == SQLITE_DONE) updated++;
 		}
 	}
 	sqlite3_finalize(upd);
-	free(ids);
+	free(rows);
 	if (db_commit_transaction() != 0) {
 		db_rollback_transaction();
 		return -1;
 	}
 	return updated;
+}
+
+int db_deduplicate_qsos(void)
+{
+	if (s_db == NULL) return -1;
+
+	/* Hitta dubblettgrupper bland aktiva rader på (UPPER(call), qso_date, time_utc, UPPER(band), UPPER(mode)).
+	 * Behåll raden med qrz_logid, högst handled, högst sync_rev, lägst id. */
+	const char *sql =
+		"DELETE FROM qsos WHERE COALESCE(sync_deleted, 0) = 0 AND id NOT IN ("
+		"  SELECT id FROM ("
+		"    SELECT id, ROW_NUMBER() OVER ("
+		"      PARTITION BY UPPER(TRIM(call)), TRIM(qso_date), TRIM(time_utc), UPPER(TRIM(COALESCE(band,''))), UPPER(TRIM(COALESCE(mode,''))) "
+		"      ORDER BY CASE WHEN COALESCE(qrz_logid,'') != '' THEN 0 ELSE 1 END, "
+		"               COALESCE(handled,0) DESC, COALESCE(sync_rev,1) DESC, id ASC"
+		"    ) AS rn FROM qsos WHERE COALESCE(sync_deleted, 0) = 0"
+		"  ) WHERE rn = 1"
+		");";
+	if (sqlite3_exec(s_db, sql, NULL, NULL, NULL) != SQLITE_OK) {
+		return 0; /* Äldre SQLite utan fönsterfunktioner: hoppa över säkert */
+	}
+	int removed = sqlite3_changes(s_db);
+	if (removed > 0) {
+		/* Återställ kronologisk sortering så datum och QSO-numrering blir exakta */
+		(void)sqlite3_exec(s_db, "UPDATE qsos SET sort_order = 0 WHERE sort_order != 0;", NULL, NULL, NULL);
+	}
+	return removed;
 }
 
 int db_find_qso_by_uuid(const char *sync_uuid, QSO *out)
@@ -1339,12 +1407,88 @@ int db_upsert_synced_qso(const QSO *q, int *changed_out)
 	if (found < 0) return -1;
 
 	if (found == 0) {
+		/* Förhindra dubbletter när två redan existerande databaser synkas för första gången:
+		 * kontrollera om ett aktivt QSO med exakt samma (call, date, time, band, mode) redan finns. */
+		if (!q->sync_deleted && q->call[0] != '\0' && q->date[0] != '\0' && q->time_utc[0] != '\0') {
+			char s_date[16], s_time[16];
+			format_date_yyyy_mm_dd(q->date, s_date, sizeof(s_date));
+			format_time_hh_mm(q->time_utc, s_time, sizeof(s_time));
+			const char *dup_sql =
+				"SELECT id, sync_uuid, sync_rev, sync_updated_ms, sync_origin "
+				"FROM qsos WHERE COALESCE(sync_deleted, 0) = 0 "
+				"AND UPPER(TRIM(call)) = UPPER(TRIM(?)) "
+				"AND TRIM(qso_date) = ? AND TRIM(time_utc) = ? "
+				"AND UPPER(TRIM(COALESCE(band,''))) = UPPER(TRIM(?)) "
+				"AND UPPER(TRIM(COALESCE(mode,''))) = UPPER(TRIM(?)) LIMIT 1;";
+			sqlite3_stmt *dstmt = NULL;
+			if (sqlite3_prepare_v2(s_db, dup_sql, -1, &dstmt, NULL) == SQLITE_OK) {
+				sqlite3_bind_text(dstmt, 1, q->call, -1, SQLITE_TRANSIENT);
+				sqlite3_bind_text(dstmt, 2, s_date, -1, SQLITE_TRANSIENT);
+				sqlite3_bind_text(dstmt, 3, s_time, -1, SQLITE_TRANSIENT);
+				sqlite3_bind_text(dstmt, 4, q->band, -1, SQLITE_TRANSIENT);
+				sqlite3_bind_text(dstmt, 5, q->mode, -1, SQLITE_TRANSIENT);
+				if (sqlite3_step(dstmt) == SQLITE_ROW) {
+					int64_t dup_id = sqlite3_column_int64(dstmt, 0);
+					const unsigned char *lu = sqlite3_column_text(dstmt, 1);
+					char loc_uuid[36] = "";
+					if (lu) copy_str(loc_uuid, sizeof(loc_uuid), (const char *)lu);
+					int loc_rev = sqlite3_column_int(dstmt, 2);
+					int64_t loc_ms = sqlite3_column_int64(dstmt, 3);
+					const unsigned char *lo = sqlite3_column_text(dstmt, 4);
+					char loc_orig[24] = "";
+					if (lo) copy_str(loc_orig, sizeof(loc_orig), (const char *)lo);
+					sqlite3_finalize(dstmt);
+
+					/* Konvergera båda noderna till lexikografiskt lägst sync_uuid så de framöver matchar direkt */
+					if (loc_uuid[0] == '\0' || strcmp(q->sync_uuid, loc_uuid) < 0) {
+						QSO merged = *q;
+						if (merged.sync_rev < loc_rev) merged.sync_rev = loc_rev;
+						if (merged.sync_updated_ms < loc_ms) merged.sync_updated_ms = loc_ms;
+						const char *usql =
+							"UPDATE qsos SET sync_uuid = ?, sync_rev = ?, sync_updated_ms = ? WHERE id = ?;";
+						sqlite3_stmt *ustmt = NULL;
+						if (sqlite3_prepare_v2(s_db, usql, -1, &ustmt, NULL) == SQLITE_OK) {
+							sqlite3_bind_text(ustmt, 1, merged.sync_uuid, -1, SQLITE_TRANSIENT);
+							sqlite3_bind_int(ustmt, 2, merged.sync_rev);
+							sqlite3_bind_int64(ustmt, 3, merged.sync_updated_ms);
+							sqlite3_bind_int64(ustmt, 4, dup_id);
+							(void)sqlite3_step(ustmt);
+							sqlite3_finalize(ustmt);
+						}
+					} else if (incoming_beats_local(q->sync_rev > 0 ? q->sync_rev : 1,
+									q->sync_updated_ms, q->sync_origin,
+									loc_rev, loc_ms, loc_orig)) {
+						/* Lokal UUID är lägre men inkommande revision är nyare: uppdatera fält med bibehållen lokal UUID */
+						QSO merged = *q;
+						copy_str(merged.sync_uuid, sizeof(merged.sync_uuid), loc_uuid);
+						const char *usql =
+							"UPDATE qsos SET call=?, name=?, qso_date=?, time_utc=?, gridsquare=?, "
+							"freq=?, band=?, mode=?, rst_sent=?, rst_rcvd=?, qth=?, dxcc=?, comment=?, "
+							"distance=?, handled=?, color=?, qrz_logid=?, stx=?, srx=?, cqz=?, ituz=?, "
+							"contest_id=?, operator=?, sync_uuid=?, sync_rev=?, sync_deleted=?, "
+							"sync_updated_ms=?, sync_origin=? WHERE id=?;";
+						sqlite3_stmt *ustmt = NULL;
+						if (sqlite3_prepare_v2(s_db, usql, -1, &ustmt, NULL) == SQLITE_OK) {
+							bind_qso_params(ustmt, &merged);
+							sqlite3_bind_int64(ustmt, 29, dup_id);
+							if (sqlite3_step(ustmt) == SQLITE_DONE && changed_out) *changed_out = 1;
+							sqlite3_finalize(ustmt);
+						}
+					}
+					return 0;
+				}
+				sqlite3_finalize(dstmt);
+			}
+		}
+
 		sqlite3_stmt *stmt = NULL;
 		if (sqlite3_prepare_v2(s_db, INSERT_SQL, -1, &stmt, NULL) != SQLITE_OK) return -1;
 		bind_qso_params(stmt, q);
 		int rc = sqlite3_step(stmt);
 		sqlite3_finalize(stmt);
 		if (rc != SQLITE_DONE) return -1;
+		/* Säkerställ ren kronologisk ordning (qso_date, time_utc) så datum och QSO-numrering aldrig blir omkastade */
+		(void)sqlite3_exec(s_db, "UPDATE qsos SET sort_order = 0 WHERE sort_order != 0;", NULL, NULL, NULL);
 		if (changed_out) *changed_out = 1;
 		return 0;
 	}

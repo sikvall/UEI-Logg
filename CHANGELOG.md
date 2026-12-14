@@ -20,6 +20,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **QRZ.COM-radering vid `F8` i både Automatisk och Manuell**: Radering av enskilda eller markerade QSO:n (`F8`) raderar nu även på QRZ.COM (med bekräftelse och val `[L]` för enbart lokalt) när *Direktlogg QRZ.COM* är satt till antingen **Automatisk** eller **Manuell** (tidigare endast Automatisk).
 
 ### Buggfixar
+- **LAN-synk — dubblettskydd, kronologisk ordning & automatisk deduplicering**: `db_backfill_sync_uuids()` tilldelar nu deterministiska UUID:n för befintliga QSO:n, `db_upsert_synced_qso()` matchar befintliga QSO på `(call, qso_date, time_utc, band, mode)` för att aldrig skapa dubbletter mellan två redan existerande loggböcker samt återställer `sort_order = 0` så datum (`YYMMDD`) och QSO-numrering alltid förblir strikt kronologiska. `db_deduplicate_qsos()` rensar dessutom automatiskt bort eventuella befintliga dubbletter vid databasöppning.
 - **Turbo Pascal-temat & topplistindikatorer**: Rättade färgschemat *Turbo Pascal (MC Default)* i `src/tui.c` till exakta 256-färgskoder (klassisk Borland djupblå `19`/`20`, klargul text `226`, ljusgrå menylist `252`, skarp cyan markering `44` och högkontrast-flaggor) så att temat inte längre förvrängs av terminalens ANSI-8-palett, samt kontrastanpassade `● CAT` / `● LAN`-indikatorerna för ljusa topplister.
 
 ### Tester

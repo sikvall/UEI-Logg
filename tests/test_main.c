@@ -6686,6 +6686,59 @@ static void run_net_sync_tests(void)
 				      "QRZ-radering (F8) är aktiv i både Automatisk och Manuell (ej Av/utan API-nyckel)", NULL);
 		}
 
+		/* Dubblettskydd vid synk av befintliga databaser + kronologisk ordning (sort_order) + db_deduplicate_qsos */
+		{
+			char dbd[128];
+			snprintf(dbd, sizeof(dbd), "/tmp/ueilogg_dedup_%ld.sq3", pid);
+			unlink_sqlite_files(dbd);
+			db_open(dbd);
+
+			QSO q_new;
+			memset(&q_new, 0, sizeof(q_new));
+			copy_str(q_new.call, sizeof(q_new.call), "SM5NEW");
+			copy_str(q_new.date, sizeof(q_new.date), "2026-12-14");
+			copy_str(q_new.time_utc, sizeof(q_new.time_utc), "12:00");
+			copy_str(q_new.band, sizeof(q_new.band), "20 m");
+			copy_str(q_new.mode, sizeof(q_new.mode), "SSB");
+			copy_str(q_new.sync_uuid, sizeof(q_new.sync_uuid), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+			db_insert_qso(&q_new);
+
+			QSOList l1 = {0};
+			db_load_all_qsos(&l1);
+			db_save_qso_order(&l1); /* Sätter sort_order > 0 precis som efter radering/flytt */
+			free(l1.items);
+
+			/* Synka in samma QSO med annat sync_uuid -> får INTE skapa dubblett */
+			QSO q_dup = q_new;
+			copy_str(q_dup.sync_uuid, sizeof(q_dup.sync_uuid), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+			int ch = 0;
+			db_upsert_synced_qso(&q_dup, &ch);
+			int no_dup_ok = (db_count_qsos() == 1);
+
+			/* Synka in ett äldre QSO från oktober -> måste hamna FÖRE december (kronologisk ordning) */
+			QSO q_old;
+			memset(&q_old, 0, sizeof(q_old));
+			copy_str(q_old.call, sizeof(q_old.call), "SM5OLD");
+			copy_str(q_old.date, sizeof(q_old.date), "2026-10-03");
+			copy_str(q_old.time_utc, sizeof(q_old.time_utc), "06:59");
+			copy_str(q_old.band, sizeof(q_old.band), "80 m");
+			copy_str(q_old.mode, sizeof(q_old.mode), "SSB");
+			copy_str(q_old.sync_uuid, sizeof(q_old.sync_uuid), "cccccccccccccccccccccccccccccccc");
+			db_upsert_synced_qso(&q_old, &ch);
+
+			QSOList l2 = {0};
+			db_load_all_qsos(&l2);
+			int order_ok = (l2.count == 2 &&
+					strcmp(l2.items[0].call, "SM5OLD") == 0 &&
+					strcmp(l2.items[1].call, "SM5NEW") == 0);
+			free(l2.items);
+
+			db_close();
+			unlink_sqlite_files(dbd);
+			record_result(no_dup_ok && order_ok,
+				      "LAN-synk förhindrar dubbletter på befintliga QSO och bevarar exakt kronologisk datum-/nummerordning", NULL);
+		}
+
 		net_sync_node_stop(nA);
 		net_sync_node_stop(nB);
 		net_sync_node_stop(nC);
