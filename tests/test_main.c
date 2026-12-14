@@ -6794,6 +6794,96 @@ static void run_net_sync_tests(void)
 		unlink_sqlite_files(dbA);
 		unlink_sqlite_files(dbB);
 		unlink_sqlite_files(dbC);
+
+		/* 12. Tydliga felmeddelanden vid fel loggnamn och fel PIN (båda sidor) */
+		{
+			char dbM1[128], dbM2[128];
+			snprintf(dbM1, sizeof(dbM1), "/tmp/ueilogg_ns_m1_%ld.sq3", (long)getpid());
+			snprintf(dbM2, sizeof(dbM2), "/tmp/ueilogg_ns_m2_%ld.sq3", (long)getpid());
+			unlink_sqlite_files(dbM1);
+			unlink_sqlite_files(dbM2);
+			if (db_open(dbM1) == 0) db_close();
+			if (db_open(dbM2) == 0) db_close();
+
+			/* Del A: Fel loggnamn */
+			NetSyncStartParams p1 = { 0 }, p2 = { 0 };
+			p1.udp_port = 0; p1.tcp_port = 0; p1.loopback_only = 1;
+			copy_str(p1.node_id, sizeof(p1.node_id), "00000000000000e1");
+			copy_str(p1.call, sizeof(p1.call), "SM5A");
+			copy_str(p1.log_name, sizeof(p1.log_name), "logg_alfa");
+			copy_str(p1.db_path, sizeof(p1.db_path), dbM1);
+			NetSyncNode *m1 = net_sync_node_start(&p1);
+
+			NetSyncStatus s1 = { 0 };
+			if (m1) net_sync_node_get_status(m1, &s1);
+
+			p2.udp_port = 0; p2.tcp_port = 0; p2.loopback_only = 1;
+			copy_str(p2.node_id, sizeof(p2.node_id), "00000000000000e2");
+			copy_str(p2.call, sizeof(p2.call), "SM5B");
+			copy_str(p2.log_name, sizeof(p2.log_name), "logg_beta");
+			copy_str(p2.db_path, sizeof(p2.db_path), dbM2);
+			snprintf(p2.peers, sizeof(p2.peers), "127.0.0.1:%d", s1.tcp_port);
+			NetSyncNode *m2 = net_sync_node_start(&p2);
+
+			int log_err_ok = 0;
+			for (int t = 0; t < 40 && !log_err_ok; ++t) {
+				struct timespec ts = { 0, 50000000 };
+				nanosleep(&ts, NULL);
+				NetSyncStatus a = { 0 }, b = { 0 };
+				if (m1) net_sync_node_get_status(m1, &a);
+				if (m2) net_sync_node_get_status(m2, &b);
+				if (strstr(a.last_warning, "Fel loggnamn") != NULL &&
+				    strstr(a.last_warning, "logg_beta") != NULL &&
+				    strstr(b.last_warning, "Fel loggnamn") != NULL &&
+				    strstr(b.last_warning, "logg_alfa") != NULL) {
+					log_err_ok = 1;
+				}
+			}
+			net_sync_node_stop(m1);
+			net_sync_node_stop(m2);
+
+			/* Del B: Fel PIN (PIN satt på ena sidan, tom på andra sidan) */
+			memset(&p1, 0, sizeof(p1));
+			memset(&p2, 0, sizeof(p2));
+			p1.udp_port = 0; p1.tcp_port = 0; p1.loopback_only = 1;
+			copy_str(p1.node_id, sizeof(p1.node_id), "00000000000000e3");
+			copy_str(p1.call, sizeof(p1.call), "SM5A");
+			copy_str(p1.log_name, sizeof(p1.log_name), "samma_logg");
+			copy_str(p1.pin, sizeof(p1.pin), "hemlig123");
+			copy_str(p1.db_path, sizeof(p1.db_path), dbM1);
+			m1 = net_sync_node_start(&p1);
+			memset(&s1, 0, sizeof(s1));
+			if (m1) net_sync_node_get_status(m1, &s1);
+
+			p2.udp_port = 0; p2.tcp_port = 0; p2.loopback_only = 1;
+			copy_str(p2.node_id, sizeof(p2.node_id), "00000000000000e4");
+			copy_str(p2.call, sizeof(p2.call), "SM5B");
+			copy_str(p2.log_name, sizeof(p2.log_name), "samma_logg");
+			/* tom PIN på m2 */
+			copy_str(p2.db_path, sizeof(p2.db_path), dbM2);
+			snprintf(p2.peers, sizeof(p2.peers), "127.0.0.1:%d", s1.tcp_port);
+			m2 = net_sync_node_start(&p2);
+
+			int pin_err_ok = 0;
+			for (int t = 0; t < 40 && !pin_err_ok; ++t) {
+				struct timespec ts = { 0, 50000000 };
+				nanosleep(&ts, NULL);
+				NetSyncStatus a = { 0 }, b = { 0 };
+				if (m1) net_sync_node_get_status(m1, &a);
+				if (m2) net_sync_node_get_status(m2, &b);
+				if (strstr(a.last_warning, "Fel PIN") != NULL &&
+				    strstr(b.last_warning, "Fel PIN") != NULL) {
+					pin_err_ok = 1;
+				}
+			}
+			net_sync_node_stop(m1);
+			net_sync_node_stop(m2);
+
+			unlink_sqlite_files(dbM1);
+			unlink_sqlite_files(dbM2);
+			record_result(log_err_ok && pin_err_ok,
+				      "Tydliga felmeddelanden visas hos båda noder vid fel loggnamn och fel/saknad PIN", NULL);
+		}
 	}
 }
 

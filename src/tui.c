@@ -1420,8 +1420,11 @@ void draw_top_bar(const StationSettings *st)
 		NetSyncStatus nst;
 		net_sync_get_status(&nst);
 		char lan_txt[32];
-		snprintf(lan_txt, sizeof(lan_txt), " LAN (%d)%s",
-			 nst.peer_count, nst.is_coordinator ? "*" : "");
+		int has_warn = (nst.last_warning[0] != '\0');
+		snprintf(lan_txt, sizeof(lan_txt), " LAN (%d)%s%s",
+			 nst.peer_count,
+			 nst.is_coordinator ? "*" : "",
+			 has_warn ? "!" : "");
 		int lan_col = after_ver_col + 2;
 		int lan_w = 1 + utf8_display_width(lan_txt);
 		if (lan_col + lan_w + 4 < COLS) {
@@ -4512,7 +4515,13 @@ void run_net_sync_status_modal(const StationSettings *st)
 		if (win_w < 50) win_w = 50;
 		int rows = (nst.peer_count > 0) ? nst.peer_count : 1;
 		if (rows > 10) rows = 10;
-		int win_h = 10 + rows + (nst.last_warning[0] ? 2 : 0);
+		int has_warn = (nst.last_warning[0] != '\0');
+		int warn_lines = 0;
+		if (has_warn) {
+			int wmax = win_w - 4;
+			warn_lines = (wmax > 0 && utf8_display_width(nst.last_warning) > wmax) ? 2 : 1;
+		}
+		int win_h = 11 + rows + (warn_lines > 0 ? (warn_lines + 1) : 0);
 		if (win_h > LINES - 2) win_h = LINES - 2;
 		int top_y = (LINES - win_h) / 2;
 		int left_x = (COLS - win_w) / 2;
@@ -4539,9 +4548,12 @@ void run_net_sync_status_modal(const StationSettings *st)
 			 nst.udp_port, nst.tcp_port,
 			 station_effective_operator(st),
 			 nst.is_coordinator ? "KOORDINATOR (*)" : "Peer");
+		mvprintw(top_y + 3, left_x + 2, "Logg: %s  PIN: %s",
+			 (st && st->db_name[0]) ? st->db_name : "qsolog.sq3",
+			 (st && st->net_sync.pin[0]) ? "Satt" : "Av (tom)");
 		attroff(COLOR_PAIR(CP_LABEL));
 
-		int y = top_y + 4;
+		int y = top_y + 5;
 		attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 		mvhline(y, left_x + 2, ' ', win_w - 4);
 		mvprintw(y, left_x + 2, "%-15s %-9s %-14s %-8s %-7s %s",
@@ -4573,9 +4585,33 @@ void run_net_sync_status_modal(const StationSettings *st)
 			}
 		}
 
-		if (nst.last_warning[0] && y + 2 < top_y + win_h - 1) {
+		if (has_warn && y + 1 < top_y + win_h - 2) {
+			int wmax = win_w - 4;
 			attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
-			mvprintw(y + 1, left_x + 2, "%.*s", win_w - 4, nst.last_warning);
+			if (wmax > 0 && utf8_display_width(nst.last_warning) <= wmax) {
+				mvprintw(y + 1, left_x + 2, "%s", nst.last_warning);
+			} else if (wmax > 10) {
+				/* Radbryt varning över 2 rader vid mellanslag om möjligt */
+				int split = 0;
+				int last_sp = -1;
+				int col_w = 0;
+				for (int i = 0; nst.last_warning[i] != '\0'; ) {
+					unsigned char c = (unsigned char)nst.last_warning[i];
+					int clen = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0 ? 2 : ((c & 0xF0) == 0xE0 ? 3 : 4));
+					if (col_w + 1 > wmax) break;
+					if (c == ' ') last_sp = i;
+					i += clen;
+					split = i;
+					col_w++;
+				}
+				int line1_end = (last_sp > wmax / 2) ? last_sp : split;
+				mvprintw(y + 1, left_x + 2, "%.*s", line1_end, nst.last_warning);
+				const char *rest = nst.last_warning + line1_end;
+				while (*rest == ' ') rest++;
+				if (*rest && y + 2 < top_y + win_h - 2) {
+					mvprintw(y + 2, left_x + 2, "%.*s", wmax, rest);
+				}
+			}
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 		}
 
