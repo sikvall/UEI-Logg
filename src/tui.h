@@ -155,6 +155,8 @@ typedef struct {
 typedef struct {
 	int       valid;
 	UiRect1D  cat_indicator;
+	UiRect1D  lan_indicator;
+	UiRect1D  op_indicator;
 	UiRect1D  clock_badge;
 	UiBoxRect input_box;
 	UiRect1D  fields[QSO_FIELD_COUNT];
@@ -169,6 +171,8 @@ typedef struct {
 typedef enum {
 	HIT_NONE = 0,
 	HIT_CAT_INDICATOR,
+	HIT_LAN_INDICATOR,
+	HIT_OP_INDICATOR,
 	HIT_CLOCK_BADGE,
 	HIT_INPUT_FIELD,
 	HIT_INPUT_BOX,
@@ -276,6 +280,8 @@ typedef struct {
 	int w_loc;        /**< Bredd för Lokator-kolumn */
 	int col_dxcc;     /**< X-position för DXCC */
 	int w_dxcc;       /**< Bredd för DXCC-kolumn */
+	int col_op;       /**< X-position för operatörssignal (OP) */
+	int w_op;         /**< Bredd för OP-kolumn (0 när dold på smal terminal) */
 } LogColumnLayout;
 
 /**
@@ -564,6 +570,19 @@ int step_field_vertical(int current_field, int dir, int pref_col);
 void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *active_field,
 		    int *field_cursor_pos, int *editing_index, char *last_lookup_call,
 		    char *current_qrb, char *current_quj);
+
+/**
+ * @brief Öppnar snabbmodal för byte av aktiv operatörssignal (Ctrl+P / klick i topplisten).
+ * Visar lista över tidigare använda operatörer i loggen samt fri inmatning.
+ * @return 1 om operatören ändrades, 0 vid avbryt.
+ */
+int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
+			      char *status_msg, size_t status_sz);
+
+/**
+ * @brief Visar nätverksstatusmodal för Multi-op LAN-synk med anslutna peers, OP, band och koordinator.
+ */
+void run_net_sync_status_modal(const StationSettings *st);
 
 #ifdef __cplusplus
 }

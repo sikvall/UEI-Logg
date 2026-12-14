@@ -959,7 +959,8 @@ void qrz_build_adif_record(const QSO *qso, const StationSettings *st, char *out,
 	append_adif_tag_buf(out, out_sz, &off, "COMMENT", qso->comment);
 	if (st != NULL) {
 		append_adif_tag_buf(out, out_sz, &off, "STATION_CALLSIGN", st->call);
-		append_adif_tag_buf(out, out_sz, &off, "OPERATOR", st->call);
+		const char *op = (qso->operator_call[0] != '\0') ? qso->operator_call : station_effective_operator(st);
+		append_adif_tag_buf(out, out_sz, &off, "OPERATOR", op);
 		append_adif_tag_buf(out, out_sz, &off, "MY_NAME", st->name);
 		append_adif_tag_buf(out, out_sz, &off, "MY_CITY", st->qth);
 		append_adif_tag_buf(out, out_sz, &off, "MY_GRIDSQUARE", st->gridsquare);
@@ -1247,6 +1248,14 @@ int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSetting
 /**
  * @brief Raderar ett eller flera QSO:n på QRZ.COM via ACTION=DELETE&LOGIDS=...
  */
+int qrz_delete_enabled_for_station(const StationSettings *st)
+{
+	if (!st) return 0;
+	return ((st->qrz_log_enabled == QRZ_LOG_AUTO ||
+		 st->qrz_log_enabled == QRZ_LOG_MANUAL) &&
+		st->qrz_api_key[0] != '\0') ? 1 : 0;
+}
+
 int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
 		       int *deleted_count_out, char *err_out, size_t err_sz)
 {

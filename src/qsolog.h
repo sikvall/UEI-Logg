@@ -90,7 +90,7 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 37
+#define STATION_FIELD_COUNT 38
 
 enum {
 	SMETER_MODE_OFF     = 0, /**< Visa aldrig S-meter */
@@ -222,10 +222,24 @@ enum {
 };
 
 /**
+ * @brief Inställningar för Multi-op LAN-synk (P2P-mesh över UDP/TCP).
+ */
+typedef struct {
+	int  enabled;          /**< NET_SYNC_ENABLED: 0=Av, 1=På */
+	int  prio;             /**< NET_SYNC_PRIO: 0=Normal, 1=Föredragen koordinator */
+	int  port;             /**< NET_SYNC_PORT / NET_SYNC_UDP_PORT: UDP-discoveryport (default 17373) */
+	int  tcp_port;         /**< NET_SYNC_TCP_PORT: TCP-lyssnarport (0 = UDP-port + 1 / auto) */
+	char bind_addr[64];    /**< NET_SYNC_BIND: Lokal NIC (t.ex. eth0) eller IPv4 (tomt = alla) */
+	char peers[256];       /**< NET_SYNC_PEERS: Valfri kommaseparerad lista host[:port] */
+	char pin[64];          /**< NET_SYNC_PIN: Valfri delad PIN för HMAC-autentisering */
+} NetSyncConfig;
+
+/**
  * @brief Konfiguration för min egen station (station.conf).
  */
 typedef struct {
 	char call[32];         /**< Egen anropssignal (ADIF: STATION_CALLSIGN) */
+	char operator_call[32]; /**< Aktiv operatörssignal (ADIF: OPERATOR, tomt = samma som call) */
 	char name[64];         /**< Eget namn (ADIF: MY_NAME) */
 	char qth[64];          /**< Eget QTH (ADIF: MY_CITY) */
 	char gridsquare[16];   /**< Egen lokator (ADIF: MY_GRIDSQUARE) */
@@ -260,6 +274,7 @@ typedef struct {
 	char last_mode[16];    /**< Senast använda mode */
 	char db_name[128];     /**< Filnamn för aktiv SQLite-databas i ~/.ueilogg/ (default: qsolog.sq3) */
 	RigConfig rig;         /**< Inställningar för CAT-radiostyrning via Hamlib */
+	NetSyncConfig net_sync; /**< Inställningar för Multi-op LAN-synk (P2P-mesh) */
 } StationSettings;
 
 /**
@@ -290,7 +305,22 @@ typedef struct {
 	char cqz[8];         /**< Mottagen CQ-zon (ADIF: CQZ) */
 	char ituz[8];        /**< Mottagen ITU-zon (ADIF: ITUZ) */
 	char contest_id[64]; /**< Tävlings-ID (ADIF: CONTEST_ID) */
+	char operator_call[32]; /**< Operatörssignal som körde QSO:t (ADIF: OPERATOR) */
+	char sync_uuid[36];  /**< Globalt unikt UUID (32 hex) för Multi-op LAN-synk */
+	int  sync_rev;       /**< Monotont ökande revisionsnummer (>= 1) */
+	int  sync_deleted;   /**< 1 = raderad tombstone (soft-delete), 0 = aktiv */
+	int64_t sync_updated_ms; /**< UTC-tidsstämpel i millisekunder vid senaste ändring */
+	char sync_origin[24]; /**< node_id (16 hex) för ursprungs-/ändringsnod */
 } QSO;
+
+/**
+ * @brief Returnerar aktiv operatörssignal (operator_call om satt, annars stationens call).
+ */
+static inline const char *station_effective_operator(const StationSettings *st)
+{
+	if (st == NULL) return "";
+	return (st->operator_call[0] != '\0') ? st->operator_call : st->call;
+}
 
 /**
  * @brief Dynamisk lista av lagrade QSO-poster (Loggrader).

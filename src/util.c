@@ -28,6 +28,14 @@ const char * const BAND_DEFAULT_FREQ[] = {
 	"50.150", "144.200", "432.200", "1296.200"
 };
 
+void copy_upper_str(char *dst, size_t dst_sz, const char *src)
+{
+	if (dst == NULL || dst_sz == 0) return;
+	copy_str(dst, dst_sz, src ? src : "");
+	trim_str(dst);
+	to_upper_str(dst);
+}
+
 /**
  * @brief cURL callback som dynamiskt ackumulerar nedladdade bytes till en CurlBuf-struktur.
  * @param ptr Pekare till inkommande data från libcurl.

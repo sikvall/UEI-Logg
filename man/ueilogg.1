@@ -1,5 +1,5 @@
 .\" Manpage för ueilogg(1)
-.TH UEILOGG 1 "2026-12-13" "UEI-Logg 1.5.2" "Användarmanual"
+.TH UEILOGG 1 "2026-12-14" "UEI-Logg 1.6.0" "Användarmanual"
 .SH NAME
 ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .SH SYNOPSIS
@@ -83,8 +83,15 @@ I inmatningsläge: räkna om QRB och bäring (QUJ) för angiven lokator eller QT
 I loggläge: markera samtliga loggrader som Hanterade.
 .TP
 .B F8
-I loggläge: radera vald eller markerade rader efter bekräftelse. När automatisk
-direktloggning mot QRZ.COM är aktiv erbjuds även motsvarande radering online.
+I loggläge: radera vald eller markerade rader efter bekräftelse. När
+direktloggning mot QRZ.COM är satt till \fBAutomatisk\fR eller \fBManuell\fR
+erbjuds även motsvarande radering online (med val \fB[L]\fR för endast lokalt).
+.TP
+.B Ctrl+P
+Öppna snabbmodal för byte av aktiv operatörssignal (\fBOPERATOR\fR) med lista över
+tidigare operatörer i loggen samt fri inmatning. Kan även nås via klick på
+signalen/\fBOP:\fR i topplisten eller genom att skriva \fBOP <signal>\fR i
+Contest-inmatningsfältet.
 .TP
 .B Ctrl+A
 Öppna den separata, flikbaserade statistikskärmen (5 flikar: Band/Mode-matris,
@@ -126,8 +133,10 @@ I inmatningsläge: stega frekvensen \fB-1 kHz\fR / \fB+1 kHz\fR (vänster/höger
 .B F12
 Öppna inställningssidan i två kolumner med tydliga grupper och fullt musstöd:
 Min Station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb och e-post),
-databasbyte, \fBTävling/Contest\fR-guide och manuell SQLite-backup (\fBBackup DB\fR),
-Radiostyrning (CAT), QRZ.COM, 16 färgteman och egen 19-zoners färgprofilseditor
+Radiostyrning (CAT), Databas & Backup (\fBBackup DB\fR),
+\fBTävlingsinställningar\fR (\fBTävling/Contest\fR samt \fBMulti-op LAN\fR med
+separat UDP-/TCP-port, NIC/IP-bindning, koordinatorprio, manuella peers och delad PIN),
+QRZ.COM, 16 färgteman och egen 19-zoners färgprofilseditor
 (inkl. statusrad och grön/gul/röd QSO-rad), import/export av ADIF, CSV och
 Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan. Fungerar
 från samtliga vyer i programmet.
@@ -166,8 +175,8 @@ Hoppa till början (Signal) eller slutet (Notering) i formuläret.
 Hoppa till första eller sista posten i loggen.
 .TP
 .B Musstyrning
-Kan slås av/på i \fBF12\fR (default på). Klick på fält, F-knappar och \fB● CAT\fR
-i statusraden; enkelklick på en DX-klusterspot väljer spot och QSY:ar radion;
+Kan slås av/på i \fBF12\fR (default på). Klick på fält, F-knappar, \fB● CAT\fR,
+\fB● LAN (N)\fR och \fBOP:\fR i statusraden; enkelklick på en DX-klusterspot väljer spot och QSY:ar radion;
 enkelklick på en loggrad markerar raden, dubbelklick laddar upp raden i
 formuläret för redigering och \fBhögerklick\fR togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster,
 fildialog och hjälp.
@@ -178,7 +187,8 @@ hemkatalog under \fI~/.ueilogg/\fR:
 .I ~/.ueilogg/station.conf
 Konfigurationsfil för station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb
 och e-post), tidszon, vald databas, QRZ-inställningar, CAT/Hamlib-parametrar
-(\fBRIG_*\fR) och färgtema. \fBCLUB\fR kapitaliseras automatiskt till versaler
+(\fBRIG_*\fR), operatörssignal (\fBOPERATOR_CALL\fR), Multi-op LAN-synk
+(\fBNET_SYNC_*\fR) och färgtema. \fBCLUB\fR kapitaliseras automatiskt till versaler
 liksom signal, lokator och län. Sparas atomärt med rättighet \fB0600\fR och
 roterar automatiskt upp till 5 backuper (\fIstation.conf.1\fR\-\fI.5\fR) vid
 ändring. En inbyggd checksumma varnar om filen ändrats utanför programmet med
@@ -263,6 +273,27 @@ sidbandet; vid import läses de tillbaka som \fBLSB\fR/\fBUSB\fR.
 I CAT-läget \fBSmart\fR bevaras manuellt angivna \fBLSB\fR, \fBUSB\fR och
 \fBR-SSB\fR (liksom FT8/FT4) även när radion byter band.
 
+.SH MULTI-OP LAN SYNC
+Multi-op LAN-synk (\fBF12\fR \-> \fBTävlingsinställningar\fR \-> \fBMulti-op LAN\fR)
+kopplar ihop flera \fBueilogg\fR-instanser på lokalt nätverk som ett jämlikt
+P2P-mesh (protokollversion 1) utan Single Point of Failure:
+.TP
+.B Upptäckt & matchning
+UDP-beacon sänds var 30:e sekund (default port \fB17373\fR, konfigurerbar via
+\fBNET_SYNC_PORT\fR) och TCP-synk sker på separat port (\fBNET_SYNC_TCP_PORT\fR,
+default \fB17374\fR). Lokal NIC eller IPv4-adress kan bindas via
+\fBNET_SYNC_BIND\fR (t.ex. \fBeth0\fR, \fB192.168.1.10\fR eller tomt för alla).
+Peers ansluter automatiskt om databasnamnet (\fBLOG\fR) och eventuell delad
+PIN (\fBNET_SYNC_PIN\fR, ömsesidig HMAC-SHA256) stämmer — oberoende av lokal
+huvudsignal.
+.TP
+.B Fullsynk, realtidssynk & koordinator
+Vid varje anslutning/återanslutning körs en forcerad fullsynk av samtliga QSO
+(inkl. gamla poster); kan även triggas manuellt med \fBS\fR i statusmodalen
+(\fB● LAN (N)\fR i topplisten). Nya/redigerade/raderade QSO, hanterad-status
+(\fBF5\fR/\fBF7\fR) och radfärger (\fBc\fR/\fBr\fR) synkas i realtid, medan
+\fBINS\fR-markering alltid är lokal. En automatisk löpnummer-koordinator
+(\fBSTX\fR) väljs deterministiskt med sömlös failover vid nodbortfall.
 .SH RADIO CONTROL (CAT)
 Radiostyrning konfigureras under \fBF12\fR -> \fBRadiostyrning\fR (eller genom
 att klicka på \fB● CAT\fR i översta statusraden, där grön plupp visar ansluten

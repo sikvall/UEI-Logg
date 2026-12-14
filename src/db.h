@@ -201,6 +201,41 @@ int db_migrate_from_adif(const char *adif_path, const StationSettings *st);
  */
 int db_sanitize_all_utf8(void);
 
+/* --- Multi-op LAN-synk (Plan 3.6) --- */
+
+/** @brief Returnerar sökvägen till senast öppnad SQLite-databas (eller tom sträng). */
+const char *db_get_path(void);
+
+/** @brief Genererar ett kryptografiskt slumpat 32-teckens hex-UUID (UUIDv4). */
+void db_generate_uuid_hex(char *out, size_t out_sz);
+
+/** @brief Genererar ett stabilt 16-teckens hex nod-ID. */
+void db_generate_node_id(char *out, size_t out_sz);
+
+/** @brief Returnerar aktuell UTC-tidsstämpel i millisekunder sedan Unix epoch. */
+int64_t db_now_epoch_ms(void);
+
+/** @brief Läser eller skapar stabilt net_node_id i contest_meta. @return 0 vid framgång, -1 vid fel. */
+int db_get_or_create_node_id(char *out, size_t out_sz);
+
+/** @brief Tilldelar sync_uuid/sync_rev/sync_origin för befintliga QSO:n som saknar sync_uuid. @return Antal uppdaterade eller -1. */
+int db_backfill_sync_uuids(const char *node_id);
+
+/**
+ * @brief Infogar eller uppdaterar ett synkat QSO (inkl. tombstones) med deterministisk konfliktupplösning:
+ * högsta sync_rev vinner, tie-break på högst sync_updated_ms, sedan lägst sync_origin.
+ * @param q Inkommande QSO-post (måste ha giltigt sync_uuid).
+ * @param changed_out Sätts till 1 om databasen ändrades, 0 om posten var oförändrad/äldre.
+ * @return 0 vid framgång, -1 vid fel.
+ */
+int db_upsert_synced_qso(const QSO *q, int *changed_out);
+
+/** @brief Hämtar en QSO-post (inkl. ev. tombstone) baserat på sync_uuid. @return 1 om hittad, 0 om saknas, -1 vid fel. */
+int db_find_qso_by_uuid(const char *sync_uuid, QSO *out);
+
+/** @brief Returnerar högsta kända numeriska löpnummer (STX) i databasen (0 om inga). */
+int db_get_max_stx_number(void);
+
 #ifdef __cplusplus
 }
 #endif

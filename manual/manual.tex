@@ -29,7 +29,7 @@
 
 \title{
     \vspace{-1cm}
-    \LARGE\textbf{UEI-Logg v1.5.2}\\[0.3cm]
+    \LARGE\textbf{UEI-Logg v1.6.0}\\[0.3cm]
     \large Användarmanual och Teknisk Referens
 }
 \author{Täpp Anders Sikvall\\ SM5UEI}
@@ -195,7 +195,7 @@ Kör programmet direkt från terminalen (konfiguration, databas och \texttt{dxcc
 Huvudskärmen i UEI-Logg är indelad i fem tydliga komponenter uppifrån och ned:
 
 \subsection{Titelrad (Topbar)}
-Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.5.2 (2026-12-13)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
+Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.6.0 (2026-12-14)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
 
 \subsection{Statistikruta (Realtidsstatistik)}
 När terminalen har minst 30 rader och funktionen är påslagen i inställningarna visas en kompakt statuspanel:
@@ -846,6 +846,30 @@ $ ./bin/testing
 \end{verbatim}
 Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären returnerar statuskod 0 vid felfri körning.
 
+\section{Operatörssignal (\texttt{OPERATOR}) och Multi-op LAN-synk (P2P-mesh)}
+\label{sec:netsync}
+
+\subsection{Operatörssignal (\texttt{OPERATOR})}
+UEI-Logg skiljer på \textbf{stationssignal} (\texttt{STATION\_CALLSIGN}, t.ex.\ klubbsignalen \texttt{SK5AA}) och \textbf{operatörssignal} (\texttt{OPERATOR}, t.ex.\ \texttt{SM5UEI}):
+\begin{itemize}
+	\item \textbf{Snabbyte av operatör:} Tryck \texttt{Ctrl+P}, klicka på anropssignalen/\texttt{OP:} i topplisten, eller skriv \texttt{OP <signal>} i Contest-inmatningsfältet. Operatören sparas i \texttt{station.conf} som \texttt{OPERATOR\_CALL=} (tomt = samma som stationssignalen).
+	\item \textbf{Visning och lagring:} Varje nytt QSO lagrar aktiv operatör i SQLite-kolumnen \texttt{operator} och visas i en responsiv \texttt{OP}-kolumn i både DX- och Contest-loggtabellen. Redigering bevarar QSO:ts ursprungliga operatör.
+	\item \textbf{Export och statistik:} ADIF exporterar/importerar \texttt{<OPERATOR>}, CSV inkluderar kolumnen \texttt{Operatör}, QRZ-direktloggning skickar QSO:ts \texttt{OPERATOR}, Cabrillo 3.0 samlar automatiskt unika operatörer till \texttt{OPERATORS:} (och föreslår \texttt{MULTI-OP}), och statistikvyn (\texttt{Ctrl+A}) visar fördelning per operatör.
+\end{itemize}
+
+\subsection{Multi-op LAN-synk (Protokollversion 1)}
+Aktivera under \texttt{F12} $\rightarrow$ \textbf{Tävlingsinställningar} $\rightarrow$ \texttt{Multi-op LAN} (\texttt{NET\_SYNC\_ENABLED=1}). Här kan även separat UDP-port (\texttt{NET\_SYNC\_PORT}, default \texttt{17373}), TCP-lyssnarport (\texttt{NET\_SYNC\_TCP\_PORT}, default \texttt{17374}), lokal NIC eller IPv4-bindning (\texttt{NET\_SYNC\_BIND}, t.ex.\ \texttt{eth0}, \texttt{192.168.1.10} eller tomt för alla gränssnitt), koordinatorprioritet (\texttt{NET\_SYNC\_PRIO}), manuella peers (\texttt{NET\_SYNC\_PEERS}) och delad PIN (\texttt{NET\_SYNC\_PIN}) konfigureras. När synken är aktiv visas en klickbar indikator \texttt{● LAN (N)} i topplisten (med \texttt{*} om denna dator är aktiv löpnummer-koordinator).
+
+\begin{itemize}
+	\item \textbf{Portar och upptäckt (UDP):} Alla noder lyssnar på UDP-basporten (default \texttt{17373}, \texttt{SO\_REUSEADDR} + \texttt{SO\_REUSEPORT}) och öppnar en TCP-lyssnarport (default \texttt{17374}, eller automatiskt vald ledig port). Var 30:e sekund sänds \texttt{UEILOGG\_BEACON} till \texttt{255.255.255.255} samt varje aktivt IPv4-gränssnitts broadcast-adress; vid uppstart sänds \texttt{UEILOGG\_DISCOVER} (+0/2/5 s). Format:
+	\texttt{UEILOGG\_BEACON V=1 APP=<ver> NODE=<16hex> PRIO=<0|1> CALL=<station> LOG=<db\_stam> TCP=<port> COUNT=<antal> AUTH=<0|1>}.
+	\item \textbf{Matchning och deterministisk TCP-uppkoppling:} Noder matchar automatiskt på \texttt{LOG} (databasens filnamnsstam) samt eventuell delad PIN (\texttt{NET\_SYNC\_PIN}, HMAC-SHA256) — oberoende av respektive dators lokala huvudsignal (\texttt{CALL}). För att undvika dubbla TCP-anslutningar initierar alltid noden med lexikografiskt lägst \texttt{NODE} utgående TCP-anslutning. Valfria manuella peers (\texttt{NET\_SYNC\_PEERS=host:port,...}) stöds.
+	\item \textbf{TCP-protokoll (v1):} Radbaserad UTF-8 (\texttt{\textbackslash n}-terminerad, TAB-separerade \texttt{NYCKEL=VÄRDE}-fält med escaping av \texttt{\textbackslash\textbackslash}, \texttt{\textbackslash t}, \texttt{\textbackslash n}, \texttt{\textbackslash r}). Meddelandetyper: \texttt{HELLO}/\texttt{HELLO\_ACK}, \texttt{SYNC\_INV}/\texttt{SYNC\_INV\_END}, \texttt{SYNC\_GET}, \texttt{QSO\_UPSERT}, \texttt{QSO\_DELETE} (tombstone), \texttt{SYNC\_DONE}, \texttt{SERIAL\_REQ}/\texttt{SERIAL\_GRANT}, \texttt{PEER\_STATUS} samt \texttt{PING}/\texttt{PONG} (var 5:e s, timeout 12 s).
+	\item \textbf{Konfliktupplösning och anti-entropy:} Varje QSO bär globalt unikt \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} och \texttt{sync\_origin}. Högsta \texttt{sync\_rev} vinner, därefter högst \texttt{sync\_updated\_ms}, därefter lägst \texttt{sync\_origin}. Synkade QSO:n triggar aldrig automatisk QRZ-uppladdning på mottagande noder.
+	\item \textbf{Automatisk löpnummer-koordinator och failover:} Bland alla online-noder (inkl.\ egen nod) väljs noden med högst \texttt{PRIO} (och vid lika \texttt{PRIO}, lägst \texttt{NODE}) automatiskt som löpnummer-koordinator. Vid koordinatorbortfall utser övriga noder direkt samma nya koordinator som fortsätter från $\max(\text{STX}) + 1$.
+	\item \textbf{Versionskompatibilitet:} Protokollversionen (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) är frikopplad från applikationsversionen. Okända fält och icke-kritiska meddelandetyper ignoreras tyst. Vid oförenlig protokollversion (\texttt{V != 1} eller \texttt{ERR=PROTO\_MISMATCH}) visas en tydlig varning och inga vidare anslutningsförsök görs mot den noden förrän efter omstart. Fullständig referens finns i \texttt{src/net\_sync.h}.
+\end{itemize}
+
 \section{Filstruktur och Teknisk Översikt}
 \label{sec:tech}
 
@@ -872,6 +896,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
 		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ Radiostyrning) med live-debugruta. \\
+		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN-synk (P2P-mesh över UDP/TCP, v1-protokoll, anti-entropy, HMAC-SHA256 och löpnummer-koordinator). \\
 		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning, \texttt{\# @E:}-metadata och offline-gissning av CQ-/ITU-zon med Maidenhead-förfining. \\
 		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
@@ -879,7 +904,7 @@ Varje test rapporterar med \texttt{[OK]} eller \texttt{[FEL]} och binären retur
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (217 tester i 31 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (232 tester i 34 avsnitt, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\

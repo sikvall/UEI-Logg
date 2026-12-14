@@ -144,6 +144,11 @@ typedef struct {
  * @brief Initierar CabrilloMeta med stationsdata från StationSettings samt ev. sparad contest_meta.
  */
 void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st);
+/**
+ * @brief Samlar unika operatörssignaler ur logglistan som förslag för OPERATORS:
+ * och föreslår MULTI-OP när fler än en unik operatör förekommer.
+ */
+void cabrillo_meta_apply_log_operators(CabrilloMeta *meta, const QSOList *list);
 
 /**
  * @brief Sparar valda Cabrillo-parametrar till aktiv databas (contest_meta).

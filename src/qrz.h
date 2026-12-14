@@ -178,6 +178,11 @@ int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSetting
  * @param err_sz Storlek på felmeddelandebuffert.
  * @return 1 vid framgång, 0 vid fel.
  */
+/**
+ * @brief Returnerar 1 om radering mot QRZ.COM ska vara aktiv (Direktlogg satt till Automatisk eller Manuell samt API-nyckel ifylld).
+ */
+int qrz_delete_enabled_for_station(const StationSettings *st);
+
 int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
 		       int *deleted_count_out, char *err_out, size_t err_sz);
 

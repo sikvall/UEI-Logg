@@ -2,6 +2,29 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.6.0] - 2026-12-14
+
+### Nyheter
+- **Operatörssignal (`OPERATOR`, Plan 3.5)**: Skiljer nu på stationssignal (`STATION_CALLSIGN`) och aktiv operatörssignal (`OPERATOR` / `OPERATOR_CALL` i `station.conf`).
+  - **Snabbyte av operatör**: Tryck `Ctrl+P`, klicka på anropssignalen/`OP:` i topplisten, eller skriv `OP <signal>` i Contest-inmatningsfältet för att byta operatör i realtid utan att avbryta CAT, DX-kluster eller tävling (`Ctrl+O` behålls som alias för `F4`).
+  - **Gränssnitt & SQLite**: Responsiv `OP`-kolumn i både DX- och Contest-loggtabellen (döljs automatiskt på smala terminaler), topplistvisning `CALL (OP: XXX)` samt bakåtkompatibel SQLite-kolumn `operator` + index (redigering bevarar QSO:ts ursprungliga operatör).
+  - **Export, QRZ & statistik**: ADIF exporterar/importerar `<OPERATOR>`, CSV inkluderar kolumnen `Operatör`, QRZ-direktloggning skickar QSO:ts `OPERATOR`, Cabrillo 3.0 samlar automatiskt unika operatörer till `OPERATORS:` (och föreslår `MULTI-OP`), och statistikvyn (`Ctrl+A`) visar QSO-fördelning per operatör.
+- **Multi-op LAN-synk — P2P-mesh över UDP/TCP (Plan 3.6)**:
+  - Ny fristående P2P-mesh-modul (`src/net_sync.{h,c}`) med fryst protokollversion `1`, självständig HMAC-SHA256 (`NET_SYNC_PIN`), UDP-discovery var 30:e s (`getifaddrs` + `DISCOVER`), deterministisk TCP-ihopkoppling, tvåvägs anti-entropy över RO-SQLite, realtidssynk med tombstones (`sync_uuid`/`sync_rev`/`sync_deleted`/`sync_origin`), blockering av inkompatibla protokollversioner tills omstart samt automatisk löpnummer-koordinator (`SERIAL_REQ`/`SERIAL_GRANT`) med failover.
+  - **Matchning på databasnamn + delad PIN**: Peers ansluter oberoende av lokal huvudsignal (`CALL`) så länge databasnamnet (`LOG`) och eventuell delad PIN (`NET_SYNC_PIN`, ömsesidig HMAC-SHA256 i `HELLO`/`HELLO_ACK`) stämmer överens.
+  - **Forcerad fullsynk vid återanslutning & `[S]` i statusmodalen**: Vid varje anslutning och återanslutning begärs automatiskt en forcerad fullsynk av samtliga QSO (inklusive alla gamla QSO och poster med lika `sync_rev`) samlat i en enda SQLite-transaktion så att hela loggboken garanterat konvergerar. Kan även triggas manuellt med `[S]` i nätverksstatusmodalen (`net_sync_force_full_sync()`).
+  - **Robust återanslutning & tydliga felmeddelanden**: Broadcast-svar på `DISCOVER` (inkl. `127.255.255.255` för lokala instanser), `DISCOVER`+`BEACON` vid +0/2/5 s, ersättning av gamla inaktiva TCP-sessioner vid omstartad master/peer, `SO_KEEPALIVE`, fallback vid otillgänglig bind-IP samt tydliga felmeddelanden i statusrad/nätverksmodal vid port-/DNS-/anslutnings-/PIN- eller loggnamnsfel.
+  - **Synk av hanterad-status och radfärg**: Ändringar av hanterad-flagga (`F5`, `F7`, `Ctrl+L`) och radfärg (`c`, `r`) räknar upp `sync_rev` och synkas i realtid mellan alla peers, medan `INS`-markering (`marked`) alltid förblir strikt lokal och bevaras vid inkommande synk.
+  - **Tävlingsinställningar i `F12` & port-/NIC-bindning**: Egen sektion **Tävlingsinställningar** i `F12` som samlar `Tävling/Contest` och `Multi-op LAN` med konfiguration för separat UDP-port (`NET_SYNC_PORT`), TCP-lyssnarport (`NET_SYNC_TCP_PORT`), lokal NIC eller IPv4-bindning (`NET_SYNC_BIND`, t.ex. `eth0`, `192.168.1.10` eller tomt för alla), koordinatorprioritet, manuella peers och delad PIN.
+  - **UI & dokumentation**: Klickbar topplistindikator `● LAN (N)` (`*` för aktiv koordinator), live nätverksstatusmodal samt fullständig v1-protokollspecifikation i `src/net_sync.h` och `manual/manual.tex` + uppdaterad onlinehjälp (`F9`).
+- **QRZ.COM-radering vid `F8` i både Automatisk och Manuell**: Radering av enskilda eller markerade QSO:n (`F8`) raderar nu även på QRZ.COM (med bekräftelse och val `[L]` för enbart lokalt) när *Direktlogg QRZ.COM* är satt till antingen **Automatisk** eller **Manuell** (tidigare endast Automatisk).
+
+### Buggfixar
+- **Turbo Pascal-temat & topplistindikatorer**: Rättade färgschemat *Turbo Pascal (MC Default)* i `src/tui.c` till exakta 256-färgskoder (klassisk Borland djupblå `19`/`20`, klargul text `226`, ljusgrå menylist `252`, skarp cyan markering `44` och högkontrast-flaggor) så att temat inte längre förvrängs av terminalens ANSI-8-palett, samt kontrastanpassade `● CAT` / `● LAN`-indikatorerna för ljusa topplister.
+
+### Tester
+- 15 nya automatiserade tester för `OPERATOR` (avsnitt `[33]`) samt frysta v1-vektorer, NIC/IP-bindning, konfliktupplösning/tombstones, synk av hanterad/färg (med lokal markering), QRZ-radering i Auto/Manuell, omstart av master med `bind_addr='lo'` och komplett 3-nods loopback P2P-integrationstest inkl. koordinator-failover och återanslutnings-catch-up (avsnitt `[34]`, totalt **232/232 tester godkända**).
+
 ## [1.5.3] - 2026-12-14
 
 ### Nyheter

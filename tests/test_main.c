@@ -27,6 +27,10 @@
 #include "dxcluster.h"
 #include "rig_cat.h"
 #include "stats_view.h"
+#include "net_sync.h"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
 static int g_tests_run = 0;
 static int g_tests_passed = 0;
@@ -2133,9 +2137,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 37 (2-kolumns grupperad F12 inkl. utökade stationsdata, databasbackup, Cabrillo, Contest & S-meter) */
-	record_result(STATION_FIELD_COUNT == 37,
-		      "STATION_FIELD_COUNT är 37 (2-kolumns F12 inkl. stationsdata, backup, Cabrillo, Contest & S-meter)", NULL);
+	/* 1. STATION_FIELD_COUNT är 38 (2-kolumns grupperad F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest & S-meter) */
+	record_result(STATION_FIELD_COUNT == 38,
+		      "STATION_FIELD_COUNT är 38 (2-kolumns F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest & S-meter)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -6034,6 +6038,663 @@ static void run_bughunt_regression_tests(void)
 /* ========================================================================= */
 /* Huvudfunktion för testsviten                                              */
 /* ========================================================================= */
+static void run_operator_tests(void)
+{
+	printf("\n=== [33] Operatörssignal (OPERATOR, Plan 3.5) ===\n");
+
+	/* 1. station.conf roundtrip för OPERATOR_CALL + station_effective_operator */
+	char conf_path[128];
+	snprintf(conf_path, sizeof(conf_path), "/tmp/ueilogg_test_op_%ld.conf", (long)getpid());
+	StationSettings st;
+	memset(&st, 0, sizeof(st));
+	copy_str(st.call, sizeof(st.call), "SK5AA");
+	copy_str(st.operator_call, sizeof(st.operator_call), "sm5uei");
+	int ok_save = (save_station_settings(conf_path, &st) == 0);
+
+	StationSettings st2;
+	memset(&st2, 0, sizeof(st2));
+	load_station_settings(conf_path, &st2);
+	unlink(conf_path);
+
+	int ok_op = ok_save &&
+		    strcmp(st2.call, "SK5AA") == 0 &&
+		    strcmp(st2.operator_call, "SM5UEI") == 0 &&
+		    strcmp(station_effective_operator(&st2), "SM5UEI") == 0;
+	st2.operator_call[0] = '\0';
+	ok_op = ok_op && strcmp(station_effective_operator(&st2), "SK5AA") == 0;
+	record_result(ok_op, "station.conf persisterar OPERATOR_CALL i versaler och faller tillbaka till CALL", NULL);
+
+	/* 2. SQLite lagrar och läser operator_call */
+	char db_path[128];
+	snprintf(db_path, sizeof(db_path), "/tmp/ueilogg_test_op_%ld.sq3", (long)getpid());
+	unlink(db_path);
+	int db_ok = (db_open(db_path) == 0);
+	QSO q1;
+	memset(&q1, 0, sizeof(q1));
+	copy_str(q1.call, sizeof(q1.call), "OH2ABC");
+	copy_str(q1.date, sizeof(q1.date), "2026-12-14");
+	copy_str(q1.time_utc, sizeof(q1.time_utc), "18:30");
+	copy_str(q1.band, sizeof(q1.band), "20 m");
+	copy_str(q1.mode, sizeof(q1.mode), "CW");
+	copy_str(q1.operator_call, sizeof(q1.operator_call), "sm5uei");
+	db_ok = db_ok && (db_insert_qso(&q1) == 0);
+
+	QSOList list = {0};
+	db_ok = db_ok && (db_load_all_qsos(&list) == 1) &&
+		strcmp(list.items[0].operator_call, "SM5UEI") == 0;
+	db_close();
+	unlink(db_path);
+	char wal_p[160], shm_p[160];
+	snprintf(wal_p, sizeof(wal_p), "%s-wal", db_path);
+	snprintf(shm_p, sizeof(shm_p), "%s-shm", db_path);
+	unlink(wal_p);
+	unlink(shm_p);
+	record_result(db_ok, "SQLite lagrar och läser operator_call i versaler", NULL);
+
+	/* 3. ADIF export & import bevarar STATION_CALLSIGN och OPERATOR separat */
+	char adif_path[128];
+	snprintf(adif_path, sizeof(adif_path), "/tmp/ueilogg_test_op_%ld.adi", (long)getpid());
+	copy_str(st.operator_call, sizeof(st.operator_call), "SM5UEI");
+	int adif_ok = (save_all_qsos_adif(adif_path, &list, &st) == 0);
+	FILE *fp = fopen(adif_path, "r");
+	char abuf[2048] = "";
+	if (fp) {
+		size_t n = fread(abuf, 1, sizeof(abuf) - 1, fp);
+		abuf[n] = '\0';
+		fclose(fp);
+	}
+	adif_ok = adif_ok &&
+		  strstr(abuf, "<STATION_CALLSIGN:5>SK5AA") != NULL &&
+		  strstr(abuf, "<OPERATOR:6>SM5UEI") != NULL;
+	QSOList imp = {0};
+	load_qsos_from_adif(adif_path, &imp);
+	adif_ok = adif_ok && imp.count == 1 && strcmp(imp.items[0].operator_call, "SM5UEI") == 0;
+	unlink(adif_path);
+	free(imp.items);
+	record_result(adif_ok, "ADIF exporterar STATION_CALLSIGN + OPERATOR separat och importerar <OPERATOR>", NULL);
+
+	/* 4. Cabrillo auto-OPERATORS + MULTI-OP och statistik per operatör */
+	QSO q2 = list.items[0];
+	copy_str(q2.call, sizeof(q2.call), "DL1XYZ");
+	copy_str(q2.operator_call, sizeof(q2.operator_call), "SM5XYZ");
+	qso_list_push(&list, &q2);
+
+	CabrilloMeta meta;
+	cabrillo_meta_init_defaults(&meta, &st);
+	cabrillo_meta_apply_log_operators(&meta, &list);
+	int cab_ok = (strstr(meta.operators, "SM5UEI") != NULL &&
+		      strstr(meta.operators, "SM5XYZ") != NULL &&
+		      strcmp(meta.cat_operator, "MULTI-OP") == 0);
+
+	ExtendedLogStats es;
+	compute_extended_stats(&list, &es);
+	int stat_ok = (es.operator_count == 2 && es.operators[0].qsos == 1 && es.operators[1].qsos == 1);
+	free_extended_stats(&es);
+
+	LogColumnLayout narrow_l, wide_l;
+	calculate_log_column_layout(80, &narrow_l);
+	calculate_log_column_layout(150, &wide_l);
+	int lay_ok = (narrow_l.w_op == 0 && wide_l.w_op == 8);
+
+	free(list.items);
+	record_result(cab_ok && stat_ok && lay_ok,
+		      "Cabrillo MULTI-OP, statistik per operatör och responsiv OP-kolumn fungerar", NULL);
+}
+
+/* Hjälpare: töm inkommande events för en nod till angiven SQLite-fil */
+static int pump_node_events_to_db(NetSyncNode *node, const char *db_path)
+{
+	if (!node || !db_path) return 0;
+	NetSyncEvent ev;
+	int applied = 0;
+	while (net_sync_node_pop_event(node, &ev)) {
+		if (ev.kind == NET_EVT_QSO_UPSERT || ev.kind == NET_EVT_QSO_DELETE) {
+			if (db_open(db_path) == 0) {
+				int ch = 0;
+				if (db_upsert_synced_qso(&ev.qso, &ch) == 0 && ch) applied++;
+				db_close();
+			}
+		}
+	}
+	return applied;
+}
+
+static int count_qsos_in_db(const char *db_path)
+{
+	int cnt = -1;
+	if (db_open(db_path) == 0) {
+		cnt = db_count_qsos();
+		db_close();
+	}
+	return cnt;
+}
+
+static void unlink_sqlite_files(const char *db_path)
+{
+	char wal[192], shm[192];
+	snprintf(wal, sizeof(wal), "%s-wal", db_path);
+	snprintf(shm, sizeof(shm), "%s-shm", db_path);
+	unlink(db_path);
+	unlink(wal);
+	unlink(shm);
+}
+
+static void run_net_sync_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [34] Multi-op LAN-synk (P2P-mesh, v1-vektorer & 3-nods loopback, Plan 3.6) ===" ANSI_RESET "\n");
+
+	/* 1. Frysta gyllene v1-kompatibilitetsvektorer (inkl. okända extra nycklar & utelämnade valfria fält) */
+	{
+		const char *golden_beacon =
+			"UEILOGG_BEACON V=1 APP=1.5.3 NODE=0011223344556677 PRIO=1 CALL=SK5AA LOG=cqww TCP=17374 COUNT=42 AUTH=1 FUTURE_KEY=foo";
+		NetSyncBeacon b;
+		int ok_b = net_sync_parse_beacon(golden_beacon, &b) &&
+			   b.proto_version == 1 && strcmp(b.app_version, "1.5.3") == 0 &&
+			   strcmp(b.node_id, "0011223344556677") == 0 && b.prio == 1 &&
+			   strcmp(b.call, "SK5AA") == 0 && strcmp(b.log_name, "cqww") == 0 &&
+			   b.tcp_port == 17374 && b.qso_count == 42 && b.auth_required == 1;
+
+		const char *golden_hello =
+			"HELLO\tPROTO=1\tAPP=1.5.3\tCAPS=peer_status,serial_coord\tNODE=aaaabbbbccccdddd\tPRIO=0\tCALL=SK5AA\tOP=SM5UEI\tLOG=cqww\tUNKNOWN_FUTURE=123\n";
+		int is_ack = 1;
+		NetSyncHello h;
+		int ok_h = net_sync_parse_hello(golden_hello, &is_ack, &h) &&
+			   is_ack == 0 && h.proto_version == 1 && strcmp(h.node_id, "aaaabbbbccccdddd") == 0 &&
+			   strcmp(h.call, "SK5AA") == 0 && strcmp(h.op_call, "SM5UEI") == 0 &&
+			   strcmp(h.log_name, "cqww") == 0;
+
+		const char *golden_ack =
+			"HELLO_ACK\tOK=0\tPROTO=2\tERR=PROTO_MISMATCH\tPEER_PROTO=2\tPEER_APP=2.0.0\n";
+		NetSyncHello ha;
+		int ok_ha = net_sync_parse_hello(golden_ack, &is_ack, &ha) &&
+			    is_ack == 1 && ha.ok == 0 && strcmp(ha.err_code, "PROTO_MISMATCH") == 0 &&
+			    ha.peer_proto == 2 && strcmp(ha.peer_app, "2.0.0") == 0;
+
+		const char *golden_upsert =
+			"QSO_UPSERT\tUUID=0123456789abcdef0123456789abcdef\tREV=3\tDEL=0\tUPD=1765740000000\tORIGIN=0011223344556677\t"
+			"CALL=OH2ABC\tDATE=2026-12-14\tTIME=19:00\tBAND=20 m\tMODE=CW\tCOMM=Hej\\tÅÄÖ\\nRad2\\\\Slut\tSTX=007\tOP=SM5UEI\tEXTRA_V2=xyz\n";
+		QSO q;
+		int ok_u = net_sync_parse_qso_upsert(golden_upsert, &q) &&
+			   strcmp(q.sync_uuid, "0123456789abcdef0123456789abcdef") == 0 &&
+			   q.sync_rev == 3 && strcmp(q.call, "OH2ABC") == 0 &&
+			   strcmp(q.comment, "Hej\tÅÄÖ\nRad2\\Slut") == 0 &&
+			   strcmp(q.stx, "007") == 0 && strcmp(q.operator_call, "SM5UEI") == 0;
+
+		const char *golden_del =
+			"QSO_DELETE\tUUID=0123456789abcdef0123456789abcdef\tREV=4\tUPD=1765740005000\tORIGIN=0011223344556677\n";
+		char du[36]; int dr = 0; int64_t dms = 0; char dorig[24];
+		int ok_d = net_sync_parse_qso_delete(golden_del, du, sizeof(du), &dr, &dms, dorig, sizeof(dorig)) &&
+			   strcmp(du, "0123456789abcdef0123456789abcdef") == 0 && dr == 4 && dms == 1765740005000LL;
+
+		int rid = 0, stx_n = 0;
+		char sb[16], su[36];
+		int ok_s = net_sync_parse_serial_req("SERIAL_REQ\tREQID=9\tBAND=40 m\tUUID=abcd\tFUTURE=1\n",
+						     &rid, sb, sizeof(sb), su, sizeof(su)) &&
+			   rid == 9 && strcmp(sb, "40 m") == 0 &&
+			   net_sync_parse_serial_grant("SERIAL_GRANT\tREQID=9\tSTX=123\n", &rid, &stx_n) &&
+			   rid == 9 && stx_n == 123;
+
+		/* RFC 4231 Test Case 2 för HMAC-SHA256 */
+		char hmac_hex[65];
+		net_sync_hmac_sha256_hex("Jefe", "what do ya want for nothing?", hmac_hex);
+		int ok_hmac = (strcmp(hmac_hex, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843") == 0);
+
+		record_result(ok_b && ok_h && ok_ha && ok_u && ok_d && ok_s && ok_hmac,
+			      "Frysta v1-kompatibilitetsvektorer (okända nycklar, UTF-8 escaping & RFC 4231 HMAC-SHA256)", NULL);
+	}
+
+	/* 2. NIC / IP-bindning och station.conf roundtrip för NET_SYNC_* */
+	{
+		char ip[64], bcast[64];
+		int r_any = net_sync_resolve_bind_addr("", ip, sizeof(ip), bcast, sizeof(bcast));
+		int ok_any = (r_any == 0 && strcmp(ip, "0.0.0.0") == 0);
+
+		int r_lo = net_sync_resolve_bind_addr("lo", ip, sizeof(ip), bcast, sizeof(bcast));
+		int ok_lo = (r_lo == 1 && strcmp(ip, "127.0.0.1") == 0 && strcmp(bcast, "127.255.255.255") == 0);
+
+		int r_ip = net_sync_resolve_bind_addr("127.0.0.1", ip, sizeof(ip), bcast, sizeof(bcast));
+		int ok_ip = (r_ip == 1 && strcmp(ip, "127.0.0.1") == 0);
+
+		int r_bad = net_sync_resolve_bind_addr("nonexistent_nic_xyz99", ip, sizeof(ip), bcast, sizeof(bcast));
+
+		char conf_path[128];
+		snprintf(conf_path, sizeof(conf_path), "/tmp/ueilogg_test_netsync_%ld.conf", (long)getpid());
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SK5AA");
+		st.net_sync.enabled = 1;
+		st.net_sync.prio = 1;
+		st.net_sync.port = 18373;
+		st.net_sync.tcp_port = 18374;
+		copy_str(st.net_sync.bind_addr, sizeof(st.net_sync.bind_addr), "lo");
+		copy_str(st.net_sync.peers, sizeof(st.net_sync.peers), "192.168.1.50:18374");
+		copy_str(st.net_sync.pin, sizeof(st.net_sync.pin), "hemlig123");
+		save_station_settings(conf_path, &st);
+
+		StationSettings st2;
+		memset(&st2, 0, sizeof(st2));
+		load_station_settings(conf_path, &st2);
+		unlink(conf_path);
+
+		int ok_cfg = (st2.net_sync.enabled == 1 && st2.net_sync.prio == 1 &&
+			      st2.net_sync.port == 18373 && st2.net_sync.tcp_port == 18374 &&
+			      strcmp(st2.net_sync.bind_addr, "lo") == 0 &&
+			      strcmp(st2.net_sync.peers, "192.168.1.50:18374") == 0 &&
+			      strcmp(st2.net_sync.pin, "hemlig123") == 0);
+
+		record_result(ok_any && ok_lo && ok_ip && r_bad == -1 && ok_cfg,
+			      "NIC/IP-bindningsupplösning (lo/127.0.0.1/0.0.0.0) & station.conf roundtrip för NET_SYNC_*", NULL);
+	}
+
+	/* 3. Konfliktupplösning (sync_rev / sync_updated_ms / sync_origin) & tombstones */
+	{
+		char dbp[128];
+		snprintf(dbp, sizeof(dbp), "/tmp/ueilogg_test_conflict_%ld.sq3", (long)getpid());
+		unlink_sqlite_files(dbp);
+		int ok = (db_open(dbp) == 0);
+
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.sync_uuid, sizeof(q.sync_uuid), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+		q.sync_rev = 2;
+		q.sync_updated_ms = 1000;
+		copy_str(q.sync_origin, sizeof(q.sync_origin), "node_b");
+		copy_str(q.call, sizeof(q.call), "SM5TEST");
+		copy_str(q.date, sizeof(q.date), "2026-12-14");
+		copy_str(q.time_utc, sizeof(q.time_utc), "19:10");
+		copy_str(q.comment, sizeof(q.comment), "v2");
+		int ch = 0;
+		ok = ok && (db_upsert_synced_qso(&q, &ch) == 0 && ch == 1);
+
+		/* Lägre rev ignoreras */
+		QSO q_old = q;
+		q_old.sync_rev = 1;
+		copy_str(q_old.comment, sizeof(q_old.comment), "v1_old");
+		ok = ok && (db_upsert_synced_qso(&q_old, &ch) == 0 && ch == 0);
+
+		/* Samma rev + samma ms men lägre origin vinner tie-break */
+		QSO q_tie = q;
+		copy_str(q_tie.sync_origin, sizeof(q_tie.sync_origin), "node_a");
+		copy_str(q_tie.comment, sizeof(q_tie.comment), "v2_tie_win");
+		ok = ok && (db_upsert_synced_qso(&q_tie, &ch) == 0 && ch == 1);
+
+		/* Tombstone med högre rev döljer QSO ur db_load_all_qsos / db_count_qsos */
+		QSO q_del = q_tie;
+		q_del.sync_rev = 3;
+		q_del.sync_deleted = 1;
+		ok = ok && (db_upsert_synced_qso(&q_del, &ch) == 0 && ch == 1 && db_count_qsos() == 0);
+
+		db_close();
+		unlink_sqlite_files(dbp);
+		record_result(ok, "Deterministisk konfliktupplösning (rev/ms/origin) & tombstones döljer raderade QSO", NULL);
+	}
+
+	/* 4-7. 3-nods loopback P2P-integrationstest */
+	{
+		char dbA[128], dbB[128], dbC[128];
+		long pid = (long)getpid();
+		snprintf(dbA, sizeof(dbA), "/tmp/ueilogg_p2p_%ld_A.sq3", pid);
+		snprintf(dbB, sizeof(dbB), "/tmp/ueilogg_p2p_%ld_B.sq3", pid);
+		snprintf(dbC, sizeof(dbC), "/tmp/ueilogg_p2p_%ld_C.sq3", pid);
+		unlink_sqlite_files(dbA);
+		unlink_sqlite_files(dbB);
+		unlink_sqlite_files(dbC);
+
+		/* Förladda varsitt unikt QSO på Nod A, B och C (testar tvåvägs anti-entropy utan förlust) */
+		const char *dbs[3] = { dbA, dbB, dbC };
+		const char *calls[3] = { "OH1AAA", "DL2BBB", "G3CCC" };
+		const char *ops[3] = { "SM5A", "SM5B", "SM5C" };
+		for (int i = 0; i < 3; ++i) {
+			db_open(dbs[i]);
+			QSO q;
+			memset(&q, 0, sizeof(q));
+			copy_str(q.call, sizeof(q.call), calls[i]);
+			copy_str(q.date, sizeof(q.date), "2026-12-14");
+			snprintf(q.time_utc, sizeof(q.time_utc), "19:0%d", i + 1);
+			copy_str(q.band, sizeof(q.band), "20 m");
+			copy_str(q.mode, sizeof(q.mode), "CW");
+			copy_str(q.operator_call, sizeof(q.operator_call), ops[i]);
+			snprintf(q.stx, sizeof(q.stx), "%03d", i + 1);
+			db_insert_qso(&q);
+			db_close();
+		}
+
+		int udp_port = 27000 + (int)(pid % 10000);
+		NetSyncStartParams pA, pB, pC;
+		memset(&pA, 0, sizeof(pA));
+		copy_str(pA.db_path, sizeof(pA.db_path), dbA);
+		copy_str(pA.call, sizeof(pA.call), "SK5AA");
+		copy_str(pA.op_call, sizeof(pA.op_call), "SM5A");
+		copy_str(pA.log_name, sizeof(pA.log_name), "contest_p2p");
+		copy_str(pA.node_id, sizeof(pA.node_id), "0000000000000001");
+		pA.prio = 1; /* Föredragen koordinator */
+		pA.udp_port = udp_port;
+		pA.loopback_only = 1;
+		copy_str(pA.pin, sizeof(pA.pin), "clubpin");
+		pA.initial_max_stx = 3;
+
+		pB = pA;
+		copy_str(pB.db_path, sizeof(pB.db_path), dbB);
+		copy_str(pB.op_call, sizeof(pB.op_call), "SM5B");
+		copy_str(pB.node_id, sizeof(pB.node_id), "0000000000000002");
+		pB.prio = 0;
+
+		pC = pA;
+		copy_str(pC.db_path, sizeof(pC.db_path), dbC);
+		copy_str(pC.op_call, sizeof(pC.op_call), "SM5C");
+		copy_str(pC.node_id, sizeof(pC.node_id), "0000000000000003");
+		pC.prio = 0;
+
+		NetSyncNode *nA = net_sync_node_start(&pA);
+		NetSyncNode *nB = net_sync_node_start(&pB);
+		NetSyncNode *nC = net_sync_node_start(&pC);
+
+		/* Vänta på UDP-discovery, 2 peers per nod och full anti-entropy */
+		int mesh_ok = 0;
+		for (int iter = 0; iter < 60; ++iter) {
+			pump_node_events_to_db(nA, dbA);
+			pump_node_events_to_db(nB, dbB);
+			pump_node_events_to_db(nC, dbC);
+			NetSyncStatus sA, sB, sC;
+			net_sync_node_get_status(nA, &sA);
+			net_sync_node_get_status(nB, &sB);
+			net_sync_node_get_status(nC, &sC);
+			if (sA.peer_count == 2 && sB.peer_count == 2 && sC.peer_count == 2 &&
+			    count_qsos_in_db(dbA) == 3 && count_qsos_in_db(dbB) == 3 && count_qsos_in_db(dbC) == 3) {
+				mesh_ok = 1;
+				break;
+			}
+			struct timespec ts = { 0, 100 * 1000000L }; /* 100 ms */
+			nanosleep(&ts, NULL);
+		}
+		record_result(mesh_ok,
+			      "3-nods loopback: UDP-upptäckt utan dubbla kopplingar & tvåvägs anti-entropy (3/3 QSO på alla noder)", NULL);
+
+		/* Realtidssynk med korrekt OP + centrala löpnummer (STX) utan krock */
+		int stx1 = net_sync_node_request_serial(nA, "20 m", "u1", 1000);
+		int stx2 = net_sync_node_request_serial(nB, "20 m", "u2", 1000);
+		int stx3 = net_sync_node_request_serial(nC, "20 m", "u3", 1000);
+		int serial_ok = (stx1 >= 4 && stx2 == stx1 + 1 && stx3 == stx2 + 1);
+
+		QSO rt_q;
+		memset(&rt_q, 0, sizeof(rt_q));
+		copy_str(rt_q.call, sizeof(rt_q.call), "K1REALTIME");
+		copy_str(rt_q.date, sizeof(rt_q.date), "2026-12-14");
+		copy_str(rt_q.time_utc, sizeof(rt_q.time_utc), "19:20");
+		copy_str(rt_q.band, sizeof(rt_q.band), "20 m");
+		copy_str(rt_q.mode, sizeof(rt_q.mode), "CW");
+		copy_str(rt_q.operator_call, sizeof(rt_q.operator_call), "SM5B");
+		snprintf(rt_q.stx, sizeof(rt_q.stx), "%03d", stx3);
+		db_open(dbB);
+		db_insert_qso(&rt_q);
+		db_close();
+		net_sync_node_broadcast_upsert(nB, &rt_q);
+
+		int rt_ok = 0;
+		for (int iter = 0; iter < 30; ++iter) {
+			pump_node_events_to_db(nA, dbA);
+			pump_node_events_to_db(nC, dbC);
+			if (count_qsos_in_db(dbA) == 4 && count_qsos_in_db(dbC) == 4) {
+				QSO chk;
+				db_open(dbC);
+				int f = db_find_qso_by_uuid(rt_q.sync_uuid, &chk);
+				db_close();
+				if (f == 1 && strcmp(chk.operator_call, "SM5B") == 0 && strcmp(chk.call, "K1REALTIME") == 0) {
+					rt_ok = 1;
+					break;
+				}
+			}
+			struct timespec ts = { 0, 50 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		record_result(rt_ok && serial_ok,
+			      "3-nods loopback: Centrala löpnummer (STX) utan krockar & realtidssynk med korrekt OP", NULL);
+
+		/* Synk av hanterad-flagga (F5) och radfärg (c), medan markering (INS) alltid är lokal */
+		{
+			db_open(dbB);
+			db_set_handled(rt_q.id, 1);
+			db_set_color(rt_q.id, LOG_COLOR_GREEN);
+			QSO upd_q;
+			int f_b = db_find_qso_by_uuid(rt_q.sync_uuid, &upd_q);
+			db_close();
+			upd_q.marked = 1; /* Lokal markering ska aldrig synkas */
+			if (f_b == 1) net_sync_node_broadcast_upsert(nB, &upd_q);
+
+			int hc_ok = 0;
+			for (int iter = 0; iter < 30; ++iter) {
+				pump_node_events_to_db(nC, dbC);
+				QSO chk;
+				db_open(dbC);
+				int fc = db_find_qso_by_uuid(rt_q.sync_uuid, &chk);
+				db_close();
+				if (fc == 1 && chk.handled == 1 && chk.color == LOG_COLOR_GREEN && chk.marked == 0) {
+					hc_ok = 1;
+					break;
+				}
+				struct timespec ts = { 0, 50 * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+			record_result(hc_ok,
+				      "3-nods loopback: Hanterad-flagga & radfärg synkas i realtid medan markering (INS) är lokal", NULL);
+		}
+
+		/* Failover: Döda koordinatorn (Nod A) -> Nod B tar över automatiskt och C får nästa STX + QSO synkas */
+		net_sync_node_stop(nA);
+		nA = NULL;
+
+		int failover_ok = 0;
+		for (int iter = 0; iter < 40; ++iter) {
+			NetSyncStatus sB, sC;
+			net_sync_node_get_status(nB, &sB);
+			net_sync_node_get_status(nC, &sC);
+			if (sB.is_coordinator == 1 && sC.is_coordinator == 0 &&
+			    strcmp(sC.coordinator_node, "0000000000000002") == 0) {
+				failover_ok = 1;
+				break;
+			}
+			struct timespec ts = { 0, 50 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		int stx_after = net_sync_node_request_serial(nC, "20 m", "u4", 1000);
+		failover_ok = failover_ok && (stx_after > stx3);
+
+		/* Logga ett nytt QSO på C medan A är nere */
+		QSO fo_q;
+		memset(&fo_q, 0, sizeof(fo_q));
+		copy_str(fo_q.call, sizeof(fo_q.call), "JA1FAILOVER");
+		copy_str(fo_q.date, sizeof(fo_q.date), "2026-12-14");
+		copy_str(fo_q.time_utc, sizeof(fo_q.time_utc), "19:25");
+		copy_str(fo_q.band, sizeof(fo_q.band), "20 m");
+		copy_str(fo_q.mode, sizeof(fo_q.mode), "CW");
+		copy_str(fo_q.operator_call, sizeof(fo_q.operator_call), "SM5C");
+		snprintf(fo_q.stx, sizeof(fo_q.stx), "%03d", stx_after);
+		db_open(dbC);
+		db_insert_qso(&fo_q);
+		db_close();
+		net_sync_node_broadcast_upsert(nC, &fo_q);
+
+		int bc_sync_ok = 0;
+		for (int iter = 0; iter < 30; ++iter) {
+			pump_node_events_to_db(nB, dbB);
+			if (count_qsos_in_db(dbB) == 5) { bc_sync_ok = 1; break; }
+			struct timespec ts = { 0, 50 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		record_result(failover_ok && bc_sync_ok,
+			      "3-nods loopback: Koordinator-failover (Nod A död -> Nod B tar över & fortsätter STX + QSO-synk)", NULL);
+
+		/* Redigera ett gammalt QSO (OH1AAA) med samma sync_rev men nyare tidsstämpel på C medan A är nere */
+		char old_uuid[36] = "";
+		{
+			QSOList tmp_l = {0};
+			db_open(dbC);
+			db_load_all_qsos(&tmp_l);
+			for (size_t i = 0; i < tmp_l.count; ++i) {
+				if (strcmp(tmp_l.items[i].call, "OH1AAA") == 0) {
+					QSO mod = tmp_l.items[i];
+					copy_str(old_uuid, sizeof(old_uuid), mod.sync_uuid);
+					copy_str(mod.comment, sizeof(mod.comment), "Gammalt QSO forcerat synkat");
+					mod.sync_updated_ms += 50000; /* Nyare tidsstämpel vid samma rev */
+					int ch = 0;
+					db_upsert_synced_qso(&mod, &ch);
+					break;
+				}
+			}
+			db_close();
+			free(tmp_l.items);
+		}
+
+		/* Återanslutning av Nod A -> forcerad fullsynk hämtar både missade nya QSO och gamla ändrade QSO */
+		nA = net_sync_node_start(&pA);
+		int catchup_ok = 0;
+		for (int iter = 0; iter < 60; ++iter) {
+			pump_node_events_to_db(nA, dbA);
+			pump_node_events_to_db(nB, dbB);
+			pump_node_events_to_db(nC, dbC);
+			if (count_qsos_in_db(dbA) == 5 && old_uuid[0] != '\0') {
+				QSO chk;
+				db_open(dbA);
+				int f = db_find_qso_by_uuid(old_uuid, &chk);
+				db_close();
+				if (f == 1 && strcmp(chk.comment, "Gammalt QSO forcerat synkat") == 0) {
+					catchup_ok = 1;
+					break;
+				}
+			}
+			struct timespec ts = { 0, 100 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		record_result(catchup_ok,
+			      "3-nods loopback: Forcerad fullsynk vid återanslutning (Nod A) synkar både nya och gamla QSO (5/5)", NULL);
+
+		/* Inkompatibel protokollversion (V=99) blockeras och genererar varning */
+		int usock = socket(AF_INET, SOCK_DGRAM, 0);
+		if (usock >= 0) {
+			int one = 1;
+			(void)setsockopt(usock, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
+			struct sockaddr_in dst;
+			memset(&dst, 0, sizeof(dst));
+			dst.sin_family = AF_INET;
+			dst.sin_port = htons((uint16_t)udp_port);
+			(void)inet_pton(AF_INET, "127.255.255.255", &dst.sin_addr);
+			const char *bad_b = "UEILOGG_BEACON V=99 APP=9.0.0 NODE=ffffffffffffffff PRIO=0 CALL=SK5AA LOG=contest_p2p TCP=19999 COUNT=0 AUTH=0";
+			(void)sendto(usock, bad_b, strlen(bad_b), 0, (struct sockaddr *)&dst, sizeof(dst));
+			close(usock);
+		}
+		int incompat_ok = 0;
+		for (int iter = 0; iter < 20; ++iter) {
+			NetSyncStatus sA;
+			net_sync_node_get_status(nA, &sA);
+			if (sA.incompat_count >= 1 && strstr(sA.last_warning, "v99") != NULL) {
+				incompat_ok = 1;
+				break;
+			}
+			struct timespec ts = { 0, 50 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		record_result(incompat_ok,
+			      "Inkompatibel protokollversion (V=99) blockeras tills omstart och ger tydlig varning", NULL);
+
+		/* Robust återanslutning när master (med högre node_id, bind_addr="lo", loopback_only=0) startas om */
+		{
+			char dbM[128], dbK[128];
+			snprintf(dbM, sizeof(dbM), "/tmp/ueilogg_reconn_%ld_M.sq3", pid);
+			snprintf(dbK, sizeof(dbK), "/tmp/ueilogg_reconn_%ld_K.sq3", pid);
+			unlink_sqlite_files(dbM);
+			unlink_sqlite_files(dbK);
+			db_open(dbM); db_close();
+			db_open(dbK); db_close();
+
+			int r_port = 37500 + (int)(pid % 5000);
+			NetSyncStartParams pm, pk;
+			memset(&pm, 0, sizeof(pm));
+			copy_str(pm.db_path, sizeof(pm.db_path), dbM);
+			copy_str(pm.call, sizeof(pm.call), "SK5AA");
+			copy_str(pm.op_call, sizeof(pm.op_call), "SM5M");
+			copy_str(pm.log_name, sizeof(pm.log_name), "reconn_test");
+			copy_str(pm.node_id, sizeof(pm.node_id), "9999000000000001"); /* Högre ID än klient */
+			pm.prio = 1;
+			pm.udp_port = r_port;
+			pm.tcp_port = r_port + 1;
+			copy_str(pm.bind_addr, sizeof(pm.bind_addr), "lo");
+			pm.loopback_only = 0;
+
+			pk = pm;
+			copy_str(pk.db_path, sizeof(pk.db_path), dbK);
+			copy_str(pk.call, sizeof(pk.call), "SM5K"); /* Annan huvudsignal, samma databas + PIN */
+			copy_str(pk.op_call, sizeof(pk.op_call), "SM5K");
+			copy_str(pk.node_id, sizeof(pk.node_id), "1111000000000002"); /* Lägre ID än master */
+			copy_str(pm.pin, sizeof(pm.pin), "gemensam_pin");
+			copy_str(pk.pin, sizeof(pk.pin), "gemensam_pin");
+			pk.prio = 0;
+			pk.tcp_port = r_port + 2;
+
+			NetSyncNode *nM = net_sync_node_start(&pm);
+			NetSyncNode *nK = net_sync_node_start(&pk);
+			int init_conn = 0;
+			for (int i = 0; i < 40; ++i) {
+				NetSyncStatus sm, sk;
+				net_sync_node_get_status(nM, &sm);
+				net_sync_node_get_status(nK, &sk);
+				if (sm.peer_count == 1 && sk.peer_count == 1 && sm.is_coordinator == 1) {
+					init_conn = 1;
+					break;
+				}
+				struct timespec ts = { 0, 50 * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+
+			/* Stäng ned och starta om mastern direkt */
+			net_sync_node_stop(nM);
+			nM = net_sync_node_start(&pm);
+
+			int reconn_ok = 0;
+			for (int i = 0; i < 50; ++i) {
+				NetSyncStatus sm, sk;
+				net_sync_node_get_status(nM, &sm);
+				net_sync_node_get_status(nK, &sk);
+				if (sm.peer_count == 1 && sk.peer_count == 1 && sm.is_coordinator == 1) {
+					reconn_ok = 1;
+					break;
+				}
+				struct timespec ts = { 0, 50 * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+			net_sync_node_stop(nM);
+			net_sync_node_stop(nK);
+			unlink_sqlite_files(dbM);
+			unlink_sqlite_files(dbK);
+			record_result(init_conn && reconn_ok,
+				      "Master med bind_addr='lo' återansluter snabbt och återtar koordinatorroll efter omstart", NULL);
+		}
+
+		/* QRZ-radering aktiv i både Auto och Manuell (ej Av eller utan API-nyckel) */
+		{
+			StationSettings qs;
+			memset(&qs, 0, sizeof(qs));
+			copy_str(qs.qrz_api_key, sizeof(qs.qrz_api_key), "ABCD-1234-EF56");
+			qs.qrz_log_enabled = QRZ_LOG_OFF;
+			int ok_off = (qrz_delete_enabled_for_station(&qs) == 0);
+			qs.qrz_log_enabled = QRZ_LOG_AUTO;
+			int ok_auto = (qrz_delete_enabled_for_station(&qs) == 1);
+			qs.qrz_log_enabled = QRZ_LOG_MANUAL;
+			int ok_man = (qrz_delete_enabled_for_station(&qs) == 1);
+			qs.qrz_api_key[0] = '\0';
+			int ok_nokey = (qrz_delete_enabled_for_station(&qs) == 0);
+			record_result(ok_off && ok_auto && ok_man && ok_nokey,
+				      "QRZ-radering (F8) är aktiv i både Automatisk och Manuell (ej Av/utan API-nyckel)", NULL);
+		}
+
+		net_sync_node_stop(nA);
+		net_sync_node_stop(nB);
+		net_sync_node_stop(nC);
+		unlink_sqlite_files(dbA);
+		unlink_sqlite_files(dbB);
+		unlink_sqlite_files(dbC);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	(void)argc;
@@ -6083,6 +6744,8 @@ int main(int argc, char *argv[])
 	run_contest_row_points_tests();
 	run_smeter_tests();
 	run_bughunt_regression_tests();
+	run_operator_tests();
+	run_net_sync_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

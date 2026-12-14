@@ -4,6 +4,7 @@
  */
 
 #include "logg.h"
+#include "net_sync.h"
 #include "db.h"
 #include "dxcc.h"
 #include "qrb.h"
@@ -381,7 +382,8 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 	}
 	if (st != NULL) {
 		write_adif_field(fp, "STATION_CALLSIGN", st->call);
-		write_adif_field(fp, "OPERATOR", st->call);
+		const char *op = (qso->operator_call[0] != '\0') ? qso->operator_call : station_effective_operator(st);
+		write_adif_field(fp, "OPERATOR", op);
 		write_adif_field(fp, "MY_NAME", st->name);
 		write_adif_field(fp, "MY_CITY", st->qth);
 		write_adif_field(fp, "MY_GRIDSQUARE", st->gridsquare);
@@ -529,6 +531,9 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 		copy_str(qso->distance, sizeof(qso->distance), val);
 	} else if (strcasecmp(tag, "CONTEST_ID") == 0) {
 		copy_str(qso->contest_id, sizeof(qso->contest_id), val);
+	} else if (strcasecmp(tag, "OPERATOR") == 0) {
+		copy_upper_str(qso->operator_call, sizeof(qso->operator_call), val);
+		trim_str(qso->operator_call);
 	} else if (strcasecmp(tag, "STX") == 0 || strcasecmp(tag, "STX_STRING") == 0) {
 		if (qso->stx[0] == '\0' || strcasecmp(tag, "STX_STRING") == 0) {
 			copy_str(qso->stx, sizeof(qso->stx), val);
@@ -1131,11 +1136,26 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		QSO prev = log_list->items[idx];
 		qso->id = prev.id;
 		qso->handled = 0;
+		if (qso->operator_call[0] == '\0') {
+			copy_upper_str(qso->operator_call, sizeof(qso->operator_call),
+				       prev.operator_call[0] ? prev.operator_call : station_effective_operator(st));
+		} else {
+			to_upper_str(qso->operator_call);
+		}
 		log_list->items[idx] = *qso;
 		invalidate_log_stats_cache();
 		int ok = 0;
 		if (db_is_open()) {
 			ok = (db_update_qso(qso) == 0);
+			if (ok) {
+				if (prev.sync_uuid[0] != '\0') {
+					QSO fresh;
+					if (db_find_qso_by_uuid(prev.sync_uuid, &fresh) == 1) {
+						log_list->items[idx] = fresh;
+						net_sync_broadcast_upsert(&fresh);
+					}
+				}
+			}
 		} else {
 			ok = (save_all_qsos_adif(LOG_FILE, log_list, st) == 0);
 		}
@@ -1148,9 +1168,18 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			copy_str(status_msg, status_sz, "Fel: Kunde inte spara ändring!");
 		}
 	} else {
+		if (qso->operator_call[0] == '\0') {
+			copy_upper_str(qso->operator_call, sizeof(qso->operator_call),
+				       station_effective_operator(st));
+		} else {
+			to_upper_str(qso->operator_call);
+		}
 		int ok = 0;
 		if (db_is_open()) {
 			ok = (db_insert_qso(qso) == 0);
+			if (ok) {
+				net_sync_broadcast_upsert(qso);
+			}
 		} else {
 			ok = (append_qso_adif(LOG_FILE, qso, st) == 0);
 		}

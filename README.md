@@ -1,12 +1,13 @@
 # UEI-Logg
 
-**UEI-Logg** (`v1.5.2`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.6.0`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
 ## Vad du får
 
-- **Snabb QSO-loggning & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ — samt komplett **Contest Mode** (`F12` → *Tävling/Contest*) med färdiga `.contest`-regelfiler (AM-testen, CQ WW, NAC, SAC, SSA Portabeltest), automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
+- **Snabb QSO-loggning, Operatör (`OPERATOR`) & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ, snabb byte av operatörssignal (`Ctrl+P` / `OP <signal>`) med responsiv `OP`-kolumn — samt komplett **Contest Mode** (`F12` → *Tävlingsinställningar*) med färdiga `.contest`-regelfiler, automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
+- **Multi-op LAN-synk (P2P-mesh)**: Nollkonfigurerad UDP-upptäckt + TCP-synk mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med separat UDP-/TCP-port, val av NIC/IP-bindning, matchning på databasnamn + delad PIN (oberoende av huvudsignal), forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen), synk av hanterad-status och radfärg (lokal `INS`-markering) samt automatisk löpnummer-koordinator med failover.
 - **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
 - **Radiostyrning (CAT) & dynamisk S-meter / TX-effekt**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid, QSY:ar direkt från formulär och DX-kluster samt visar en dynamisk 2-raders **S-meter** (`S0–S9` + röda `+10/+20/+40/+60 dB`, peak-hold, brusgolvsmarkör för lägsta nivå senaste 30 s och avläsning i dBm + S-enhet, t.ex. `-73 dBm S9`) som under sändning (PTT) växlar automatiskt till **TX-uteffekt** i watt och dBm med 5x medelvärde (valbar för DX/Contest i `F12` och kalibrerbar i `F12 -> Radiostyrning`).
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`).
@@ -123,10 +124,11 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F5** | QRZ-uppslag (i formulär) / Växla Ny `✗` och Hanterad `✓` (i logg) |
 | **F6** | Kompakt loggvy (visa/dölj noteringsrader) |
 | **F7** | Räkna om QRB/bäring (i formulär) / Markera alla som hanterade (i logg) |
-| **F8** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM) |
+| **F8** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM i Auto/Manuell) |
 | **F9** | Öppna inbyggd hjälp (fungerar överallt i programmet) |
 | **F10** / **Ctrl+Q** | Avsluta programmet säkert (fungerar överallt i programmet) |
-| **F12** | Inställningar (2 kolumner: station, databas/backup, QRZ, radio/CAT, teman/19-zoners färgeditor, ADIF/CSV/Cabrillo – fungerar överallt) |
+| **F12** | Inställningar (2 kolumner: station, CAT, databas/backup, Tävlingsinställningar inkl. Multi-op LAN, QRZ, teman/19-zoners färgeditor, ADIF/CSV/Cabrillo) |
+| **Ctrl+P** | Byt aktiv operatörssignal (`OP`) snabbt utan att avbryta CAT, kluster eller tävling |
 | **Ctrl+A** | Öppna separat utökad statistikskärm (5 flikar, `y`=År, `b`=Band, `e`=Exportera rapport) |
 | **Ctrl+W** | Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |

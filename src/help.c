@@ -61,7 +61,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Ctrl+T (^T)  - Skicka ATU Tune-kommando till radion (i inmatningsrutan med CAT)",
 			"Ctrl+Pilar   - Stega frekvens ±1 kHz (vänster/höger) eller ±5 kHz (upp/ned) + CAT",
 			"Enter (i DX) - Överför vald signal & frekvens till QSO och ställ markör i RST T",
-			"F12          - Inställningar (2 kolumner): station, databas, CAT, teman, ADIF/CSV/Cabrillo",
+			"F12          - Inställningar (2 kolumner): station, databas, CAT, LAN-synk, teman, ADIF/CSV/Cabrillo",
+			"Ctrl+P       - Byt aktiv operatörssignal (OP) utan att avbryta CAT/kluster/tävling",
 			"ESC          - Rensa formulär, återställ sökning eller lämna loggläge",
 			"",
 			"Navigering:",
@@ -69,11 +70,11 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
 			"  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
 			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
-			"  Musstyrning     - Klick på fält/F-knappar/CAT, enkelklick i kluster = QSY,",
+			"  Musstyrning     - Klick på fält/F-knappar/CAT/LAN/OP, enkelklick i kluster = QSY,",
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		30
+		31
 	},
 	{
 		"[2] Inmatning",
@@ -178,7 +179,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Enter på en rad: Laddar upp QSO:t i formuläret för direkt korrigering.",
 			"    När du trycker Enter i formuläret sparas ändringen och du återgår till loggen.",
 			"  * F8: Raderar markerade rader (eller vald rad) efter säkerhetsbekräftelse.",
-			"    Om Direktlogg QRZ.COM är satt till Automatisk erbjuds även radering på QRZ.COM.",
+			"    Om Direktlogg QRZ.COM är satt till Automatisk eller Manuell erbjuds även radering på QRZ.COM.",
 			"",
 			"Sök och filtrering (F3 / Ctrl+F):",
 			"  * Filtrera rader på anropssignal, namn, QTH, frekvens, band eller mode.",
@@ -227,7 +228,7 @@ static const HelpTopic HELP_TOPICS[] = {
 		{
 			"Inställningssidan (F12) är indelad i två kolumner med tydliga grupper:",
 			"  * Navigera med Pilar / Tab / Enter eller klicka direkt med musen.",
-			"  * Vänster kolumn: Min Station samt Databas & Radiostyrning.",
+			"  * Vänster kolumn: Min Station, Radio (CAT), Databas & Backup samt Tävlingsinställningar.",
 			"  * Höger kolumn: QRZ.COM, Gränssnitt & Utseende samt Import, Export & Logg.",
 			"  * Spara och stäng med F12 (Esc återgår utan att spara osparade textfält).",
 			"",
@@ -246,13 +247,17 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    (station.conf.1-.5). Ändras filen utanför programmet varnas du med val att",
 			"    godkänna eller rulla tillbaka (R) till föregående backup.",
 			"",
-			"Databas, Backup & Radiostyrning:",
+			"Databas, Backup, Radio & Tävlingsinställningar:",
 			"  * Databas (~/.ueilogg/): Byt eller skapa en ny .sq3-databas (default qsolog.sq3).",
 			"    Klicka eller tryck Enter på Byt databas för interaktiv rullgardinsmeny.",
 			"  * Automatisk databasbackup: Vid varje start tas en WAL-säker SQLite-backup",
 			"    med 5 sparade versioner (.1-.5). Du kan även köra Backup DB manuellt här.",
-			"  * Tävling/Contest: Öppnar tävlingsguiden för Contest Mode (.contest).",
 			"  * Radiostyrning (CAT): Öppnar CAT/Hamlib-inställningarna & live-debugrutan.",
+			"  * Tävlingsinställningar -> Tävling/Contest: Öppnar tävlingsguiden (.contest).",
+			"  * Tävlingsinställningar -> Multi-op LAN: P2P-mesh med separat UDP-/TCP-port,",
+			"    NIC/IP-bindning, databasnamn + delad PIN (oberoende av huvudsignal),",
+			"    forcerad fullsynk vid återanslutning ([S] i ● LAN-modalen), synk av",
+			"    hanterad/radfärg (INS-markering alltid lokal) och central STX-koordinator.",
 			"",
 			"QRZ.COM & Utseende:",
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
@@ -274,7 +279,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		41
+		45
 	},
 	{
 		"[7] Rymdväder",
@@ -420,10 +425,12 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Ogiltigt band/mode varnar med pling och blinkande röd varning.",
 			"  * DX-kluster i Contest Mode: DUPE tonas ned, nya multiplikatorer lyser grönt.",
 			"  * Loggtabellen visar en Poäng-kolumn längst till höger enligt regelfilen",
-			"    (dubbletter visas som DUPE) samt QRB-kolumn när mallen innehåller GRID.",
+			"    (dubbletter visas som DUPE) samt QRB- och responsiv OP-kolumn.",
+			"  * Multi-op: Byt operatör med Ctrl+P, klick på OP: eller 'OP <signal>' + Enter.",
+			"    Med Multi-op LAN aktivt delas löpnummer (STX) ut centralt med failover.",
 			NULL
 		},
-		40
+		42
 	}
 };
 

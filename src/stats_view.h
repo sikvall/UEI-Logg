@@ -16,6 +16,7 @@ extern "C" {
 
 #define STATS_MAX_BANDS 24
 #define STATS_MAX_TOP_DXCC 10
+#define STATS_MAX_OPERATORS 32
 
 /**
  * @brief Trafiksättskolumner i band-/mode-matrisen.
@@ -72,6 +73,14 @@ typedef struct {
 	char dxcc[64];
 	int qsos;
 } StatsDxccTopRow;
+
+/**
+ * @brief Fördelning av antal QSO per operatörssignal (OP).
+ */
+typedef struct {
+	char op[32];
+	int qsos;
+} StatsOperatorRow;
 
 /**
  * @brief Komplett utökad loggstatistik (med stöd för års-/bandfilter, diplom, streaks & logghälsa).
@@ -132,6 +141,10 @@ typedef struct {
 	int missing_grid_qsos;
 	int missing_qrb_qsos;
 	int missing_dxcc_qsos;
+
+	/* Operatörsfördelning (OP) */
+	StatsOperatorRow operators[STATS_MAX_OPERATORS];
+	int operator_count;
 } ExtendedLogStats;
 
 /**

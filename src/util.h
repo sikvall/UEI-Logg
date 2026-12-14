@@ -60,6 +60,11 @@ void trim_str(char *str);
 void to_upper_str(char *str);
 
 /**
+ * @brief Kopierar, trimmar och konverterar en sträng till versaler.
+ */
+void copy_upper_str(char *dst, size_t dst_sz, const char *src);
+
+/**
  * @brief Returnerar pekare till basnamnet i en sökväg (efter sista '/').
  * @param path Sökvägen.
  * @return Pekare till fil- eller mappnamnet.

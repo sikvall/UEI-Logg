@@ -478,6 +478,30 @@ void compute_extended_stats_filtered(const QSOList *list,
 		if (q->qrz_logid[0] != '\0') out->qrz_synced_qsos++;
 		if (q->handled) out->handled_qsos++;
 
+		/* Operatörsfördelning (OP) */
+		if (q->operator_call[0] != '\0') {
+			char op_up[32];
+			copy_upper_str(op_up, sizeof(op_up), q->operator_call);
+			trim_str(op_up);
+			if (op_up[0] != '\0') {
+				int oi = -1;
+				for (int k = 0; k < out->operator_count; ++k) {
+					if (strcmp(out->operators[k].op, op_up) == 0) {
+						oi = k;
+						break;
+					}
+				}
+				if (oi >= 0) {
+					out->operators[oi].qsos++;
+				} else if (out->operator_count < STATS_MAX_OPERATORS) {
+					copy_str(out->operators[out->operator_count].op,
+						 sizeof(out->operators[0].op), op_up);
+					out->operators[out->operator_count].qsos = 1;
+					out->operator_count++;
+				}
+			}
+		}
+
 		if (q->dxcc[0] != '\0') {
 			snprintf(band_dxccs[bd_cnt], sizeof(band_dxccs[bd_cnt]), "%s|%s", b_disp, q->dxcc);
 			band_dxcc_ptrs[bd_cnt] = band_dxccs[bd_cnt];
@@ -1190,6 +1214,17 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		snprintf(buf, sizeof(buf), "  Saknar lokator:   %5d     Saknar QRB: %d     Saknar DXCC: %d",
 			 st->missing_grid_qsos, st->missing_qrb_qsos, st->missing_dxcc_qsos);
 		linebuf_push(lb, (st->missing_grid_qsos > 0 || st->missing_qrb_qsos > 0) ? SLINE_WARN : SLINE_NORMAL, buf);
+
+		if (st->operator_count > 0) {
+			linebuf_push(lb, SLINE_NORMAL, "");
+			linebuf_push(lb, SLINE_SECTION, "QSO per operatör (OP):");
+			for (int oi = 0; oi < st->operator_count; ++oi) {
+				double pct = st->total_qsos > 0 ? (100.0 * st->operators[oi].qsos / st->total_qsos) : 0.0;
+				snprintf(buf, sizeof(buf), "  %-14s %5d QSO  (%5.1f%%)",
+					 st->operators[oi].op, st->operators[oi].qsos, pct);
+				linebuf_push(lb, SLINE_NORMAL, buf);
+			}
+		}
 	}
 }
 

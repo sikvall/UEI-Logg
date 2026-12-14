@@ -5,6 +5,7 @@
  */
 
 #include "tui.h"
+#include "net_sync.h"
 #include "help.h"
 #include "db.h"
 #include "dxcc.h"
@@ -318,6 +319,14 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
 		res.kind = HIT_CAT_INDICATOR;
 		return res;
 	}
+	if (in_rect1d(&hb->lan_indicator, y, x)) {
+		res.kind = HIT_LAN_INDICATOR;
+		return res;
+	}
+	if (in_rect1d(&hb->op_indicator, y, x)) {
+		res.kind = HIT_OP_INDICATOR;
+		return res;
+	}
 	if (in_rect1d(&hb->clock_badge, y, x)) {
 		res.kind = HIT_CLOCK_BADGE;
 		return res;
@@ -419,40 +428,55 @@ void apply_color_theme(int theme_idx)
 		break;
 	}
 
-	case 1: { /* 2. Turbo Pascal / MC Default (Klassisk blå bakgrund) */
-		short bg_new = (COLORS >= 256) ? 25 : COLOR_BLUE;
-		init_pair(CP_MAIN_BG,        COLOR_YELLOW, COLOR_BLUE);
-		init_pair(CP_TOPBAR,         COLOR_BLACK,  COLOR_WHITE);
-		init_pair(CP_TOPBAR_ACCENT,  COLOR_RED,    COLOR_WHITE);
-		init_pair(CP_BORDER,         COLOR_CYAN,   COLOR_BLUE);
-		init_pair(CP_BORDER_ACTIVE,  COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_TITLE,          COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_LABEL,          COLOR_CYAN,   COLOR_BLUE);
-		init_pair(CP_FIELD_INACTIVE, COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_FIELD_ACTIVE,   COLOR_BLACK,  COLOR_CYAN);
-		init_pair(CP_FROZEN_BADGE,   COLOR_BLACK,  COLOR_YELLOW);
-		init_pair(CP_LIVE_BADGE,     COLOR_WHITE,  COLOR_GREEN);
-		init_pair(CP_EDIT_BADGE,     COLOR_WHITE,  COLOR_MAGENTA);
-		init_pair(CP_TABLE_HEADER,   COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_LOG_ROW,        COLOR_CYAN,   COLOR_BLUE);
-		init_pair(CP_LOG_ROW_NEW,    COLOR_CYAN,   bg_new);
-		init_pair(CP_LOG_SELECTED,   COLOR_BLACK,  COLOR_CYAN);
-		init_pair(CP_LOG_MARKED,     COLOR_WHITE,  COLOR_MAGENTA);
-		init_pair(CP_FKEY_NUM,       COLOR_WHITE,  COLOR_BLACK);
-		init_pair(CP_FKEY_LABEL,     COLOR_BLACK,  COLOR_CYAN);
-		init_pair(CP_STATUS_OK,      COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_STATUS_WARN,    COLOR_YELLOW, COLOR_RED);
-		init_pair(CP_FLAG_NEW,         COLOR_RED,    bg_new);
-		init_pair(CP_FLAG_HANDLED,     COLOR_GREEN,  COLOR_BLUE);
-		init_pair(CP_FLAG_NEW_SEL,     COLOR_RED,    COLOR_CYAN);
-		init_pair(CP_FLAG_HANDLED_SEL, COLOR_GREEN,  COLOR_CYAN);
-		init_pair(CP_FLAG_NEW_MRK,     COLOR_RED,    COLOR_MAGENTA);
-		init_pair(CP_FLAG_HANDLED_MRK, COLOR_GREEN,  COLOR_MAGENTA);
-		init_pair(CP_SW_NORMAL,        COLOR_WHITE,  COLOR_BLUE);
-		init_pair(CP_SW_OK,            COLOR_GREEN,  COLOR_BLUE);
-		init_pair(CP_SW_WARN,          COLOR_YELLOW, COLOR_BLUE);
-		init_pair(CP_SW_BAD,           COLOR_RED,    COLOR_BLUE);
-		init_pair(CP_SW_SEVERE,        COLOR_MAGENTA,COLOR_BLUE);
+	case 1: { /* 2. Turbo Pascal / MC Default (Äkta Borland blå #0000AA, solgul text, ljusgrå menylist & cyan markering) */
+		short bg_blue    = (COLORS >= 256) ? 19  : COLOR_BLUE;    /* Klassisk Borland/EGA djupblå (#0000AF) */
+		short bg_new     = (COLORS >= 256) ? 20  : COLOR_BLUE;    /* Något ljusare blå för ohanterade rader */
+		short bg_topbar  = (COLORS >= 256) ? 252 : COLOR_WHITE;   /* Klassisk ljusgrå Turbo Pascal-menylist */
+		short fg_black   = (COLORS >= 256) ? 16  : COLOR_BLACK;   /* Ren svart */
+		short fg_white   = (COLORS >= 256) ? 255 : COLOR_WHITE;   /* Kritvit */
+		short fg_yellow  = (COLORS >= 256) ? 226 : COLOR_YELLOW;  /* Klassisk Turbo Pascal klargul */
+		short fg_cyan    = (COLORS >= 256) ? 51  : COLOR_CYAN;    /* Klar cyan */
+		short bg_cyan    = (COLORS >= 256) ? 44  : COLOR_CYAN;    /* Klassisk MC/TP cyan-markering */
+		short fg_red     = (COLORS >= 256) ? 196 : COLOR_RED;     /* Klar röd */
+		short fg_darkred = (COLORS >= 256) ? 124 : COLOR_RED;     /* Mörkröd (hög kontrast på cyan/ljusgrå) */
+		short fg_green   = (COLORS >= 256) ? 46  : COLOR_GREEN;   /* Klar grön */
+		short fg_dkgreen = (COLORS >= 256) ? 22  : COLOR_GREEN;   /* Mörkgrön (hög kontrast på cyan) */
+		short bg_green   = (COLORS >= 256) ? 28  : COLOR_GREEN;   /* Grön badge */
+		short bg_mag     = (COLORS >= 256) ? 90  : COLOR_MAGENTA; /* Mörk magenta för markerad rad */
+		short fg_mag     = (COLORS >= 256) ? 201 : COLOR_MAGENTA; /* Klar magenta för storm */
+
+		init_pair(CP_MAIN_BG,          fg_yellow,  bg_blue);
+		init_pair(CP_TOPBAR,           fg_black,   bg_topbar);
+		init_pair(CP_TOPBAR_ACCENT,    fg_darkred, bg_topbar);
+		init_pair(CP_BORDER,           fg_cyan,    bg_blue);
+		init_pair(CP_BORDER_ACTIVE,    fg_white,   bg_blue);
+		init_pair(CP_TITLE,            fg_white,   bg_blue);
+		init_pair(CP_LABEL,            fg_cyan,    bg_blue);
+		init_pair(CP_FIELD_INACTIVE,   fg_white,   bg_blue);
+		init_pair(CP_FIELD_ACTIVE,     fg_black,   bg_cyan);
+		init_pair(CP_FROZEN_BADGE,     fg_black,   fg_yellow);
+		init_pair(CP_LIVE_BADGE,       fg_white,   bg_green);
+		init_pair(CP_EDIT_BADGE,       fg_white,   bg_mag);
+		init_pair(CP_TABLE_HEADER,     fg_yellow,  bg_blue);
+		init_pair(CP_LOG_ROW,          fg_white,   bg_blue);
+		init_pair(CP_LOG_ROW_NEW,      fg_yellow,  bg_new);
+		init_pair(CP_LOG_SELECTED,     fg_black,   bg_cyan);
+		init_pair(CP_LOG_MARKED,       fg_white,   bg_mag);
+		init_pair(CP_FKEY_NUM,         fg_white,   fg_black);
+		init_pair(CP_FKEY_LABEL,       fg_black,   bg_cyan);
+		init_pair(CP_STATUS_OK,        fg_white,   bg_blue);
+		init_pair(CP_STATUS_WARN,      fg_yellow,  fg_darkred);
+		init_pair(CP_FLAG_NEW,         fg_red,     bg_new);
+		init_pair(CP_FLAG_HANDLED,     fg_green,   bg_blue);
+		init_pair(CP_FLAG_NEW_SEL,     fg_darkred, bg_cyan);
+		init_pair(CP_FLAG_HANDLED_SEL, fg_dkgreen, bg_cyan);
+		init_pair(CP_FLAG_NEW_MRK,     fg_red,     bg_mag);
+		init_pair(CP_FLAG_HANDLED_MRK, fg_green,   bg_mag);
+		init_pair(CP_SW_NORMAL,        fg_white,   bg_blue);
+		init_pair(CP_SW_OK,            fg_green,   bg_blue);
+		init_pair(CP_SW_WARN,          fg_yellow,  bg_blue);
+		init_pair(CP_SW_BAD,           fg_red,     bg_blue);
+		init_pair(CP_SW_SEVERE,        fg_mag,     bg_blue);
 		break;
 	}
 
@@ -1047,11 +1071,15 @@ void apply_color_theme(int theme_idx)
 		init_pair(CP_FLAG_HANDLED_RED, COLOR_GREEN,  c_red_bg);
 	}
 
-	/* Färgpar för radio/CAT-indikator i översta statusraden (grön = ansluten, grå = ej ansluten) */
+	/* Färgpar för radio/CAT- & LAN-indikator i översta statusraden (kontrastanpassad för ljus/mörk topplist) */
 	short tb_fg = COLOR_WHITE, tb_bg = COLOR_BLUE;
 	pair_content(CP_TOPBAR, &tb_fg, &tb_bg);
-	short cat_on_fg  = (COLORS >= 256) ? 46  : COLOR_GREEN;
-	short cat_off_fg = (COLORS >= 256) ? 245 : COLOR_WHITE;
+	int light_tb = (tb_bg == COLOR_WHITE || tb_bg >= 248 ||
+			tb_bg == 187 || tb_bg == 180 || tb_bg == 178 || tb_bg == 230 || tb_bg == 153);
+	short cat_on_fg  = light_tb ? ((COLORS >= 256) ? 28  : COLOR_GREEN)
+				    : ((COLORS >= 256) ? 46  : COLOR_GREEN);
+	short cat_off_fg = light_tb ? ((COLORS >= 256) ? 240 : COLOR_BLACK)
+				    : ((COLORS >= 256) ? 245 : COLOR_WHITE);
 	if (cat_on_fg == tb_bg) {
 		cat_on_fg = (COLORS >= 256) ? 118 : COLOR_YELLOW;
 	}
@@ -1386,23 +1414,57 @@ void draw_top_bar(const StationSettings *st)
 		after_ver_col = cat_col + 5;
 	}
 
-	char station_info[128];
+	/* Multi-op LAN-synk indikator i topplisten (klickbar) */
+	g_main_hb.lan_indicator.y = -1;
+	if (st != NULL && (st->net_sync.enabled || net_sync_is_running())) {
+		NetSyncStatus nst;
+		net_sync_get_status(&nst);
+		char lan_txt[32];
+		snprintf(lan_txt, sizeof(lan_txt), " LAN (%d)%s",
+			 nst.peer_count, nst.is_coordinator ? "*" : "");
+		int lan_col = after_ver_col + 2;
+		int lan_w = 1 + utf8_display_width(lan_txt);
+		if (lan_col + lan_w + 4 < COLS) {
+			int lan_ok = (nst.running && nst.peer_count > 0);
+			attron(COLOR_PAIR(lan_ok ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+			       (lan_ok ? A_BOLD : A_DIM));
+			mvprintw(0, lan_col, "●");
+			attroff(COLOR_PAIR(lan_ok ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+				(lan_ok ? A_BOLD : A_DIM));
+			attron(COLOR_PAIR(CP_TOPBAR));
+			mvprintw(0, lan_col + 1, "%s", lan_txt);
+			attroff(COLOR_PAIR(CP_TOPBAR));
+			g_main_hb.lan_indicator.y  = 0;
+			g_main_hb.lan_indicator.x1 = lan_col;
+			g_main_hb.lan_indicator.x2 = lan_col + lan_w - 1;
+			after_ver_col = lan_col + lan_w;
+		}
+	}
+
+	char station_info[160];
+	char call_part[80] = "";
 	char clean_call[32] = "";
 	if (st != NULL && st->call[0] != '\0') {
 		copy_str(clean_call, sizeof(clean_call), st->call);
 	}
 	const char *my_call = clean_call[0] ? clean_call : "SM5UEI";
+	const char *my_op   = (st != NULL) ? st->operator_call : "";
+	if (my_op[0] != '\0' && strcasecmp(my_op, my_call) != 0) {
+		snprintf(call_part, sizeof(call_part), "%s (OP: %s)", my_call, my_op);
+	} else {
+		copy_str(call_part, sizeof(call_part), my_call);
+	}
 	const char *my_qth  = (st != NULL && st->qth[0] != '\0') ? st->qth : "";
 	const char *my_grid = (st != NULL && st->gridsquare[0] != '\0') ? st->gridsquare : "";
 
 	if (my_qth[0] != '\0' && my_grid[0] != '\0') {
-		snprintf(station_info, sizeof(station_info), "%s %s %s", my_call, my_qth, my_grid);
+		snprintf(station_info, sizeof(station_info), "%s %s %s", call_part, my_qth, my_grid);
 	} else if (my_qth[0] != '\0') {
-		snprintf(station_info, sizeof(station_info), "%s %s", my_call, my_qth);
+		snprintf(station_info, sizeof(station_info), "%s %s", call_part, my_qth);
 	} else if (my_grid[0] != '\0') {
-		snprintf(station_info, sizeof(station_info), "%s %s", my_call, my_grid);
+		snprintf(station_info, sizeof(station_info), "%s %s", call_part, my_grid);
 	} else {
-		snprintf(station_info, sizeof(station_info), "%s", my_call);
+		snprintf(station_info, sizeof(station_info), "%s", call_part);
 	}
 
 	char time_str[64];
@@ -1413,12 +1475,16 @@ void draw_top_bar(const StationSettings *st)
 	int info_col = (COLS - info_w) / 2;
 	int min_info_col = after_ver_col + 1;
 
+	g_main_hb.op_indicator.y = -1;
 	if (info_col < min_info_col) info_col = min_info_col;
 	if (time_col > min_info_col) {
 		if (info_col + info_w < time_col) {
 			attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 			mvprintw(0, info_col, "%s", station_info);
 			attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
+			g_main_hb.op_indicator.y  = 0;
+			g_main_hb.op_indicator.x1 = info_col;
+			g_main_hb.op_indicator.x2 = info_col + utf8_display_width(call_part) - 1;
 		}
 		attron(COLOR_PAIR(CP_TOPBAR));
 		mvprintw(0, time_col, "%s", time_str);
@@ -2283,13 +2349,18 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 	int avail_total = max_col - col_name + 1;
 
 	if (max_col >= col_name + 66) {
-		/* Full bredd: Alla kolumner visas (Namn, QTH, QRB, QUJ, Lokator, DXCC) */
+		/* Full bredd: Alla kolumner visas (Namn, QTH, QRB, QUJ, Lokator, DXCC + ev. OP) */
+		const int base_op = 8;
 		layout->w_dxcc = base_dxcc;
 		layout->w_loc = base_loc;
 		layout->w_quj = base_quj;
 		layout->w_qrb = base_qrb;
 		layout->w_name = base_name;
 		int extra = max_col - (col_name + 66);
+		if (extra >= base_op + 1) {
+			layout->w_op = base_op;
+			extra -= (base_op + 1);
+		}
 		int qth_extra = (extra > (max_qth - base_qth)) ? (max_qth - base_qth) : extra;
 		layout->w_qth = base_qth + qth_extra;
 		int rem = extra - qth_extra;
@@ -2302,6 +2373,9 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 		layout->col_quj  = layout->col_qrb + layout->w_qrb + 1;
 		layout->col_loc  = layout->col_quj + layout->w_quj + 1;
 		layout->col_dxcc = layout->col_loc + layout->w_loc + 1;
+		if (layout->w_op > 0) {
+			layout->col_op = layout->col_dxcc + layout->w_dxcc + 1;
+		}
 	} else if (max_col >= col_name + 49) {
 		/* DXCC döljs först: Namn, QTH, QRB, QUJ, Lokator visas */
 		layout->w_dxcc = 0;
@@ -3028,6 +3102,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 
 	int show_qrb = cs->rule.has_grid_rcvd && (main_w >= 72);
 	int show_pts = (cs->rule.score_model != CONTEST_SCORE_NONE) && (main_w >= 68);
+	int show_op  = (main_w >= 86);
 	int col_num  = main_x + 2;
 	int col_date = col_num + 5;
 	int col_time = col_date + 7;
@@ -3055,7 +3130,8 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 
 	int qrb_res = show_qrb ? 9 : 0; /* 2 blanksteg + 7 tecken QRB */
 	int pts_res = show_pts ? 7 : 0; /* 2 blanksteg + 5 tecken Poäng */
-	int avail_exch = (main_x + main_w - 2 - qrb_res - pts_res) - col_sent;
+	int op_res  = show_op  ? 10 : 0; /* 2 blanksteg + 8 tecken OP */
+	int avail_exch = (main_x + main_w - 2 - qrb_res - pts_res - op_res) - col_sent;
 	if (avail_exch < 14) avail_exch = 14;
 
 	int col_gap = 2;
@@ -3075,7 +3151,8 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	}
 	int col_rcvd = col_sent + w_col_sent + col_gap;
 	int col_pts  = main_x + main_w - 2 - 5;
-	int qrb_right_limit = show_pts ? (col_pts - 2) : (main_x + main_w - 2);
+	int col_op   = show_pts ? (col_pts - 2 - 8) : (main_x + main_w - 2 - 8);
+	int qrb_right_limit = show_op ? (col_op - 2) : (show_pts ? (col_pts - 2) : (main_x + main_w - 2));
 	int col_qrb  = col_rcvd + w_col_rcvd + col_gap;
 	if (show_qrb && col_qrb + 7 > qrb_right_limit) {
 		col_qrb = qrb_right_limit - 7;
@@ -3107,6 +3184,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		mvprintw(log_top + 1, col_rcvd, "%s", hdr_r);
 	}
 	if (show_qrb) mvprintw(log_top + 1, col_qrb, "%7s", "QRB");
+	if (show_op)  mvprintw(log_top + 1, col_op,  "%-8s", "OP");
 	if (show_pts) mvprintw(log_top + 1, col_pts, "Poäng");
 	attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 
@@ -3146,6 +3224,10 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 			char qrb_d[16];
 			format_qrb_display(item, qrb_d, sizeof(qrb_d));
 			mvprintw(row_y, col_qrb, "%7.7s", qrb_d);
+		}
+		if (show_op) {
+			const char *op_d = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+			mvprintw(row_y, col_op, "%-8.8s", op_d);
 		}
 		if (show_pts && row_pts && row_dupe) {
 			if (row_dupe[actual_idx]) {
@@ -3446,6 +3528,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	if (layout.w_quj > 0)  layout.col_quj += main_x;
 	if (layout.w_loc > 0)  layout.col_loc += main_x;
 	if (layout.w_dxcc > 0) layout.col_dxcc += main_x;
+	if (layout.w_op > 0)   layout.col_op += main_x;
 
 	int rst_draw_w = layout.w_rst;
 	int max_rst_w = (main_x + main_w - 2) - layout.col_rst + 1;
@@ -3492,6 +3575,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	if (layout.w_dxcc > 0) {
 		utf8_pad_or_clip(h_buf, sizeof(h_buf), "DXCC", layout.w_dxcc, 0);
 		mvprintw(log_top + 1, layout.col_dxcc, "%s", h_buf);
+	}
+	if (layout.w_op > 0) {
+		utf8_pad_or_clip(h_buf, sizeof(h_buf), "OP", layout.w_op, 0);
+		mvprintw(log_top + 1, layout.col_op, "%s", h_buf);
 	}
 
 	attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
@@ -3630,6 +3717,11 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		if (layout.w_dxcc > 0) {
 			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), item->dxcc, layout.w_dxcc, 0);
 			mvprintw(row_y, layout.col_dxcc, "%s", cell_buf);
+		}
+		if (layout.w_op > 0) {
+			const char *op_d = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), op_d, layout.w_op, 0);
+			mvprintw(row_y, layout.col_op, "%s", cell_buf);
 		}
 
 		attroff(COLOR_PAIR(row_color) | row_attr);
@@ -4171,4 +4263,343 @@ void reset_qso_form(QSO *qso, const StationSettings *st, int *time_frozen, int *
 	get_utc_strings(qso->date, sizeof(qso->date),
 			qso->time_utc, sizeof(qso->time_utc),
 			NULL, 0);
+}
+
+/**
+ * @brief Öppnar snabbmodal för byte av aktiv operatörssignal (Ctrl+P / klick i topplisten).
+ */
+int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
+			      char *status_msg, size_t status_sz)
+{
+	if (st == NULL) return 0;
+
+	/* Samla unika tidigare operatörer från loggen (nyast först) + stationssignal */
+	char ops[32][32];
+	int op_counts[32];
+	int op_cnt = 0;
+
+	if (st->call[0] != '\0') {
+		copy_upper_str(ops[op_cnt], sizeof(ops[0]), st->call);
+		trim_str(ops[op_cnt]);
+		op_counts[op_cnt] = 0;
+		if (ops[op_cnt][0] != '\0') op_cnt++;
+	}
+	if (st->operator_call[0] != '\0') {
+		char cur_op[32];
+		copy_upper_str(cur_op, sizeof(cur_op), st->operator_call);
+		trim_str(cur_op);
+		int exists = 0;
+		for (int i = 0; i < op_cnt; ++i) {
+			if (strcmp(ops[i], cur_op) == 0) { exists = 1; break; }
+		}
+		if (!exists && cur_op[0] != '\0' && op_cnt < 32) {
+			copy_str(ops[op_cnt], sizeof(ops[0]), cur_op);
+			op_counts[op_cnt] = 0;
+			op_cnt++;
+		}
+	}
+	if (log_list != NULL) {
+		for (size_t i = log_list->count; i > 0; --i) {
+			const char *o = log_list->items[i - 1].operator_call;
+			if (o[0] == '\0') continue;
+			char up[32];
+			copy_upper_str(up, sizeof(up), o);
+			trim_str(up);
+			if (up[0] == '\0') continue;
+			int idx = -1;
+			for (int j = 0; j < op_cnt; ++j) {
+				if (strcmp(ops[j], up) == 0) { idx = j; break; }
+			}
+			if (idx >= 0) {
+				op_counts[idx]++;
+			} else if (op_cnt < 32) {
+				copy_str(ops[op_cnt], sizeof(ops[0]), up);
+				op_counts[op_cnt] = 1;
+				op_cnt++;
+			}
+		}
+	}
+
+	char input[32];
+	copy_upper_str(input, sizeof(input), station_effective_operator(st));
+	trim_str(input);
+	int cursor = utf8_display_width(input);
+	int sel = -1;
+	int scroll = 0;
+
+	while (1) {
+		int list_rows = (op_cnt > 8) ? 8 : op_cnt;
+		int win_w = 54;
+		if (win_w > COLS - 4) win_w = COLS - 4;
+		if (win_w < 36) win_w = 36;
+		int win_h = 9 + (list_rows > 0 ? list_rows + 1 : 0);
+		if (win_h > LINES - 2) {
+			list_rows = LINES - 12;
+			if (list_rows < 0) list_rows = 0;
+			win_h = 9 + (list_rows > 0 ? list_rows + 1 : 0);
+		}
+		int top_y = (LINES - win_h) / 2;
+		int left_x = (COLS - win_w) / 2;
+		if (top_y < 1) top_y = 1;
+		if (left_x < 1) left_x = 1;
+
+		draw_box_with_title(top_y, left_x, win_h, win_w, "Byt aktiv operatör (OP)", 1);
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
+			mvhline(r, left_x + 1, ' ', win_w - 2);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + 1, left_x + 2, "Station: ");
+		attroff(COLOR_PAIR(CP_LABEL));
+		attron(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
+		mvprintw(top_y + 1, left_x + 11, "%s", st->call[0] ? st->call : "-");
+		attroff(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + 3, left_x + 2, "Operatör:");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		int fld_x = left_x + 12;
+		int fld_w = win_w - 15;
+		if (fld_w > 24) fld_w = 24;
+		if (fld_w < 10) fld_w = 10;
+		attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+		mvhline(top_y + 3, fld_x, ' ', fld_w);
+		mvprintw(top_y + 3, fld_x, "%-*.*s", fld_w, fld_w, input);
+		attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + 4, left_x + 2, "(Tomt = använd stationssignal %s)", st->call[0] ? st->call : "");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		int list_y = top_y + 6;
+		if (list_rows > 0) {
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			mvprintw(list_y - 1, left_x + 2, "Tidigare operatörer (Upp/Ned):");
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+
+			if (sel >= 0 && sel < scroll) scroll = sel;
+			if (sel >= scroll + list_rows) scroll = sel - list_rows + 1;
+			if (scroll < 0) scroll = 0;
+
+			for (int i = 0; i < list_rows && (scroll + i) < op_cnt; ++i) {
+				int idx = scroll + i;
+				int is_s = (idx == sel);
+				attron(COLOR_PAIR(is_s ? CP_LOG_SELECTED : CP_MAIN_BG) | (is_s ? A_BOLD : 0));
+				mvhline(list_y + i, left_x + 2, ' ', win_w - 4);
+				if (op_counts[idx] > 0) {
+					mvprintw(list_y + i, left_x + 3, "%-14s (%d QSO)", ops[idx], op_counts[idx]);
+				} else {
+					mvprintw(list_y + i, left_x + 3, "%-14s (station)", ops[idx]);
+				}
+				attroff(COLOR_PAIR(is_s ? CP_LOG_SELECTED : CP_MAIN_BG) | (is_s ? A_BOLD : 0));
+			}
+		}
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Byt operatör   Esc=Avbryt");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		int cur_x = fld_x + cursor;
+		if (cur_x > fld_x + fld_w - 1) cur_x = fld_x + fld_w - 1;
+		curs_set(1);
+		move(top_y + 3, cur_x);
+		refresh();
+
+		wint_t wch = 0;
+		int rc = tui_poll_get_wch(200, &wch);
+		if (rc == ERR) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_MOUSE) {
+			MEVENT mev;
+			if (getmouse(&mev) == OK && (mev.bstate & (BUTTON1_PRESSED | BUTTON1_CLICKED))) {
+				if (list_rows > 0 && mev.y >= list_y && mev.y < list_y + list_rows &&
+				    mev.x >= left_x + 2 && mev.x < left_x + win_w - 2) {
+					int idx = scroll + (mev.y - list_y);
+					if (idx >= 0 && idx < op_cnt) {
+						sel = idx;
+						copy_str(input, sizeof(input), ops[idx]);
+						cursor = utf8_display_width(input);
+						/* Enkelklick väljer och bekräftar */
+						wch = '\n';
+						rc = OK;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
+		}
+
+		if (wch == 27) {
+			return 0;
+		} else if ((rc == KEY_CODE_YES && wch == KEY_F(10)) || wch == 17) {
+			tui_request_quit();
+			return 0;
+		} else if (wch == '\n' || wch == '\r' || (rc == KEY_CODE_YES && wch == KEY_ENTER)) {
+			trim_str(input);
+			to_upper_str(input);
+			if (input[0] == '\0' || strcasecmp(input, st->call) == 0) {
+				st->operator_call[0] = '\0';
+			} else {
+				copy_str(st->operator_call, sizeof(st->operator_call), input);
+			}
+			if (status_msg && status_sz > 0) {
+				snprintf(status_msg, status_sz, "Aktiv operatör: %s",
+					 station_effective_operator(st));
+			}
+			return 1;
+		} else if (rc == KEY_CODE_YES && wch == KEY_DOWN && op_cnt > 0) {
+			sel = (sel + 1) % op_cnt;
+			copy_str(input, sizeof(input), ops[sel]);
+			cursor = utf8_display_width(input);
+		} else if (rc == KEY_CODE_YES && wch == KEY_UP && op_cnt > 0) {
+			sel = (sel <= 0) ? (op_cnt - 1) : (sel - 1);
+			copy_str(input, sizeof(input), ops[sel]);
+			cursor = utf8_display_width(input);
+		} else if (rc == KEY_CODE_YES && wch == KEY_LEFT) {
+			if (cursor > 0) cursor--;
+		} else if (rc == KEY_CODE_YES && wch == KEY_RIGHT) {
+			int len = utf8_display_width(input);
+			if (cursor < len) cursor++;
+		} else if (rc == KEY_CODE_YES && wch == KEY_HOME) {
+			cursor = 0;
+		} else if (rc == KEY_CODE_YES && wch == KEY_END) {
+			cursor = utf8_display_width(input);
+		} else if ((rc == KEY_CODE_YES && wch == KEY_BACKSPACE) || wch == 127 || wch == '\b') {
+			if (cursor > 0) {
+				size_t len = strlen(input);
+				if ((size_t)cursor <= len) {
+					memmove(input + cursor - 1, input + cursor, len - (size_t)cursor + 1);
+					cursor--;
+					sel = -1;
+				}
+			}
+		} else if (rc == KEY_CODE_YES && wch == KEY_DC) {
+			size_t len = strlen(input);
+			if ((size_t)cursor < len) {
+				memmove(input + cursor, input + cursor + 1, len - (size_t)cursor);
+				sel = -1;
+			}
+		} else if (rc == OK && wch >= 32 && wch < 127 && !isspace((int)wch)) {
+			size_t len = strlen(input);
+			if (len + 1 < sizeof(input) && len < 20) {
+				char c = (char)toupper((int)wch);
+				memmove(input + cursor + 1, input + cursor, len - (size_t)cursor + 1);
+				input[cursor++] = c;
+				sel = -1;
+			}
+		}
+	}
+}
+
+/**
+ * @brief Visar nätverksstatusmodal för Multi-op LAN-synk med anslutna peers, OP, band och koordinator.
+ */
+void run_net_sync_status_modal(const StationSettings *st)
+{
+	while (1) {
+		NetSyncStatus nst;
+		net_sync_get_status(&nst);
+
+		int win_w = 76;
+		if (win_w > COLS - 4) win_w = COLS - 4;
+		if (win_w < 50) win_w = 50;
+		int rows = (nst.peer_count > 0) ? nst.peer_count : 1;
+		if (rows > 10) rows = 10;
+		int win_h = 10 + rows + (nst.last_warning[0] ? 2 : 0);
+		if (win_h > LINES - 2) win_h = LINES - 2;
+		int top_y = (LINES - win_h) / 2;
+		int left_x = (COLS - win_w) / 2;
+		if (top_y < 1) top_y = 1;
+		if (left_x < 1) left_x = 1;
+
+		draw_box_with_title(top_y, left_x, win_h, win_w, "Multi-op LAN-synk (P2P-mesh)", 1);
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
+			mvhline(r, left_x + 1, ' ', win_w - 2);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
+
+		attron(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
+		mvprintw(top_y + 1, left_x + 2, "Nod: %.16s  Status: %s  Protokoll: v%d",
+			 nst.node_id[0] ? nst.node_id : "-",
+			 nst.running ? "AKTIV" : "AV",
+			 NET_SYNC_PROTO_VERSION);
+		attroff(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + 2, left_x + 2, "Bind: %s  UDP: %d  TCP: %d  OP: %s  Roll: %s",
+			 nst.bind_addr[0] ? nst.bind_addr : "0.0.0.0",
+			 nst.udp_port, nst.tcp_port,
+			 station_effective_operator(st),
+			 nst.is_coordinator ? "KOORDINATOR (*)" : "Peer");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		int y = top_y + 4;
+		attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
+		mvhline(y, left_x + 2, ' ', win_w - 4);
+		mvprintw(y, left_x + 2, "%-15s %-9s %-14s %-8s %-7s %s",
+			 "IP-adress", "OP", "Band/Frekv", "Version", "Roll", "Synk");
+		attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
+		y++;
+
+		if (nst.peer_count == 0) {
+			attron(COLOR_PAIR(CP_LABEL));
+			mvprintw(y, left_x + 2, "Inga anslutna peers ännu (lyssnar på UDP %d)...", nst.udp_port);
+			attroff(COLOR_PAIR(CP_LABEL));
+			y++;
+		} else {
+			for (int i = 0; i < nst.peer_count && i < rows; ++i) {
+				const NetSyncPeerInfo *p = &nst.peers[i];
+				char bf[32];
+				if (p->freq[0] && p->band[0]) snprintf(bf, sizeof(bf), "%s %s", p->band, p->freq);
+				else if (p->band[0]) copy_str(bf, sizeof(bf), p->band);
+				else copy_str(bf, sizeof(bf), "-");
+				attron(COLOR_PAIR(CP_MAIN_BG));
+				mvprintw(y++, left_x + 2, "%-15.15s %-9.9s %-14.14s %-8.8s %-7s %s",
+					 p->ip,
+					 p->op_call[0] ? p->op_call : "-",
+					 bf,
+					 p->app_version[0] ? p->app_version : "-",
+					 p->is_coordinator ? "Koord*" : "Peer",
+					 p->synced ? "OK" : "...");
+				attroff(COLOR_PAIR(CP_MAIN_BG));
+			}
+		}
+
+		if (nst.last_warning[0] && y + 2 < top_y + win_h - 1) {
+			attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+			mvprintw(y + 1, left_x + 2, "%.*s", win_w - 4, nst.last_warning);
+			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
+		}
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + win_h - 2, left_x + 2, "[S] Forcera full synk   Esc/Enter = Stäng");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		curs_set(0);
+		refresh();
+
+		wint_t wch = 0;
+		int rc = tui_poll_get_wch(300, &wch);
+		if (rc == ERR) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
+		if (wch == 's' || wch == 'S') {
+			net_sync_force_full_sync();
+			continue;
+		}
+		if (wch == 27 || wch == '\n' || wch == '\r' || (rc == KEY_CODE_YES && wch == KEY_ENTER)) {
+			return;
+		}
+		if ((rc == KEY_CODE_YES && wch == KEY_F(10)) || wch == 17) {
+			tui_request_quit();
+			return;
+		}
+	}
 }

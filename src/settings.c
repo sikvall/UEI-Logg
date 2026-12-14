@@ -4,6 +4,7 @@
  */
 
 #include "settings.h"
+#include "net_sync.h"
 #include "contest.h"
 #include "db.h"
 #include "dxcc.h"
@@ -34,14 +35,6 @@
 #include <wchar.h>
 #include <wctype.h>
 
-static void copy_upper_str(char *dst, size_t dst_sz, const char *src)
-{
-	if (dst == NULL || dst_sz == 0) return;
-	copy_str(dst, dst_sz, src ? src : "");
-	trim_str(dst);
-	to_upper_str(dst);
-}
-
 /**
  * @brief Läser in stationsinställningar från station.conf vid programstart.
  * @param filename Sökväg till konfigurationsfilen (station.conf).
@@ -71,6 +64,8 @@ void load_station_settings(const char *filename, StationSettings *st)
 	copy_str(st->last_mode, sizeof(st->last_mode), "SSB");
 	copy_str(st->db_name, sizeof(st->db_name), DEFAULT_LOG_NAME);
 	rig_config_init_defaults(&st->rig);
+	memset(&st->net_sync, 0, sizeof(st->net_sync));
+	st->net_sync.port = NET_SYNC_DEFAULT_PORT;
 
 	FILE *fp = fopen(filename, "r");
 	if (fp == NULL) {
@@ -90,6 +85,9 @@ void load_station_settings(const char *filename, StationSettings *st)
 
 		if (strcasecmp(key, "CALL") == 0) {
 			copy_str(st->call, sizeof(st->call), val);
+		} else if (strcasecmp(key, "OPERATOR_CALL") == 0) {
+			copy_upper_str(st->operator_call, sizeof(st->operator_call), val);
+			trim_str(st->operator_call);
 		} else if (strcasecmp(key, "NAME") == 0) {
 			copy_str(st->name, sizeof(st->name), val);
 		} else if (strcasecmp(key, "QTH") == 0) {
@@ -219,6 +217,23 @@ void load_station_settings(const char *filename, StationSettings *st)
 			normalize_db_name(val, st->db_name, sizeof(st->db_name));
 		} else if (strcasecmp(key, "RIG_ENABLED") == 0) {
 			st->rig.enabled = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "NET_SYNC_ENABLED") == 0) {
+			st->net_sync.enabled = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "NET_SYNC_PRIO") == 0) {
+			st->net_sync.prio = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "NET_SYNC_PORT") == 0 || strcasecmp(key, "NET_SYNC_UDP_PORT") == 0) {
+			int p = atoi(val);
+			if (p > 0 && p < 65535) st->net_sync.port = p;
+		} else if (strcasecmp(key, "NET_SYNC_TCP_PORT") == 0) {
+			int p = atoi(val);
+			if (p >= 0 && p <= 65535) st->net_sync.tcp_port = p;
+		} else if (strcasecmp(key, "NET_SYNC_BIND") == 0) {
+			copy_str(st->net_sync.bind_addr, sizeof(st->net_sync.bind_addr), val);
+			trim_str(st->net_sync.bind_addr);
+		} else if (strcasecmp(key, "NET_SYNC_PEERS") == 0) {
+			copy_str(st->net_sync.peers, sizeof(st->net_sync.peers), val);
+		} else if (strcasecmp(key, "NET_SYNC_PIN") == 0) {
+			copy_str(st->net_sync.pin, sizeof(st->net_sync.pin), val);
 		} else if (strcasecmp(key, "RIG_CONN_TYPE") == 0) {
 			int ct = atoi(val);
 			if (ct >= 0 && ct <= 2) st->rig.conn_type = ct;
@@ -617,6 +632,12 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		return -1;
 	}
 	fprintf(fp, "CALL=%s\n", st->call);
+	if (st->operator_call[0] != '\0') {
+		char op_up[sizeof(st->operator_call)];
+		copy_upper_str(op_up, sizeof(op_up), st->operator_call);
+		trim_str(op_up);
+		fprintf(fp, "OPERATOR_CALL=%s\n", op_up);
+	}
 	fprintf(fp, "NAME=%s\n", st->name);
 	fprintf(fp, "QTH=%s\n", st->qth);
 	fprintf(fp, "GRIDSQUARE=%s\n", st->gridsquare);
@@ -674,6 +695,13 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "MODE=%s\n", st->last_mode);
 	fprintf(fp, "DB_FILE=%s\n", st->db_name[0] ? st->db_name : DEFAULT_LOG_NAME);
 	fprintf(fp, "RIG_ENABLED=%d\n", st->rig.enabled ? 1 : 0);
+	fprintf(fp, "NET_SYNC_ENABLED=%d\n", st->net_sync.enabled ? 1 : 0);
+	fprintf(fp, "NET_SYNC_PRIO=%d\n", st->net_sync.prio ? 1 : 0);
+	fprintf(fp, "NET_SYNC_PORT=%d\n", st->net_sync.port > 0 ? st->net_sync.port : NET_SYNC_DEFAULT_PORT);
+	fprintf(fp, "NET_SYNC_TCP_PORT=%d\n", st->net_sync.tcp_port >= 0 ? st->net_sync.tcp_port : 0);
+	fprintf(fp, "NET_SYNC_BIND=%s\n", st->net_sync.bind_addr);
+	fprintf(fp, "NET_SYNC_PEERS=%s\n", st->net_sync.peers);
+	fprintf(fp, "NET_SYNC_PIN=%s\n", st->net_sync.pin);
 	fprintf(fp, "RIG_CONN_TYPE=%d\n", st->rig.conn_type);
 	fprintf(fp, "RIG_MODEL=%d\n", st->rig.model_id);
 	fprintf(fp, "RIG_PORT=%s\n", st->rig.port);
@@ -1294,7 +1322,7 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
 	fputs("\xEF\xBB\xBF", fp);
 
 	/* Första raden: Fältnamnen i samma ordning som de visas i loggraderna */
-	fputs("#,Datum,Tid,Signal,Frekvens,Band,Mode,RST,Namn,QTH,QRB,QUJ,Lokator,DXCC,Notering\r\n", fp);
+	fputs("#,Datum,Tid,Signal,Frekvens,Band,Mode,RST,Namn,QTH,QRB,QUJ,Lokator,DXCC,Notering,Operatör\r\n", fp);
 
 	int count = 0;
 	for (size_t i = 0; i < list->count; ++i) {
@@ -1371,6 +1399,10 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
 
 		/* 15. Notering */
 		write_csv_cell(fp, item->comment, 0);
+
+		/* 16. Operatör */
+		const char *op_str = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+		write_csv_cell(fp, op_str, 0);
 
 		fputs("\r\n", fp);
 	}
@@ -1492,6 +1524,44 @@ void cabrillo_meta_init_defaults(CabrilloMeta *meta, const StationSettings *st)
 		if (db_get_meta("cabrillo_cat_tx", v, sizeof(v)) == 1 && v[0]) copy_str(meta->cat_transmitter, sizeof(meta->cat_transmitter), v);
 		if (db_get_meta("cabrillo_score", v, sizeof(v)) == 1 && v[0]) copy_str(meta->claimed_score, sizeof(meta->claimed_score), v);
 		if (db_get_meta("cabrillo_soapbox", v, sizeof(v)) == 1 && v[0]) copy_str(meta->soapbox, sizeof(meta->soapbox), v);
+	}
+}
+
+void cabrillo_meta_apply_log_operators(CabrilloMeta *meta, const QSOList *list)
+{
+	if (meta == NULL || list == NULL || list->count == 0) return;
+
+	char ops[32][32];
+	int op_cnt = 0;
+	for (size_t i = 0; i < list->count; ++i) {
+		const char *op = list->items[i].operator_call;
+		if (op[0] == '\0') continue;
+		char up[32];
+		copy_upper_str(up, sizeof(up), op);
+		trim_str(up);
+		if (up[0] == '\0') continue;
+		int found = 0;
+		for (int j = 0; j < op_cnt; ++j) {
+			if (strcmp(ops[j], up) == 0) { found = 1; break; }
+		}
+		if (!found && op_cnt < 32) {
+			copy_str(ops[op_cnt++], sizeof(ops[0]), up);
+		}
+	}
+	if (op_cnt == 0) return;
+
+	char joined[128] = "";
+	size_t off = 0;
+	for (int i = 0; i < op_cnt; ++i) {
+		int n = snprintf(joined + off, sizeof(joined) - off, "%s%s", (i > 0) ? " " : "", ops[i]);
+		if (n < 0 || (size_t)n >= sizeof(joined) - off) break;
+		off += (size_t)n;
+	}
+	if (joined[0] != '\0') {
+		copy_str(meta->operators, sizeof(meta->operators), joined);
+	}
+	if (op_cnt > 1) {
+		copy_str(meta->cat_operator, sizeof(meta->cat_operator), "MULTI-OP");
 	}
 }
 
@@ -1801,11 +1871,13 @@ enum {
 	SET_FLD_EMAIL,
 	/* Vänster kolumn: Radio (CAT) (1 fält) */
 	SET_FLD_RIG_CAT,
-	/* Vänster kolumn: Databas, Backup & Tävling (4 fält) */
+	/* Vänster kolumn: Databas & Backup (3 fält) */
 	SET_FLD_DB_NAME,
 	SET_FLD_DB_PICK,
 	SET_FLD_DB_BACKUP,
+	/* Vänster kolumn: Tävlingsinställningar (2 fält) */
 	SET_FLD_CONTEST_MODE,
+	SET_FLD_NET_SYNC,
 	/* Höger kolumn: QRZ.COM (7 fält) */
 	SET_FLD_QRZ_USER,
 	SET_FLD_QRZ_PASS,
@@ -1831,7 +1903,7 @@ enum {
 	SET_FLD_CLEAR_LOG
 };
 
-#define SET_LEFT_COL_COUNT 17 /* Fält 0..16 i vänster kolumn, 17..35 i höger kolumn */
+#define SET_LEFT_COL_COUNT 18 /* Fält 0..17 i vänster kolumn, 18..37 i höger kolumn */
 
 static UiBoxRect s_settings_hit[STATION_FIELD_COUNT];
 
@@ -2036,6 +2108,22 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 		}
 		break;
 	}
+	case SET_FLD_NET_SYNC: {
+		char hint[96];
+		if (edit->net_sync.enabled) {
+			int udp_p = edit->net_sync.port > 0 ? edit->net_sync.port : NET_SYNC_DEFAULT_PORT;
+			int tcp_p = edit->net_sync.tcp_port > 0 ? edit->net_sync.tcp_port : (udp_p + 1);
+			if (edit->net_sync.bind_addr[0]) {
+				snprintf(hint, sizeof(hint), "På (%s:%d/%d)", edit->net_sync.bind_addr, udp_p, tcp_p);
+			} else {
+				snprintf(hint, sizeof(hint), "På (UDP %d / TCP %d)", udp_p, tcp_p);
+			}
+		} else {
+			copy_str(hint, sizeof(hint), "Av – Konfigurera...");
+		}
+		draw_settings_action_row(y, colon_col, fcol, fw, "Multi-op LAN", hint, is_act, 0, cur_y, cur_x);
+		break;
+	}
 	case SET_FLD_THEME: {
 		int t_idx = (edit->theme >= 0 && edit->theme < THEME_COUNT) ? edit->theme : THEME_DEFAULT;
 		char hint[64];
@@ -2213,8 +2301,12 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		left_rows[lc++] = (ColRow){ -1, "Radio (CAT)" };
 		left_rows[lc++] = (ColRow){ SET_FLD_RIG_CAT, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
-		left_rows[lc++] = (ColRow){ -1, "Databas & Tävling" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CONTEST_MODE; ++i) left_rows[lc++] = (ColRow){ i, NULL };
+		left_rows[lc++] = (ColRow){ -1, "Databas & Backup" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) left_rows[lc++] = (ColRow){ i, NULL };
+		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
+		left_rows[lc++] = (ColRow){ -1, "Tävlingsinställningar" };
+		left_rows[lc++] = (ColRow){ SET_FLD_CONTEST_MODE, NULL };
+		left_rows[lc++] = (ColRow){ SET_FLD_NET_SYNC, NULL };
 
 		int l_scroll = 0;
 		if (active < SET_LEFT_COL_COUNT && lc > avail_rows) {
@@ -2306,8 +2398,11 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Radio (CAT)" };
 		rows[cnt++] = (FlatRow){ SET_FLD_RIG_CAT, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Databas & Tävling" };
-		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_CONTEST_MODE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, "Databas & Backup" };
+		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, "Tävlingsinställningar" };
+		rows[cnt++] = (FlatRow){ SET_FLD_CONTEST_MODE, NULL };
+		rows[cnt++] = (FlatRow){ SET_FLD_NET_SYNC, NULL };
 		rows[cnt++] = (FlatRow){ -1, "QRZ.COM" };
 		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Utseende & Gränssnitt" };
@@ -3353,6 +3448,12 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 
 	CabrilloMeta meta;
 	cabrillo_meta_init_defaults(&meta, edit);
+	{
+		char saved_ops[128] = "";
+		if (!db_is_open() || db_get_meta("cabrillo_operators", saved_ops, sizeof(saved_ops)) != 1 || saved_ops[0] == '\0') {
+			cabrillo_meta_apply_log_operators(&meta, log_list);
+		}
+	}
 
 	enum {
 		CAB_CONTEST = 0,
@@ -3910,6 +4011,156 @@ static void save_and_exit_settings(StationSettings *st, StationSettings *edit,
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbuffert.
  */
+/**
+ * @brief Konfigurationsmodal för Multi-op LAN-synk (P2P-mesh över UDP/TCP).
+ * @return 1 om användaren sparade ändringar, 0 vid avbryt.
+ */
+static int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t status_sz)
+{
+	if (!edit) return 0;
+	NetSyncConfig tmp = edit->net_sync;
+	if (tmp.port <= 0) tmp.port = NET_SYNC_DEFAULT_PORT;
+	char udp_port_str[16];
+	char tcp_port_str[16];
+	snprintf(udp_port_str, sizeof(udp_port_str), "%d", tmp.port);
+	snprintf(tcp_port_str, sizeof(tcp_port_str), "%d", tmp.tcp_port > 0 ? tmp.tcp_port : (tmp.port + 1));
+
+	int active = 0; /* 0=På/Av, 1=Prio, 2=UDP-port, 3=TCP-port, 4=NIC/Bind-IP, 5=Peers, 6=PIN */
+	const int NUM_F = 7;
+
+	while (1) {
+		int win_w = 68;
+		if (win_w > COLS - 4) win_w = COLS - 4;
+		if (win_w < 46) win_w = 46;
+		int win_h = 15;
+		int top_y = (LINES - win_h) / 2;
+		int left_x = (COLS - win_w) / 2;
+		if (top_y < 1) top_y = 1;
+		if (left_x < 1) left_x = 1;
+
+		draw_box_with_title(top_y, left_x, win_h, win_w, "Tävlingsinställningar – Multi-op LAN-synk", 1);
+		attron(COLOR_PAIR(CP_MAIN_BG));
+		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
+			mvhline(r, left_x + 1, ' ', win_w - 2);
+		}
+		attroff(COLOR_PAIR(CP_MAIN_BG));
+
+		const char *labels[7] = {
+			"LAN-synk:",
+			"Koordinator:",
+			"UDP-port:",
+			"TCP-port:",
+			"NIC / Bind-IP:",
+			"Manuella peers:",
+			"Delad PIN:"
+		};
+		int fcol = left_x + 18;
+		int fw = win_w - 21;
+		if (fw < 12) fw = 12;
+
+		for (int i = 0; i < NUM_F; ++i) {
+			int y = top_y + 2 + i;
+			attron(COLOR_PAIR(CP_LABEL));
+			mvprintw(y, left_x + 2, "%-15s", labels[i]);
+			attroff(COLOR_PAIR(CP_LABEL));
+
+			int is_a = (i == active);
+			attron(COLOR_PAIR(is_a ? CP_FIELD_ACTIVE : CP_FIELD_INACTIVE) | (is_a ? A_BOLD : 0));
+			mvhline(y, fcol, ' ', fw);
+			if (i == 0) {
+				mvprintw(y, fcol, "< %s >", tmp.enabled ? "På (P2P-mesh)" : "Av");
+			} else if (i == 1) {
+				mvprintw(y, fcol, "< %s >", tmp.prio ? "Föredragen (prio 1)" : "Normal (prio 0)");
+			} else if (i == 2) {
+				mvprintw(y, fcol, "%-*.*s", fw, fw, udp_port_str);
+			} else if (i == 3) {
+				mvprintw(y, fcol, "%-*.*s", fw, fw, tcp_port_str);
+			} else if (i == 4) {
+				mvprintw(y, fcol, "%-*.*s", fw, fw, tmp.bind_addr);
+			} else if (i == 5) {
+				mvprintw(y, fcol, "%-*.*s", fw, fw, tmp.peers);
+			} else if (i == 6) {
+				mvprintw(y, fcol, "%-*.*s", fw, fw, tmp.pin);
+			}
+			attroff(COLOR_PAIR(is_a ? CP_FIELD_ACTIVE : CP_FIELD_INACTIVE) | (is_a ? A_BOLD : 0));
+		}
+
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(top_y + 10, left_x + 2, "NIC/IP: t.ex. eth0, 192.168.1.10 eller tomt för alla gränssnitt");
+		mvprintw(top_y + 11, left_x + 2, "Peers: host:port (tomt=auto UDP) | Protokoll v%d (databas + PIN)", NET_SYNC_PROTO_VERSION);
+		mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Spara   Space/Pilar=Växla   Esc=Avbryt");
+		attroff(COLOR_PAIR(CP_LABEL));
+
+		curs_set((active >= 2) ? 1 : 0);
+		if (active >= 2) {
+			const char *cur_s = (active == 2) ? udp_port_str :
+					    (active == 3) ? tcp_port_str :
+					    (active == 4) ? tmp.bind_addr :
+					    (active == 5) ? tmp.peers : tmp.pin;
+			int cx = fcol + utf8_display_width(cur_s);
+			if (cx > fcol + fw - 1) cx = fcol + fw - 1;
+			move(top_y + 2 + active, cx);
+		}
+		refresh();
+
+		wint_t wch = 0;
+		int rc = tui_poll_get_wch(200, &wch);
+		if (rc == ERR) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
+		if (wch == 27) return 0;
+		if ((rc == KEY_CODE_YES && wch == KEY_F(10)) || wch == 17) {
+			tui_request_quit();
+			return 0;
+		}
+		if (wch == '\n' || wch == '\r' || (rc == KEY_CODE_YES && wch == KEY_ENTER)) {
+			int up = atoi(udp_port_str);
+			int tp = atoi(tcp_port_str);
+			tmp.port = (up > 0 && up < 65535) ? up : NET_SYNC_DEFAULT_PORT;
+			tmp.tcp_port = (tp > 0 && tp <= 65535) ? tp : 0;
+			trim_str(tmp.bind_addr);
+			trim_str(tmp.peers);
+			trim_str(tmp.pin);
+			edit->net_sync = tmp;
+			if (status_msg && status_sz > 0) {
+				snprintf(status_msg, status_sz, "Multi-op LAN-synk: %s (UDP %d / TCP %d%s%s).",
+					 tmp.enabled ? "PÅ" : "AV", tmp.port,
+					 tmp.tcp_port > 0 ? tmp.tcp_port : (tmp.port + 1),
+					 tmp.bind_addr[0] ? ", bind " : "",
+					 tmp.bind_addr);
+			}
+			return 1;
+		}
+		if ((rc == KEY_CODE_YES && wch == KEY_DOWN) || wch == '\t') {
+			active = (active + 1) % NUM_F;
+		} else if ((rc == KEY_CODE_YES && wch == KEY_UP) || (rc == KEY_CODE_YES && wch == KEY_BTAB)) {
+			active = (active + NUM_F - 1) % NUM_F;
+		} else if (active == 0 && (wch == ' ' || (rc == KEY_CODE_YES && (wch == KEY_LEFT || wch == KEY_RIGHT)))) {
+			tmp.enabled = !tmp.enabled;
+		} else if (active == 1 && (wch == ' ' || (rc == KEY_CODE_YES && (wch == KEY_LEFT || wch == KEY_RIGHT)))) {
+			tmp.prio = !tmp.prio;
+		} else if (active >= 2) {
+			char *dst = (active == 2) ? udp_port_str :
+				    (active == 3) ? tcp_port_str :
+				    (active == 4) ? tmp.bind_addr :
+				    (active == 5) ? tmp.peers : tmp.pin;
+			size_t dsz = (active == 2) ? sizeof(udp_port_str) :
+				     (active == 3) ? sizeof(tcp_port_str) :
+				     (active == 4) ? sizeof(tmp.bind_addr) :
+				     (active == 5) ? sizeof(tmp.peers) : sizeof(tmp.pin);
+			size_t len = strlen(dst);
+			if ((rc == KEY_CODE_YES && wch == KEY_BACKSPACE) || wch == 127 || wch == '\b') {
+				if (len > 0) dst[len - 1] = '\0';
+			} else if (rc == OK && wch >= 32 && wch < 127) {
+				if ((active == 2 || active == 3) && !isdigit((int)wch)) continue;
+				if (len + 1 < dsz) {
+					dst[len] = (char)wch;
+					dst[len + 1] = '\0';
+				}
+			}
+		}
+	}
+}
+
 void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,
 			char *status_msg, size_t status_sz)
@@ -4163,6 +4414,13 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				}
 			}
 			(void)tui_consume_settings_request();
+			apply_color_theme(edit.theme);
+			continue;
+		} else if (active == SET_FLD_NET_SYNC && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			if (run_net_sync_settings_modal(&edit, status_msg, status_sz)) {
+				st->net_sync = edit.net_sync;
+				save_station_settings(CONFIG_FILE, st);
+			}
 			apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_THEME && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
