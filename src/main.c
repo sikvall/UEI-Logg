@@ -43,9 +43,101 @@ static void sync_broadcast_qso_from_db(QSO *item)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <wchar.h>
 #include <wctype.h>
+
+/**
+ * @brief Returnerar aktuell UTC-epoktid i millisekunder (CLOCK_REALTIME).
+ */
+static int64_t current_utc_epoch_ms(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_REALTIME, &ts) != 0) return 0;
+	return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+}
+
+/**
+ * @brief Initierar 1-minuts highlight-listan i Display Mode med eventuella QSO:n som loggats < 60 s sedan.
+ */
+static void seed_display_highlights_from_log(DisplayHighlightTracker *tr, const QSOList *list)
+{
+	if (!tr || !list || list->count == 0) return;
+	int64_t now_epoch = current_utc_epoch_ms();
+	int64_t now_mono  = tui_now_ms();
+	if (now_epoch <= 0) return;
+	for (size_t i = 0; i < list->count; ++i) {
+		const QSO *q = &list->items[i];
+		if (q->sync_updated_ms <= 0) continue;
+		int64_t age_ms = now_epoch - q->sync_updated_ms;
+		if (age_ms >= -5000 && age_ms < DISPLAY_HIGHLIGHT_MS) {
+			int64_t rem = DISPLAY_HIGHLIGHT_MS - (age_ms > 0 ? age_ms : 0);
+			display_highlight_add(tr, q->sync_uuid, q->id, now_mono, rem);
+		}
+	}
+}
+
+/**
+ * @brief Letar upp och laddar en .contest-regel vars ID matchar contest_id (skiftlägesokänsligt).
+ * @return 1 om regeln hittades och laddades in i cs, annars 0.
+ */
+static int find_and_load_contest_by_id(const char *contest_id, ContestState *cs, const QSOList *log_list)
+{
+	if (!contest_id || contest_id[0] == '\0' || !cs) return 0;
+	char rnames[64][128];
+	int rcnt = contest_list_rule_files(rnames, 64);
+	for (int i = 0; i < rcnt; ++i) {
+		char rpath[PATH_MAX];
+		snprintf(rpath, sizeof(rpath), "%.3900s/%.127s", get_contests_dir_path(), rnames[i]);
+		ContestRule tmp;
+		if (contest_rule_load_file(rpath, &tmp, NULL, 0) == 0 &&
+		    strcasecmp(tmp.id, contest_id) == 0) {
+			cs->rule = tmp;
+			copy_str(cs->rule_file, sizeof(cs->rule_file), rnames[i]);
+			cs->enabled = 1;
+			cs->next_nr = contest_compute_next_nr_for_rule(&cs->rule, log_list);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/**
+ * @brief Följer automatiskt Contest Mode som annonseras av anslutna LAN-peers i Display Mode.
+ * Mutera endast ContestState i minnet (skrivskyddat mot lokal databas).
+ * @return 1 om visningsläget (DX <-> Contest eller tävlingsregel) ändrades, annars 0.
+ */
+static int display_sync_contest_from_lan(int *display_auto_contest, ContestState *cs,
+					 const QSOList *log_list)
+{
+	if (!display_auto_contest || !cs || !net_sync_is_running()) return 0;
+	NetSyncStatus nst;
+	net_sync_get_status(&nst);
+	if (!nst.running || nst.peer_count <= 0) return 0;
+
+	const char *peer_cid = NULL;
+	for (int i = 0; i < nst.peer_count && i < NET_SYNC_MAX_PEERS; ++i) {
+		if (nst.peers[i].contest_id[0] != '\0') {
+			peer_cid = nst.peers[i].contest_id;
+			break;
+		}
+	}
+
+	if (peer_cid != NULL) {
+		if (!cs->enabled || (*display_auto_contest && strcasecmp(cs->rule.id, peer_cid) != 0)) {
+			if (find_and_load_contest_by_id(peer_cid, cs, log_list)) {
+				*display_auto_contest = 1;
+				return 1;
+			}
+		}
+	} else if (*display_auto_contest && cs->enabled) {
+		cs->enabled = 0;
+		*display_auto_contest = 0;
+		return 1;
+	}
+	return 0;
+}
 
 /**
  * @brief Överskrivning av ett UTF-8-tecken på given teckenposition (OVR-läge i Contest Mode).
@@ -475,6 +567,7 @@ int main(int argc, char *argv[])
 {
 	int cli_logfile_set = 0;
 	const char *cli_logfile_arg = NULL;
+	int display_mode = 0;
 
 	/* Behandla kommandoradsargument */
 	for (int i = 1; i < argc; ++i) {
@@ -489,10 +582,13 @@ int main(int argc, char *argv[])
 		} else if (strncmp(argv[i], "--logfile=", 10) == 0) {
 			cli_logfile_arg = argv[i] + 10;
 			cli_logfile_set = 1;
+		} else if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--display") == 0) {
+			display_mode = 1;
 		} else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
 			printf("Användning: ueilogg [alternativ]\n\n"
 			       "Alternativ:\n"
 			       "  -l, --logfile <filnamn>  Använd angiven databasfil som loggbok (default: ~/.ueilogg/%s)\n"
+			       "  -d, --display            Starta i skrivskyddat visningsläge (Display Mode för LAN-skärm)\n"
 			       "  -h, --help               Visa denna hjälpinformation\n"
 			       "  -v, --version            Visa versionsinformation\n",
 			       DEFAULT_LOG_NAME);
@@ -617,22 +713,24 @@ int main(int argc, char *argv[])
 	/* Starta asynkron inhämtning av rymdväder från https://hf.avitec.se */
 	space_weather_init();
 	dxcluster_init();
-	if (station.show_cluster) {
+	if (station.show_cluster && !display_mode) {
 		char my_dxcc[64] = "";
 		lookup_dxcc(station.call, my_dxcc, sizeof(my_dxcc));
 		dxcluster_start(station.cluster_host, station.cluster_port, station.call, station.gridsquare, my_dxcc);
 	}
 
-	/* Initiera CAT-radiostyrning (Hamlib laddas dynamiskt via dlopen) */
+	/* Initiera CAT-radiostyrning (Hamlib laddas dynamiskt via dlopen; ej i Display Mode) */
 	rig_cat_init();
-	if (station.rig.enabled && rig_cat_has_hamlib()) {
+	if (station.rig.enabled && !display_mode && rig_cat_has_hamlib()) {
 		rig_cat_start(&station.rig);
 	}
 
 	/* Initiera Multi-op LAN-synk (P2P-mesh) om aktiverat */
 	net_sync_init();
 	if (station.net_sync.enabled) {
-		net_sync_start(&station, db_get_path(),
+		StationSettings ns_st = station;
+		if (display_mode) ns_st.net_sync.prio = 0;
+		net_sync_start(&ns_st, db_get_path(),
 			       "", station.last_band, station.last_freq,
 			       db_get_max_stx_number());
 	}
@@ -714,6 +812,13 @@ int main(int argc, char *argv[])
 	}
 
 	/* HUVUDLOOP */
+	DisplayHighlightTracker display_hl;
+	display_highlight_clear(&display_hl);
+	int display_auto_contest = 0;
+	if (display_mode) {
+		seed_display_highlights_from_log(&display_hl, &log_list);
+	}
+
 	int *focus_log_idx_buf = NULL;
 	size_t focus_log_idx_cap = 0;
 	int need_redraw = 1;
@@ -788,6 +893,16 @@ int main(int argc, char *argv[])
 						int changed = 0;
 						if (db_upsert_synced_qso(&nev.qso, &changed) == 0 && changed) {
 							any_db_change = 1;
+							if (nev.kind == NET_EVT_QSO_UPSERT && !nev.qso.sync_deleted) {
+								int64_t now_ep = current_utc_epoch_ms();
+								int64_t diff_ms = (nev.qso.sync_updated_ms > 0 && now_ep > 0)
+										  ? llabs(now_ep - nev.qso.sync_updated_ms) : 0;
+								if (diff_ms <= 120000) {
+									display_highlight_add(&display_hl, nev.qso.sync_uuid,
+											      nev.qso.id, tui_now_ms(),
+											      DISPLAY_HIGHLIGHT_MS);
+								}
+							}
 						}
 					}
 				}
@@ -848,10 +963,19 @@ int main(int argc, char *argv[])
 			}
 		}
 
+		/* Display Mode: rensa utgångna 1-minuts highlights & följ ev. Contest Mode från LAN */
+		if (display_mode) {
+			display_highlight_prune(&display_hl, tui_now_ms());
+			if (net_sync_is_running() &&
+			    display_sync_contest_from_lan(&display_auto_contest, &contest, &log_list)) {
+				need_redraw = 1;
+			}
+		}
+
 		/* Contest Mode: Boka löpnummer direkt när man börjar skriva en anropssignal och
 		 * håll det bokade numret låst tills QSO:t sparas eller rensas. För passiva klienter
 		 * (utan aktiv bokning) uppdateras det förifyllda Sänt-numret omedelbart. */
-		if (contest.enabled && contest.rule.has_nr_sent) {
+		if (!display_mode && contest.enabled && contest.rule.has_nr_sent) {
 			if (editing_index >= 0) {
 				if (contest_reserved_nr > 0) {
 					net_sync_release_serial(contest_reserved_nr);
@@ -927,12 +1051,14 @@ int main(int argc, char *argv[])
 		/* Uppdatera frekvens, band och mode från ansluten radio (CAT) */
 		char pre_cat_mode[16];
 		copy_str(pre_cat_mode, sizeof(pre_cat_mode), current_qso.mode);
-		poll_rig_cat_updates(&current_qso, &station, focus_mode, active_field,
-				     field_fresh, editing_index,
-				     &prev_editing_index, &last_rig_seq);
+		if (!display_mode) {
+			poll_rig_cat_updates(&current_qso, &station, focus_mode, active_field,
+					     field_fresh, editing_index,
+					     &prev_editing_index, &last_rig_seq);
+		}
 
 		/* Contest Mode: VFO-wipe i S&P-läge (>500 Hz) och automatisk 59<->599 vid modebyte */
-		if (contest.enabled) {
+		if (!display_mode && contest.enabled) {
 			if (station.rig.enabled && rig_cat_is_connected()) {
 				RigSnapshot csnap;
 				rig_cat_get_snapshot(&csnap);
@@ -981,7 +1107,7 @@ int main(int argc, char *argv[])
 		int c_is_new_mult = 0;
 		int c_invalid_band = 0;
 		int c_invalid_mode = 0;
-		if (contest.enabled) {
+		if (!display_mode && contest.enabled) {
 			c_invalid_band = !contest_band_allowed(&contest.rule, current_qso.band);
 			c_invalid_mode = !contest_mode_allowed(&contest.rule, current_qso.mode);
 			if ((c_invalid_band && !prev_band_invalid) ||
@@ -1019,8 +1145,10 @@ int main(int argc, char *argv[])
 
 		/* Rita huvudfönstret */
 		int cur_y = 2, cur_x = 16;
-		const char *active_filter = get_effective_log_filter(search_filter, &station, &current_qso, contest.enabled);
-		if (focus_mode == FOCUS_CLUSTER && (!station.show_cluster || COLS < 74)) {
+		const char *active_filter = display_mode
+					    ? (search_filter[0] ? search_filter : NULL)
+					    : get_effective_log_filter(search_filter, &station, &current_qso, contest.enabled);
+		if (focus_mode == FOCUS_CLUSTER && (display_mode || !station.show_cluster || COLS < 74)) {
 			focus_mode = FOCUS_INPUT;
 		}
 		if (focus_mode == FOCUS_LOG) {
@@ -1064,7 +1192,9 @@ int main(int argc, char *argv[])
 			.contest_is_dupe = c_is_dupe,
 			.contest_is_new_mult = c_is_new_mult,
 			.contest_invalid_band = c_invalid_band,
-			.contest_invalid_mode = c_invalid_mode
+			.contest_invalid_mode = c_invalid_mode,
+			.display_mode = display_mode,
+			.display_highlights = &display_hl
 		};
 
 		/* Rita endast om skärmen när något faktiskt har ändrats (UTC-sekund, CAT/mätare, kluster, storlek eller input) */
@@ -1125,6 +1255,7 @@ int main(int argc, char *argv[])
 			need_redraw = 1;
 		}
 		if (ch == ERR) {
+			if (display_mode) continue;
 			int call_idle_target = (500 + ui_tmo - 1) / ui_tmo;
 			int geo_idle_target  = (750 + ui_tmo - 1) / ui_tmo;
 			/* Paus i inmatning: utför automatiska uppslag när användaren stannar upp (pausas i Contest Mode) */
@@ -1179,7 +1310,33 @@ int main(int argc, char *argv[])
 				wheel_dir = +1;
 			}
 #endif
-			if (wheel_dir != 0) {
+			if (display_mode) {
+				if (wheel_dir != 0 && log_list.count > 0) {
+					int max_e = (int)log_list.count;
+					int *tmp_f = malloc((size_t)max_e * sizeof(int));
+					int f_cnt = tmp_f ? build_filtered_indices(&log_list, active_filter, tmp_f, max_e) : 0;
+					free(tmp_f);
+					if (f_cnt > 0) {
+						int avail = get_avail_log_rows_display(&station, contest.enabled);
+						log_scroll_offset += wheel_dir * 3;
+						if (log_scroll_offset + avail > f_cnt) log_scroll_offset = f_cnt - avail;
+						if (log_scroll_offset < 0) log_scroll_offset = 0;
+					}
+					continue;
+				}
+				if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+					if (hit.kind == HIT_FKEY && hit.index != ERR) {
+						ch = hit.index;
+					} else if (hit.kind == HIT_LAN_INDICATOR) {
+						run_net_sync_status_modal(&station);
+						continue;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else if (wheel_dir != 0) {
 				if (hit.kind == HIT_CLUSTER_SPOT || hit.kind == HIT_CLUSTER_BOX ||
 				    hit.kind == HIT_CLUSTER_TITLE) {
 					DxSpot cspots[MAX_CLUSTER_SPOTS];
@@ -1337,6 +1494,117 @@ int main(int argc, char *argv[])
 		}
 
 		/* GLOBALA FUNKTIONSTANGENTER */
+		if (ch == 22) {
+			/* Ctrl+V (^V): Växla skrivskyddat Display Mode (visningsläge för LAN-skärm) */
+			band_selecting = 0;
+			display_mode = !display_mode;
+			if (display_mode) {
+				if (contest_reserved_nr > 0) {
+					net_sync_release_serial(contest_reserved_nr);
+					contest_reserved_nr = 0;
+				}
+				if (station.show_cluster) {
+					dxcluster_stop();
+				}
+				focus_mode = FOCUS_INPUT;
+				selected_log_pos = 0;
+				log_scroll_offset = 0;
+				seed_display_highlights_from_log(&display_hl, &log_list);
+			} else {
+				if (display_auto_contest) {
+					display_auto_contest = 0;
+					contest_state_load_from_db(&contest, &log_list);
+				}
+				focus_mode = FOCUS_INPUT;
+				selected_log_pos = 0;
+				log_scroll_offset = 0;
+				if (station.show_cluster) {
+					char my_dxcc[64] = "";
+					lookup_dxcc(station.call, my_dxcc, sizeof(my_dxcc));
+					dxcluster_start(station.cluster_host, station.cluster_port,
+							station.call, station.gridsquare, my_dxcc);
+				}
+				if (station.rig.enabled && rig_cat_has_hamlib() && !rig_cat_is_connected()) {
+					rig_cat_start(&station.rig);
+				}
+				copy_str(status_msg, sizeof(status_msg),
+					 "Åter i normalt loggläge (Ctrl+V för visningsläge).");
+			}
+			continue;
+		}
+		if (display_mode) {
+			/* Skrivskyddat visningsläge: endast bläddring, sökning, noter, statistik, hjälp, F12 & avslut */
+			if (ch == 27) {
+				if (search_filter[0] != '\0') {
+					search_filter[0] = '\0';
+					log_scroll_offset = 0;
+				}
+				continue;
+			} else if (ch == KEY_F(3) || ch == 6) {
+				run_search_bar(&station, search_filter, sizeof(search_filter));
+				log_scroll_offset = 0;
+				continue;
+			} else if (ch == KEY_F(6)) {
+				station.show_notes = !station.show_notes;
+				save_station_settings(CONFIG_FILE, &station);
+				continue;
+			} else if (ch == 1) {
+				show_statistics_view(&log_list, &station);
+				continue;
+			} else if (ch == KEY_F(9)) {
+				run_help_modal(&station);
+				continue;
+			} else if (ch == KEY_F(10) || ch == 17) {
+				break;
+			} else if (ch == KEY_F(12)) {
+				run_settings_modal(&station, &current_qso, &editing_index, &log_list,
+						   &selected_log_pos, &log_scroll_offset,
+						   status_msg, sizeof(status_msg));
+				display_auto_contest = 0;
+				contest_state_load_from_db(&contest, &log_list);
+				if (station.net_sync.enabled) {
+					StationSettings ns_st = station;
+					ns_st.net_sync.prio = 0;
+					net_sync_start(&ns_st, db_get_path(),
+						       contest.enabled ? contest.rule.id : "",
+						       current_qso.band, current_qso.freq,
+						       db_get_max_stx_number());
+				} else {
+					net_sync_stop();
+				}
+				dxcluster_stop();
+				continue;
+			} else if (ch == KEY_UP || ch == KEY_DOWN || ch == KEY_PPAGE || ch == KEY_NPAGE ||
+				   ch == KEY_HOME || ch == KEY_SHOME || ch == KEY_A1 || ch == KEY_CTRL_HOME ||
+				   ch == KEY_END  || ch == KEY_SEND  || ch == KEY_LL || ch == KEY_C1 || ch == KEY_CTRL_END) {
+				int max_f = (int)log_list.count > 0 ? (int)log_list.count : 1;
+				int *f_idx = malloc((size_t)max_f * sizeof(int));
+				int f_cnt = f_idx ? build_filtered_indices(&log_list, active_filter, f_idx, max_f) : 0;
+				int avail = get_avail_log_rows_display(&station, contest.enabled);
+				if (f_cnt > 0) {
+					if (ch == KEY_UP) {
+						if (log_scroll_offset > 0) log_scroll_offset--;
+					} else if (ch == KEY_DOWN) {
+						if (log_scroll_offset + 1 < f_cnt) log_scroll_offset++;
+					} else if (ch == KEY_PPAGE) {
+						log_scroll_offset -= avail;
+						if (log_scroll_offset < 0) log_scroll_offset = 0;
+					} else if (ch == KEY_NPAGE) {
+						log_scroll_offset += avail;
+						if (log_scroll_offset + avail > f_cnt) log_scroll_offset = f_cnt - avail;
+						if (log_scroll_offset < 0) log_scroll_offset = 0;
+					} else if (ch == KEY_HOME || ch == KEY_SHOME || ch == KEY_A1 || ch == KEY_CTRL_HOME) {
+						log_scroll_offset = 0;
+					} else {
+						int max_off = f_cnt - avail;
+						log_scroll_offset = (max_off > 0) ? max_off : 0;
+					}
+				}
+				free(f_idx);
+				continue;
+			}
+			continue;
+		}
 		if (ch == 27) {
 			if (focus_mode == FOCUS_CLUSTER) {
 				focus_mode = prev_focus_mode;

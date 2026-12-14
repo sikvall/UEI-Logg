@@ -6916,6 +6916,69 @@ static void run_net_sync_tests(void)
 	}
 }
 
+static void run_display_mode_tests(void)
+{
+	printf("\n" ANSI_BLUE "[35] Display Mode & 60s QSO-highlight" ANSI_RESET "\n");
+
+	DisplayHighlightTracker tr;
+	display_highlight_clear(&tr);
+	record_result(tr.count == 0, "DisplayHighlightTracker börjar tom", NULL);
+
+	QSO q1, q2, q3;
+	memset(&q1, 0, sizeof(q1));
+	memset(&q2, 0, sizeof(q2));
+	memset(&q3, 0, sizeof(q3));
+	copy_str(q1.sync_uuid, sizeof(q1.sync_uuid), "11111111111111111111111111111111");
+	q1.id = 101;
+	copy_str(q2.sync_uuid, sizeof(q2.sync_uuid), "22222222222222222222222222222222");
+	q2.id = 102;
+	q3.id = 103;
+
+	/* Lägg till q1 vid t=1000 ms med 60 s livslängd */
+	display_highlight_add(&tr, q1.sync_uuid, q1.id, 1000, DISPLAY_HIGHLIGHT_MS);
+	record_result(tr.count == 1, "En post i highlight-listan efter add", NULL);
+	record_result(display_highlight_is_active(&tr, &q1, 1000) == 1, "q1 highlightad direkt vid t=1000 ms", NULL);
+	record_result(display_highlight_is_active(&tr, &q1, 60999) == 1, "q1 highlightad vid 59.999 s", NULL);
+	record_result(display_highlight_is_active(&tr, &q1, 61000) == 0, "q1 slocknar efter exakt 60 s", NULL);
+	record_result(display_highlight_is_active(&tr, &q2, 2000) == 0, "Ej tillagt QSO är inte highlightat", NULL);
+
+	/* Matchning på ID när UUID saknas */
+	display_highlight_add(&tr, "", q3.id, 5000, DISPLAY_HIGHLIGHT_MS);
+	record_result(display_highlight_is_active(&tr, &q3, 5000) == 1, "Matchning på qso.id när UUID saknas", NULL);
+
+	/* Prune rensar utgångna poster */
+	display_highlight_prune(&tr, 62000);
+	record_result(tr.count == 1 && display_highlight_is_active(&tr, &q3, 62000) == 1,
+		      "Prune tar bort utgångna poster och behåller aktiva", NULL);
+	display_highlight_prune(&tr, 70000);
+	record_result(tr.count == 0, "Alla poster rensas efter utgångstid", NULL);
+
+	/* Fyll över DISPLAY_RECENT_MAX och verifiera att äldsta skrivs över */
+	for (int i = 0; i < DISPLAY_RECENT_MAX + 5; ++i) {
+		char u[36];
+		snprintf(u, sizeof(u), "%032x", i + 1);
+		display_highlight_add(&tr, u, i + 1, 1000 + i * 10, DISPLAY_HIGHLIGHT_MS);
+	}
+	record_result(tr.count == DISPLAY_RECENT_MAX, "Antal poster överstiger aldrig DISPLAY_RECENT_MAX", NULL);
+	QSO newest;
+	memset(&newest, 0, sizeof(newest));
+	snprintf(newest.sync_uuid, sizeof(newest.sync_uuid), "%032x", DISPLAY_RECENT_MAX + 5);
+	record_result(display_highlight_is_active(&tr, &newest, 5000) == 1, "Senast tillagda QSO behålls vid full buffert", NULL);
+
+	/* Layoutberäkning i Display Mode jämfört med normalläge */
+	StationSettings st;
+	memset(&st, 0, sizeof(st));
+	st.show_stats = 1;
+	st.show_space_weather = 1;
+	LINES = 40;
+	int norm_dx = get_avail_log_rows_ex(&st, 0);
+	int disp_dx = get_avail_log_rows_display(&st, 0);
+	record_result(disp_dx == norm_dx + 6, "Display Mode DX ger +6 extra loggrader utan inmatningsruta", NULL);
+	int norm_ct = get_avail_log_rows_ex(&st, 1);
+	int disp_ct = get_avail_log_rows_display(&st, 1);
+	record_result(disp_ct == norm_ct + 2, "Display Mode Contest ger +6 (ingen inmatning) -4 (rymdväder) = +2 loggrader", NULL);
+}
+
 int main(int argc, char *argv[])
 {
 	(void)argc;
@@ -6967,6 +7030,7 @@ int main(int argc, char *argv[])
 	run_bughunt_regression_tests();
 	run_operator_tests();
 	run_net_sync_tests();
+	run_display_mode_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

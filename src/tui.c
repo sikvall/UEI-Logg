@@ -1379,7 +1379,7 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
  * @brief Ritar översta statuslisten med programnamn, egen anropssignal, QTH och UTC-klocka.
  * @param st Min stations inställningar.
  */
-void draw_top_bar(const StationSettings *st)
+void draw_top_bar_ex(const StationSettings *st, int display_mode)
 {
 	attron(COLOR_PAIR(CP_TOPBAR));
 	mvhline(0, 0, ' ', COLS);
@@ -1396,22 +1396,33 @@ void draw_top_bar(const StationSettings *st)
 
 	int after_ver_col = ver_col + 1 + utf8_display_width(APP_VERSION);
 
-	/* Radio/CAT-indikator i statusraden: grön plupp = ansluten, grå plupp = ej ansluten */
-	int cat_col = after_ver_col + 2;
-	if (cat_col + 6 < COLS) {
-		int cat_conn = (st != NULL && st->rig.enabled && rig_cat_is_connected());
-		attron(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
-		       (cat_conn ? A_BOLD : A_DIM));
-		mvprintw(0, cat_col, "●");
-		attroff(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
-			(cat_conn ? A_BOLD : A_DIM));
-		attron(COLOR_PAIR(CP_TOPBAR));
-		mvprintw(0, cat_col + 1, " CAT");
-		attroff(COLOR_PAIR(CP_TOPBAR));
-		g_main_hb.cat_indicator.y = 0;
-		g_main_hb.cat_indicator.x1 = cat_col;
-		g_main_hb.cat_indicator.x2 = cat_col + 4;
-		after_ver_col = cat_col + 5;
+	/* Radio/CAT-indikator i statusraden (döljs i Display Mode) */
+	g_main_hb.cat_indicator.y = -1;
+	if (!display_mode) {
+		int cat_col = after_ver_col + 2;
+		if (cat_col + 6 < COLS) {
+			int cat_conn = (st != NULL && st->rig.enabled && rig_cat_is_connected());
+			attron(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+			       (cat_conn ? A_BOLD : A_DIM));
+			mvprintw(0, cat_col, "●");
+			attroff(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
+				(cat_conn ? A_BOLD : A_DIM));
+			attron(COLOR_PAIR(CP_TOPBAR));
+			mvprintw(0, cat_col + 1, " CAT");
+			attroff(COLOR_PAIR(CP_TOPBAR));
+			g_main_hb.cat_indicator.y = 0;
+			g_main_hb.cat_indicator.x1 = cat_col;
+			g_main_hb.cat_indicator.x2 = cat_col + 4;
+			after_ver_col = cat_col + 5;
+		}
+	} else {
+		int dsp_col = after_ver_col + 2;
+		if (dsp_col + 10 < COLS) {
+			attron(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
+			mvprintw(0, dsp_col, "[DISPLAY]");
+			attroff(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
+			after_ver_col = dsp_col + 9;
+		}
 	}
 
 	/* Multi-op LAN-synk indikator i topplisten (klickbar) */
@@ -1485,14 +1496,21 @@ void draw_top_bar(const StationSettings *st)
 			attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 			mvprintw(0, info_col, "%s", station_info);
 			attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-			g_main_hb.op_indicator.y  = 0;
-			g_main_hb.op_indicator.x1 = info_col;
-			g_main_hb.op_indicator.x2 = info_col + utf8_display_width(call_part) - 1;
+			if (!display_mode) {
+				g_main_hb.op_indicator.y  = 0;
+				g_main_hb.op_indicator.x1 = info_col;
+				g_main_hb.op_indicator.x2 = info_col + utf8_display_width(call_part) - 1;
+			}
 		}
 		attron(COLOR_PAIR(CP_TOPBAR));
 		mvprintw(0, time_col, "%s", time_str);
 		attroff(COLOR_PAIR(CP_TOPBAR));
 	}
+}
+
+void draw_top_bar(const StationSettings *st)
+{
+	draw_top_bar_ex(st, 0);
 }
 
 /**
@@ -1967,6 +1985,99 @@ int get_avail_log_rows(const StationSettings *st)
 	return get_avail_log_rows_ex(st, 0);
 }
 
+int get_avail_log_rows_display(const StationSettings *st, int is_contest)
+{
+	(void)st;
+	(void)is_contest;
+	int stats_reserved = (LINES >= 24) ? 4 : 0;
+	int sw_reserved    = (LINES >= 25) ? 4 : 0;
+	int top_reserved   = 1 + stats_reserved;
+	int bot_reserved   = 1;
+	int log_h          = LINES - top_reserved - bot_reserved - sw_reserved;
+	int avail          = log_h - 3;
+	return (avail > 0) ? avail : 1;
+}
+
+void display_highlight_clear(DisplayHighlightTracker *tr)
+{
+	if (!tr) return;
+	memset(tr, 0, sizeof(*tr));
+}
+
+void display_highlight_prune(DisplayHighlightTracker *tr, int64_t now_ms)
+{
+	if (!tr || tr->count <= 0) return;
+	int dst = 0;
+	for (int i = 0; i < tr->count && i < DISPLAY_RECENT_MAX; ++i) {
+		if (tr->entries[i].expires_ms > now_ms) {
+			if (dst != i) tr->entries[dst] = tr->entries[i];
+			dst++;
+		}
+	}
+	tr->count = dst;
+}
+
+void display_highlight_add(DisplayHighlightTracker *tr, const char *sync_uuid,
+			   int64_t qso_id, int64_t now_ms, int64_t duration_ms)
+{
+	if (!tr || duration_ms <= 0) return;
+	if ((!sync_uuid || sync_uuid[0] == '\0') && qso_id <= 0) return;
+
+	display_highlight_prune(tr, now_ms);
+
+	int64_t exp = now_ms + duration_ms;
+	for (int i = 0; i < tr->count; ++i) {
+		int match_uuid = (sync_uuid && sync_uuid[0] != '\0' &&
+				  tr->entries[i].uuid[0] != '\0' &&
+				  strcmp(tr->entries[i].uuid, sync_uuid) == 0);
+		int match_id   = (qso_id > 0 && tr->entries[i].id == qso_id);
+		if (match_uuid || match_id) {
+			if (sync_uuid && sync_uuid[0] != '\0') {
+				copy_str(tr->entries[i].uuid, sizeof(tr->entries[i].uuid), sync_uuid);
+			}
+			if (qso_id > 0) tr->entries[i].id = qso_id;
+			if (exp > tr->entries[i].expires_ms) tr->entries[i].expires_ms = exp;
+			return;
+		}
+	}
+
+	int slot = tr->count;
+	if (slot >= DISPLAY_RECENT_MAX) {
+		/* Byt ut äldsta posten (tidigast utgångstid) */
+		slot = 0;
+		for (int i = 1; i < DISPLAY_RECENT_MAX; ++i) {
+			if (tr->entries[i].expires_ms < tr->entries[slot].expires_ms) {
+				slot = i;
+			}
+		}
+	} else {
+		tr->count++;
+	}
+	memset(&tr->entries[slot], 0, sizeof(tr->entries[slot]));
+	if (sync_uuid && sync_uuid[0] != '\0') {
+		copy_str(tr->entries[slot].uuid, sizeof(tr->entries[slot].uuid), sync_uuid);
+	}
+	tr->entries[slot].id = qso_id;
+	tr->entries[slot].expires_ms = exp;
+}
+
+int display_highlight_is_active(const DisplayHighlightTracker *tr,
+				const QSO *qso, int64_t now_ms)
+{
+	if (!tr || !qso || tr->count <= 0) return 0;
+	for (int i = 0; i < tr->count && i < DISPLAY_RECENT_MAX; ++i) {
+		if (tr->entries[i].expires_ms <= now_ms) continue;
+		if (qso->sync_uuid[0] != '\0' && tr->entries[i].uuid[0] != '\0' &&
+		    strcmp(tr->entries[i].uuid, qso->sync_uuid) == 0) {
+			return 1;
+		}
+		if (qso->id > 0 && tr->entries[i].id > 0 && tr->entries[i].id == qso->id) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /**
  * @brief Bygger en filtrerad array med index för loggrader som matchar sökfilter eller aktiv anropssignal.
  * @param log_list Logglistan.
@@ -2120,6 +2231,18 @@ void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *searc
 		items[count++] = (FKeyItem){"F9",    "Hjälp",      KEY_F(9)};
 		items[count++] = (FKeyItem){"F12",   "Spara",      KEY_F(12)};
 		items[count++] = (FKeyItem){"Esc",   "Stäng",      27};
+	} else if (mode_type == 2) {
+		items[count++] = (FKeyItem){"^V",    "Normal",     22};
+		items[count++] = (FKeyItem){"F3",    (search_filter && search_filter[0]) ? "Sök*" : "Sök", KEY_F(3)};
+		if (search_filter && search_filter[0]) {
+			items[count++] = (FKeyItem){"Esc", "Återställ", 27};
+		}
+		items[count++] = (FKeyItem){"F6",    "Noter",      KEY_F(6)};
+		items[count++] = (FKeyItem){"^A",    (COLS >= 88) ? "Statistik" : "Stat", 1};
+		items[count++] = (FKeyItem){"Pilar", "Bläddra",    ERR};
+		items[count++] = (FKeyItem){"F9",    "Hjälp",      KEY_F(9)};
+		items[count++] = (FKeyItem){"F10",   (COLS >= 88) ? "Avsluta" : "Avsl", KEY_F(10)};
+		items[count++] = (FKeyItem){"F12",   (COLS >= 88) ? "Inställn." : "Inst", KEY_F(12)};
 	} else {
 		if (focus_mode == FOCUS_CLUSTER) {
 			items[count++] = (FKeyItem){"Enter", "Välj",     '\n'};
@@ -2827,10 +2950,11 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		draw_contest_stats_box(1, main_x, main_w, cs, st, log_list, qso->band);
 	}
 
-	/* 2. Contest-inmatningsruta (6 rader, eller 8 rader med aktiv S-meter/TX-mätare) */
+	/* 2. Contest-inmatningsruta (döljs helt i Display Mode) */
 	int input_top = 1 + stat_h;
-	int smeter_rows = tui_smeter_extra_rows(st, 1);
-	int input_h = 6 + smeter_rows;
+	int smeter_rows = view->display_mode ? 0 : tui_smeter_extra_rows(st, 1);
+	int input_h = view->display_mode ? 0 : (6 + smeter_rows);
+	if (!view->display_mode) {
 	int form_w = main_w;
 	char box_title[96];
 	snprintf(box_title, sizeof(box_title), "Contest: %s [%s]",
@@ -3064,10 +3188,14 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	}
 	g_main_hb.fields[FLD_TIME] = (UiRect1D){ input_top + 2, x_time, x_time + 10 };
 	g_main_hb.fields[FLD_COMM] = (UiRect1D){ input_top + 3, x_comm, x_comm + 5 + w_comm };
+	} else {
+		g_main_hb.valid = 1;
+	}
 
 	/* 3. Förenklad 1-raders Contest-loggtabell (senast loggade QSO överst) */
+	int sw_reserved = (view->display_mode && LINES >= 25) ? 4 : 0;
 	int log_top = input_top + input_h;
-	int log_h = LINES - log_top - 1;
+	int log_h = LINES - log_top - 1 - sw_reserved;
 	if (log_h < 4) log_h = 4;
 
 	char log_title[128];
@@ -3077,7 +3205,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	} else {
 		snprintf(log_title, sizeof(log_title), "Contest-logg (%s)", db_base);
 	}
-	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (focus_mode == FOCUS_LOG));
+	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (!view->display_mode && focus_mode == FOCUS_LOG));
 	g_main_hb.log_box = (UiBoxRect){ log_top, log_top + log_h - 1, main_x, main_x + main_w - 1 };
 
 	int max_entries = (int)log_list->count > 0 ? (int)log_list->count : 1;
@@ -3191,6 +3319,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	if (show_pts) mvprintw(log_top + 1, col_pts, "Poäng");
 	attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 
+	int64_t hl_now_ms = view->display_mode ? tui_now_ms() : 0;
 	int row_i = 0;
 	for (int f_idx = *log_scroll_offset; row_i < log_avail_rows && f_idx < filtered_count; ++f_idx, ++row_i) {
 		int row_y = log_top + 2 + row_i;
@@ -3198,14 +3327,15 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		int actual_idx = filtered_indices[f_idx];
 		const QSO *item = &log_list->items[actual_idx];
 
-		int is_sel = (focus_mode == FOCUS_LOG && f_idx == selected_log_pos);
-		int is_mrk = item->marked;
-		int r_col = is_sel ? CP_LOG_SELECTED : (is_mrk ? CP_LOG_MARKED : CP_LOG_ROW);
-		int r_attr = (is_sel || is_mrk) ? A_BOLD : 0;
+		int is_sel = (!view->display_mode && focus_mode == FOCUS_LOG && f_idx == selected_log_pos);
+		int is_mrk = (!view->display_mode && item->marked);
+		int is_hl  = (view->display_mode && display_highlight_is_active(view->display_highlights, item, hl_now_ms));
+		int r_col = is_sel ? CP_LOG_SELECTED : (is_hl ? CP_LOG_GREEN : (is_mrk ? CP_LOG_MARKED : CP_LOG_ROW));
+		int r_attr = (is_sel || is_mrk || is_hl) ? A_BOLD : 0;
 
 		attron(COLOR_PAIR(r_col) | r_attr);
 		mvhline(row_y, main_x + 1, ' ', main_w - 2);
-		mvprintw(row_y, main_x + 1, "%c", is_mrk ? '*' : (is_sel ? '>' : ' '));
+		mvprintw(row_y, main_x + 1, "%c", is_hl ? '+' : (is_mrk ? '*' : (is_sel ? '>' : ' ')));
 		mvprintw(row_y, col_num, "%5d", actual_idx + 1);
 
 		char d_str[16], t_str[16], s_str[96], r_str[96], cell[96];
@@ -3265,8 +3395,14 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	if (row_dupe) free(row_dupe);
 	if (filtered_indices) free(filtered_indices);
 
-	draw_bottom_fkey_bar(0, focus_mode, search_filter, st ? st->show_cluster : 0);
-	curs_set((band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
+	if (sw_reserved > 0) {
+		int sw_top = log_top + log_h;
+		draw_space_weather_box(sw_top, main_x, main_w);
+	}
+
+	draw_bottom_fkey_bar(view->display_mode ? 2 : 0, focus_mode, search_filter,
+			     view->display_mode ? 0 : (st ? st->show_cluster : 0));
+	curs_set((view->display_mode || band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
 	move(*cur_y, *cur_x);
 	refresh();
 }
@@ -3307,10 +3443,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		return;
 	}
 
-	draw_top_bar(st);
+	draw_top_bar_ex(st, view->display_mode);
 
-	/* DX-KLUSTER PÅ VÄNSTER SIDA (om aktiverat och skärmen rymmer minst 74 kolumner) */
-	int cluster_visible = (st != NULL && st->show_cluster && COLS >= 74);
+	/* DX-KLUSTER PÅ VÄNSTER SIDA (döljs helt i Display Mode; annars om aktiverat och COLS >= 74) */
+	int cluster_visible = (!view->display_mode && st != NULL && st->show_cluster && COLS >= 74);
 	int cluster_w = cluster_visible ? 14 : 0;
 	int main_x = cluster_w;
 	int main_w = COLS - main_x;
@@ -3335,16 +3471,19 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		return;
 	}
 
-	/* RITA STATISTIKRUTAN OVANFÖR INMATNINGSRUTAN (endast om LINES >= 30 och aktiverad i inställningar) */
-	int stat_h = (st != NULL && st->show_stats && LINES >= 30) ? 4 : 0;
+	/* RITA STATISTIKRUTAN OVANFÖR INMATNINGSRUTAN (i Display Mode alltid från LINES >= 24) */
+	int stat_h = view->display_mode
+		     ? ((LINES >= 24) ? 4 : 0)
+		     : ((st != NULL && st->show_stats && LINES >= 30) ? 4 : 0);
 	if (stat_h > 0) {
 		draw_stats_box(1, main_x, main_w, log_list);
 	}
 
-	/* RITA INMATNINGSSEKTIONEN (6 rader, eller 8 rader med aktiv S-meter/TX-mätare) */
+	/* RITA INMATNINGSSEKTIONEN (döljs helt i Display Mode) */
 	int input_top = 1 + stat_h;
-	int smeter_rows = tui_smeter_extra_rows(st, 0);
-	int input_h = 6 + smeter_rows;
+	int smeter_rows = view->display_mode ? 0 : tui_smeter_extra_rows(st, 0);
+	int input_h = view->display_mode ? 0 : (6 + smeter_rows);
+	if (!view->display_mode) {
 	draw_box_with_title(input_top, main_x, input_h, main_w, "QSO-inmatning", (focus_mode == FOCUS_INPUT));
 
 	int badge_w = 13;
@@ -3490,10 +3629,13 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	g_main_hb.fields[FLD_DATE] = (UiRect1D){ input_top + 4, main_x + 1, c1 + 1 + 10 };
 	g_main_hb.fields[FLD_TIME] = (UiRect1D){ input_top + 4, c2 - 4,     c2 + 1 + 6 };
 	g_main_hb.fields[FLD_COMM] = (UiRect1D){ input_top + 4, c3 - 9,     comm_right_limit };
+	} else {
+		g_main_hb.valid = 1;
+	}
 
 	/* RITA LOGGRADSKOMPONENTEN */
 	int show_notes = (st == NULL || st->show_notes);
-	int show_sw = (st == NULL || st->show_space_weather);
+	int show_sw = view->display_mode ? 1 : (st == NULL || st->show_space_weather);
 	int sw_reserved = (show_sw && LINES >= 25) ? 4 : 0;
 	int log_top = input_top + input_h;
 	int log_h = LINES - log_top - 1 - sw_reserved;
@@ -3506,7 +3648,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	} else {
 		snprintf(log_title, sizeof(log_title), "Tidigare QSO (%s)", db_base);
 	}
-	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (focus_mode == FOCUS_LOG));
+	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (!view->display_mode && focus_mode == FOCUS_LOG));
 	g_main_hb.log_box.y1 = log_top;
 	g_main_hb.log_box.y2 = log_top + log_h - 1;
 	g_main_hb.log_box.x1 = main_x;
@@ -3625,6 +3767,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		}
 	}
 
+	int64_t hl_now_ms = view->display_mode ? tui_now_ms() : 0;
 	int cur_screen_row = 0;
 	int f_idx = *log_scroll_offset;
 
@@ -3636,8 +3779,9 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		int actual_idx = filtered_indices[f_idx];
 		const QSO *item = &log_list->items[actual_idx];
 
-		int is_selected = (focus_mode == FOCUS_LOG && f_idx == selected_log_pos);
-		int is_marked   = item->marked;
+		int is_selected   = (!view->display_mode && focus_mode == FOCUS_LOG && f_idx == selected_log_pos);
+		int is_marked     = (!view->display_mode && item->marked);
+		int is_display_hl = (view->display_mode && display_highlight_is_active(view->display_highlights, item, hl_now_ms));
 
 		int row_color;
 		if (is_selected) {
@@ -3645,6 +3789,8 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			else if (item->color == LOG_COLOR_YELLOW) row_color = CP_LOG_YELLOW_SEL;
 			else if (item->color == LOG_COLOR_RED)    row_color = CP_LOG_RED_SEL;
 			else row_color = CP_LOG_SELECTED;
+		} else if (is_display_hl) {
+			row_color = CP_LOG_GREEN;
 		} else if (is_marked) {
 			row_color = CP_LOG_MARKED;
 		} else {
@@ -3653,12 +3799,12 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			else if (item->color == LOG_COLOR_RED)    row_color = CP_LOG_RED;
 			else row_color = item->handled ? CP_LOG_ROW : CP_LOG_ROW_NEW;
 		}
-		int row_attr  = (is_selected || is_marked || item->color != LOG_COLOR_NORMAL) ? A_BOLD : 0;
+		int row_attr  = (is_selected || is_marked || is_display_hl || item->color != LOG_COLOR_NORMAL) ? A_BOLD : 0;
 
 		attron(COLOR_PAIR(row_color) | row_attr);
 		mvhline(row_y, main_x + 1, ' ', main_w - 2);
 
-		char mark_char = is_marked ? '*' : (is_selected ? '>' : ' ');
+		char mark_char = is_display_hl ? '+' : (is_marked ? '*' : (is_selected ? '>' : ' '));
 		mvprintw(row_y, main_x + 1, "%c", mark_char);
 		if (layout.show_qso_num) {
 			mvprintw(row_y, layout.col_num, "%5d", actual_idx + 1);
@@ -3731,7 +3877,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 
 		/* Hanterad statusflagga: grön bock (✓) eller rött kryss (✗) */
 		int flag_color;
-		if (item->color == LOG_COLOR_GREEN && !is_marked) {
+		if (is_display_hl || (item->color == LOG_COLOR_GREEN && !is_marked)) {
 			flag_color = item->handled ? CP_FLAG_HANDLED_GRN : CP_FLAG_NEW_GRN;
 		} else if (item->color == LOG_COLOR_YELLOW && !is_marked) {
 			flag_color = item->handled ? CP_FLAG_HANDLED_YEL : CP_FLAG_NEW_YEL;
@@ -3774,7 +3920,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 				note_buf[--nlen] = '\0';
 			}
 
-			if (is_selected || is_marked || item->color != LOG_COLOR_NORMAL || !item->handled) {
+			if (is_selected || is_marked || is_display_hl || item->color != LOG_COLOR_NORMAL || !item->handled) {
 				mvprintw(note_y, note_col, "Notering: %s", note_buf);
 				attroff(COLOR_PAIR(row_color) | row_attr);
 			} else {
@@ -3810,9 +3956,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	}
 
 	/* RITA F-TANGENTRAD ALLRA LÄNGST NED */
-	draw_bottom_fkey_bar(0, focus_mode, search_filter, st ? st->show_cluster : 0);
+	draw_bottom_fkey_bar(view->display_mode ? 2 : 0, focus_mode, search_filter,
+			     view->display_mode ? 0 : (st ? st->show_cluster : 0));
 
-	curs_set((band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
+	curs_set((view->display_mode || band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
 	move(*cur_y, *cur_x);
 	refresh();
 }

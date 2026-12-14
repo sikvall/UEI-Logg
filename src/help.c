@@ -53,6 +53,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"F8           - Radera vald/markerade rader i loggen (med bekräftelse, även på QRZ)",
 			"Ctrl+A (^A)  - Utökad statistikskärm (5 flikar, filter y/b/r, e=Exportera)",
 			"Ctrl+W (^W)  - Växla mellan DX-läge och Contest-läge (i inmatningsrutan)",
+			"Ctrl+V (^V)  - Växla Display Mode (skrivskyddad LAN-skärm med 60 s QSO-highlight)",
 			"F9           - Denna hjälpdialog (fungerar överallt i programmet)",
 			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt (fungerar överallt)",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
@@ -74,7 +75,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		31
+		32
 	},
 	{
 		"[2] Inmatning",

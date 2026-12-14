@@ -252,6 +252,31 @@ int tui_tx_power_to_col(float power_w, float max_w, int bar_w);
  */
 int get_avail_log_rows(const StationSettings *st);
 int get_avail_log_rows_ex(const StationSettings *st, int is_contest);
+int get_avail_log_rows_display(const StationSettings *st, int is_contest);
+
+/**
+ * @brief Spårning av nyanlända QSO:n för 1-minuts highlight i Display Mode.
+ */
+#define DISPLAY_HIGHLIGHT_MS  60000
+#define DISPLAY_RECENT_MAX    64
+
+typedef struct {
+	char    uuid[36];
+	int64_t id;
+	int64_t expires_ms;
+} DisplayRecentEntry;
+
+typedef struct {
+	DisplayRecentEntry entries[DISPLAY_RECENT_MAX];
+	int count;
+} DisplayHighlightTracker;
+
+void display_highlight_clear(DisplayHighlightTracker *tr);
+void display_highlight_prune(DisplayHighlightTracker *tr, int64_t now_ms);
+void display_highlight_add(DisplayHighlightTracker *tr, const char *sync_uuid,
+			   int64_t qso_id, int64_t now_ms, int64_t duration_ms);
+int  display_highlight_is_active(const DisplayHighlightTracker *tr,
+				 const QSO *qso, int64_t now_ms);
 
 /**
  * @brief Struktur som beskriver den dynamiska kolumnlayouten för loggraderna baserat på fönsterbredd.
@@ -365,6 +390,7 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
  * @param st Min stations inställningar.
  */
 void draw_top_bar(const StationSettings *st);
+void draw_top_bar_ex(const StationSettings *st, int display_mode);
 
 /**
  * @brief Ritar den lilla statistikrutan ovanför QSO-inmatningen (2 rader data i ram).
@@ -465,6 +491,8 @@ typedef struct {
 	int                    contest_is_new_mult;
 	int                    contest_invalid_band;
 	int                    contest_invalid_mode;
+	int                    display_mode;
+	const DisplayHighlightTracker *display_highlights;
 } MainScreenView;
 
 /**
