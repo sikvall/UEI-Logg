@@ -959,7 +959,7 @@ void qrz_build_adif_record(const QSO *qso, const StationSettings *st, char *out,
 	append_adif_tag_buf(out, out_sz, &off, "COMMENT", qso->comment);
 	if (st != NULL) {
 		append_adif_tag_buf(out, out_sz, &off, "STATION_CALLSIGN", st->call);
-		const char *op = (qso->operator_call[0] != '\0') ? qso->operator_call : station_effective_operator(st);
+		const char *op = qso_effective_operator(qso, st);
 		append_adif_tag_buf(out, out_sz, &off, "OPERATOR", op);
 		append_adif_tag_buf(out, out_sz, &off, "MY_NAME", st->name);
 		append_adif_tag_buf(out, out_sz, &off, "MY_CITY", st->qth);

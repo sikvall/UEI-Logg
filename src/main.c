@@ -2709,27 +2709,31 @@ int main(int argc, char *argv[])
 				continue;
 			}
 			if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-				/* Snabbyte av operatör via "OP <signal>" i Contest-inmatningsfältet */
+				/* Snabbyte av operatör via "OP <signal>" eller återställning via "OP" i Contest-läget */
 				if (editing_index < 0 &&
-				    ((strcasecmp(current_qso.call, "OP") == 0 && contest_rcvd[0] != '\0') ||
+				    (strcasecmp(current_qso.call, "OP") == 0 ||
 				     strncasecmp(current_qso.call, "OP ", 3) == 0)) {
 					char new_op[32] = "";
 					if (strncasecmp(current_qso.call, "OP ", 3) == 0) {
 						copy_upper_str(new_op, sizeof(new_op), current_qso.call + 3);
-					} else {
+					} else if (contest_rcvd[0] != '\0') {
 						copy_upper_str(new_op, sizeof(new_op), contest_rcvd);
 					}
 					trim_str(new_op);
-					if (new_op[0] != '\0') {
-						if (strcasecmp(new_op, station.call) == 0) {
-							station.operator_call[0] = '\0';
-						} else {
-							copy_str(station.operator_call, sizeof(station.operator_call), new_op);
-						}
-						save_station_settings(CONFIG_FILE, &station);
-						net_sync_update_local_status(station_effective_operator(&station),
-									     current_qso.band, current_qso.freq,
-									     contest.enabled ? contest.rule.id : "");
+					if (new_op[0] == '\0' || strcasecmp(new_op, station.call) == 0) {
+						station.operator_call[0] = '\0';
+					} else {
+						copy_str(station.operator_call, sizeof(station.operator_call), new_op);
+					}
+					save_station_settings(CONFIG_FILE, &station);
+					net_sync_update_local_status(station_effective_operator(&station),
+								     current_qso.band, current_qso.freq,
+								     contest.enabled ? contest.rule.id : "");
+					if (station.operator_call[0] == '\0') {
+						snprintf(status_msg, sizeof(status_msg),
+							 "Aktiv operatör återställd till stationssignal: %s",
+							 station_effective_operator(&station));
+					} else {
 						snprintf(status_msg, sizeof(status_msg),
 							 "Aktiv operatör ändrad till: %s",
 							 station_effective_operator(&station));
@@ -2894,6 +2898,39 @@ int main(int argc, char *argv[])
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 12) {
 			/* Enter loggar lokalt (och mot QRZ vid Automatisk); Ctrl+L (ch == 12) loggar lokalt + mot QRZ */
 			band_selecting = 0;
+			/* Snabbyte av operatör via "OP <signal>" eller återställning via "OP" även i DX-läget */
+			if (ch != 12 && editing_index < 0 && active_field == FLD_CALL &&
+			    (strcasecmp(current_qso.call, "OP") == 0 ||
+			     strncasecmp(current_qso.call, "OP ", 3) == 0)) {
+				char new_op[32] = "";
+				if (strncasecmp(current_qso.call, "OP ", 3) == 0) {
+					copy_upper_str(new_op, sizeof(new_op), current_qso.call + 3);
+				}
+				trim_str(new_op);
+				if (new_op[0] == '\0' || strcasecmp(new_op, station.call) == 0) {
+					station.operator_call[0] = '\0';
+				} else {
+					copy_str(station.operator_call, sizeof(station.operator_call), new_op);
+				}
+				save_station_settings(CONFIG_FILE, &station);
+				net_sync_update_local_status(station_effective_operator(&station),
+							     current_qso.band, current_qso.freq,
+							     contest.enabled ? contest.rule.id : "");
+				if (station.operator_call[0] == '\0') {
+					snprintf(status_msg, sizeof(status_msg),
+						 "Aktiv operatör återställd till stationssignal: %s",
+						 station_effective_operator(&station));
+				} else {
+					snprintf(status_msg, sizeof(status_msg),
+						 "Aktiv operatör ändrad till: %s",
+						 station_effective_operator(&station));
+				}
+				current_qso.call[0] = '\0';
+				current_qso.dxcc[0] = '\0';
+				field_cursor_pos = 0;
+				field_fresh = 1;
+				continue;
+			}
 			if (ch == 12 && station.qrz_log_enabled == QRZ_LOG_OFF) {
 				copy_str(status_msg, sizeof(status_msg), "Direktlogg mot QRZ.COM är avslagen i inställningarna (F12).");
 				continue;

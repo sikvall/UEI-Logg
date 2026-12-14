@@ -3226,7 +3226,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 			mvprintw(row_y, col_qrb, "%7.7s", qrb_d);
 		}
 		if (show_op) {
-			const char *op_d = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+			const char *op_d = qso_effective_operator(item, st);
 			mvprintw(row_y, col_op, "%-8.8s", op_d);
 		}
 		if (show_pts && row_pts && row_dupe) {
@@ -3719,7 +3719,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			mvprintw(row_y, layout.col_dxcc, "%s", cell_buf);
 		}
 		if (layout.w_op > 0) {
-			const char *op_d = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+			const char *op_d = qso_effective_operator(item, st);
 			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), op_d, layout.w_op, 0);
 			mvprintw(row_y, layout.col_op, "%s", cell_buf);
 		}
@@ -4300,7 +4300,7 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 	}
 	if (log_list != NULL) {
 		for (size_t i = log_list->count; i > 0; --i) {
-			const char *o = log_list->items[i - 1].operator_call;
+			const char *o = qso_effective_operator(&log_list->items[i - 1], st);
 			if (o[0] == '\0') continue;
 			char up[32];
 			copy_upper_str(up, sizeof(up), o);

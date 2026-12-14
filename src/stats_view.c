@@ -389,13 +389,22 @@ static void compute_streaks_and_best_day(DayTag *days, size_t day_cnt, ExtendedL
 
 void compute_extended_stats(const QSOList *list, ExtendedLogStats *out)
 {
-	compute_extended_stats_filtered(list, NULL, NULL, out);
+	compute_extended_stats_filtered_ex(list, NULL, NULL, NULL, out);
 }
 
 void compute_extended_stats_filtered(const QSOList *list,
 				     const char *year_filter,
 				     const char *band_filter,
 				     ExtendedLogStats *out)
+{
+	compute_extended_stats_filtered_ex(list, year_filter, band_filter, NULL, out);
+}
+
+void compute_extended_stats_filtered_ex(const QSOList *list,
+					const char *year_filter,
+					const char *band_filter,
+					const char *default_op,
+					ExtendedLogStats *out)
 {
 	if (!out) return;
 	memset(out, 0, sizeof(*out));
@@ -478,10 +487,11 @@ void compute_extended_stats_filtered(const QSOList *list,
 		if (q->qrz_logid[0] != '\0') out->qrz_synced_qsos++;
 		if (q->handled) out->handled_qsos++;
 
-		/* Operatörsfördelning (OP) */
-		if (q->operator_call[0] != '\0') {
+		/* Operatörsfördelning (OP): tom operator_call faller tillbaka på default_op (stationens call) */
+		const char *op_raw = (q->operator_call[0] != '\0') ? q->operator_call : default_op;
+		if (op_raw != NULL && op_raw[0] != '\0') {
 			char op_up[32];
-			copy_upper_str(op_up, sizeof(op_up), q->operator_call);
+			copy_upper_str(op_up, sizeof(op_up), op_raw);
 			trim_str(op_up);
 			if (op_up[0] != '\0') {
 				int oi = -1;
@@ -1247,8 +1257,9 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 	const int NUM_TABS = 5;
 
 	/* Hämta tillgängliga år och band från ofiltrerad logg för filtercykling */
+	const char *default_op = (station != NULL && station->call[0] != '\0') ? station->call : NULL;
 	ExtendedLogStats base_stats;
-	compute_extended_stats(log_list, &base_stats);
+	compute_extended_stats_filtered_ex(log_list, NULL, NULL, default_op, &base_stats);
 
 	char avail_years[32][8];
 	int avail_year_cnt = 0;
@@ -1529,10 +1540,11 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 				year_idx++;
 				if (year_idx >= avail_year_cnt) year_idx = -1;
 				free_extended_stats(&stats);
-				compute_extended_stats_filtered(
+				compute_extended_stats_filtered_ex(
 					log_list,
 					(year_idx >= 0) ? avail_years[year_idx] : NULL,
 					(band_idx >= 0) ? avail_bands[band_idx] : NULL,
+					default_op,
 					&stats);
 				scroll_offset = 0;
 				snprintf(info_msg, sizeof(info_msg), "Årsfilter: %s",
@@ -1543,10 +1555,11 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 				band_idx++;
 				if (band_idx >= avail_band_cnt) band_idx = -1;
 				free_extended_stats(&stats);
-				compute_extended_stats_filtered(
+				compute_extended_stats_filtered_ex(
 					log_list,
 					(year_idx >= 0) ? avail_years[year_idx] : NULL,
 					(band_idx >= 0) ? avail_bands[band_idx] : NULL,
+					default_op,
 					&stats);
 				scroll_offset = 0;
 				snprintf(info_msg, sizeof(info_msg), "Bandfilter: %s",
@@ -1557,7 +1570,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 				year_idx = -1;
 				band_idx = -1;
 				free_extended_stats(&stats);
-				compute_extended_stats_filtered(log_list, NULL, NULL, &stats);
+				compute_extended_stats_filtered_ex(log_list, NULL, NULL, default_op, &stats);
 				scroll_offset = 0;
 				copy_str(info_msg, sizeof(info_msg), "Filter återställt (Alla år, Alla band).");
 			}

@@ -382,7 +382,7 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 	}
 	if (st != NULL) {
 		write_adif_field(fp, "STATION_CALLSIGN", st->call);
-		const char *op = (qso->operator_call[0] != '\0') ? qso->operator_call : station_effective_operator(st);
+		const char *op = qso_effective_operator(qso, st);
 		write_adif_field(fp, "OPERATOR", op);
 		write_adif_field(fp, "MY_NAME", st->name);
 		write_adif_field(fp, "MY_CITY", st->qth);
@@ -1137,8 +1137,9 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		qso->id = prev.id;
 		qso->handled = 0;
 		if (qso->operator_call[0] == '\0') {
+			const char *fallback_op = qso_effective_operator(&prev, st);
 			copy_upper_str(qso->operator_call, sizeof(qso->operator_call),
-				       prev.operator_call[0] ? prev.operator_call : station_effective_operator(st));
+				       fallback_op[0] ? fallback_op : station_effective_operator(st));
 		} else {
 			to_upper_str(qso->operator_call);
 		}

@@ -6139,6 +6139,55 @@ static void run_operator_tests(void)
 	free(list.items);
 	record_result(cab_ok && stat_ok && lay_ok,
 		      "Cabrillo MULTI-OP, statistik per operatör och responsiv OP-kolumn fungerar", NULL);
+
+	/* 5. Standard-OP följer alltid CALL om ingen annan OP satts via kommandot */
+	StationSettings def_st;
+	memset(&def_st, 0, sizeof(def_st));
+	copy_str(def_st.call, sizeof(def_st.call), "SM5UEI");
+	copy_str(def_st.operator_call, sizeof(def_st.operator_call), "sm5uei");
+	save_station_settings(conf_path, &def_st);
+	StationSettings def_st2;
+	memset(&def_st2, 0, sizeof(def_st2));
+	load_station_settings(conf_path, &def_st2);
+	int same_op_cleared = (def_st2.operator_call[0] == '\0' &&
+			       strcmp(station_effective_operator(&def_st2), "SM5UEI") == 0);
+	/* Äldre QSO utan lagrad operator_call ska falla tillbaka på CALL, ej på senare bytt OP */
+	copy_str(def_st2.operator_call, sizeof(def_st2.operator_call), "SM5XYZ");
+	QSO legacy_q;
+	memset(&legacy_q, 0, sizeof(legacy_q));
+	copy_str(legacy_q.call, sizeof(legacy_q.call), "OH2ABC");
+	copy_str(legacy_q.date, sizeof(legacy_q.date), "2026-12-14");
+	copy_str(legacy_q.time_utc, sizeof(legacy_q.time_utc), "11:00");
+	copy_str(legacy_q.band, sizeof(legacy_q.band), "20 m");
+	copy_str(legacy_q.mode, sizeof(legacy_q.mode), "SSB");
+	int legacy_fallback_ok = (strcmp(qso_effective_operator(&legacy_q, &def_st2), "SM5UEI") == 0);
+
+	/* Statistik och Cabrillo räknar QSO utan operator_call under stationens anropssignal */
+	QSOList legacy_list = { 0 };
+	qso_list_push(&legacy_list, &legacy_q);
+	ExtendedLogStats es_leg;
+	compute_extended_stats_filtered_ex(&legacy_list, NULL, NULL, def_st2.call, &es_leg);
+	int leg_stat_ok = (es_leg.operator_count == 1 &&
+			   strcmp(es_leg.operators[0].op, "SM5UEI") == 0 &&
+			   es_leg.operators[0].qsos == 1);
+	free_extended_stats(&es_leg);
+
+	CabrilloMeta leg_meta;
+	cabrillo_meta_init_defaults(&leg_meta, &def_st2);
+	cabrillo_meta_apply_log_operators(&leg_meta, &legacy_list);
+	int leg_cab_ok = (strcmp(leg_meta.operators, "SM5UEI") == 0);
+	free(legacy_list.items);
+
+	/* Importerat QSO utan <OPERATOR> får stationens anropssignal */
+	QSO imp_q;
+	memset(&imp_q, 0, sizeof(imp_q));
+	copy_str(imp_q.call, sizeof(imp_q.call), "LA1ABC");
+	finalize_imported_qso(&imp_q, &def_st2);
+	int imp_op_ok = (strcmp(imp_q.operator_call, "SM5UEI") == 0);
+
+	unlink(conf_path);
+	record_result(same_op_cleared && legacy_fallback_ok && leg_stat_ok && leg_cab_ok && imp_op_ok,
+		      "Standard-OP följer alltid CALL (normalisering, äldre QSO, statistik, Cabrillo & import)", NULL);
 }
 
 /* Hjälpare: töm inkommande events för en nod till angiven SQLite-fil */

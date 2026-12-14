@@ -1663,6 +1663,12 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 		for (char *uuid = strtok_r(buf, ",", &sp); uuid != NULL; uuid = strtok_r(NULL, ",", &sp)) {
 			QSO q;
 			if (ro_db_load_qso_by_uuid(ro_db, uuid, &q)) {
+				if (!q.sync_deleted && q.operator_call[0] == '\0') {
+					const char *def_op = node->cfg.call[0] ? node->cfg.call : node->local_op;
+					if (def_op[0] != '\0') {
+						copy_upper_str(q.operator_call, sizeof(q.operator_call), def_op);
+					}
+				}
 				char msg[4096];
 				int n = q.sync_deleted
 					? net_sync_format_qso_delete(q.sync_uuid, q.sync_rev, q.sync_updated_ms, q.sync_origin, msg, sizeof(msg))
@@ -2363,8 +2369,15 @@ void net_sync_node_broadcast_upsert(NetSyncNode *node, const QSO *qso)
 	if (!node || !qso || qso->sync_uuid[0] == '\0') return;
 	int stx_v = extract_stx_int(qso->stx);
 	if (stx_v > 0) net_sync_node_note_stx(node, stx_v);
+	QSO tmp = *qso;
+	if (!tmp.sync_deleted && tmp.operator_call[0] == '\0') {
+		const char *def_op = node->cfg.call[0] ? node->cfg.call : node->local_op;
+		if (def_op[0] != '\0') {
+			copy_upper_str(tmp.operator_call, sizeof(tmp.operator_call), def_op);
+		}
+	}
 	char line[4096];
-	if (net_sync_format_qso_upsert(qso, line, sizeof(line)) > 0) {
+	if (net_sync_format_qso_upsert(&tmp, line, sizeof(line)) > 0) {
 		queue_tx_line(node, line);
 	}
 }

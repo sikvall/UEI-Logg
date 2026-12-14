@@ -300,6 +300,10 @@ void load_station_settings(const char *filename, StationSettings *st)
 		}
 	}
 	fclose(fp);
+	if (st->operator_call[0] != '\0' && st->call[0] != '\0' &&
+	    strcasecmp(st->operator_call, st->call) == 0) {
+		st->operator_call[0] = '\0';
+	}
 	if (!has_qrz_log_setting) {
 		if (st->qrz_username[0] != '\0' && st->qrz_password[0] != '\0') {
 			st->qrz_log_enabled = QRZ_LOG_MANUAL;
@@ -632,11 +636,13 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		return -1;
 	}
 	fprintf(fp, "CALL=%s\n", st->call);
-	if (st->operator_call[0] != '\0') {
+	if (st->operator_call[0] != '\0' && strcasecmp(st->operator_call, st->call) != 0) {
 		char op_up[sizeof(st->operator_call)];
 		copy_upper_str(op_up, sizeof(op_up), st->operator_call);
 		trim_str(op_up);
-		fprintf(fp, "OPERATOR_CALL=%s\n", op_up);
+		if (op_up[0] != '\0' && strcasecmp(op_up, st->call) != 0) {
+			fprintf(fp, "OPERATOR_CALL=%s\n", op_up);
+		}
 	}
 	fprintf(fp, "NAME=%s\n", st->name);
 	fprintf(fp, "QTH=%s\n", st->qth);
@@ -852,6 +858,15 @@ void finalize_imported_qso(QSO *current, const StationSettings *st)
 		if (d_val > 0) {
 			snprintf(current->distance, sizeof(current->distance), "%d", d_val);
 		}
+	}
+
+	/* Operatör: om ADIF saknar <OPERATOR> används stationens anropssignal */
+	if (current->operator_call[0] == '\0' && st != NULL && st->call[0] != '\0') {
+		copy_upper_str(current->operator_call, sizeof(current->operator_call), st->call);
+		trim_str(current->operator_call);
+	} else if (current->operator_call[0] != '\0') {
+		to_upper_str(current->operator_call);
+		trim_str(current->operator_call);
 	}
 
 	/* Rader som importeras markeras alltid som nya (handled = 0) */
@@ -1401,7 +1416,7 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
 		write_csv_cell(fp, item->comment, 0);
 
 		/* 16. Operatör */
-		const char *op_str = item->operator_call[0] ? item->operator_call : station_effective_operator(st);
+		const char *op_str = qso_effective_operator(item, st);
 		write_csv_cell(fp, op_str, 0);
 
 		fputs("\r\n", fp);
@@ -1534,7 +1549,9 @@ void cabrillo_meta_apply_log_operators(CabrilloMeta *meta, const QSOList *list)
 	char ops[32][32];
 	int op_cnt = 0;
 	for (size_t i = 0; i < list->count; ++i) {
-		const char *op = list->items[i].operator_call;
+		const char *op = list->items[i].operator_call[0]
+				 ? list->items[i].operator_call
+				 : meta->callsign;
 		if (op[0] == '\0') continue;
 		char up[32];
 		copy_upper_str(up, sizeof(up), op);
@@ -3921,7 +3938,13 @@ static int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 				    int *log_scroll_offset,
 				    char *status_msg, size_t status_sz)
 {
+	trim_str(edit->call);
 	to_upper_str(edit->call);
+	if (edit->operator_call[0] != '\0' &&
+	    ((st->call[0] != '\0' && strcasecmp(edit->operator_call, st->call) == 0) ||
+	     (edit->call[0] != '\0' && strcasecmp(edit->operator_call, edit->call) == 0))) {
+		edit->operator_call[0] = '\0';
+	}
 	to_upper_str(edit->gridsquare);
 	to_upper_str(edit->state);
 	trim_str(edit->club);

@@ -173,6 +173,16 @@ void compute_extended_stats_filtered(const QSOList *list,
 				     ExtendedLogStats *out);
 
 /**
+ * @brief Som compute_extended_stats_filtered(), men låter QSO utan lagrad operator_call
+ * räknas under default_op (t.ex. stationens anropssignal).
+ */
+void compute_extended_stats_filtered_ex(const QSOList *list,
+					const char *year_filter,
+					const char *band_filter,
+					const char *default_op,
+					ExtendedLogStats *out);
+
+/**
  * @brief Frigör dynamiskt allokerade periodtabeller i ExtendedLogStats.
  */
 void free_extended_stats(ExtendedLogStats *stats);

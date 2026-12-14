@@ -323,6 +323,18 @@ static inline const char *station_effective_operator(const StationSettings *st)
 }
 
 /**
+ * @brief Returnerar effektiv operatörssignal för ett befintligt QSO.
+ * Om QSO:t saknar lagrad operatörssignal faller det tillbaka på stationens
+ * anropssignal (call), inte en senare vald tillfällig operatör.
+ */
+static inline const char *qso_effective_operator(const QSO *qso, const StationSettings *st)
+{
+	if (qso != NULL && qso->operator_call[0] != '\0') return qso->operator_call;
+	if (st != NULL && st->call[0] != '\0') return st->call;
+	return "";
+}
+
+/**
  * @brief Dynamisk lista av lagrade QSO-poster (Loggrader).
  */
 typedef struct {

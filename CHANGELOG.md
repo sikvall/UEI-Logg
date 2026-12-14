@@ -6,7 +6,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
 ### Nyheter
 - **Operatörssignal (`OPERATOR`, Plan 3.5)**: Skiljer nu på stationssignal (`STATION_CALLSIGN`) och aktiv operatörssignal (`OPERATOR` / `OPERATOR_CALL` i `station.conf`).
-  - **Snabbyte av operatör**: Tryck `Ctrl+P`, klicka på anropssignalen/`OP:` i topplisten, eller skriv `OP <signal>` i Contest-inmatningsfältet för att byta operatör i realtid utan att avbryta CAT, DX-kluster eller tävling (`Ctrl+O` behålls som alias för `F4`).
+  - **Snabbyte av operatör**: Tryck `Ctrl+P`, klicka på anropssignalen/`OP:` i topplisten, eller skriv `OP <signal>` (eller `OP` för att återställa till stationssignalen) i signal-fältet i både DX- och Contest-läget för att byta operatör i realtid utan att avbryta CAT, DX-kluster eller tävling (`Ctrl+O` behålls som alias för `F4`). Om ingen avvikande operatör är satt följer `OP` alltid stationens anropssignal (`CALL`) i loggning, visning, import/export, statistik och LAN-synk.
   - **Gränssnitt & SQLite**: Responsiv `OP`-kolumn i både DX- och Contest-loggtabellen (döljs automatiskt på smala terminaler), topplistvisning `CALL (OP: XXX)` samt bakåtkompatibel SQLite-kolumn `operator` + index (redigering bevarar QSO:ts ursprungliga operatör).
   - **Export, QRZ & statistik**: ADIF exporterar/importerar `<OPERATOR>`, CSV inkluderar kolumnen `Operatör`, QRZ-direktloggning skickar QSO:ts `OPERATOR`, Cabrillo 3.0 samlar automatiskt unika operatörer till `OPERATORS:` (och föreslår `MULTI-OP`), och statistikvyn (`Ctrl+A`) visar QSO-fördelning per operatör.
 - **Multi-op LAN-synk — P2P-mesh över UDP/TCP (Plan 3.6)**:
@@ -25,7 +25,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Turbo Pascal-temat & topplistindikatorer**: Rättade färgschemat *Turbo Pascal (MC Default)* i `src/tui.c` till exakta 256-färgskoder (klassisk Borland djupblå `19`/`20`, klargul text `226`, ljusgrå menylist `252`, skarp cyan markering `44` och högkontrast-flaggor) så att temat inte längre förvrängs av terminalens ANSI-8-palett, samt kontrastanpassade `● CAT` / `● LAN`-indikatorerna för ljusa topplister.
 
 ### Tester
-- 15 nya automatiserade tester för `OPERATOR` (avsnitt `[33]`) samt frysta v1-vektorer, NIC/IP-bindning, konfliktupplösning/tombstones, synk av hanterad/färg (med lokal markering), QRZ-radering i Auto/Manuell, omstart av master med `bind_addr='lo'` och komplett 3-nods loopback P2P-integrationstest inkl. koordinator-failover och återanslutnings-catch-up (avsnitt `[34]`, totalt **232/232 tester godkända**).
+- 17 nya automatiserade tester för `OPERATOR` (avsnitt `[33]`, inkl. standard-OP = `CALL`) samt frysta v1-vektorer, NIC/IP-bindning, konfliktupplösning/tombstones, synk av hanterad/färg (med lokal markering), QRZ-radering i Auto/Manuell, omstart av master med `bind_addr='lo'`, dubblettskydd/kronologisk ordning och komplett 3-nods loopback P2P-integrationstest inkl. koordinator-failover och återanslutnings-catch-up (avsnitt `[34]`, totalt **234/234 tester godkända**).
 
 ## [1.5.3] - 2026-12-14
 
