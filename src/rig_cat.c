@@ -56,6 +56,9 @@ static int64_t         g_smeter_peak_last_decay_ms = 0;
 static int64_t         g_tx_peak_hold_until_ms = 0;
 static int64_t         g_tx_peak_last_decay_ms = 0;
 static RigSmeterFloor  g_smeter_floor;
+#ifdef HAVE_HAMLIB
+static int64_t         g_smeter_floor_block_until_ms = 0; /* Brusgolvet matas inte före denna tid (TX/ATU/mute) */
+#endif
 
 static int             g_cmd_pending = 0;
 static double          g_cmd_freq_hz = 0.0;
@@ -688,11 +691,15 @@ void rig_cat_smeter_floor_reset(RigSmeterFloor *fl)
 }
 
 /**
- * @brief Matar in ett S-metervärde och returnerar lägsta nivån inom senaste 30 s (1 s upplösning).
+ * @brief Lägger till ett S-metervärde i brusgolvsfönstret (ett minvärde per sekund).
+ *
+ * Varje sekund sparar sitt lägsta värde. Även med pågående trafik på kanalen
+ * (SSB-tal, CW) innehåller nästan varje sekund pauser där mottagaren ser bruset,
+ * så sekundminimat följer brusgolvet i stället för signalen.
  */
-int rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
+void rig_cat_smeter_floor_add(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
 {
-	if (!fl) return cur_db;
+	if (!fl) return;
 	if (now_ms < 0) now_ms = 0;
 	int64_t sec = now_ms / 1000LL;
 	int idx = (int)(sec % RIG_SMETER_FLOOR_WINDOW_SEC);
@@ -702,14 +709,51 @@ int rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
 	} else if (cur_db < fl->bucket_min_db[idx]) {
 		fl->bucket_min_db[idx] = cur_db;
 	}
+}
 
-	int floor_db = cur_db;
+/**
+ * @brief Beräknar brusgolvet som en robust lågpercentil (ca 10 %) av sekundminima i 30 s-fönstret.
+ *
+ * Det absolut lägsta sekundminimat används när fönstret har färre än 10 sekunder
+ * data; därefter hoppas de n/10 lägsta sekunderna över så att enstaka felaktiga
+ * dippar (t.ex. mute-övergångar vid TX/ATU som slunkit igenom) inte låser markören.
+ */
+int rig_cat_smeter_floor_get(const RigSmeterFloor *fl, int64_t now_ms, int *valid)
+{
+	if (valid) *valid = 0;
+	if (!fl) return RIG_SMETER_MIN_DB;
+	if (now_ms < 0) now_ms = 0;
+	int64_t sec = now_ms / 1000LL;
+
+	int vals[RIG_SMETER_FLOOR_WINDOW_SEC];
+	int n = 0;
 	for (int i = 0; i < RIG_SMETER_FLOOR_WINDOW_SEC; ++i) {
 		int64_t bs = fl->bucket_sec[i];
 		if (bs < 0 || bs > sec || sec - bs >= RIG_SMETER_FLOOR_WINDOW_SEC) continue;
-		if (fl->bucket_min_db[i] < floor_db) floor_db = fl->bucket_min_db[i];
+		/* Insättningssortering (max 30 element) */
+		int v = fl->bucket_min_db[i];
+		int j = n++;
+		while (j > 0 && vals[j - 1] > v) {
+			vals[j] = vals[j - 1];
+			--j;
+		}
+		vals[j] = v;
 	}
-	return floor_db;
+	if (n == 0) return RIG_SMETER_MIN_DB;
+	if (valid) *valid = 1;
+	return vals[n / 10];
+}
+
+/**
+ * @brief Matar in ett S-metervärde och returnerar aktuellt brusgolv (add + get).
+ */
+int rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
+{
+	if (!fl) return cur_db;
+	rig_cat_smeter_floor_add(fl, cur_db, now_ms);
+	int ok = 0;
+	int floor_db = rig_cat_smeter_floor_get(fl, now_ms, &ok);
+	return ok ? floor_db : cur_db;
 }
 
 /**
@@ -1505,6 +1549,16 @@ static int rig_sleep_interruptible_ms(int total_ms)
 }
 
 /**
+ * @brief Spärrar inmatning till brusgolvet fram till until_ms (förlänger, kortar aldrig).
+ */
+static void smeter_floor_block(int64_t until_ms)
+{
+	pthread_mutex_lock(&g_rig_mutex);
+	if (until_ms > g_smeter_floor_block_until_ms) g_smeter_floor_block_until_ms = until_ms;
+	pthread_mutex_unlock(&g_rig_mutex);
+}
+
+/**
  * @brief Skickar ATU Tune (RIG_OP_TUNE) till radion efter stabiliseringstid med upp till 3 försök.
  */
 static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
@@ -1913,6 +1967,7 @@ static void *rig_cat_thread_fn(void *arg)
 					 prev_band, new_band_buf);
 				if (rig_trigger_atu_tune(rig, reason, 300) == RIG_OK) {
 					suppress_poll_until_ms = now_ms() + 2000;
+					smeter_floor_block(rig_now_ms() + RIG_SMETER_FLOOR_ATU_GUARD_MS);
 				}
 			}
 		}
@@ -1921,6 +1976,7 @@ static void *rig_cat_thread_fn(void *arg)
 		if (do_tune && rig != NULL && g_hl.rig_vfo_op != NULL) {
 			if (rig_trigger_atu_tune(rig, "Ctrl+T", 0) == RIG_OK) {
 				suppress_poll_until_ms = now_ms() + 2000;
+				smeter_floor_block(rig_now_ms() + RIG_SMETER_FLOOR_ATU_GUARD_MS);
 			}
 		}
 
@@ -2118,6 +2174,7 @@ static void *rig_cat_thread_fn(void *arg)
 				if (prev_tx_active) {
 					prev_tx_active = 0;
 					rig_cat_tx_avg_reset(&tx_pwr_avg);
+					smeter_floor_block(rig_now_ms() + RIG_SMETER_FLOOR_TX_GUARD_MS);
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.tx_active = 0;
 					g_rig_snap.tx_power_w = 0.0f;
@@ -2155,9 +2212,28 @@ static void *rig_cat_thread_fn(void *arg)
 									       local_cfg.smeter_s9_hf_dbm;
 						g_rig_snap.smeter_decay_db_sec = decay_sec;
 						g_rig_snap.smeter_db = cur_db;
-						if (reset_peak) rig_cat_smeter_floor_reset(&g_smeter_floor);
-						g_rig_snap.smeter_floor_db = rig_cat_smeter_floor_push(&g_smeter_floor, cur_db, tnow);
-						g_rig_snap.smeter_floor_valid = 1;
+						if (reset_peak) {
+							rig_cat_smeter_floor_reset(&g_smeter_floor);
+							g_rig_snap.smeter_floor_valid = 0;
+						}
+						/* Brusgolv: mata aldrig in S0/tyst mottagare (TX, ATU-bärvåg, mute)
+						 * och spärra en stund efter TX/ATU/mute så att AGC hinner återhämta sig. */
+						if (cur_db <= -9 * step) {
+							int64_t until = tnow + RIG_SMETER_FLOOR_MUTE_GUARD_MS;
+							if (until > g_smeter_floor_block_until_ms) g_smeter_floor_block_until_ms = until;
+						} else if (tnow >= g_smeter_floor_block_until_ms) {
+							rig_cat_smeter_floor_add(&g_smeter_floor, cur_db, tnow);
+						}
+						{
+							int fl_ok = 0;
+							int fl_db = rig_cat_smeter_floor_get(&g_smeter_floor, tnow, &fl_ok);
+							if (fl_ok) {
+								g_rig_snap.smeter_floor_db = fl_db;
+								g_rig_snap.smeter_floor_valid = 1;
+							} else {
+								g_rig_snap.smeter_floor_valid = 0;
+							}
+						}
 						if (reset_peak) {
 							g_rig_snap.smeter_peak_db = cur_db;
 							g_smeter_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;

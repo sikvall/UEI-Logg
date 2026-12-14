@@ -5723,6 +5723,34 @@ static void run_smeter_tests(void)
 		record_result(ok, "rig_cat_smeter_floor_push (brusgolv, 30 s-fönster & reset)", ok ? "" : det);
 	}
 
+	/* 9b. Brusgolv under trafik och med enstaka felaktiga dippar (TX/ATU-mute) */
+	{
+		RigSmeterFloor fl;
+		rig_cat_smeter_floor_reset(&fl);
+		int64_t t0 = 2000000000LL;
+		/* 30 s SSB-trafik: stark signal (+10) med korta talpauser ned till bruset (-30) */
+		for (int sec = 0; sec < 30; ++sec) {
+			for (int ms = 0; ms < 1000; ms += 50) {
+				int v = (ms == 400) ? -30 : 10;
+				rig_cat_smeter_floor_add(&fl, v, t0 + sec * 1000LL + ms);
+			}
+		}
+		int ok_a = 0;
+		int fa = rig_cat_smeter_floor_get(&fl, t0 + 29999, &ok_a);
+		/* Två sekunder med felaktiga dippar (-50) ska inte låsa golvet */
+		rig_cat_smeter_floor_add(&fl, -50, t0 + 30100);
+		rig_cat_smeter_floor_add(&fl, -50, t0 + 31100);
+		int ok_b = 0;
+		int fb = rig_cat_smeter_floor_get(&fl, t0 + 31200, &ok_b);
+		/* Tomt fönster (t.ex. efter lång TX) ger ogiltigt golv */
+		int ok_c = 1;
+		rig_cat_smeter_floor_get(&fl, t0 + 120000, &ok_c);
+		int ok = (ok_a && fa == -30 && ok_b && fb == -30 && ok_c == 0);
+		char det[128];
+		snprintf(det, sizeof(det), "fa=%d(%d) fb=%d(%d) tomt=%d", fa, ok_a, fb, ok_b, ok_c);
+		record_result(ok, "Brusgolv hittar bruset under trafik & ignorerar enstaka dippar", ok ? "" : det);
+	}
+
 	/* 10. TX-uteffekt i dBm */
 	{
 		int ok1 = 0, ok2 = 0, ok3 = 0, ok0 = 1;

@@ -37,6 +37,9 @@ typedef struct {
 } RigTxPowerAvg;
 
 #define RIG_SMETER_FLOOR_WINDOW_SEC 30    /* Brusgolv: lägsta nivå i ett glidande 30 s-fönster */
+#define RIG_SMETER_FLOOR_TX_GUARD_MS   2000 /* Spärrtid efter TX/PTT innan brusgolvet matas igen (AGC-återhämtning) */
+#define RIG_SMETER_FLOOR_ATU_GUARD_MS  4000 /* Spärrtid efter startad ATU-tune (radion sänder bärvåg) */
+#define RIG_SMETER_FLOOR_MUTE_GUARD_MS 1500 /* Spärrtid efter mottagaren rapporterat S0/tyst (TX, mute) */
 
 /* Brusgolvsfönster: ett minvärde per sekund i en ringbuffert (30 x 1 s) */
 typedef struct {
@@ -233,7 +236,11 @@ void rig_cat_format_smeter_dbm_s(int db_rel_s9, int s9_ref_dbm, int db_per_s, in
 				 char *out, size_t out_sz);
 /** @brief Nollställer brusgolvsfönstret (t.ex. vid QSY eller ny anslutning). */
 void rig_cat_smeter_floor_reset(RigSmeterFloor *fl);
-/** @brief Matar in ett S-metervärde och returnerar lägsta nivån (dB rel. S9) inom senaste 30 s. */
+/** @brief Lägger till ett S-metervärde (dB rel. S9) i brusgolvsfönstret. */
+void rig_cat_smeter_floor_add(RigSmeterFloor *fl, int cur_db, int64_t now_ms);
+/** @brief Beräknar brusgolvet ur 30 s-fönstret (robust lågpercentil av sekundminima); *valid = 0 om fönstret är tomt. */
+int  rig_cat_smeter_floor_get(const RigSmeterFloor *fl, int64_t now_ms, int *valid);
+/** @brief Bekvämlighet: add + get (returnerar cur_db om fönstret saknar data). */
 int  rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms);
 /** @brief Omvandlar uteffekt i watt till dBm (avrundat heltal); returnerar 0 och sätter *ok=0 om effekten är <= 0. */
 int  rig_cat_watts_to_dbm(float power_w, int *ok);
