@@ -287,6 +287,18 @@ Peers ansluter automatiskt oberoende av lokal huvudsignal.
 \fBFör att synk ska fungera måste PIN (\fBNET_SYNC_PIN\fP) vara samma på alla
 datorer samt DATABASNAMNET (\fBLOG\fP).\fR
 .TP
+.B Manuella peers (multipla peers, subnät & WSL2)
+När UDP-broadcast på port \fB17373\fR inte når fram (t.ex. mellan olika
+subnät/VLAN eller för en klient i \fBWSL2\fR under Windows i NAT-läge med
+\fB172.x.x.x\fR-adress) anges en kommaseparerad lista med mottagarnas
+\fBIP:TCP-port\fR i fältet \fBManuella peers\fR (\fBNET_SYNC_PEERS\fR), t.ex.
+\fB192.168.34.17:17374, 192.168.34.25:17374\fR (använd alltid TCP-porten
+\fB17374\fR, ej UDP-porten \fB17373\fR, och lämna \fBBind NIC/IP\fR tomt).
+Alternativt kan \fBnetworkingMode=mirrored\fR under \fB[wsl2]\fR i Windows
+\fI.wslconfig\fR (följt av \fBwsl \-\-shutdown\fR) ge WSL2 datorns riktiga
+LAN-IP så att automatisk UDP-upptäckt fungerar (öppna UDP \fB17373\fR och
+TCP \fB17374\fR i Windows-brandväggen).
+.TP
 .B Fullsynk, realtidssynk & koordinator
 Vid varje anslutning/återanslutning körs en forcerad fullsynk av samtliga QSO
 (inkl. gamla poster); kan även triggas manuellt med \fBS\fR i statusmodalen

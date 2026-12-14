@@ -254,11 +254,16 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    med 5 sparade versioner (.1-.5). Du kan även köra Backup DB manuellt här.",
 			"  * Radiostyrning (CAT): Öppnar CAT/Hamlib-inställningarna & live-debugrutan.",
 			"  * Tävlingsinställningar -> Tävling/Contest: Öppnar tävlingsguiden (.contest).",
-			"  * Tävlingsinställningar -> Multi-op LAN: P2P-mesh med separat UDP-/TCP-port,",
-			"    NIC/IP-bindning, forcerad fullsynk vid återanslutning ([S] i ● LAN-modalen),",
-			"    synk av hanterad/radfärg (INS-markering alltid lokal) & STX-koordinator.",
+			"  * Tävlingsinställningar -> Multi-op LAN: P2P-mesh med separat UDP-/TCP-port",
+			"    (default UDP 17373 / TCP 17374), NIC/IP-bindning, forcerad fullsynk vid",
+			"    återanslutning ([S] i ● LAN-modalen), synk av hanterad/radfärg (INS lokal)",
+			"    och automatisk STX-koordinator med failover.",
 			"    OBS: För att synk ska fungera måste PIN samt DATABASNAMNET vara samma",
 			"    på alla datorer (huvudsignalen får skilja sig mellan datorerna).",
+			"    Manuella peers (t.ex. över VLAN eller WSL2/NAT): ange kommaseparerade",
+			"    IP:TCP-port, t.ex. '192.168.34.17:17374, 192.168.34.25:17374' (använd",
+			"    alltid TCP-porten 17374 och lämna Bind NIC/IP tomt). I WSL2 på Win11 kan",
+			"    även networkingMode=mirrored i .wslconfig ge automatisk UDP-upptäckt.",
 			"",
 			"QRZ.COM & Utseende:",
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
@@ -280,7 +285,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		46
+		51
 	},
 	{
 		"[7] Rymdväder",
