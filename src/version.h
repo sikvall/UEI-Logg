@@ -19,10 +19,10 @@
 #define APP_PROGRAM_ID   "qsolog"
 
 /** Applikationens versionsnummer */
-#define APP_VERSION      "1.5.2"
+#define APP_VERSION      "1.5.3"
 
 /** Byggdatum (ISO YYYY-MM-DD; kan även sättas till __DATE__ vid behov) */
-#define APP_BUILD_DATE   "2026-12-13"
+#define APP_BUILD_DATE   __DATE__
 
 /** Sammansatt namn och version (t.ex. "UEI-Logg v1.5.2") */
 #define APP_TITLE_STRING APP_NAME " v" APP_VERSION

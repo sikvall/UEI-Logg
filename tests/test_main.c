@@ -5688,6 +5688,53 @@ static void run_smeter_tests(void)
 			      "TX-uteffektsmätare (skalmax, W/%-format, 5x medelvärde, kolumn & PEP peak-hold)",
 			      (snap_ok && fmt_ok && col_ok && pk_ok && avg_ok) ? "" : "Fel i TX-effektmätare");
 	}
+
+	/* 8. dBm + S-enhet i avläsningen */
+	{
+		char a[32], b[32], c[32], d[32];
+		rig_cat_format_smeter_dbm_s(0,   -73, 6, 0, a, sizeof(a));
+		rig_cat_format_smeter_dbm_s(12,  -73, 6, 0, b, sizeof(b));
+		rig_cat_format_smeter_dbm_s(-12, -73, 6, 1, c, sizeof(c));
+		rig_cat_format_smeter_dbm_s(-12, -93, 3, 0, d, sizeof(d));
+		int ok = (strcmp(a, " -73 dBm S9") == 0 && strcmp(b, " -61 dBm S9+12") == 0 &&
+			  strcmp(c, " -85dBm S7") == 0 && strcmp(d, "-105 dBm S5") == 0);
+		char det[160];
+		snprintf(det, sizeof(det), "'%s' '%s' '%s' '%s'", a, b, c, d);
+		record_result(ok, "rig_cat_format_smeter_dbm_s (dBm följt av S-enhet)", ok ? "" : det);
+	}
+
+	/* 9. Brusgolv: lägsta nivå i glidande 30 s-fönster */
+	{
+		RigSmeterFloor fl;
+		rig_cat_smeter_floor_reset(&fl);
+		int64_t t0 = 1000000000LL;
+		int f0 = rig_cat_smeter_floor_push(&fl, -20, t0);
+		int f1 = rig_cat_smeter_floor_push(&fl, -40, t0 + 500);   /* Nytt min */
+		int f2 = rig_cat_smeter_floor_push(&fl, 10,  t0 + 15000); /* Starksignal: golvet ligger kvar */
+		int f3 = rig_cat_smeter_floor_push(&fl, -10, t0 + 29000); /* Fortfarande inom 30 s */
+		int f4 = rig_cat_smeter_floor_push(&fl, -10, t0 + 31000); /* -40 har åldrats ut -> 10/-10 kvar */
+		int f5 = rig_cat_smeter_floor_push(&fl, -10, t0 + 46000); /* Även 10 (t0+15 s) har åldrats ut */
+		rig_cat_smeter_floor_reset(&fl);
+		int f6 = rig_cat_smeter_floor_push(&fl, 5, t0 + 47000);   /* Efter reset (QSY): bara nytt värde */
+		int ok = (f0 == -20 && f1 == -40 && f2 == -40 && f3 == -40 &&
+			  f4 == -10 && f5 == -10 && f6 == 5);
+		char det[160];
+		snprintf(det, sizeof(det), "f0=%d f1=%d f2=%d f3=%d f4=%d f5=%d f6=%d", f0, f1, f2, f3, f4, f5, f6);
+		record_result(ok, "rig_cat_smeter_floor_push (brusgolv, 30 s-fönster & reset)", ok ? "" : det);
+	}
+
+	/* 10. TX-uteffekt i dBm */
+	{
+		int ok1 = 0, ok2 = 0, ok3 = 0, ok0 = 1;
+		int d1 = rig_cat_watts_to_dbm(100.0f, &ok1);
+		int d2 = rig_cat_watts_to_dbm(5.0f,   &ok2);
+		int d3 = rig_cat_watts_to_dbm(1.0f,   &ok3);
+		rig_cat_watts_to_dbm(0.0f, &ok0);
+		int ok = (ok1 && d1 == 50 && ok2 && d2 == 37 && ok3 && d3 == 30 && ok0 == 0);
+		char det[96];
+		snprintf(det, sizeof(det), "100W=%d 5W=%d 1W=%d ok0=%d", d1, d2, d3, ok0);
+		record_result(ok, "rig_cat_watts_to_dbm (100 W = 50 dBm, 5 W = 37 dBm, 0 W ogiltig)", ok ? "" : det);
+	}
 }
 
 static void run_bughunt_regression_tests(void)

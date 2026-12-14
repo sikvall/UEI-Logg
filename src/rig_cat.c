@@ -55,6 +55,7 @@ static int64_t         g_smeter_peak_hold_until_ms = 0;
 static int64_t         g_smeter_peak_last_decay_ms = 0;
 static int64_t         g_tx_peak_hold_until_ms = 0;
 static int64_t         g_tx_peak_last_decay_ms = 0;
+static RigSmeterFloor  g_smeter_floor;
 
 static int             g_cmd_pending = 0;
 static double          g_cmd_freq_hz = 0.0;
@@ -659,6 +660,70 @@ void rig_cat_format_smeter_dbm(int db_rel_s9, int s9_ref_dbm, int compact, char 
 	} else {
 		snprintf(out, out_sz, "%4d dBm", dbm);
 	}
+}
+
+/**
+ * @brief Formaterar en S-meternivå som "-73 dBm S9" / "-61 dBm S9+12" (dBm följt av S-enhet).
+ */
+void rig_cat_format_smeter_dbm_s(int db_rel_s9, int s9_ref_dbm, int db_per_s, int compact,
+				 char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	char dbm_txt[16], s_txt[16];
+	rig_cat_format_smeter_dbm(db_rel_s9, s9_ref_dbm, compact, dbm_txt, sizeof(dbm_txt));
+	rig_cat_format_smeter_text_ex(db_rel_s9, db_per_s, s_txt, sizeof(s_txt));
+	snprintf(out, out_sz, "%s %s", dbm_txt, s_txt);
+}
+
+/**
+ * @brief Nollställer brusgolvsfönstret.
+ */
+void rig_cat_smeter_floor_reset(RigSmeterFloor *fl)
+{
+	if (!fl) return;
+	for (int i = 0; i < RIG_SMETER_FLOOR_WINDOW_SEC; ++i) {
+		fl->bucket_min_db[i] = RIG_SMETER_MAX_DB;
+		fl->bucket_sec[i] = -1;
+	}
+}
+
+/**
+ * @brief Matar in ett S-metervärde och returnerar lägsta nivån inom senaste 30 s (1 s upplösning).
+ */
+int rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms)
+{
+	if (!fl) return cur_db;
+	if (now_ms < 0) now_ms = 0;
+	int64_t sec = now_ms / 1000LL;
+	int idx = (int)(sec % RIG_SMETER_FLOOR_WINDOW_SEC);
+	if (fl->bucket_sec[idx] != sec) {
+		fl->bucket_sec[idx] = sec;
+		fl->bucket_min_db[idx] = cur_db;
+	} else if (cur_db < fl->bucket_min_db[idx]) {
+		fl->bucket_min_db[idx] = cur_db;
+	}
+
+	int floor_db = cur_db;
+	for (int i = 0; i < RIG_SMETER_FLOOR_WINDOW_SEC; ++i) {
+		int64_t bs = fl->bucket_sec[i];
+		if (bs < 0 || bs > sec || sec - bs >= RIG_SMETER_FLOOR_WINDOW_SEC) continue;
+		if (fl->bucket_min_db[i] < floor_db) floor_db = fl->bucket_min_db[i];
+	}
+	return floor_db;
+}
+
+/**
+ * @brief Omvandlar uteffekt i watt till avrundade dBm (1 W = 30 dBm, 100 W = 50 dBm).
+ */
+int rig_cat_watts_to_dbm(float power_w, int *ok)
+{
+	if (!isfinite(power_w) || power_w <= 0.0f) {
+		if (ok) *ok = 0;
+		return 0;
+	}
+	if (ok) *ok = 1;
+	double dbm = 10.0 * log10((double)power_w * 1000.0);
+	return (int)lround(dbm);
 }
 
 /**
@@ -1584,6 +1649,8 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.smeter_peak_db = -9 * g_rig_snap.smeter_db_per_s;
 			g_smeter_peak_hold_until_ms = 0;
 			g_smeter_peak_last_decay_ms = 0;
+			g_rig_snap.smeter_floor_valid = 0;
+			rig_cat_smeter_floor_reset(&g_smeter_floor);
 			g_rig_snap.tx_active = 0;
 			g_rig_snap.tx_power_supported = 0;
 			g_rig_snap.tx_power_valid = 0;
@@ -1630,6 +1697,8 @@ static void *rig_cat_thread_fn(void *arg)
 				g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 				g_smeter_peak_hold_until_ms = 0;
 				g_smeter_peak_last_decay_ms = 0;
+				g_rig_snap.smeter_floor_valid = 0;
+				rig_cat_smeter_floor_reset(&g_smeter_floor);
 				g_rig_snap.tx_active = 0;
 				g_rig_snap.tx_power_supported = 0;
 				g_rig_snap.tx_power_valid = 0;
@@ -1935,6 +2004,8 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 					g_smeter_peak_hold_until_ms = 0;
 					g_smeter_peak_last_decay_ms = 0;
+					g_rig_snap.smeter_floor_valid = 0;
+					rig_cat_smeter_floor_reset(&g_smeter_floor);
 					g_rig_snap.tx_active = 0;
 					g_rig_snap.tx_power_supported = 0;
 					g_rig_snap.tx_power_valid = 0;
@@ -2084,6 +2155,9 @@ static void *rig_cat_thread_fn(void *arg)
 									       local_cfg.smeter_s9_hf_dbm;
 						g_rig_snap.smeter_decay_db_sec = decay_sec;
 						g_rig_snap.smeter_db = cur_db;
+						if (reset_peak) rig_cat_smeter_floor_reset(&g_smeter_floor);
+						g_rig_snap.smeter_floor_db = rig_cat_smeter_floor_push(&g_smeter_floor, cur_db, tnow);
+						g_rig_snap.smeter_floor_valid = 1;
 						if (reset_peak) {
 							g_rig_snap.smeter_peak_db = cur_db;
 							g_smeter_peak_hold_until_ms = tnow + RIG_SMETER_PEAK_HOLD_MS;
@@ -2175,6 +2249,8 @@ void rig_cat_init(void)
 	g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 	g_smeter_peak_hold_until_ms = 0;
 	g_smeter_peak_last_decay_ms = 0;
+	g_rig_snap.smeter_floor_valid = 0;
+	rig_cat_smeter_floor_reset(&g_smeter_floor);
 	pthread_mutex_unlock(&g_rig_mutex);
 
 #ifdef HAVE_HAMLIB
@@ -2277,6 +2353,8 @@ void rig_cat_stop(void)
 		g_rig_snap.smeter_peak_db = RIG_SMETER_MIN_DB;
 		g_smeter_peak_hold_until_ms = 0;
 		g_smeter_peak_last_decay_ms = 0;
+		g_rig_snap.smeter_floor_valid = 0;
+		rig_cat_smeter_floor_reset(&g_smeter_floor);
 		g_rig_snap.tx_active = 0;
 		g_rig_snap.tx_power_supported = 0;
 		g_rig_snap.tx_power_valid = 0;

@@ -36,6 +36,14 @@ typedef struct {
 	int   idx;
 } RigTxPowerAvg;
 
+#define RIG_SMETER_FLOOR_WINDOW_SEC 30    /* Brusgolv: lägsta nivå i ett glidande 30 s-fönster */
+
+/* Brusgolvsfönster: ett minvärde per sekund i en ringbuffert (30 x 1 s) */
+typedef struct {
+	int     bucket_min_db[RIG_SMETER_FLOOR_WINDOW_SEC];
+	int64_t bucket_sec[RIG_SMETER_FLOOR_WINDOW_SEC]; /* Sekundnummer (now_ms/1000) eller -1 = tom */
+} RigSmeterFloor;
+
 enum {
 	RIG_CONN_TYPE_SERIAL  = 0, /* USB / RS-232 direkt mot radio */
 	RIG_CONN_TYPE_RIGCTLD = 1, /* Hamlib rigctld över TCP (127.0.0.1:4532) */
@@ -117,6 +125,8 @@ typedef struct {
 	int          smeter_decay_db_sec; /* Aktiv peak-hold återgångshastighet (3 eller 6 dB/s) */
 	int          smeter_db;        /* Senast lästa kalibrerade signalstyrka i dB rel. S9 */
 	int          smeter_peak_db;   /* Kvarhängande maxvärde (peak-hold) i dB rel. S9 */
+	int          smeter_floor_db;  /* Brusgolv: lägsta nivå senaste 30 s i dB rel. S9 */
+	int          smeter_floor_valid; /* 1 om smeter_floor_db innehåller minst ett mätvärde */
 	int          tx_active;        /* 1 om radion sänder just nu (PTT aktiv) */
 	int          tx_power_supported; /* 1 om radion kan lämna uteffekt under TX */
 	int          tx_power_valid;   /* 1 om aktuellt TX-effektvärde är giltigt */
@@ -218,6 +228,15 @@ void rig_cat_format_smeter_text_ex(int db_rel_s9, int db_per_s, char *out, size_
 void rig_cat_format_smeter_text(int db_rel_s9, char *out, size_t out_sz);
 /** @brief Formaterar en S-meternivå som absolut effekt i dBm ("-73 dBm" eller kompakt "-73dBm"). */
 void rig_cat_format_smeter_dbm(int db_rel_s9, int s9_ref_dbm, int compact, char *out, size_t out_sz);
+/** @brief Formaterar realtids-/peakavläsning som "-73 dBm S9" (dBm + S-enhet); compact = utan mellanslag före dBm. */
+void rig_cat_format_smeter_dbm_s(int db_rel_s9, int s9_ref_dbm, int db_per_s, int compact,
+				 char *out, size_t out_sz);
+/** @brief Nollställer brusgolvsfönstret (t.ex. vid QSY eller ny anslutning). */
+void rig_cat_smeter_floor_reset(RigSmeterFloor *fl);
+/** @brief Matar in ett S-metervärde och returnerar lägsta nivån (dB rel. S9) inom senaste 30 s. */
+int  rig_cat_smeter_floor_push(RigSmeterFloor *fl, int cur_db, int64_t now_ms);
+/** @brief Omvandlar uteffekt i watt till dBm (avrundat heltal); returnerar 0 och sätter *ok=0 om effekten är <= 0. */
+int  rig_cat_watts_to_dbm(float power_w, int *ok);
 /** @brief Uppdaterar peak-hold-tillståndet för S-metern (hålltid + mjukt avklingande i dB/s). */
 int  rig_cat_smeter_peak_update(int cur_db, int *peak_db,
 				int64_t *hold_until_ms, int64_t *last_decay_ms,

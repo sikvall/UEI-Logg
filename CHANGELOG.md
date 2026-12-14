@@ -2,6 +2,16 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.5.3] - 2026-12-14
+
+### Nyheter
+- **S-enheter bakom dBm-avläsningen**: S-meterns realtids- och peakvärde visas nu som t.ex. `-73 dBm S9` och `-61 dBm S9+12`, där S-enheten följer vald kalibrering (`3` eller `6 dB/S`). I smala terminaler krymper texten automatiskt till kompakt form och till sist enbart dBm.
+- **Brusgolvsmarkör**: En tunn markör (`│`) i S-meterstapeln visar lägsta uppmätta nivå under de senaste **30 sekunderna** (glidande fönster med 1 s upplösning). Brusgolvet nollställs tillsammans med peak-hold vid QSY > 5 kHz och ny anslutning, och påverkas inte av sändning.
+- **dBm vid sändning**: TX-uteffektsmätaren visar nu även uteffekten i dBm, t.ex. `TX 100 W 50 dBm` med PEP-värdet rakt under. Om radion bara lämnar relativ effekt (`%`) visas ingen dBm.
+
+### Tester
+- Tre nya tester för dBm/S-enhetsformatering, brusgolvsfönstret och W→dBm-omvandling (totalt 212 tester).
+
 ## [1.5.2] - 2026-12-13
 
 ### Buggfixar

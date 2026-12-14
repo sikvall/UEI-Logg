@@ -1601,6 +1601,30 @@ static void format_tx_tick_label(float val, int with_unit, int is_pct, char *out
 	}
 }
 
+/* Kolumner som reserveras till höger om mätarstapeln för numerisk avläsning
+ * ("-120 dBm S9+60" = 14 tecken, "TX 100 W 50 dBm" = 15 tecken). */
+#define SMETER_TXT_RESERVE 16
+
+/**
+ * @brief Formaterar en TX-avläsningsrad: "TX 100 W 50 dBm" (prefix "TX" eller "  ").
+ */
+static void format_tx_reading(const char *prefix, float power_w, int is_pct, int txt_avail,
+			      char *out, size_t out_sz)
+{
+	char pw_txt[16];
+	rig_cat_format_tx_power_text(power_w, is_pct, pw_txt, sizeof(pw_txt));
+	int dbm_ok = 0;
+	int dbm = rig_cat_watts_to_dbm(power_w, &dbm_ok);
+	if (txt_avail >= 15 && !is_pct) {
+		if (dbm_ok) snprintf(out, out_sz, "%s%6s%3d dBm", prefix, pw_txt, dbm);
+		else        snprintf(out, out_sz, "%s%6s --- dBm", prefix, pw_txt);
+	} else if (txt_avail >= 8) {
+		snprintf(out, out_sz, "%s%6s", prefix, pw_txt);
+	} else {
+		snprintf(out, out_sz, "%*s", txt_avail, pw_txt);
+	}
+}
+
 /**
  * @brief Ritar 2-raders TX-uteffektsmätare på angiven yta [region_left..region_right] (utan vänsteretikett).
  */
@@ -1617,7 +1641,7 @@ static void draw_tx_power_widget(int y, int region_left, int region_right, const
 	attroff(COLOR_PAIR(CP_MAIN_BG));
 
 	int bar_x = inner_left;
-	int reserve_right = 9;
+	int reserve_right = SMETER_TXT_RESERVE;
 	int avail_bar = inner_right - bar_x - reserve_right;
 	int wide = (avail_bar >= 48) ? 1 : 0;
 	int bar_w = wide ? 48 : 35;
@@ -1684,20 +1708,13 @@ static void draw_tx_power_widget(int y, int region_left, int region_right, const
 		}
 	}
 
-	/* Numerisk uteffekt till höger: TX + realtid på rad 1, peak på rad 2 (W/% exakt ovanför varandra) */
+	/* Numerisk uteffekt till höger: TX + realtid på rad 1, peak på rad 2 (W/% och dBm exakt ovanför varandra) */
 	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
 	int txt_avail = inner_right - txt_x + 1;
 	if (txt_avail >= 4) {
-		char cur_txt[16], peak_txt[16], tx_line[24], pk_line[24];
-		rig_cat_format_tx_power_text(cur_w, is_pct, cur_txt, sizeof(cur_txt));
-		rig_cat_format_tx_power_text(peak_w, is_pct, peak_txt, sizeof(peak_txt));
-		if (txt_avail >= 8) {
-			snprintf(tx_line, sizeof(tx_line), "TX%6s", cur_txt);
-			snprintf(pk_line, sizeof(pk_line), "  %6s", peak_txt);
-		} else {
-			snprintf(tx_line, sizeof(tx_line), "%*s", txt_avail, cur_txt);
-			snprintf(pk_line, sizeof(pk_line), "%*s", txt_avail, peak_txt);
-		}
+		char tx_line[32], pk_line[32];
+		format_tx_reading("TX", cur_w,  is_pct, txt_avail, tx_line, sizeof(tx_line));
+		format_tx_reading("  ", peak_w, is_pct, txt_avail, pk_line, sizeof(pk_line));
 
 		attron(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
 		mvprintw(y, txt_x, "%-*.*s", txt_avail, txt_avail, tx_line);
@@ -1732,7 +1749,7 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 	attroff(COLOR_PAIR(CP_MAIN_BG));
 
 	int bar_x = inner_left;
-	int reserve_right = 9;
+	int reserve_right = SMETER_TXT_RESERVE;
 	int avail_bar = inner_right - bar_x - reserve_right;
 	int wide = (avail_bar >= 48) ? 1 : 0;
 	int bar_w = wide ? 48 : 35;
@@ -1756,7 +1773,7 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		attroff(COLOR_PAIR(CP_SW_BAD) | A_BOLD);
 	}
 
-	/* Rad 2: Realtidsstapel (█/░) + kvarhängande peak-hold-markör (┃) */
+	/* Rad 2: Realtidsstapel (█/░) + kvarhängande peak-hold-markör (┃) + brusgolvsmarkör (│) */
 	int db_per_s = (snap->smeter_db_per_s == 3) ? 3 : RIG_SMETER_DEFAULT_DB_PER_S;
 	int min_db   = -9 * db_per_s;
 	int s7_db    = -2 * db_per_s;
@@ -1764,8 +1781,12 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 	int peak_db  = snap->smeter_peak_db;
 	if (peak_db < cur_db) peak_db = cur_db;
 
+	int floor_db = snap->smeter_floor_valid ? snap->smeter_floor_db : min_db;
+	if (floor_db > cur_db) floor_db = cur_db;
+
 	int cur_col  = tui_smeter_db_to_col_ex(cur_db, db_per_s, bar_w);
 	int peak_col = tui_smeter_db_to_col_ex(peak_db, db_per_s, bar_w);
+	int floor_col = tui_smeter_db_to_col_ex(floor_db, db_per_s, bar_w);
 	int s7_col   = tui_smeter_db_to_col_ex(s7_db, db_per_s, bar_w);
 	int s9_col   = tui_smeter_db_to_col_ex(0, db_per_s, bar_w);
 
@@ -1774,8 +1795,15 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		int is_peak   = (peak_db > min_db &&
 				 (peak_col > cur_col || cur_db <= min_db) &&
 				 c == peak_col);
+		int is_floor  = (!is_peak && floor_db > min_db && c == floor_col);
 
-		if (is_peak) {
+		if (is_floor) {
+			/* Brusgolv: lägsta nivå senaste 30 s, tunn ljus markör som bryter den fyllda stapeln */
+			int fl_attr = A_BOLD;
+			attron(COLOR_PAIR(CP_LABEL) | fl_attr);
+			mvaddstr(y + 1, bar_x + c, "\xE2\x94\x82"); /* │ U+2502 */
+			attroff(COLOR_PAIR(CP_LABEL) | fl_attr);
+		} else if (is_peak) {
 			int p_pair = (c > s9_col) ? CP_SW_BAD :
 				     (c > s7_col) ? CP_SW_WARN : CP_TITLE;
 			attron(COLOR_PAIR(p_pair) | A_BOLD);
@@ -1795,16 +1823,22 @@ static void draw_smeter_widget_region(int y, int region_left, int region_right, 
 		}
 	}
 
-	/* Numerisk avläsning i dBm till höger om mätaren (realtid på rad 1, peak på rad 2, dBm exakt ovanför varandra) */
+	/* Numerisk avläsning i dBm + S-enhet till höger om mätaren (realtid på rad 1, peak på rad 2, exakt ovanför varandra) */
 	int txt_x = bar_x + bar_w + (wide ? 2 : 1);
 	int txt_avail = inner_right - txt_x + 1;
 	if (txt_avail >= 7) {
 		int s9_ref = (snap->smeter_s9_ref_dbm >= -120 && snap->smeter_s9_ref_dbm <= -40) ?
 			     snap->smeter_s9_ref_dbm : RIG_SMETER_IARU_S9_HF_DBM;
-		int compact = (txt_avail < 8) ? 1 : 0;
-		char cur_txt[16], peak_txt[16];
-		rig_cat_format_smeter_dbm(cur_db,  s9_ref, compact, cur_txt,  sizeof(cur_txt));
-		rig_cat_format_smeter_dbm(peak_db, s9_ref, compact, peak_txt, sizeof(peak_txt));
+		int compact = (txt_avail < 8 || (txt_avail >= 13 && txt_avail < 14)) ? 1 : 0;
+		int with_s  = (txt_avail >= 13) ? 1 : 0;
+		char cur_txt[24], peak_txt[24];
+		if (with_s) {
+			rig_cat_format_smeter_dbm_s(cur_db,  s9_ref, db_per_s, compact, cur_txt,  sizeof(cur_txt));
+			rig_cat_format_smeter_dbm_s(peak_db, s9_ref, db_per_s, compact, peak_txt, sizeof(peak_txt));
+		} else {
+			rig_cat_format_smeter_dbm(cur_db,  s9_ref, compact, cur_txt,  sizeof(cur_txt));
+			rig_cat_format_smeter_dbm(peak_db, s9_ref, compact, peak_txt, sizeof(peak_txt));
+		}
 
 		int cur_pair = (cur_db > 0) ? CP_SW_BAD :
 			       (cur_db > s7_db) ? CP_SW_WARN : CP_SW_OK;
