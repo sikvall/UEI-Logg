@@ -16,32 +16,10 @@ uppdatera den.
 ## 2.1 Prio 0 - Otroligt viktiga att lösa snabbt
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
-- [ ] **`src/qrb.c:567, 578` – Osynkroniserat datarace på `g_qth_cache`:** `update_qso_qrb()` anropar `lookup_qth_cache()` utan `g_qth_mutex` samtidigt som geokodningstråden (`qrb_geo_worker_fn`) skriver till `g_qth_cache[]`. *Fix:* Lås `g_qth_mutex` runt `lookup_qth_cache()`.
-- [ ] **`src/qrz.c:402` – `qrz_login_fetch_key()` returnerar `-1` vid `curl_easy_init()`-fel:** Anroparna (`src/qrz.c:640, 671`) tolkar `!= 0` som lyckad inloggning, anropar med tom nyckel och förgiftar `g_qrz_cache` med falska negativa träffar. *Fix:* Returnera `0` på rad 402.
-- [ ] **`src/rig_cat.c:1840-1841` – Modellnamn nollställs direkt efter lyckad anslutning:** Felindenterade copy-paste-rader rensar `cached_model_id` och `cached_model_name` inne i `if (rig)`, så statusmeddelandet blir `"Ansluten ()"`. *Fix:* Ta bort raderna `1840-1841`.
-- [ ] **`src/rig_settings.c:755, 873-882, 899, 948` – Fält 16–18 krockar med dialout-raden vid `LINES` 21–23:** Dialout-raden på `LINES - 3` skriver över fält 18 (och fält 17–18 klipps bort vid 21–22 rader), medan musklick ändå aktiverar det överskrivna fältet. *Fix:* Göm dialout-raden när `LINES < 24` (eller lägg till enkel rullning) och begränsa mus-hitboxen till `mev.y < LINES - 2`.
-- [ ] **`src/settings.c:863-878, 928-954` – `ImportHash` missar dubbletter vid avvikande tidsformat eller tomt band:** `import_qso_hash()` hashar rå `time_utc` utan `normalize_time_adif()` och kräver exakt bandmatchning (regression mot `qso_is_duplicate()`). *Fix:* Normalisera `time_utc` i både hash och jämförelse samt använd samma band-/frekvensfallback som `qso_is_duplicate()`.
 
 ## 2.3 Prio 2 - Viktiga men kan vänta
-- [ ] **`src/rig_cat.c:2082-2093, 2173-2185` – Tillfälligt `rig_get_ptt()`-fel under TX avbryter TX-läget direkt:** En enda CAT-timeout under sändning nollställer TX-mätaren och pollar S-meter under pågående TX. *Fix:* Tolerera 1–2 missade PTT-polls innan TX avslutas.
-- [ ] **`src/rig_cat.c:2083` – `rig_get_ptt()` pollas inte på radio utan TX-effektmätare (`tx_pwr_mode == 0`):** Brusgolvets 2 s TX-spärr aktiveras aldrig efter sändning på sådana riggar. *Fix:* Polla PTT även när `tx_pwr_mode == 0` (om S-meter finns) och aktivera TX-spärren vid TX→RX.
-- [ ] **`src/tui.c:1618-1620` – `format_tx_reading()` trunkerar `"--- dBm"` till `"--- dB"` vid `txt_avail == 15`:** Extra mellanslag gör strängen 16 tecken i stället för 15 och förskjuter kolumnen. *Fix:* Ändra till `"%s%6s--- dBm"` (15 tecken) eller öka `SMETER_TXT_RESERVE` till 17 med tydliga avskiljare.
-- [ ] **`src/tui.c:1880` vs `2748` – `get_avail_log_rows_ex()` och `draw_contest_main_screen()` oense om `show_stats`:** Ger 4 rader fel sidhöjd/scrollgräns i Contest-läge när `show_stats == 0`. *Fix:* Synkronisera villkoret mellan båda funktionerna.
-- [ ] **`src/main.c:2179-2182, 704-720` – Regression i manuellt `F5` QRZ-uppslag:** Asynkront `F5` skriver inte längre över befintliga icke-tomma fält, hoppar över `lookup_dxcc()` vid tomt `dxcc`, och lämnar gammal bäring kvar i `current_quj` vid Silent Key (`-SK-`). *Fix:* Inför `force_overwrite`-flagga för manuella `F5`-uppslag och nollställ `current_quj` när `current_qrb[0] == '-'`.
-- [ ] **`src/settings.c:905-925, 1035-1036, 1068-1069` – OOM-kantfall i `ImportHash` och `import_qsos_from_memory()`:** Underflow `(size_t)-1` om `qso_list_push` misslyckas vid tom lista, samt tyst avbruten rehash utan att invalidera hashtabellen. *Fix:* Kontrollera att `list->count` ökat samt frigör/invalidera `ih->buckets` vid rehash-OOM.
-- [ ] **`src/dxcluster.c:811-827` – Köade spots skickas före inloggning vid återanslutning:** `g_out_queue` töms i sessionsloopen utan kontroll av `logged_in`. *Fix:* Kräv `if (logged_in)` före sändning ur utkön.
-- [ ] **`src/logg.c:344-351` vs `497-512` – ADIF roundtrip-tapp för `PSK31`/`PSK63`/`PSK125`:** Exporteras som `MODE=PSK` + `SUBMODE=PSK31/63/125`, men ADIF-importen bevarar bara `SUBMODE` för `MFSK`, `DATA` och `SSB`. *Fix:* Lägg till `PSK` i `keep_sub` och `SUBMODE`-villkoret.
-- [ ] **`src/space_weather.c:550-556` – `pthread_cond_broadcast` utan `g_sw_cond_inited`-kontroll:** Ger UB om `space_weather_refresh_async()` anropas före initiering. *Fix:* Skydda med `if (g_sw_cond_inited)`.
-- [ ] **`src/dxcc.c:341-350` – Fel längdprioritet för `/`-prefix efter byte till alfabetisk sortering:** Linjär skanning returnerar första (kortaste) träffen i stället för längsta. *Fix:* Spåra `best`/`best_len` genom hela loopen.
 
 ## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
-- [ ] **`src/contest.c:1357-1403` – Ofullständigt cache-fingeravtryck:** `contest_list_fingerprint()` saknar `st->cq_zone` samt `cs->rule.band_count`/`bands[]`. *Fix:* Mixa in dem i fingeravtrycket.
-- [ ] **`src/contest.c:1630-1647, 1705-1743` – OOM i `keyset_init()` markerar alla QSO:n som dubbletter:** *Fix:* Kräv `dupe_set.keys != NULL` före `keyset_add()`.
-- [ ] **`src/rig_cat.c:615-624` – Saknad intervallkontroll `[-120, -40]` på `s9_hf_dbm`/`s9_vhf_dbm` i `rig_cat_calibrate_smeter_db()`.**
-- [ ] **`src/rig_cat.c:2123-2135` – `tx_pwr_mode == 2` (`RIG_LEVEL_RFPOWER_METER`) skalar inte upp `max_w` om `cur_w > max_w`.**
-- [ ] **`src/tui.c:1648, 1756` – Off-by-one i gränsvillkoret `if (bar_x + bar_w > inner_right)`** (ska vara `bar_x + bar_w - 1 > inner_right`).
-- [ ] **`src/main.c:919-947` – Saknad `need_redraw = 1` vid automatiska idle-uppslag** (fördröjer UI-uppdatering upp till ~1 s).
-- [ ] **`src/main.c:1766-1768` – Onödigt `db_save_qso_order(&log_list)` (O(N) SQLite-skrivning) vid batch-växling av hanterad-status (`F5`).**
 
 # 3. Planer för nya funktioner
 
