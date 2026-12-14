@@ -13,13 +13,38 @@ uppdatera den.
 
 # 2. Buggar som ska åtgärdas
 
+*(Resultat från genomgång av ändringarna 2026-12-12 – 2026-12-14, `4e88d93..HEAD`. Körning av hela testsviten under AddressSanitizer + UndefinedBehaviorSanitizer visade 0 minnesfel och 0 odefinierat beteende i egen kod; 8 rapporterade 16-bytesallokeringar i LeakSanitizer härrör inifrån `libhamlib.so` vid `rig_init`.)*
+
 ## 2.1 Prio 0 - Otroligt viktiga att lösa snabbt
+*(Inga öppna Prio 0-buggar identifierade.)*
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
+- [ ] **`src/qrb.c:567, 578` – Osynkroniserat datarace på `g_qth_cache`:** `update_qso_qrb()` anropar `lookup_qth_cache()` utan `g_qth_mutex` samtidigt som geokodningstråden (`qrb_geo_worker_fn`) skriver till `g_qth_cache[]`. *Fix:* Lås `g_qth_mutex` runt `lookup_qth_cache()`.
+- [ ] **`src/qrz.c:402` – `qrz_login_fetch_key()` returnerar `-1` vid `curl_easy_init()`-fel:** Anroparna (`src/qrz.c:640, 671`) tolkar `!= 0` som lyckad inloggning, anropar med tom nyckel och förgiftar `g_qrz_cache` med falska negativa träffar. *Fix:* Returnera `0` på rad 402.
+- [ ] **`src/rig_cat.c:1840-1841` – Modellnamn nollställs direkt efter lyckad anslutning:** Felindenterade copy-paste-rader rensar `cached_model_id` och `cached_model_name` inne i `if (rig)`, så statusmeddelandet blir `"Ansluten ()"`. *Fix:* Ta bort raderna `1840-1841`.
+- [ ] **`src/rig_settings.c:755, 873-882, 899, 948` – Fält 16–18 krockar med dialout-raden vid `LINES` 21–23:** Dialout-raden på `LINES - 3` skriver över fält 18 (och fält 17–18 klipps bort vid 21–22 rader), medan musklick ändå aktiverar det överskrivna fältet. *Fix:* Göm dialout-raden när `LINES < 24` (eller lägg till enkel rullning) och begränsa mus-hitboxen till `mev.y < LINES - 2`.
+- [ ] **`src/settings.c:863-878, 928-954` – `ImportHash` missar dubbletter vid avvikande tidsformat eller tomt band:** `import_qso_hash()` hashar rå `time_utc` utan `normalize_time_adif()` och kräver exakt bandmatchning (regression mot `qso_is_duplicate()`). *Fix:* Normalisera `time_utc` i både hash och jämförelse samt använd samma band-/frekvensfallback som `qso_is_duplicate()`.
 
 ## 2.3 Prio 2 - Viktiga men kan vänta
+- [ ] **`src/rig_cat.c:2082-2093, 2173-2185` – Tillfälligt `rig_get_ptt()`-fel under TX avbryter TX-läget direkt:** En enda CAT-timeout under sändning nollställer TX-mätaren och pollar S-meter under pågående TX. *Fix:* Tolerera 1–2 missade PTT-polls innan TX avslutas.
+- [ ] **`src/rig_cat.c:2083` – `rig_get_ptt()` pollas inte på radio utan TX-effektmätare (`tx_pwr_mode == 0`):** Brusgolvets 2 s TX-spärr aktiveras aldrig efter sändning på sådana riggar. *Fix:* Polla PTT även när `tx_pwr_mode == 0` (om S-meter finns) och aktivera TX-spärren vid TX→RX.
+- [ ] **`src/tui.c:1618-1620` – `format_tx_reading()` trunkerar `"--- dBm"` till `"--- dB"` vid `txt_avail == 15`:** Extra mellanslag gör strängen 16 tecken i stället för 15 och förskjuter kolumnen. *Fix:* Ändra till `"%s%6s--- dBm"` (15 tecken) eller öka `SMETER_TXT_RESERVE` till 17 med tydliga avskiljare.
+- [ ] **`src/tui.c:1880` vs `2748` – `get_avail_log_rows_ex()` och `draw_contest_main_screen()` oense om `show_stats`:** Ger 4 rader fel sidhöjd/scrollgräns i Contest-läge när `show_stats == 0`. *Fix:* Synkronisera villkoret mellan båda funktionerna.
+- [ ] **`src/main.c:2179-2182, 704-720` – Regression i manuellt `F5` QRZ-uppslag:** Asynkront `F5` skriver inte längre över befintliga icke-tomma fält, hoppar över `lookup_dxcc()` vid tomt `dxcc`, och lämnar gammal bäring kvar i `current_quj` vid Silent Key (`-SK-`). *Fix:* Inför `force_overwrite`-flagga för manuella `F5`-uppslag och nollställ `current_quj` när `current_qrb[0] == '-'`.
+- [ ] **`src/settings.c:905-925, 1035-1036, 1068-1069` – OOM-kantfall i `ImportHash` och `import_qsos_from_memory()`:** Underflow `(size_t)-1` om `qso_list_push` misslyckas vid tom lista, samt tyst avbruten rehash utan att invalidera hashtabellen. *Fix:* Kontrollera att `list->count` ökat samt frigör/invalidera `ih->buckets` vid rehash-OOM.
+- [ ] **`src/dxcluster.c:811-827` – Köade spots skickas före inloggning vid återanslutning:** `g_out_queue` töms i sessionsloopen utan kontroll av `logged_in`. *Fix:* Kräv `if (logged_in)` före sändning ur utkön.
+- [ ] **`src/logg.c:344-351` vs `497-512` – ADIF roundtrip-tapp för `PSK31`/`PSK63`/`PSK125`:** Exporteras som `MODE=PSK` + `SUBMODE=PSK31/63/125`, men ADIF-importen bevarar bara `SUBMODE` för `MFSK`, `DATA` och `SSB`. *Fix:* Lägg till `PSK` i `keep_sub` och `SUBMODE`-villkoret.
+- [ ] **`src/space_weather.c:550-556` – `pthread_cond_broadcast` utan `g_sw_cond_inited`-kontroll:** Ger UB om `space_weather_refresh_async()` anropas före initiering. *Fix:* Skydda med `if (g_sw_cond_inited)`.
+- [ ] **`src/dxcc.c:341-350` – Fel längdprioritet för `/`-prefix efter byte till alfabetisk sortering:** Linjär skanning returnerar första (kortaste) träffen i stället för längsta. *Fix:* Spåra `best`/`best_len` genom hela loopen.
 
 ## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
+- [ ] **`src/contest.c:1357-1403` – Ofullständigt cache-fingeravtryck:** `contest_list_fingerprint()` saknar `st->cq_zone` samt `cs->rule.band_count`/`bands[]`. *Fix:* Mixa in dem i fingeravtrycket.
+- [ ] **`src/contest.c:1630-1647, 1705-1743` – OOM i `keyset_init()` markerar alla QSO:n som dubbletter:** *Fix:* Kräv `dupe_set.keys != NULL` före `keyset_add()`.
+- [ ] **`src/rig_cat.c:615-624` – Saknad intervallkontroll `[-120, -40]` på `s9_hf_dbm`/`s9_vhf_dbm` i `rig_cat_calibrate_smeter_db()`.**
+- [ ] **`src/rig_cat.c:2123-2135` – `tx_pwr_mode == 2` (`RIG_LEVEL_RFPOWER_METER`) skalar inte upp `max_w` om `cur_w > max_w`.**
+- [ ] **`src/tui.c:1648, 1756` – Off-by-one i gränsvillkoret `if (bar_x + bar_w > inner_right)`** (ska vara `bar_x + bar_w - 1 > inner_right`).
+- [ ] **`src/main.c:919-947` – Saknad `need_redraw = 1` vid automatiska idle-uppslag** (fördröjer UI-uppdatering upp till ~1 s).
+- [ ] **`src/main.c:1766-1768` – Onödigt `db_save_qso_order(&log_list)` (O(N) SQLite-skrivning) vid batch-växling av hanterad-status (`F5`).**
 
 # 3. Planer för nya funktioner
 
@@ -257,5 +282,127 @@ Definiera en tydlig `HelpContext`-enum i `src/help.h` som mappar varje del av gr
 - [ ] Lägg till klick-hitbox för rymdvädersrutan (t.ex. klick på `?` eller högerklick på rymdväderstiteln → `HELP_CTX_SPACE_WEATHER`) samt kortkommando/menyval.
 - [ ] Koppla `run_help_modal_context()` i `src/stats_view.c`, `src/settings.c`, `src/rig_settings.c`, `src/theme_editor.c` och `src/file_dialog.c`.
 - [ ] Verifiera med enhetstester att varje `HelpContext` mappar till ett giltigt flikindex (`0 <= tab < NUM_HELP_TOPICS`) och uppdatera manual/man-sida.
+
+---
+
+## 3.5 Operatörssignal (`OPERATOR`) och framtida operatörsprofiler
+
+**SYNOPS:** Gör det möjligt att skilja på **stationssignal** (`STATION_CALLSIGN`, t.ex. klubbsignalen `SK5AA`) och **operatörssignal** (`OPERATOR`, t.ex. `SM5UEI`). När flera operatörer turas om vid samma dator – t.ex. på en radioklubb eller under en contest – ska man blixtsnabbt kunna byta aktiv operatör så att **varje loggat QSO alltid får rätt operatörssignal**, utan att röra klubbens huvudsignal. Arkitekturen förbereds samtidigt för att respektive operatör i ett senare steg ska kunna ha egna personliga inställningar i programmet.
+
+### 3.5.1 Nulägesanalys
+- Idag finns bara `st->call` i `StationSettings` (`src/qsolog.h:228`).
+- Både ADIF-export (`src/logg.c:383-384`) och QRZ-direktloggning (`src/qrz.c:942-943`) skriver idag både `STATION_CALLSIGN` och `OPERATOR` från `st->call`.
+- `QSO`-structen och SQLite-tabellen `qsos` (`src/db.c`) saknar kolumnen `operator`.
+- Cabrillo-dialogen (`src/settings.c:1438, 1601`) har fältet `OPERATORS:`, men operatörerna måste skrivas in manuellt.
+
+### 3.5.2 Datamodell, SQLite och inställningar
+- [ ] **`QSO` (`src/qsolog.h`):** Lägg till `char operator_call[32];` (ADIF: `OPERATOR`, alltid versaler).
+- [ ] **SQLite (`src/db.c`):** Bakåtkompatibel migrering i `db_open()`:
+  - `ALTER TABLE qsos ADD COLUMN operator TEXT DEFAULT '';`
+  - `CREATE INDEX IF NOT EXISTS idx_qsos_operator ON qsos(operator);`
+  - Vid nytt QSO sätts `qso.operator_call` alltid till aktiv operatör (`st->operator_call[0] ? st->operator_call : st->call`).
+  - Vid redigering av ett befintligt QSO bevaras QSO:ts ursprungliga `operator_call` (med möjlighet att ändra det vid behov) så att en annan operatör som rättar en felstavning inte råkar skriva över vem som körde QSO:t.
+- [ ] **`StationSettings` (`src/qsolog.h`, `src/settings.c`):** Nytt fält `char operator_call[32];` och nyckel `OPERATOR_CALL=` i `station.conf`. Tom `OPERATOR_CALL` betyder att stationssignalen (`CALL`) även är operatör (zero-config för ensamoperatörer).
+
+### 3.5.3 Gränssnitt: QSO-tabell, topplist och snabbt operatörsbyte
+- [ ] **Egen `OP`-kolumn i QSO-tabellen (`src/tui.c`):**
+  - Lägg till en dedikerad kolumn `OP` (ca 8–10 tecken) i huvudloggtabellen (både DX- och Contest-läge) så att man direkt ser vilken operatör som kört respektive QSO.
+  - **Responsiv döljning:** Kolumnen `OP` döljs automatiskt om terminalfönstret blir för trångt (för att alltid prioritera Signal, Datum/Tid, Band/Frekvens, Mode och RST/Utbyte).
+- [ ] **Topplist (`src/tui.c`):** När `st->operator_call` är satt och skiljer sig från `st->call`, visa tydligt t.ex. `SK5AA (OP: SM5UEI) JO89...` med egen mus-hitbox för operatörsbyte.
+- [ ] **Snabbyte av operatör (`Ctrl+O`, klick på `OP:` i topplisten, samt `OP <signal>` i Contest-inmatningsfältet):**
+  - Öppnar en snabb modal *"Byt operatör"* med lista över tidigare använda operatörer i loggen + fri inmatning.
+  - Tryck `Enter` → byter aktiv `st->operator_call` omedelbart utan att avbryta CAT, DX-kluster eller pågående tävling.
+
+### 3.5.4 Export, QRZ och statistik
+- [ ] **ADIF (`src/logg.c`):** Exportera `STATION_CALLSIGN` = `st->call` och `OPERATOR` = `qso->operator_call[0] ? qso->operator_call : st->call`. Läs in `<OPERATOR:N>` vid ADIF-import.
+- [ ] **Cabrillo 3.0 (`src/settings.c`):** Samla automatiskt alla unika `operator_call` i loggen som standardförslag för `OPERATORS:` och föreslå `CATEGORY-OPERATOR: MULTI-OP` om fler än en unik operatör förekommer.
+- [ ] **CSV & QRZ (`src/settings.c`, `src/qrz.c`):** Lägg till kolumnen `OPERATOR` i CSV-export; skicka `qso->operator_call` som `OPERATOR` vid QRZ-direktloggning.
+- [ ] **Statistik (`src/stats_view.c`):** Visa fördelning av antal QSO:n per operatör (samt valfritt operatörsfilter).
+
+### 3.5.5 Framtida utbyggnad: Individuella operatörsprofiler (Fas 2)
+För att varje operatör senare ska kunna ha sina egna inställningar delas konfigurationen i två lager:
+- **Stationslager (`~/.ueilogg/station.conf` – delat för datorn/klubben):** `CALL`, `QTH`, `GRIDSQUARE`, `CQ_ZONE`, `ITU_ZONE`, `STATE`, `DISTRICT`, `COUNTY`, `CLUB`, `RIG_*`, `CLUSTER_HOST/PORT`, `NET_SYNC_*`, klubbens `QRZ_*`, databasval.
+- **Operatörslager (`~/.ueilogg/operators/<CALL>.conf` – personlig överlagring/overlay):** `THEME`, `CUSTOM_THEME`, `AUTO_RST_59`, `SHOW_STATS`, `SHOW_SMETER`, `SHOW_SPACE_WEATHER`, `SHOW_NOTES`, `SHOW_CLUSTER`, `CLUSTER_BAND_FILTER`, `MOUSE_ENABLED`, `FILTER_LOG`, samt personligt `NAME`/`EMAIL`.
+- [ ] Vid operatörsbyte (`Ctrl+O`) laddas operatörens profilfil automatiskt ovanpå stationsinställningarna (om den finns) och applicerar färgtema och UI-inställningar direkt live.
+
+---
+
+## 3.6 Nätverkssynkronisering – Multi-op LAN-synk över TCP/IP
+
+**SYNOPS:** Gör det möjligt att på ett lokalt nätverk (t.ex. en radioklubb eller ett Multi-op-contestläger) koppla ihop flera UEI-Logg-instanser. En dator konfigureras explicit som **Master** och övriga som **Klienter**. Mastern annonserar sig automatiskt var 30:e sekund via UDP-broadcast, klienterna kopplar upp över TCP/IP, loggarna synkas fullständigt åt båda håll vid hopkoppling **utan att några QSO tappas**, centrala löpnummer delas ut av Mastern och varje nytt QSO syns omedelbart hos både Master och alla klienter – alltid med rätt operatörssignal (`OPERATOR`).
+
+### 3.6.1 Arkitekturval: Varför hybrid (UDP-broadcast + TCP/IP) i stället för enbart blind UDP-broadcast?
+Ett alternativ som övervägdes var att köra **enbart blind UDP-broadcast** där varje dator helt enkelt sänder ut loggade QSO:n som UDP-paket på nätet och den som vill lyssnar. En närmare analys visar dock att ren blind UDP-broadcast inte klarar kraven för en pålitlig klubb-/contestlogg:
+
+| Egenskap | Enbart blind UDP-broadcast | Hybrid: UDP-broadcast (upptäckt) + TCP/IP (synk) |
+| :--- | :--- | :--- |
+| **Automatisk upptäckt på LAN** | Ja, ingen IP-konfiguration behövs | **Ja**, identiskt (UDP-broadcast var 30:e s) |
+| **Tappade paket (Wi-Fi / RF-störning)** | Tyst QSO-förlust utan återhämtning | **Garanterad leverans** + kvittens (`QSO_ACK`) |
+| **Full loggsynk vid hopkoppling / omstart** | Ej möjlig utan separat begäran/svar | **Full tvåvägs catch-up** (inga QSO tappas) |
+| **Centrala löpnummer (`STX`)** | Risk för dubbletter och tappade svar | **Atomär tilldelning** från Master (`SERIAL_REQ/GRANT`) |
+| **Split-brain-skydd (två mastrar)** | Svårt att samordna | **Direkt larm** när två `MASTER`-beacons hörs |
+
+**Slutsats:** Vi använder **blind UDP-broadcast var 30:e sekund enbart för automatisk upptäckt och split-brain-detektering**, och så fort en klient hör Masterns broadcast upprättas en **persistent TCP/IP-anslutning** i stjärntopologi (`1 Master + N Klienter`) för all loggsynkronisering och löpnummertilldelning.
+
+### 3.6.2 Datamodell: Globalt unika QSO-ID:n, tombstones & outbox
+Eftersom SQLite `AUTOINCREMENT id` är lokalt per dator införs fyra bakåtkompatibla kolumner i `qsos` (`ALTER TABLE` i `db_open()`):
+- `sync_uuid TEXT UNIQUE`: Globalt unikt ID per QSO (32 hex-tecken UUIDv4 via `getrandom()`/`/dev/urandom`). Backfillas automatiskt för befintliga QSO:n när LAN-synk aktiveras.
+- `sync_rev INTEGER DEFAULT 1`: Monotont ökande revisionsnummer vid varje redigering (för deterministisk konfliktupplösning).
+- `sync_deleted INTEGER DEFAULT 0`: Tombstone (soft-delete) så att raderingar synkas även till klienter som varit offline och inte återuppstår vid catch-up. `db_load_all()` filtrerar `WHERE sync_deleted = 0`.
+- `sync_seq INTEGER DEFAULT 0`: Sekvensnummer tilldelat av Master (`1, 2, 3, ...`) för snabb inkrementell synk.
+
+Metadata i `contest_meta` samt lokal offline-kö:
+- `net_node_id`: Stabilt slump-ID (16 hex) för denna installation.
+- `net_cluster_uuid`: Masterns databas-UUID (skickas i `WELCOME`; används för att veta om `net_last_seq` gäller samma databas eller om full synk krävs).
+- `net_last_seq`: Senaste `sync_seq` mottaget från Master.
+- `sync_outbox (id, sync_uuid, op_type, created_ms)`: Lokal buffert i SQLite så att QSO:n som loggas under tillfälliga nätverksavbrott automatiskt synkas ikapp till Master när anslutningen återkommer.
+
+### 3.6.3 Automatisk upptäckt (UDP-broadcast var 30:e sekund) & split-brain-larm
+- **Rollinställning (`F12` → `Nätverk / Multi-op`):** Explicit val: **`Av`** / **`Master`** / **`Klient`** (sparas som `NET_SYNC_MODE` i `station.conf`).
+- **Portar:** Standard UDP `17373` (`NET_SYNC_PORT`) för broadcast och TCP `17374` (`NET_SYNC_PORT + 1`) på Master. Valfri manuell `NET_SYNC_HOST` för routade nät/VPN där broadcast inte går fram.
+- **Masterns broadcast:**
+  - Skickas var **30:e sekund** till `255.255.255.255` samt till varje aktivt IPv4-gränssnitts riktade broadcast-adress via `getifaddrs()` (så det fungerar även vid flera nätverkskort/Wi-Fi/Docker).
+  - Format (ren ASCII, max 512 byte):
+    `UEILOGG_BEACON V=1 ROLE=MASTER NODE=<id> CALL=<station> LOG=<db_namn> TCP=17374 SEQ=<seq> AUTH=<0|1>`
+  - **Split-brain-larm:** Master lyssnar själv på UDP `17373`. Om den tar emot en `BEACON` med `ROLE=MASTER` från en annan `NODE` på samma nätverk visas ett **tydligt larm** i statusraden och i nätverksstatusmodalen (*"LARM: Två mastrar på nätverket! Annan Master hittad på <IP> (<CALL>/<LOG>)"*).
+- **Klientens anslutning:**
+  - Lyssnar på `0.0.0.0:17373` med `SO_REUSEADDR` + `SO_REUSEPORT` (binder *inte* TCP-porten).
+  - Skickar även en direkt `UEILOGG_DISCOVER` vid uppstart (upprepas efter 2 s och 5 s) så att klienten slipper vänta upp till 30 s på nästa beacon; Master svarar direkt med unicast `BEACON`.
+  - Matchar automatiskt på `CALL` (stationssignal) + `LOG` (databasens filnamnsstam, t.ex. `cqww` eller `qsolog`) så att olika loggar/tävlingar på klubben aldrig blandas ihop av misstag, och hämtar Masterns IP direkt från `recvfrom()`.
+
+### 3.6.4 TCP-synkprotokoll, full tvåvägssynk & centrala löpnummer
+Radbaserat UTF-8-protokoll över TCP (`\n`-terminerat, tab-separerade `NYCKEL=VÄRDE`-fält med enkel escaping av `\t`, `\n`, `\r`, `\\`, icke-blockerande `O_NONBLOCK`, `TCP_NODELAY` och `MSG_NOSIGNAL`):
+
+1. **Handshake (`HELLO` → `WELCOME`):**
+   - Klient skickar `NODE`, `CALL`, `OP` (aktiv operatör), `LOG` och valfri HMAC-autentisering om delad `NET_SYNC_PIN` används.
+   - Master svarar med `OK=1`, `MASTER`, `CLUSTER` (`net_cluster_uuid`), `SEQ`, aktiv `CONTEST` (varnar om klienten inte har samma contest aktiv) samt antal anslutna peers.
+2. **Fullständig tvåvägssynk vid hopkoppling (inga QSO tappas):**
+   - **Fas A (Master → Klient):** Klienten skickar `SYNC_REQ SINCE=<net_last_seq>` (0 vid ny klient eller ändrat `CLUSTER`). Master strömmar alla QSO:n (`SYNC_QSO`, inkl. `UUID`, `REV`, `DEL`, `SEQ`, `OP`, `QRZ_LOGID`, samtliga QSO-fält) och avslutar med `SYNC_DONE`.
+   - **Fas B (Klient → Master):** Klienten skickar direkt alla lokala QSO:n som saknar `sync_seq` eller ligger i `sync_outbox` (`QSO_UPSERT` / `QSO_DELETE`). Master gör union på `sync_uuid`, tilldelar `sync_seq`, sparar i sin databas och sprider dem vidare till alla övriga klienter. Resultatet efter hopkoppling är att **både Master och samtliga klienter har exakt samma kompletta logg utan förlust av några lokala QSO:n**.
+3. **Realtidssynk av nya, redigerade och raderade QSO:n:**
+   - Nytt eller redigerat QSO på klient → `QSO_UPSERT` till Master (alltid med QSO:ts `OP` = operatören som körde det). Master sparar, tilldelar `SEQ`, svarar avsändaren med `QSO_ACK` och skickar omedelbart ut `QSO_UPSERT` till alla andra anslutna klienter.
+   - Nytt eller redigerat QSO på Master → Master sparar, tilldelar `SEQ` och skickar omedelbart ut `QSO_UPSERT` till samtliga anslutna klienter.
+   - Radering → `QSO_DELETE` (tombstone `sync_deleted=1`) som sprids likadant.
+   - Konfliktupplösning vid samtidig redigering av samma `sync_uuid`: högsta `sync_rev` vinner, med Masterns `sync_seq` som slutlig tie-breaker.
+4. **Centrala löpnummer (`STX`) i Contest-läge:**
+   - När en klient i Contest-läge ska logga ett QSO (eller vid begäran/reservering när anropet knappas in) skickar den `SERIAL_REQ NODE=<id> BAND=<band> UUID=<pending_uuid>` till Master.
+   - Master räknar atomärt upp sitt centrala löpnummer (per tävling eller per band enligt regelfilen), svarar med `SERIAL_GRANT STX=<nr>` (låg latens, < 5 ms på LAN) och markerar numret som utdelat.
+   - Vid tillfälligt nätverksavbrott faller klienten tillbaka på lokalt löpnummer med tydlig varning i statusraden så operatören aldrig blockeras från att logga.
+5. **Keepalive & återanslutning:** `PING`/`PONG` var 10:e sekund; bruten anslutning stängs efter 25 s timeout och klienten återansluter automatiskt utan användaringripande.
+
+### 3.6.5 Trådmodell, SQLite-säkerhet & integration i UEI-Logg
+- [ ] **Ny modul `src/net_sync.h` / `src/net_sync.c`:** En enda bakgrundstråd (`net_sync_thread_fn`) med `poll()` över UDP-socket, TCP-lyssnare (endast Master), anslutna peer-sockets (max 32) och en intern `wakeup_pipe[2]` för omedelbar sändning och ren nedstängning (parallellt med `dxcluster` och `rig_cat`).
+- [ ] **Strikt SQLite-trådsäkerhet:** `s_db` i `src/db.c` skrivs **uteslutande från huvudtråden** via `net_sync_poll_incoming()` i `src/main.c` (så att inga SQLite-trådkrockar kan uppstå). För Masterns `SYNC_REQ`-svar används en separat `SQLITE_OPEN_READONLY`-anslutning i WAL-läge (helt trådsäkert i SQLite).
+- [ ] **Skydd av användarens UI-tillstånd:** När ett fjärr-QSO kommer in och sorteras in i `log_list` förblir inmatningsfälten (`current_qso`) orörda, och pågående redigering/markering matchas via stabilt `id`/`sync_uuid` (inte bara array-index) så att fel rad aldrig skrivs över. Loggtabellen, statistikrutan och contest-dubblettkontrollen uppdateras direkt (`need_redraw = 1`).
+- [ ] **QRZ-dubblettskydd:** Synkade QSO:n från nätverket triggar **aldrig** automatisk QRZ-uppladdning på mottagande noder (endast ursprungsnoden/Mastern laddar upp, och `qrz_logid` synkas med i `QSO_UPSERT`).
+- [ ] **Topplist & nätverksstatus (`src/tui.c`):** Indikator i topplisten när LAN-synk är aktiv, t.ex. `● LAN M(2)` (Master med 2 anslutna klienter) eller `● LAN C` (klient ansluten), röd blink/varning vid split-brain-larm, samt klickbar modal som listar anslutna klienter, deras aktiva `OP`, IP, band/frekvens och synkstatus.
+
+### 3.6.6 Genomförandefaser & verifiering
+- [ ] **Fas 1 (Förutsättning):** Implementera Avsnitt 3.5 (Operatörssignal `OPERATOR`) så att varje QSO har korrekt `operator_call` innan nätverkssynk byggs.
+- [ ] **Fas 2 (Databas & protokollkärna):** Lägg till `sync_uuid`, `sync_rev`, `sync_deleted`, `sync_seq` och `sync_outbox` i `src/db.c`, plus radparser/serializer i `src/net_sync.c` med enhetstester.
+- [ ] **Fas 3 (UDP-broadcast + TCP Master/Klient):** Implementera discovery (var 30:e s + `DISCOVER`), split-brain-larm, tvåvägs initial synk utan QSO-tapp samt realtidssynk (`QSO_UPSERT`/`QSO_DELETE`).
+- [ ] **Fas 4 (Centrala löpnummer & UI):** Implementera `SERIAL_REQ`/`SERIAL_GRANT` i Contest-läge, topplistindikator, nätverksstatusmodal och inställningar under `F12`.
+- [ ] **Fas 5 (Automatiserade integrationstester i `tests/test_main.c`):** Loopback-test med 1 Master + 2 Klienter i separata temporära SQLite-databaser som verifierar: (1) UDP-upptäckt, (2) tvåvägssynk vid hopkoppling med befintliga QSO:n på båda sidor utan förlust, (3) realtidssynk med korrekt `OP`, (4) centrala löpnummer utan krockar, (5) offline-outbox + catch-up efter avbrott och (6) split-brain-larm vid två mastrar.
+
 
 
