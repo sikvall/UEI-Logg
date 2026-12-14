@@ -840,8 +840,11 @@ struct NetSyncNode {
 	/* Koordinator & löpnummer */
 	int  is_coordinator;
 	char coordinator_node[24];
+	int  logged_max_stx;
 	int  max_stx;
 	int  next_serial;
+	int  released_stx[16];
+	int  released_cnt;
 
 	/* Pågående synkron SERIAL_REQ från huvudtråden */
 	int  serial_req_seq;
@@ -1475,6 +1478,104 @@ static void record_dial_target_locked(NetSyncNode *node, const char *ip, int tcp
 	}
 }
 
+/* Hjälpare för bokning/återlämning av löpnummer på koordinatorn (under node->mu) */
+static void coord_remove_released_locked(NetSyncNode *node, int stx_nr)
+{
+	for (int i = 0; i < node->released_cnt; ) {
+		if (node->released_stx[i] == stx_nr || node->released_stx[i] <= node->logged_max_stx) {
+			node->released_stx[i] = node->released_stx[--node->released_cnt];
+		} else {
+			i++;
+		}
+	}
+}
+
+static int coord_alloc_serial_locked(NetSyncNode *node)
+{
+	/* Återanvänd lägsta återlämnade nummer först om något bokat nummer släpptes */
+	int best_idx = -1;
+	for (int i = 0; i < node->released_cnt; ) {
+		if (node->released_stx[i] <= node->logged_max_stx) {
+			node->released_stx[i] = node->released_stx[--node->released_cnt];
+			continue;
+		}
+		if (best_idx < 0 || node->released_stx[i] < node->released_stx[best_idx]) {
+			best_idx = i;
+		}
+		i++;
+	}
+	if (best_idx >= 0) {
+		int granted = node->released_stx[best_idx];
+		node->released_stx[best_idx] = node->released_stx[--node->released_cnt];
+		if (granted > node->max_stx) node->max_stx = granted;
+		return granted;
+	}
+	if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
+	int granted = node->next_serial++;
+	if (granted > node->max_stx) node->max_stx = granted;
+	return granted;
+}
+
+static int coord_next_display_serial_locked(const NetSyncNode *node)
+{
+	int next_nr = node->max_stx + 1;
+	if (node->next_serial > next_nr) next_nr = node->next_serial;
+	for (int i = 0; i < node->released_cnt; ++i) {
+		if (node->released_stx[i] > node->logged_max_stx && node->released_stx[i] < next_nr) {
+			next_nr = node->released_stx[i];
+		}
+	}
+	return next_nr;
+}
+
+static int coord_release_serial_locked(NetSyncNode *node, int stx_nr)
+{
+	if (stx_nr <= 0 || stx_nr <= node->logged_max_stx) return 0;
+	if (stx_nr == node->next_serial - 1) {
+		node->next_serial = stx_nr;
+		/* Rulla även tillbaka eventuella direkt underliggande släppta nummer */
+		int shrunk = 1;
+		while (shrunk && node->next_serial - 1 > node->logged_max_stx) {
+			shrunk = 0;
+			int cand = node->next_serial - 1;
+			for (int i = 0; i < node->released_cnt; ++i) {
+				if (node->released_stx[i] == cand) {
+					node->released_stx[i] = node->released_stx[--node->released_cnt];
+					node->next_serial = cand;
+					shrunk = 1;
+					break;
+				}
+			}
+		}
+		node->max_stx = node->next_serial - 1;
+		if (node->max_stx < node->logged_max_stx) node->max_stx = node->logged_max_stx;
+		return 1;
+	}
+	if (stx_nr < node->next_serial - 1) {
+		for (int i = 0; i < node->released_cnt; ++i) {
+			if (node->released_stx[i] == stx_nr) return 0;
+		}
+		if (node->released_cnt < 16) {
+			node->released_stx[node->released_cnt++] = stx_nr;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void broadcast_serial_sync_locked(NetSyncNode *node, int next_nr)
+{
+	char msg[64];
+	int n = snprintf(msg, sizeof(msg), "SERIAL_SYNC\tNEXT=%d\n", next_nr);
+	if (n <= 0 || (size_t)n >= sizeof(msg)) return;
+	for (int oi = 0; oi < node->peer_count; ++oi) {
+		if (node->peers[oi].handshake_done) {
+			peer_queue_bytes(&node->peers[oi], msg, (size_t)n);
+		}
+	}
+	atomic_fetch_add(&node->gen, 1);
+}
+
 static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sqlite3 *ro_db, int *drop_peer)
 {
 	PeerConn *p = &node->peers[p_idx];
@@ -1739,9 +1840,13 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 		if (net_sync_parse_qso_upsert(line, &ev.qso)) {
 			ev.kind = NET_EVT_QSO_UPSERT;
 			int stx_v = extract_stx_int(ev.qso.stx);
-			if (stx_v > node->max_stx) {
-				node->max_stx = stx_v;
-				if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
+			if (stx_v > 0) {
+				if (stx_v > node->logged_max_stx) node->logged_max_stx = stx_v;
+				coord_remove_released_locked(node, stx_v);
+				if (stx_v > node->max_stx) {
+					node->max_stx = stx_v;
+					if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
+				}
 			}
 			push_event_locked(node, &ev);
 		}
@@ -1760,21 +1865,20 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 		return;
 	}
 
-	/* 5. Löpnummer-koordinator: SERIAL_REQ / SERIAL_GRANT */
+	/* 5. Löpnummer-koordinator: SERIAL_REQ / SERIAL_GRANT / SERIAL_RELEASE / SERIAL_SYNC */
 	if (strncmp(line, "SERIAL_REQ\t", 11) == 0) {
 		int req_id = 0;
 		char band[16], uuid[36];
 		if (net_sync_parse_serial_req(line, &req_id, band, sizeof(band), uuid, sizeof(uuid))) {
-			if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
-			int granted = node->next_serial++;
-			if (granted > node->max_stx) node->max_stx = granted;
+			int granted = coord_alloc_serial_locked(node);
 			char resp[64];
 			int n = net_sync_format_serial_grant(req_id, granted, resp, sizeof(resp));
 			if (n > 0) peer_queue_bytes(p, resp, (size_t)n);
-			/* Meddela alla övriga anslutna peers direkt att numret är bokat (REQID=0) */
+			/* Meddela alla övriga anslutna peers direkt att nästa lediga nummer uppdaterats */
+			int next_avail = coord_next_display_serial_locked(node);
 			char bcast[64];
-			int bn = net_sync_format_serial_grant(0, granted, bcast, sizeof(bcast));
-			if (bn > 0) {
+			int bn = snprintf(bcast, sizeof(bcast), "SERIAL_SYNC\tNEXT=%d\n", next_avail);
+			if (bn > 0 && (size_t)bn < sizeof(bcast)) {
 				for (int oi = 0; oi < node->peer_count; ++oi) {
 					if (oi != p_idx && node->peers[oi].handshake_done) {
 						peer_queue_bytes(&node->peers[oi], bcast, (size_t)bn);
@@ -1798,6 +1902,24 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 				node->serial_grant_val = stx_nr;
 				pthread_cond_broadcast(&node->serial_cv);
 			}
+		}
+		return;
+	}
+	if (strncmp(line, "SERIAL_RELEASE\tSTX=", 19) == 0) {
+		int rel_stx = atoi(line + 19);
+		if (node->is_coordinator && coord_release_serial_locked(node, rel_stx)) {
+			broadcast_serial_sync_locked(node, coord_next_display_serial_locked(node));
+		}
+		return;
+	}
+	if (strncmp(line, "SERIAL_SYNC\tNEXT=", 17) == 0) {
+		int next_nr = atoi(line + 17);
+		if (next_nr >= 1) {
+			int min_next = node->logged_max_stx + 1;
+			if (next_nr < min_next) next_nr = min_next;
+			node->next_serial = next_nr;
+			node->max_stx = next_nr - 1;
+			atomic_fetch_add(&node->gen, 1);
 		}
 		return;
 	}
@@ -2266,6 +2388,7 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 	copy_str(node->local_freq, sizeof(node->local_freq), node->cfg.freq);
 	copy_str(node->local_contest, sizeof(node->local_contest), node->cfg.contest_id);
 
+	node->logged_max_stx = params->initial_max_stx;
 	node->max_stx = params->initial_max_stx;
 	node->next_serial = node->max_stx + 1;
 	node->udp_fd = -1;
@@ -2513,6 +2636,8 @@ void net_sync_node_note_stx(NetSyncNode *node, int stx_nr)
 {
 	if (!node || stx_nr <= 0) return;
 	pthread_mutex_lock(&node->mu);
+	if (stx_nr > node->logged_max_stx) node->logged_max_stx = stx_nr;
+	coord_remove_released_locked(node, stx_nr);
 	if (stx_nr > node->max_stx) node->max_stx = stx_nr;
 	if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
 	pthread_mutex_unlock(&node->mu);
@@ -2527,14 +2652,13 @@ int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 	for (int attempt = 0; attempt < 2; ++attempt) {
 		pthread_mutex_lock(&node->mu);
 		if (node->is_coordinator) {
-			if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
-			int granted = node->next_serial++;
-			if (granted > node->max_stx) node->max_stx = granted;
+			int granted = coord_alloc_serial_locked(node);
+			int next_avail = coord_next_display_serial_locked(node);
 			atomic_fetch_add(&node->gen, 1);
 			pthread_mutex_unlock(&node->mu);
 			/* Meddela övriga peers att numret är bokat så deras förifyllda Sänt-NR hoppar fram */
 			char bcast[64];
-			if (net_sync_format_serial_grant(0, granted, bcast, sizeof(bcast)) > 0) {
+			if (snprintf(bcast, sizeof(bcast), "SERIAL_SYNC\tNEXT=%d\n", next_avail) > 0) {
 				queue_tx_line(node, bcast);
 			}
 			return granted;
@@ -2580,10 +2704,36 @@ int net_sync_node_get_next_serial(NetSyncNode *node)
 {
 	if (!node || !atomic_load(&node->running)) return 0;
 	pthread_mutex_lock(&node->mu);
-	int next_nr = node->max_stx + 1;
-	if (node->next_serial > next_nr) next_nr = node->next_serial;
+	int next_nr = coord_next_display_serial_locked(node);
 	pthread_mutex_unlock(&node->mu);
 	return next_nr;
+}
+
+void net_sync_node_release_serial(NetSyncNode *node, int stx_nr)
+{
+	if (!node || stx_nr <= 0 || !atomic_load(&node->running)) return;
+	pthread_mutex_lock(&node->mu);
+	if (node->is_coordinator) {
+		if (coord_release_serial_locked(node, stx_nr)) {
+			int next_avail = coord_next_display_serial_locked(node);
+			atomic_fetch_add(&node->gen, 1);
+			pthread_mutex_unlock(&node->mu);
+			char bcast[64];
+			if (snprintf(bcast, sizeof(bcast), "SERIAL_SYNC\tNEXT=%d\n", next_avail) > 0) {
+				queue_tx_line(node, bcast);
+			}
+			return;
+		}
+		pthread_mutex_unlock(&node->mu);
+		return;
+	}
+	pthread_mutex_unlock(&node->mu);
+
+	/* Peer skickar SERIAL_RELEASE till koordinatorn (via broadcast-kö; endast koordinatorn agerar) */
+	char line[64];
+	if (snprintf(line, sizeof(line), "SERIAL_RELEASE\tSTX=%d\n", stx_nr) > 0) {
+		queue_tx_line(node, line);
+	}
 }
 
 int net_sync_node_pop_event(NetSyncNode *node, NetSyncEvent *out)
@@ -2749,6 +2899,11 @@ int net_sync_request_serial(const char *band, const char *pending_uuid, int time
 int net_sync_get_next_serial(void)
 {
 	return g_net_node ? net_sync_node_get_next_serial(g_net_node) : 0;
+}
+
+void net_sync_release_serial(int stx_nr)
+{
+	if (g_net_node) net_sync_node_release_serial(g_net_node, stx_nr);
 }
 
 int net_sync_pop_event(NetSyncEvent *out)

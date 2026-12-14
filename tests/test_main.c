@@ -6476,7 +6476,23 @@ static void run_net_sync_tests(void)
 			struct timespec ts = { 0, 25 * 1000000L };
 			nanosleep(&ts, NULL);
 		}
-		serial_ok = serial_ok && bcast_serial_ok;
+		/* Kontrollera att ett bokat men ej loggat nummer släpps tillbaka till alla peers */
+		int stx_rel = net_sync_node_request_serial(nB, "20 m", "u_rel", 1000);
+		net_sync_node_release_serial(nB, stx_rel);
+		int rel_ok = 0;
+		for (int iter = 0; iter < 30 && !rel_ok; ++iter) {
+			if (net_sync_node_get_next_serial(nA) == stx_rel &&
+			    net_sync_node_get_next_serial(nB) == stx_rel &&
+			    net_sync_node_get_next_serial(nC) == stx_rel) {
+				rel_ok = 1;
+				break;
+			}
+			struct timespec ts = { 0, 25 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		int stx_reused = net_sync_node_request_serial(nC, "20 m", "u_reuse", 1000);
+		net_sync_node_release_serial(nC, stx_reused);
+		serial_ok = serial_ok && bcast_serial_ok && rel_ok && (stx_reused == stx_rel);
 
 		QSO rt_q;
 		memset(&rt_q, 0, sizeof(rt_q));

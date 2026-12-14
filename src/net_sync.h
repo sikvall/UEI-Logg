@@ -325,6 +325,9 @@ int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 /** @brief Returnerar nästa kända lediga löpnummer (max(max_stx + 1, next_serial)) i klustret, eller 0 om ej aktiv. */
 int net_sync_node_get_next_serial(NetSyncNode *node);
 
+/** @brief Släpper ett tidigare bokat men ej loggat löpnummer (STX) så det kan återanvändas direkt. */
+void net_sync_node_release_serial(NetSyncNode *node, int stx_nr);
+
 /** @brief Hämtar nästa inkommande händelse från kön (icke-blockerande). @return 1 om händelse hämtades, 0 om tom. */
 int net_sync_node_pop_event(NetSyncNode *node, NetSyncEvent *out);
 
@@ -388,6 +391,9 @@ int  net_sync_request_serial(const char *band, const char *pending_uuid, int tim
 
 /** @brief Returnerar nästa kända lediga löpnummer (STX) i LAN-klustret, eller 0 om LAN-synk ej är aktiv. */
 int  net_sync_get_next_serial(void);
+
+/** @brief Släpper ett tidigare bokat men ej loggat löpnummer (STX) så att alla klienter återgår till rätt NR. */
+void net_sync_release_serial(int stx_nr);
 
 /** @brief Hämtar nästa inkommande nätverkshändelse för behandling i huvudtråden. @return 1 om händelse fanns, annars 0. */
 int  net_sync_pop_event(NetSyncEvent *out);

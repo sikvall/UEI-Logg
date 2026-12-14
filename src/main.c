@@ -853,10 +853,16 @@ int main(int argc, char *argv[])
 		 * (utan aktiv bokning) uppdateras det förifyllda Sänt-numret omedelbart. */
 		if (contest.enabled && contest.rule.has_nr_sent) {
 			if (editing_index >= 0) {
-				contest_reserved_nr = 0;
+				if (contest_reserved_nr > 0) {
+					net_sync_release_serial(contest_reserved_nr);
+					contest_reserved_nr = 0;
+				}
 			} else if (current_qso.call[0] == '\0') {
 				int was_reserved = (contest_reserved_nr > 0);
-				contest_reserved_nr = 0;
+				if (was_reserved) {
+					net_sync_release_serial(contest_reserved_nr);
+					contest_reserved_nr = 0;
+				}
 				int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
 				int net_nr = net_sync_get_next_serial();
 				if (net_nr > avail_nr) avail_nr = net_nr;
@@ -893,7 +899,8 @@ int main(int argc, char *argv[])
 				}
 				need_redraw = 1;
 			}
-		} else {
+		} else if (contest_reserved_nr > 0) {
+			net_sync_release_serial(contest_reserved_nr);
 			contest_reserved_nr = 0;
 		}
 
