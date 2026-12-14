@@ -811,7 +811,19 @@ int main(int argc, char *argv[])
 				}
 				invalidate_log_stats_cache();
 				if (contest.enabled) {
+					int prev_nr = contest.next_nr;
 					contest.next_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
+					/* Uppdatera det förifyllda Sänt-meddelandet direkt när nästa NR ändras
+					 * (även om operatören redan börjat skriva ett nytt QSO), så länge vi inte
+					 * redigerar ett befintligt QSO i loggen. */
+					if (contest.rule.has_nr_sent && editing_index < 0 && contest.next_nr != prev_nr) {
+						contest_format_sent(&contest, &station, current_qso.mode,
+								    contest.next_nr, contest_sent, sizeof(contest_sent),
+								    &contest_sent_cursor_after_nr);
+						if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
+							field_cursor_pos = contest_sent_cursor_after_nr;
+						}
+					}
 				}
 				/* Matcha pågående redigering via stabilt sync_uuid (rör aldrig current_qso) */
 				if (edit_uuid[0] != '\0') {
