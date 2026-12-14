@@ -4029,10 +4029,10 @@ static int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, 
 	const int NUM_F = 7;
 
 	while (1) {
-		int win_w = 68;
+		int win_w = 84;
 		if (win_w > COLS - 4) win_w = COLS - 4;
 		if (win_w < 46) win_w = 46;
-		int win_h = 15;
+		int win_h = 16;
 		int top_y = (LINES - win_h) / 2;
 		int left_x = (COLS - win_w) / 2;
 		if (top_y < 1) top_y = 1;
@@ -4085,11 +4085,32 @@ static int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, 
 			attroff(COLOR_PAIR(is_a ? CP_FIELD_ACTIVE : CP_FIELD_INACTIVE) | (is_a ? A_BOLD : 0));
 		}
 
-		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + 10, left_x + 2, "NIC/IP: t.ex. eth0, 192.168.1.10 eller tomt för alla gränssnitt");
-		mvprintw(top_y + 11, left_x + 2, "Peers: host:port (tomt=auto UDP) | Protokoll v%d (databas + PIN)", NET_SYNC_PROTO_VERSION);
-		mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Spara   Space/Pilar=Växla   Esc=Avbryt");
-		attroff(COLOR_PAIR(CP_LABEL));
+		{
+			char hline_buf[256];
+			int inner_w = win_w - 4;
+			attron(COLOR_PAIR(CP_LABEL));
+			utf8_pad_or_clip(hline_buf, sizeof(hline_buf),
+					 "NIC/IP: t.ex. eth0, 192.168.1.10 eller tomt för alla gränssnitt",
+					 inner_w, 0);
+			mvprintw(top_y + 10, left_x + 2, "%s", hline_buf);
+			char p_hint[128];
+			snprintf(p_hint, sizeof(p_hint),
+				 "Peers: host:port (tomt=auto UDP) | Protokoll v%d", NET_SYNC_PROTO_VERSION);
+			utf8_pad_or_clip(hline_buf, sizeof(hline_buf), p_hint, inner_w, 0);
+			mvprintw(top_y + 11, left_x + 2, "%s", hline_buf);
+			attroff(COLOR_PAIR(CP_LABEL));
+
+			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
+			utf8_pad_or_clip(hline_buf, sizeof(hline_buf),
+					 "För att synk ska fungera måste PIN vara samma på alla datorer samt DATABASNAMNET",
+					 inner_w, 0);
+			mvprintw(top_y + 12, left_x + 2, "%s", hline_buf);
+			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
+
+			attron(COLOR_PAIR(CP_LABEL));
+			mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Spara   Space/Pilar=Växla   Esc=Avbryt");
+			attroff(COLOR_PAIR(CP_LABEL));
+		}
 
 		curs_set((active >= 2) ? 1 : 0);
 		if (active >= 2) {

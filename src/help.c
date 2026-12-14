@@ -255,9 +255,10 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Radiostyrning (CAT): Öppnar CAT/Hamlib-inställningarna & live-debugrutan.",
 			"  * Tävlingsinställningar -> Tävling/Contest: Öppnar tävlingsguiden (.contest).",
 			"  * Tävlingsinställningar -> Multi-op LAN: P2P-mesh med separat UDP-/TCP-port,",
-			"    NIC/IP-bindning, databasnamn + delad PIN (oberoende av huvudsignal),",
-			"    forcerad fullsynk vid återanslutning ([S] i ● LAN-modalen), synk av",
-			"    hanterad/radfärg (INS-markering alltid lokal) och central STX-koordinator.",
+			"    NIC/IP-bindning, forcerad fullsynk vid återanslutning ([S] i ● LAN-modalen),",
+			"    synk av hanterad/radfärg (INS-markering alltid lokal) & STX-koordinator.",
+			"    OBS: För att synk ska fungera måste PIN samt DATABASNAMNET vara samma",
+			"    på alla datorer (huvudsignalen får skilja sig mellan datorerna).",
 			"",
 			"QRZ.COM & Utseende:",
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
@@ -279,7 +280,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		45
+		46
 	},
 	{
 		"[7] Rymdväder",

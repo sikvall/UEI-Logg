@@ -283,9 +283,9 @@ UDP-beacon sänds var 30:e sekund (default port \fB17373\fR, konfigurerbar via
 \fBNET_SYNC_PORT\fR) och TCP-synk sker på separat port (\fBNET_SYNC_TCP_PORT\fR,
 default \fB17374\fR). Lokal NIC eller IPv4-adress kan bindas via
 \fBNET_SYNC_BIND\fR (t.ex. \fBeth0\fR, \fB192.168.1.10\fR eller tomt för alla).
-Peers ansluter automatiskt om databasnamnet (\fBLOG\fR) och eventuell delad
-PIN (\fBNET_SYNC_PIN\fR, ömsesidig HMAC-SHA256) stämmer — oberoende av lokal
-huvudsignal.
+Peers ansluter automatiskt oberoende av lokal huvudsignal.
+\fBFör att synk ska fungera måste PIN (\fBNET_SYNC_PIN\fP) vara samma på alla
+datorer samt DATABASNAMNET (\fBLOG\fP).\fR
 .TP
 .B Fullsynk, realtidssynk & koordinator
 Vid varje anslutning/återanslutning körs en forcerad fullsynk av samtliga QSO

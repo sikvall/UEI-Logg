@@ -1668,8 +1668,8 @@ static void run_swedish_chars_tests(void)
 		calculate_log_column_layout(89, &l_89);
 		calculate_log_column_layout(80, &l_80);
 
-		int num_95_ok = (l_95.show_qso_num == 1 && l_95.col_ny == 2 && l_95.col_num == 5 && l_95.col_date == 9 && l_95.w_rst >= 11 && l_95.col_name == l_95.col_rst + l_95.w_rst + 1);
-		int num_90_ok = (l_90.show_qso_num == 1 && l_90.col_ny == 2 && l_90.col_num == 5 && l_90.col_date == 9 && l_90.w_rst >= 11 && l_90.col_name == l_90.col_rst + l_90.w_rst + 1);
+		int num_95_ok = (l_95.show_qso_num == 1 && l_95.col_ny == 2 && l_95.col_num == 5 && l_95.col_date == 11 && l_95.w_rst >= 11 && l_95.col_name == l_95.col_rst + l_95.w_rst + 1);
+		int num_90_ok = (l_90.show_qso_num == 1 && l_90.col_ny == 2 && l_90.col_num == 5 && l_90.col_date == 11 && l_90.w_rst >= 11 && l_90.col_name == l_90.col_rst + l_90.w_rst + 1);
 		int num_89_ok = (l_89.show_qso_num == 0 && l_89.col_ny == 2 && l_89.col_date == 5 && l_89.w_rst >= 11 && l_89.col_name == l_89.col_rst + l_89.w_rst + 1);
 		int num_80_ok = (l_80.show_qso_num == 0 && l_80.col_ny == 2 && l_80.col_date == 5 && l_80.w_rst >= 11 && l_80.col_name == l_80.col_rst + l_80.w_rst + 1);
 

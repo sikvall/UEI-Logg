@@ -2325,13 +2325,13 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 
 	if (layout->show_qso_num) {
 		layout->col_num  = 5;
-		layout->col_date = 9;
-		layout->col_time = 16;
-		layout->col_call = 21;
-		layout->col_freq = 32;
-		layout->col_band = 41;
-		layout->col_mode = 48;
-		layout->col_rst  = 53;
+		layout->col_date = 11;
+		layout->col_time = 18;
+		layout->col_call = 23;
+		layout->col_freq = 34;
+		layout->col_band = 43;
+		layout->col_mode = 50;
+		layout->col_rst  = 55;
 		layout->col_name = layout->col_rst + layout->w_rst + 1;
 	} else {
 		layout->col_num  = 0;
@@ -3104,7 +3104,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 	int show_pts = (cs->rule.score_model != CONTEST_SCORE_NONE) && (main_w >= 68);
 	int show_op  = (main_w >= 86);
 	int col_num  = main_x + 2;
-	int col_date = col_num + 5;
+	int col_date = col_num + 7;
 	int col_time = col_date + 7;
 	int col_call = col_time + 5;
 	int col_band = col_call + 11;
@@ -3170,7 +3170,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 
 	attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 	mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
-	mvprintw(log_top + 1, col_num,  "  #");
+	mvprintw(log_top + 1, col_num,  "    #");
 	mvprintw(log_top + 1, col_date, "Datum");
 	mvprintw(log_top + 1, col_time, "Tid");
 	mvprintw(log_top + 1, col_call, "Signal");
@@ -3203,7 +3203,7 @@ static void draw_contest_main_screen(const MainScreenView *view, int main_x, int
 		attron(COLOR_PAIR(r_col) | r_attr);
 		mvhline(row_y, main_x + 1, ' ', main_w - 2);
 		mvprintw(row_y, main_x + 1, "%c", is_mrk ? '*' : (is_sel ? '>' : ' '));
-		mvprintw(row_y, col_num, "%3d", actual_idx + 1);
+		mvprintw(row_y, col_num, "%5d", actual_idx + 1);
 
 		char d_str[16], t_str[16], s_str[96], r_str[96], cell[96];
 		format_date_yymmdd(item->date, d_str, sizeof(d_str));
@@ -3539,7 +3539,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
 	mvprintw(log_top + 1, layout.col_ny, "Ny");
 	if (layout.show_qso_num) {
-		mvprintw(log_top + 1, layout.col_num, "  #");
+		mvprintw(log_top + 1, layout.col_num, "    #");
 	}
 	mvprintw(log_top + 1, layout.col_date, "YYMMDD");
 	mvprintw(log_top + 1, layout.col_time, "HHMM");
@@ -3658,7 +3658,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		char mark_char = is_marked ? '*' : (is_selected ? '>' : ' ');
 		mvprintw(row_y, main_x + 1, "%c", mark_char);
 		if (layout.show_qso_num) {
-			mvprintw(row_y, layout.col_num, "%3d", actual_idx + 1);
+			mvprintw(row_y, layout.col_num, "%5d", actual_idx + 1);
 		}
 
 		char d_str[16];
