@@ -876,28 +876,48 @@ int main(int argc, char *argv[])
 					}
 					need_redraw = 1;
 				}
-			} else if (contest_reserved_nr == 0 && contest_call_should_reserve_nr(current_qso.call)) {
-				/* Boka löpnumret nu så ingen annan klient tar det medan QSO:t pågår */
-				int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
-				int net_nr = net_sync_get_next_serial();
-				if (net_nr > avail_nr) avail_nr = net_nr;
-				int got_nr = avail_nr;
-				if (net_sync_is_running()) {
-					if (current_qso.sync_uuid[0] == '\0') {
-						db_generate_uuid_hex(current_qso.sync_uuid, sizeof(current_qso.sync_uuid));
+			} else {
+				/* RUN-läge: boka & lås direkt vid 2:a tecknet i anropssignalen.
+				 * S&P-läge: boka först när operatören lämnat Signal-fältet (Tab/Space/klick),
+				 * så man kan kolla DUPE i S&P utan att boka nummer i onödan. */
+				int should_reserve = contest_call_should_reserve_nr(current_qso.call) &&
+						     (contest.work_mode != CONTEST_WORK_SP || active_field != FLD_CALL);
+				if (contest_reserved_nr == 0 && should_reserve) {
+					/* Boka löpnumret nu så ingen annan klient tar det medan QSO:t pågår */
+					int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
+					int net_nr = net_sync_get_next_serial();
+					if (net_nr > avail_nr) avail_nr = net_nr;
+					int got_nr = avail_nr;
+					if (net_sync_is_running()) {
+						if (current_qso.sync_uuid[0] == '\0') {
+							db_generate_uuid_hex(current_qso.sync_uuid, sizeof(current_qso.sync_uuid));
+						}
+						int central_nr = net_sync_request_serial(current_qso.band, current_qso.sync_uuid, 500);
+						if (central_nr > 0) got_nr = central_nr;
 					}
-					int central_nr = net_sync_request_serial(current_qso.band, current_qso.sync_uuid, 500);
-					if (central_nr > 0) got_nr = central_nr;
+					contest_reserved_nr = got_nr;
+					contest.next_nr = got_nr;
+					contest_format_sent(&contest, &station, current_qso.mode,
+							    contest_reserved_nr, contest_sent, sizeof(contest_sent),
+							    &contest_sent_cursor_after_nr);
+					if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
+						field_cursor_pos = contest_sent_cursor_after_nr;
+					}
+					need_redraw = 1;
+				} else if (contest_reserved_nr == 0) {
+					/* Ingen aktiv bokning (t.ex. S&P DUPE-koll i Signal-fältet eller 1 tecken):
+					 * håll förifyllt Sänt-NR synkat med övriga klienters bokningar/loggningar. */
+					int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
+					int net_nr = net_sync_get_next_serial();
+					if (net_nr > avail_nr) avail_nr = net_nr;
+					if (avail_nr != contest.next_nr) {
+						contest.next_nr = avail_nr;
+						contest_format_sent(&contest, &station, current_qso.mode,
+								    contest.next_nr, contest_sent, sizeof(contest_sent),
+								    &contest_sent_cursor_after_nr);
+						need_redraw = 1;
+					}
 				}
-				contest_reserved_nr = got_nr;
-				contest.next_nr = got_nr;
-				contest_format_sent(&contest, &station, current_qso.mode,
-						    contest_reserved_nr, contest_sent, sizeof(contest_sent),
-						    &contest_sent_cursor_after_nr);
-				if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
-					field_cursor_pos = contest_sent_cursor_after_nr;
-				}
-				need_redraw = 1;
 			}
 		} else if (contest_reserved_nr > 0) {
 			net_sync_release_serial(contest_reserved_nr);
