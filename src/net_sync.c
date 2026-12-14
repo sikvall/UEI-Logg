@@ -1771,14 +1771,29 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 			char resp[64];
 			int n = net_sync_format_serial_grant(req_id, granted, resp, sizeof(resp));
 			if (n > 0) peer_queue_bytes(p, resp, (size_t)n);
+			/* Meddela alla övriga anslutna peers direkt att numret är bokat (REQID=0) */
+			char bcast[64];
+			int bn = net_sync_format_serial_grant(0, granted, bcast, sizeof(bcast));
+			if (bn > 0) {
+				for (int oi = 0; oi < node->peer_count; ++oi) {
+					if (oi != p_idx && node->peers[oi].handshake_done) {
+						peer_queue_bytes(&node->peers[oi], bcast, (size_t)bn);
+					}
+				}
+			}
+			atomic_fetch_add(&node->gen, 1);
 		}
 		return;
 	}
 	if (strncmp(line, "SERIAL_GRANT\t", 13) == 0) {
 		int req_id = 0, stx_nr = 0;
 		if (net_sync_parse_serial_grant(line, &req_id, &stx_nr)) {
-			if (stx_nr > node->max_stx) node->max_stx = stx_nr;
-			if (req_id == node->serial_pending_id) {
+			if (stx_nr > node->max_stx) {
+				node->max_stx = stx_nr;
+				if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
+				atomic_fetch_add(&node->gen, 1);
+			}
+			if (req_id > 0 && req_id == node->serial_pending_id) {
 				node->serial_grant_id = req_id;
 				node->serial_grant_val = stx_nr;
 				pthread_cond_broadcast(&node->serial_cv);
@@ -2515,7 +2530,13 @@ int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 			if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
 			int granted = node->next_serial++;
 			if (granted > node->max_stx) node->max_stx = granted;
+			atomic_fetch_add(&node->gen, 1);
 			pthread_mutex_unlock(&node->mu);
+			/* Meddela övriga peers att numret är bokat så deras förifyllda Sänt-NR hoppar fram */
+			char bcast[64];
+			if (net_sync_format_serial_grant(0, granted, bcast, sizeof(bcast)) > 0) {
+				queue_tx_line(node, bcast);
+			}
 			return granted;
 		}
 
@@ -2553,6 +2574,16 @@ int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 		/* Koordinator föll bort under begäran: försök en gång till mot ny koordinator */
 	}
 	return -1;
+}
+
+int net_sync_node_get_next_serial(NetSyncNode *node)
+{
+	if (!node || !atomic_load(&node->running)) return 0;
+	pthread_mutex_lock(&node->mu);
+	int next_nr = node->max_stx + 1;
+	if (node->next_serial > next_nr) next_nr = node->next_serial;
+	pthread_mutex_unlock(&node->mu);
+	return next_nr;
 }
 
 int net_sync_node_pop_event(NetSyncNode *node, NetSyncEvent *out)
@@ -2713,6 +2744,11 @@ void net_sync_force_full_sync(void)
 int net_sync_request_serial(const char *band, const char *pending_uuid, int timeout_ms)
 {
 	return g_net_node ? net_sync_node_request_serial(g_net_node, band, pending_uuid, timeout_ms) : -1;
+}
+
+int net_sync_get_next_serial(void)
+{
+	return g_net_node ? net_sync_node_get_next_serial(g_net_node) : 0;
 }
 
 int net_sync_pop_event(NetSyncEvent *out)

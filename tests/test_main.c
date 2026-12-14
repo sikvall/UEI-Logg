@@ -6459,11 +6459,24 @@ static void run_net_sync_tests(void)
 		record_result(mesh_ok,
 			      "3-nods loopback: UDP-upptäckt utan dubbla kopplingar & tvåvägs anti-entropy (3/3 QSO på alla noder)", NULL);
 
-		/* Realtidssynk med korrekt OP + centrala löpnummer (STX) utan krock */
+		/* Realtidssynk med korrekt OP + centrala löpnummer (STX) utan krock + omedelbar bokningsspridning */
 		int stx1 = net_sync_node_request_serial(nA, "20 m", "u1", 1000);
 		int stx2 = net_sync_node_request_serial(nB, "20 m", "u2", 1000);
 		int stx3 = net_sync_node_request_serial(nC, "20 m", "u3", 1000);
 		int serial_ok = (stx1 >= 4 && stx2 == stx1 + 1 && stx3 == stx2 + 1);
+		/* Kontrollera att bokningen sprids till övriga peers redan innan QSO:t loggas */
+		int bcast_serial_ok = 0;
+		for (int iter = 0; iter < 20 && !bcast_serial_ok; ++iter) {
+			if (net_sync_node_get_next_serial(nA) == stx3 + 1 &&
+			    net_sync_node_get_next_serial(nB) == stx3 + 1 &&
+			    net_sync_node_get_next_serial(nC) == stx3 + 1) {
+				bcast_serial_ok = 1;
+				break;
+			}
+			struct timespec ts = { 0, 25 * 1000000L };
+			nanosleep(&ts, NULL);
+		}
+		serial_ok = serial_ok && bcast_serial_ok;
 
 		QSO rt_q;
 		memset(&rt_q, 0, sizeof(rt_q));

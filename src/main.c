@@ -214,6 +214,21 @@ static int enter_log_focus_from_input(const QSOList *log_list, const StationSett
 	return 1;
 }
 
+static int contest_call_should_reserve_nr(const char *call)
+{
+	if (!call) return 0;
+	size_t len = strlen(call);
+	if (len < 2) return 0;
+	/* Ignorera snabbkommandot OP / OP <signal> */
+	if (strcasecmp(call, "OP") == 0 || strncasecmp(call, "OP ", 3) == 0) return 0;
+	/* Kräv minst en bokstav så rena frekvensinmatningar (t.ex. 3650 / 14.215) inte bokar NR */
+	for (size_t i = 0; i < len; ++i) {
+		unsigned char c = (unsigned char)call[i];
+		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return 1;
+	}
+	return 0;
+}
+
 /**
  * @brief Förbereder Sänt/Mott-buffertar och nästa löpnummer inför ett nytt Contest-QSO.
  */
@@ -225,6 +240,8 @@ static void contest_prepare_new_entry(ContestState *cs, const StationSettings *s
 {
 	if (!cs || !cs->enabled) return;
 	cs->next_nr = contest_compute_next_nr_for_rule(&cs->rule, list);
+	int net_nr = net_sync_get_next_serial();
+	if (net_nr > cs->next_nr) cs->next_nr = net_nr;
 	contest_format_sent(cs, st, qso ? qso->mode : cs->rule.default_mode,
 			    cs->next_nr, sent_buf, sent_sz, cursor_after_nr);
 	if (rcvd_buf && rcvd_sz > 0) rcvd_buf[0] = '\0';
@@ -674,6 +691,7 @@ int main(int argc, char *argv[])
 	char contest_sent[96] = "";
 	char contest_rcvd[96] = "";
 	int contest_sent_cursor_after_nr = 0;
+	int contest_reserved_nr = 0; /**< Bokat & låst löpnummer (STX) för påbörjat Contest-QSO (0 = ej bokat) */
 	int prev_band_invalid = 0;
 	int prev_mode_invalid = 0;
 	double last_cat_freq_hz = 0.0;
@@ -811,19 +829,9 @@ int main(int argc, char *argv[])
 				}
 				invalidate_log_stats_cache();
 				if (contest.enabled) {
-					int prev_nr = contest.next_nr;
 					contest.next_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
-					/* Uppdatera det förifyllda Sänt-meddelandet direkt när nästa NR ändras
-					 * (även om operatören redan börjat skriva ett nytt QSO), så länge vi inte
-					 * redigerar ett befintligt QSO i loggen. */
-					if (contest.rule.has_nr_sent && editing_index < 0 && contest.next_nr != prev_nr) {
-						contest_format_sent(&contest, &station, current_qso.mode,
-								    contest.next_nr, contest_sent, sizeof(contest_sent),
-								    &contest_sent_cursor_after_nr);
-						if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
-							field_cursor_pos = contest_sent_cursor_after_nr;
-						}
-					}
+					int net_nr = net_sync_get_next_serial();
+					if (net_nr > contest.next_nr) contest.next_nr = net_nr;
 				}
 				/* Matcha pågående redigering via stabilt sync_uuid (rör aldrig current_qso) */
 				if (edit_uuid[0] != '\0') {
@@ -838,6 +846,55 @@ int main(int argc, char *argv[])
 				}
 				need_redraw = 1;
 			}
+		}
+
+		/* Contest Mode: Boka löpnummer direkt när man börjar skriva en anropssignal och
+		 * håll det bokade numret låst tills QSO:t sparas eller rensas. För passiva klienter
+		 * (utan aktiv bokning) uppdateras det förifyllda Sänt-numret omedelbart. */
+		if (contest.enabled && contest.rule.has_nr_sent) {
+			if (editing_index >= 0) {
+				contest_reserved_nr = 0;
+			} else if (current_qso.call[0] == '\0') {
+				int was_reserved = (contest_reserved_nr > 0);
+				contest_reserved_nr = 0;
+				int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
+				int net_nr = net_sync_get_next_serial();
+				if (net_nr > avail_nr) avail_nr = net_nr;
+				if (avail_nr != contest.next_nr || was_reserved) {
+					contest.next_nr = avail_nr;
+					contest_format_sent(&contest, &station, current_qso.mode,
+							    contest.next_nr, contest_sent, sizeof(contest_sent),
+							    &contest_sent_cursor_after_nr);
+					if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
+						field_cursor_pos = contest_sent_cursor_after_nr;
+					}
+					need_redraw = 1;
+				}
+			} else if (contest_reserved_nr == 0 && contest_call_should_reserve_nr(current_qso.call)) {
+				/* Boka löpnumret nu så ingen annan klient tar det medan QSO:t pågår */
+				int avail_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
+				int net_nr = net_sync_get_next_serial();
+				if (net_nr > avail_nr) avail_nr = net_nr;
+				int got_nr = avail_nr;
+				if (net_sync_is_running()) {
+					if (current_qso.sync_uuid[0] == '\0') {
+						db_generate_uuid_hex(current_qso.sync_uuid, sizeof(current_qso.sync_uuid));
+					}
+					int central_nr = net_sync_request_serial(current_qso.band, current_qso.sync_uuid, 500);
+					if (central_nr > 0) got_nr = central_nr;
+				}
+				contest_reserved_nr = got_nr;
+				contest.next_nr = got_nr;
+				contest_format_sent(&contest, &station, current_qso.mode,
+						    contest_reserved_nr, contest_sent, sizeof(contest_sent),
+						    &contest_sent_cursor_after_nr);
+				if (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS) {
+					field_cursor_pos = contest_sent_cursor_after_nr;
+				}
+				need_redraw = 1;
+			}
+		} else {
+			contest_reserved_nr = 0;
 		}
 
 		/* Uppdatera frekvens, band och mode från ansluten radio (CAT) */
@@ -2810,8 +2867,11 @@ int main(int argc, char *argv[])
 						continue;
 					}
 				}
-				/* Centralt löpnummer (STX) från LAN-synk koordinator i Multi-op Contest-läge */
-				if (editing_index < 0 && contest.rule.has_nr_sent && net_sync_is_running()) {
+				/* Centralt löpnummer (STX) från LAN-synk koordinator i Multi-op Contest-läge:
+				 * Om numret redan bokades när signalen började skrivas används det låsta numret;
+				 * annars (t.ex. 1-teckens signal) begärs ett centralt nummer som fallback. */
+				if (editing_index < 0 && contest.rule.has_nr_sent && net_sync_is_running() &&
+				    contest_reserved_nr <= 0) {
 					if (current_qso.sync_uuid[0] == '\0') {
 						db_generate_uuid_hex(current_qso.sync_uuid, sizeof(current_qso.sync_uuid));
 					}
@@ -2836,6 +2896,7 @@ int main(int argc, char *argv[])
 						     current_qrb, current_quj);
 				int saved_ok = (prev_ed >= 0 && editing_index < 0) || (log_list.count > count_before);
 				if (saved_ok) {
+					contest_reserved_nr = 0;
 					if (prev_ed >= 0 && editing_index < 0 && edit_from_log) {
 						focus_mode = FOCUS_LOG;
 						edit_from_log = 0;

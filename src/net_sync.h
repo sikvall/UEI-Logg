@@ -322,6 +322,9 @@ void net_sync_node_note_stx(NetSyncNode *node, int stx_nr);
 int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 				 const char *pending_uuid, int timeout_ms);
 
+/** @brief Returnerar nästa kända lediga löpnummer (max(max_stx + 1, next_serial)) i klustret, eller 0 om ej aktiv. */
+int net_sync_node_get_next_serial(NetSyncNode *node);
+
 /** @brief Hämtar nästa inkommande händelse från kön (icke-blockerande). @return 1 om händelse hämtades, 0 om tom. */
 int net_sync_node_pop_event(NetSyncNode *node, NetSyncEvent *out);
 
@@ -382,6 +385,9 @@ void net_sync_force_full_sync(void);
 
 /** @brief Begär nästa centrala tävlingslöpnummer (STX) från aktiv koordinator. @return STX (>=1) eller -1. */
 int  net_sync_request_serial(const char *band, const char *pending_uuid, int timeout_ms);
+
+/** @brief Returnerar nästa kända lediga löpnummer (STX) i LAN-klustret, eller 0 om LAN-synk ej är aktiv. */
+int  net_sync_get_next_serial(void);
 
 /** @brief Hämtar nästa inkommande nätverkshändelse för behandling i huvudtråden. @return 1 om händelse fanns, annars 0. */
 int  net_sync_pop_event(NetSyncEvent *out);
