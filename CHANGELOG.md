@@ -2,14 +2,10 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
-## [Unreleased]
-
-### Förbättringar
-- **Databasbyte via fildialog**: `F12` → *Aktiv databas* och *Byt databas* öppnar den befintliga fildialogen i `~/.ueilogg/` (filter `.sq3`). Välj en befintlig fil eller skriv ett nytt namn. Filer utanför `~/.ueilogg/` avvisas.
-
 ## [1.6.0] - 2026-12-14
 
 ### Nyheter
+- **Databasbyte via fildialog**: `F12` → *Aktiv databas* och *Byt databas* öppnar den befintliga fildialogen i `~/.ueilogg/` (filter `.sq3`). Välj en befintlig fil eller skriv ett nytt namn. Filer utanför `~/.ueilogg/` avvisas.
 - **Operatörssignal (`OPERATOR`)**: Skiljer på stationssignal och aktiv operatör. Byt operatör i realtid via `Ctrl+P`, klick i topplisten eller `OP <signal>` i signal-fältet — med egen `OP`-kolumn i loggen samt stöd i ADIF, CSV, Cabrillo 3.0, QRZ och statistikvyn (`Ctrl+A`).
 - **Multi-op LAN-synk (P2P-mesh)**: Realtidssynk av QSO, hanterad-status och radfärger mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med automatisk UDP-upptäckt, manuella peers (för subnät/VLAN och WSL2), delad PIN, forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen) samt automatisk löpnummer-koordinator med failover och RUN/S&P-bokning i Contest Mode.
 - **Display Mode (`-d` / `--display` & `Ctrl+V`)**: Skrivskyddat visningsläge för en LAN-ansluten skärm utan DX-kluster eller inmatningsruta. Visar statistik (DX eller Contest), logglistan med **1 minuts highlight på nyanlända QSO** samt rymdväder längst ned, och följer automatiskt aktivt Contest Mode över LAN.
