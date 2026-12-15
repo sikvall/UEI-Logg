@@ -250,7 +250,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"",
 			"Databas, Backup, Radio & Tävlingsinställningar:",
 			"  * Databas (~/.ueilogg/): Byt eller skapa en ny .sq3-databas (default qsolog.sq3).",
-			"    Klicka eller tryck Enter på Byt databas för interaktiv rullgardinsmeny.",
+			"    Enter på Aktiv databas eller Byt databas öppnar fildialogen.",
 			"  * Automatisk databasbackup: Vid varje start tas en WAL-säker SQLite-backup",
 			"    med 5 sparade versioner (.1-.5). Du kan även köra Backup DB manuellt här.",
 			"  * Radiostyrning (CAT): Öppnar CAT/Hamlib-inställningarna & live-debugrutan.",

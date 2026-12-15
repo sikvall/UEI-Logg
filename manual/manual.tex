@@ -388,7 +388,7 @@ Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare ve
 
 \textbf{Vänster kolumn -- Databas \& Radiostyrning:}
 \begin{itemize}
-    \item \textbf{Databas (\textasciitilde/.ueilogg) \& Byt databas:} Ange nytt namn eller klicka/\texttt{Enter} på \emph{Byt databas} för att välja bland befintliga \texttt{.sq3}-databaser i en rullgardinsmeny.
+    \item \textbf{Databas (\textasciitilde/.ueilogg) \& Byt databas:} \texttt{Enter} eller klick på \emph{Aktiv databas} eller \emph{Byt databas} öppnar fildialogen i \texttt{\textasciitilde/.ueilogg/}. Välj en befintlig \texttt{.sq3}-fil eller skriv ett nytt filnamn.
     \item \textbf{Tävling/Contest:} Öppnar tävlingsguiden för att starta \emph{Contest Mode} med en \texttt{.contest}-regelfil eller växla tillbaka till DX-mode.
     \item \textbf{Backup DB:} Skapar omedelbart en WAL-säker SQLite-backup av aktiv databas (\texttt{.1}--\texttt{.5}).
     \item \textbf{Radiostyrning (CAT):} Öppnar helskärmssidan för Hamlib/CAT-inställningar och live-debugruta.
@@ -460,7 +460,7 @@ UEI-Logg erbjuder en komplett inbyggd färgprofilseditor där operatören själv
 UEI-Logg använder en lokal relationsdatabas med \textbf{SQLite3} (standardfil \texttt{\textasciitilde/.ueilogg/qsolog.sq3}) för all persistent lagring, samtidigt som programmet behåller fullt stöd för \textbf{ADIF 3.1.8}, \textbf{CSV} och \textbf{Cabrillo 3.0} vid utbyte och inlämning av loggdata.
 
 \subsection{Lokal databas i \textasciitilde/.ueilogg/ och automatisk backup}
-All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilogg/}, med \texttt{qsolog.sq3} som standarddatabas. Via fältet \textbf{Databas} / \textbf{Byt databas} i inställningarna (\texttt{F12}) kan du när som helst skapa och byta till en ny databas eller välja bland befintliga \texttt{.sq3}-filer. Detta ger:
+All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilogg/}, med \texttt{qsolog.sq3} som standarddatabas. Via \textbf{Aktiv databas} / \textbf{Byt databas} i inställningarna (\texttt{F12}) öppnas fildialogen, där du väljer en befintlig \texttt{.sq3}-fil eller skriver ett nytt filnamn. Detta ger:
 \begin{itemize}
     \item \textbf{ACID-säkerhet:} Transaktioner och Write-Ahead Logging (WAL) förhindrar korruption vid plötsliga strömavbrott eller krascher.
     \item \textbf{Automatisk backup-rotation (\texttt{.1}--\texttt{.5}):} Vid varje start (när databasen innehåller minst ett QSO) tas automatiskt en WAL-säker kopia via SQLite Online Backup API med 5 sparade versioner (\texttt{.1}--\texttt{.5}, rättighet \texttt{0600}; äldre \texttt{.6} raderas). En manuell backup kan även utlösas när som helst via \emph{Backup DB} i \texttt{F12}.

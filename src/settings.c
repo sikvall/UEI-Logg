@@ -20,7 +20,6 @@
 #include "rig_settings.h"
 #include "version.h"
 #include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <ncurses.h>
@@ -1930,7 +1929,6 @@ static UiBoxRect s_settings_hit[STATION_FIELD_COUNT];
 static int is_settings_text_field(int idx)
 {
 	return (idx >= SET_FLD_CALL && idx <= SET_FLD_EMAIL) ||
-	       idx == SET_FLD_DB_NAME ||
 	       (idx >= SET_FLD_QRZ_USER && idx <= SET_FLD_QRZ_API);
 }
 
@@ -2175,10 +2173,12 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 		draw_settings_toggle_row(y, colon_col, fcol, fw, "Musstyrning", edit->mouse_enabled ? "På" : "Av", is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_NAME:
-		draw_field_aligned(y, colon_col, "Aktiv databas", edit->db_name, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, "Aktiv databas",
+					 edit->db_name[0] ? edit->db_name : DEFAULT_LOG_NAME,
+					 is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_PICK:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Byt databas", "Välj i ~/.ueilogg...", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, "Byt databas", "Bläddra...", is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_BACKUP:
 		draw_settings_action_row(y, colon_col, fcol, fw, "Backup DB", "Skapa backup (.1-.5)", is_act, 0, cur_y, cur_x);
@@ -2728,209 +2728,52 @@ static int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, co
 }
 
 /**
- * @brief Jämförelsefunktion för skiftlägesokänslig sortering av databasnamn i qsort().
+ * @brief Returnerar 1 om sökvägens katalog är ~/.ueilogg/ (databaser lagras där som filnamn).
  */
-static int cmp_db_names(const void *a, const void *b)
+static int chosen_db_in_app_dir(const char *path)
 {
-	const char *sa = *(const char * const *)a;
-	const char *sb = *(const char * const *)b;
-	return strcasecmp(sa, sb);
+	char dir[PATH_MAX];
+	copy_str(dir, sizeof(dir), path);
+	char *slash = strrchr(dir, '/');
+	if (slash == NULL) return 0;
+	if (slash == dir)
+		dir[1] = '\0';
+	else
+		*slash = '\0';
+
+	char resolved_dir[PATH_MAX];
+	char resolved_app[PATH_MAX];
+	if (realpath(dir, resolved_dir) == NULL) return 0;
+	if (realpath(get_app_data_dir(), resolved_app) == NULL) return 0;
+	return strcmp(resolved_dir, resolved_app) == 0;
 }
 
 /**
- * @brief Visar en popup-lista med befintliga SQLite-databaser (.sq3) i ~/.ueilogg/ samt val att ange nytt namn.
- * @return 0 vid Esc, 1 om befintlig databas valdes, 2 om '< Nytt databasnamn... >' valdes.
+ * @brief Öppnar fildialogen för att välja eller skapa en .sq3-databas i ~/.ueilogg/.
+ * @return 1 om edit->db_name sattes till valt filnamn, 0 vid avbrott eller ogiltig plats.
  */
-static int run_db_picker_dropdown(StationSettings *edit, const QSOList *log_list, const char *status_msg)
+static int pick_database_with_dialog(StationSettings *edit, char *status_msg, size_t status_sz)
 {
 	ensure_app_data_dir();
-	const char *app_dir = get_app_data_dir();
-
-	char **items = NULL;
-	int count = 0;
-	int cap = 0;
-	int has_default = 0;
-
-	DIR *dp = opendir(app_dir);
-	if (dp != NULL) {
-		struct dirent *ent;
-		while ((ent = readdir(dp)) != NULL) {
-			const char *name = ent->d_name;
-			size_t len = strlen(name);
-			if (len > 4 && strcasecmp(name + len - 4, ".sq3") == 0) {
-				char full[PATH_MAX];
-				build_app_data_path(name, full, sizeof(full));
-				struct stat st_f;
-				if (stat(full, &st_f) == 0 && S_ISREG(st_f.st_mode)) {
-					if (count >= cap) {
-						int ncap = cap ? cap * 2 : 16;
-						char **tmp = realloc(items, (size_t)ncap * sizeof(char *));
-						if (!tmp) break;
-						items = tmp;
-						cap = ncap;
-					}
-					char *dup = strdup(name);
-					if (dup) {
-						items[count++] = dup;
-						if (strcmp(name, DEFAULT_LOG_NAME) == 0) has_default = 1;
-					}
-				}
-			}
-		}
-		closedir(dp);
+	char chosen[PATH_MAX];
+	chosen[0] = '\0';
+	const char *def = (edit->db_name[0] != '\0') ? edit->db_name : DEFAULT_LOG_NAME;
+	int ok = run_file_dialog("Välj databas", get_app_data_dir(), ".sq3",
+				 chosen, sizeof(chosen), 1, def);
+	if (!ok || chosen[0] == '\0') {
+		if (status_msg && status_sz > 0)
+			copy_str(status_msg, status_sz, "Databasbyte avbröts.");
+		return 0;
 	}
-
-	if (!has_default) {
-		if (count >= cap) {
-			int ncap = cap ? cap * 2 : 16;
-			char **tmp = realloc(items, (size_t)ncap * sizeof(char *));
-			if (tmp) {
-				items = tmp;
-				cap = ncap;
-			}
-		}
-		if (count < cap) {
-			char *dup = strdup(DEFAULT_LOG_NAME);
-			if (dup) items[count++] = dup;
-		}
+	if (!chosen_db_in_app_dir(chosen)) {
+		if (status_msg && status_sz > 0)
+			copy_str(status_msg, status_sz, "Välj en .sq3-fil i ~/.ueilogg/.");
+		return 0;
 	}
-	if (count > 1) {
-		qsort(items, (size_t)count, sizeof(char *), cmp_db_names);
-	}
-
-	/* Lägg till val för att skapa ny databas sist */
-	const char *new_label = "< Nytt databasnamn... >";
-	if (count >= cap) {
-		int ncap = cap ? cap * 2 : 16;
-		char **tmp = realloc(items, (size_t)ncap * sizeof(char *));
-		if (tmp) {
-			items = tmp;
-			cap = ncap;
-		}
-	}
-	int create_idx = -1;
-	if (count < cap) {
-		char *dup = strdup(new_label);
-		if (dup) {
-			create_idx = count;
-			items[count++] = dup;
-		}
-	}
-
-	int sel_idx = 0;
-	for (int i = 0; i < count; ++i) {
-		if (i != create_idx && strcmp(items[i], edit->db_name) == 0) {
-			sel_idx = i;
-			break;
-		}
-	}
-
-	int scroll_offset = 0;
-	int result = 0;
-	curs_set(0);
-
-	while (1) {
-		int list_w = 38;
-		int pop_x = (COLS >= 92) ? 4 : (COLS - list_w) / 2;
-		if (pop_x + list_w >= COLS) pop_x = COLS - list_w - 1;
-		if (pop_x < 1) pop_x = 1;
-		int max_vis = LINES - 6;
-		if (max_vis < 4) max_vis = 4;
-		int visible_items = (count < max_vis) ? count : max_vis;
-		int list_h = visible_items + 2;
-		int pop_y = (LINES - list_h) / 2;
-		if (pop_y < 2) pop_y = 2;
-
-		if (sel_idx < scroll_offset) scroll_offset = sel_idx;
-		else if (sel_idx >= scroll_offset + visible_items) scroll_offset = sel_idx - visible_items + 1;
-
-		draw_settings_dialog_view(edit, SET_FLD_DB_PICK, 0, log_list, status_msg, NULL, NULL);
-		curs_set(0);
-		draw_box_with_title(pop_y, pop_x, list_h, list_w, "Välj databas (~/.ueilogg)", 1);
-
-		for (int i = 0; i < visible_items; ++i) {
-			int idx = scroll_offset + i;
-			if (idx >= count) break;
-			char disp[64];
-			utf8_pad_or_clip(disp, sizeof(disp), items[idx], list_w - 8, 0);
-			int r = pop_y + 1 + i;
-			if (idx == sel_idx) {
-				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
-				mvprintw(r, pop_x + 1, " > %s < ", disp);
-				attroff(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
-			} else {
-				attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-				mvprintw(r, pop_x + 1, "   %s   ", disp);
-				attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
-			}
-		}
-		refresh();
-
-		wint_t wch = 0;
-		int input_res = tui_poll_get_wch(-1, &wch);
-		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
-		if (ch == ERR) continue;
-		if (ch == KEY_MOUSE) {
-			MEVENT mev;
-			if (getmouse(&mev) == OK) {
-				if (mev.bstate & BUTTON4_PRESSED) {
-					ch = KEY_UP;
-				}
-#ifdef BUTTON5_PRESSED
-				else if (mev.bstate & BUTTON5_PRESSED) {
-					ch = KEY_DOWN;
-				}
-#endif
-				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
-					if (mev.y >= pop_y + 1 && mev.y < pop_y + 1 + visible_items &&
-					    mev.x >= pop_x && mev.x < pop_x + list_w) {
-						int idx = scroll_offset + (mev.y - (pop_y + 1));
-						if (idx >= 0 && idx < count) {
-							sel_idx = idx;
-							ch = '\n';
-						} else {
-							continue;
-						}
-					} else if (mev.y < pop_y || mev.y >= pop_y + list_h ||
-						   mev.x < pop_x || mev.x >= pop_x + list_w) {
-						ch = 27;
-					} else {
-						continue;
-					}
-				} else {
-					continue;
-				}
-			} else {
-				continue;
-			}
-		}
-
-		if (ch == 27) {
-			result = 0;
-			break;
-		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
-			if (sel_idx == create_idx) {
-				result = 2;
-			} else {
-				copy_str(edit->db_name, sizeof(edit->db_name), items[sel_idx]);
-				result = 1;
-			}
-			break;
-		} else if (ch == KEY_UP || ch == 'k' || ch == 'K') {
-			sel_idx = (sel_idx > 0) ? sel_idx - 1 : count - 1;
-		} else if (ch == KEY_DOWN || ch == 'j' || ch == 'J') {
-			sel_idx = (sel_idx + 1 < count) ? sel_idx + 1 : 0;
-		} else if (ch == KEY_HOME) {
-			sel_idx = 0;
-		} else if (ch == KEY_END) {
-			sel_idx = count - 1;
-		}
-	}
-
-	for (int i = 0; i < count; ++i) free(items[i]);
-	free(items);
-	curs_set(1);
-	return result;
+	char norm[128];
+	normalize_db_name(get_path_basename(chosen), norm, sizeof(norm));
+	copy_str(edit->db_name, sizeof(edit->db_name), norm);
+	return 1;
 }
 
 /**
@@ -4315,19 +4158,19 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			(void)tui_consume_settings_request();
 			apply_color_theme(edit.theme);
 			continue;
-		} else if (active == SET_FLD_DB_PICK && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
-			int pick = run_db_picker_dropdown(&edit, log_list, status_msg);
-			if (pick == 2) {
-				active = SET_FLD_DB_NAME;
-				edit.db_name[0] = '\0';
-				cursor_pos = 0;
-			} else if (pick == 1) {
+		} else if ((active == SET_FLD_DB_PICK || active == SET_FLD_DB_NAME) &&
+			   (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
+			int picked = pick_database_with_dialog(&edit, status_msg, status_sz);
+			if (picked && strcmp(edit.db_name, orig_db_name) != 0) {
 				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 							log_list, selected_log_pos, log_scroll_offset,
 							status_msg, status_sz);
 				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 				edit = *st;
+			} else if (picked && status_msg && status_sz > 0) {
+				snprintf(status_msg, status_sz, "Databasen %s är redan aktiv.", edit.db_name);
 			}
+			apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_DB_BACKUP && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			if (db_is_open() && db_backup_rotate(LOG_FILE) == 0) {
@@ -4645,9 +4488,6 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				}
 				if ((active == SET_FLD_CQ_ZONE || active == SET_FLD_ITU_ZONE) &&
 				    (wch < '0' || wch > '9' || strlen(buf) >= 2)) {
-					continue;
-				}
-				if (active == SET_FLD_DB_NAME && (wch == '/' || wch == '\\')) {
 					continue;
 				}
 				if (active == SET_FLD_CALL || active == SET_FLD_GRID ||

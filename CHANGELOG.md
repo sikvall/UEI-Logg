@@ -2,6 +2,11 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [Unreleased]
+
+### Förbättringar
+- **Databasbyte via fildialog**: `F12` → *Aktiv databas* och *Byt databas* öppnar den befintliga fildialogen i `~/.ueilogg/` (filter `.sq3`). Välj en befintlig fil eller skriv ett nytt namn. Filer utanför `~/.ueilogg/` avvisas.
+
 ## [1.6.0] - 2026-12-14
 
 ### Nyheter
