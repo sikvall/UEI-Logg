@@ -10,6 +10,15 @@ med jämna mellanrum även mellan releaser. Main kan sägas vara en
 "nightly" men det beror förstås på hur ofta jag har lust att
 uppdatera den.
 
+## 1.1 Uppdatera dokumentation efter varje session
+
+Det är väldigt viktigt att dokumentera varje session i CHANGELOG.md
+samt i manual/manual.tex i man/ueilogg.1 och i onlinehjälpen.
+Changelog ska vara överskåglig och inte ha så många detaljer. 
+
+Gå även tillbaka och uppdatera PLAN.md genom att ta bort det som är
+genomfört när det är testat för att vara säker på att det inte
+hänger kvar i onödan
 
 # 2. Buggar som ska åtgärdas
 
@@ -55,6 +64,9 @@ uppdatera den.
 - [ ] **UDP-port 65535 godtas inte.**
   Dialogen och inläsningen av `NET_SYNC_PORT` kräver `port < 65535` (`src/settings.c`, `src/settings_store.c`). TCP-porten bredvid använder `<= 65535`. 65535 är en giltig port och faller tyst tillbaka till standardporten.
 
+- [ ] **Temaeditorn förhandsvisar fel funktionspekare vid snabbval.**
+  Redan noterad under 3.2: `src/theme_editor.c` anropar `apply_custom_theme_pairs` i stället för `apply_preview_pairs` vid mallsnabbval `1`–`8`.
+
 # 3. Planer för nya funktioner
 
 ## 3.1 Uppladdning till andra loggböcker
@@ -83,6 +95,7 @@ Vid genomgång av koden identifieras följande kopplingar som behöver lösas up
    - Tar `StationSettings *edit` som parameter, inkluderar `qsolog.h`, `help.h`, `tui.h`, `util.h`.
    - Anropar `draw_top_bar(edit)`, `run_help_modal_topic(edit, 5)`, `tui_request_quit()`, `draw_box_with_title()` och ritar hårdkodad radioamatör-förhandsgranskning (`"SM5UEI"`, `"QSO-inmatning"`, `"Loggtabell"`).
    - Begränsad till en statisk 22-färgspalett och kan bara redigera *en enda* `CUSTOM_THEME`-rad i `station.conf`.
+   - *(Mindre befintlig bugg att rätta vid utbrytning: `src/theme_editor.c:778` anropar `apply_custom_theme_pairs(&temp)` i stället för `apply_preview_pairs(&temp)` vid snabbval `1`–`8` i mallpopupen.)*
 4. **Inställningar och persistens (`src/settings.c`):**
    - `station.conf` lagrar `THEME=<0..15>` och `CUSTOM_THEME=<19 kommateckenseparerade palettindex>` (`src/settings.c:114-157, 615-635`).
    - `run_theme_dropdown()` (`src/settings.c:2263-2434`) itererar över det statiska antalet `THEME_COUNT` och `THEME_NAMES[]`.
@@ -207,7 +220,7 @@ modules/tui_theme/
 - [ ] **Steg 2 – Kärnmodul & FS-lager (`modules/tui_theme/tui_theme.{h,c}` + `tui_theme_fs.{h,c}`):** Implementera ISO C11-kärnan (`TuiColor`, `TuiTheme`, parser med radnumrerad felrapportering, `EXT.*`-bevarande serialiserare, RGB-kvantisering) samt FS-lagret (katalogskanning inkl. `$TUI_THEMES_DIR`, ID-sanering, seeding, atomisk sparning). Skapa modulens egna `Makefile`, `README.md` och enhetstester.
 - [ ] **Steg 3 – ncurses-backend (`modules/tui_theme/tui_theme_ncurses.{h,c}`):** Implementera generisk `TUI_CP_*`-initiering, kontrastberäkning, `default`-färg (`use_default_colors()`), `NO_COLOR`/monokrom fallback och färgupplösningshjälpare utan beroende till `qsolog.h`.
 - [ ] **Steg 4 – Återanvändbart UI & verktyg (`modules/tui_theme/tui_theme_ui.{h,c}` + `tools/tuitheme_edit.c`):**
-  - Flytta ut och generalisera temaväljaren (`tui_theme_run_picker()`) och vår befintliga interaktiva färg-editor (`tui_theme_run_editor()`) med callbacks, `TuiThemeUiStrings` (engelska default + injicerbar översättning), egen UTF-8/box-ritning och `HIDDEN=true`-filtrering.
+  - Flytta ut och generalisera temaväljaren (`tui_theme_run_picker()`) och vår befintliga interaktiva färg-editor (`tui_theme_run_editor()`) med callbacks, `TuiThemeUiStrings` (engelska default + injicerbar översättning), egen UTF-8/box-ritning och `HIDDEN=true`-filtrering. Rätta samtidigt preset-snabbvalsbuggen (`apply_preview_pairs`).
   - Bygg den kompletta temakonfigurationssidan (`tui_theme_run_config_page()`) med nytt tema, färg-editor, kopiera/radera egna teman, dela till `~/.config/tui-themes/` och säker `$EDITOR`-redigering (`fork`/`execlp`) med omladdning.
   - Lägg till det lilla fristående verktyget `tools/tuitheme_edit.c` (`tuitheme-edit`) i modulens `Makefile`.
 - [ ] **Steg 5 – Exportera standardteman (`themes/*.theme`):** Konvertera alla 15 nuvarande teman från `src/tui.c` + skapa `themes/TEMPLATE.theme` (`HIDDEN=true`) i ren ASCII med tydliga kommentarer. Verifiera visuellt att varje exporterat tema matchar det ursprungliga utseendet.
@@ -227,9 +240,15 @@ modules/tui_theme/
 
 ## 3.3 Framtida utbyggnad av Contestläget
 
-### 3.3.1 Cabrillo-poäng
+### 3.3.1 Poängberäkningsregler
 
-- [ ] Fyll i `CLAIMED-SCORE` från den beräknade tävlingspoängen vid Cabrillo-export.
+I contest-filerna som beskriver respektive contest ska vi lägga till reglerna för hur poäng beräknas. Det innebär att vi kan automatiskt under contest beräkna poäng för varje rad, multiplier och liknande som vi får och hålla koll på poängen hela tiden, fylla i POINTS CLAIMED och liknande för cabrilloexport.
+
+- [ ] Gå igenom regelfilerna och leta upp reglerna online och implementera dem i contestregelspråket
+- [ ] Implementera reglerna för poängberäkning i filerna vi redan har
+- [ ] Implementera inläsning och automatiskt poängberäkning i contestläge
+- [ ] Visa vilken poäng vi skulle få för varje signal vi loggar i loggrutan
+- [ ] Visa poäng för varje rad i QSO-loggen när de loggats (eller DUP) om duplikat
 
 ### 3.3.2 EDI Export
 
@@ -241,9 +260,22 @@ modules/tui_theme/
 
 Låst datum/tid mellan QSO:n för snabb inknappning från papperslogg.
 
+**Hur man enklast redigerar och dokumenterar regelfilerna**:
+1. **Redigering direkt i UEI-Logg eller valfri editor**:
+   - Redigera direkt med t.ex. `nano ~/.ueilogg/contests/nac.contest`.
+   - I tävlingsmenyn (`F12` → Tävling) finns **`[E] Redigera regelfil`** (pausar TUI:t, öppnar filen i `$EDITOR` / `nano` / `vi` och laddar automatiskt om reglerna när editorn stängs) samt **`[N] Ny regelfil`** (kopierar `TEMPLATE.contest` till ett nytt namn och öppnar den direkt).
+   - Vid inläsning valideras filen med tydlig varning (filnamn + radnummer) om något värde är felstavat, utan att programmet kraschar.
+2. **Dokumentation i tre lager**:
+   - **`TEMPLATE.contest`** i `~/.ueilogg/contests/` fungerar som både mall och alltid tillgänglig fusklapp med alla nycklar och nyckelord.
+   - **Inbyggd hjälp (`F9`)**: Egen flik `[9] Contest` som listar alla nyckelord, kortkommandon och sökvägen till regelfilerna.
+   - **Manualen (`manual/manual.tex`) & `man ueilogg`**: Kort referensavsnitt för `.contest`-formatet.
+
 ### 3.3.4 Fler standardregelfiler i `contests/`
 
-Det finns oräkneligt antal tester. Lägg till fler standardregelfiler utöver de som redan följer med.
+Det finns förstås oräkneligt antal tester, 
+- se till att contestfilerna är så väldokumenterade att det är enkelt att skapa egna! 
+- Gå igenom regler för poängberäkning för de contests vi har och 
+- försök införa dem i regelfilerna så att det fungerar som tänkt.
 
 ## 3.4 Kontextkänslig hjälp (F9)
 
@@ -274,20 +306,182 @@ Definiera en tydlig `HelpContext`-enum i `src/help.h` som mappar varje del av gr
 
 ---
 
-## 3.5 Individuella operatörsprofiler
+## 3.5 Operatörssignal (`OPERATOR`) och framtida operatörsprofiler
 
-För att varje operatör ska kunna ha sina egna inställningar delas konfigurationen i två lager:
+**SYNOPS:** Gör det möjligt att skilja på **stationssignal** (`STATION_CALLSIGN`, t.ex. klubbsignalen `SK5AA`) och **operatörssignal** (`OPERATOR`, t.ex. `SM5UEI`). När flera operatörer turas om vid samma dator – t.ex. på en radioklubb eller under en contest – ska man blixtsnabbt kunna byta aktiv operatör så att **varje loggat QSO alltid får rätt operatörssignal**, utan att röra klubbens huvudsignal. Arkitekturen förbereds samtidigt för att respektive operatör i ett senare steg ska kunna ha egna personliga inställningar i programmet.
+
+### 3.5.1 Nulägesanalys
+- Idag finns bara `st->call` i `StationSettings` (`src/qsolog.h:228`).
+- Både ADIF-export (`src/logg.c:383-384`) och QRZ-direktloggning (`src/qrz.c:942-943`) skriver idag både `STATION_CALLSIGN` och `OPERATOR` från `st->call`.
+- `QSO`-structen och SQLite-tabellen `qsos` (`src/db.c`) saknar kolumnen `operator`.
+- Cabrillo-dialogen (`src/settings.c:1438, 1601`) har fältet `OPERATORS:`, men operatörerna måste skrivas in manuellt.
+
+### 3.5.2 Datamodell, SQLite och inställningar
+- [x] **`QSO` (`src/qsolog.h`):** Lade till `char operator_call[32];` samt inline-hjälparen `station_effective_operator()`.
+- [x] **SQLite (`src/db.c`):** Bakåtkompatibel migrering i `db_open()` (`ALTER TABLE qsos ADD COLUMN operator TEXT DEFAULT '';` + `idx_qsos_operator`), samt stöd i `db_load_all_qsos`/`db_insert_qso`/`db_update_qso`. Nytt QSO får aktiv operatör; redigering bevarar befintlig `operator_call`.
+- [x] **`StationSettings` (`src/qsolog.h`, `src/settings.c`):** Nytt fält `char operator_call[32];` och nyckel `OPERATOR_CALL=` i `station.conf` (versaler; rensas automatiskt när den matchar `CALL` så `OP` alltid följer stationens anropssignal om ingen annan OP satts via kommandot). Hjälpfunktionen `qso_effective_operator()` ser till att äldre QSO utan lagrad `operator_call` alltid faller tillbaka på `CALL` (inte en senare tillfälligt bytt `OP`) i tabell, export, redigering, statistik, Cabrillo och LAN-synk.
+
+### 3.5.3 Gränssnitt: QSO-tabell, topplist och snabbt operatörsbyte
+- [x] **Egen `OP`-kolumn i QSO-tabellen (`src/tui.c`):** Responsiv `OP`-kolumn (8 tecken) i både DX- och Contest-läge som döljs automatiskt på smalare terminaler.
+- [x] **Topplist (`src/tui.c`):** Visar `CALL (OP: XXX)` med klick-hitbox (`HIT_OP_INDICATOR`) när aktiv operatör skiljer sig från stationssignalen.
+- [x] **Snabbyte av operatör (`Ctrl+P`, klick på signal/`OP:` i topplisten, samt `OP <signal>` / `OP` i både DX- och Contest-inmatningsfältet):** Modal `run_operator_switch_modal()` med lista över tidigare operatörer i loggen + fri inmatning (`Ctrl+O` behölls som alias för `F4`). Ensamt `OP` återställer aktiv operatör till stationssignalen (`CALL`).
+
+### 3.5.4 Export, QRZ och statistik
+- [x] **ADIF (`src/logg.c`):** Exporterar `STATION_CALLSIGN` och `OPERATOR` separat; läser in `<OPERATOR:N>` vid ADIF-import.
+- [x] **Cabrillo 3.0 (`src/settings.c`):** `cabrillo_meta_apply_log_operators()` samlar unika `operator_call` till `OPERATORS:` och föreslår `MULTI-OP` vid > 1 unik operatör.
+- [x] **CSV & QRZ (`src/settings.c`, `src/qrz.c`):** Kolumnen `Operatör` tillagd i CSV-export; `qrz_format_adif_record()` skickar `qso->operator_call` som `OPERATOR`.
+- [x] **Statistik (`src/stats_view.c`):** Visar fördelning av antal QSO per operatör (`QSO per operatör (OP)`) i statistikvyn (`Ctrl+A`).
+
+### 3.5.5 Framtida utbyggnad: Individuella operatörsprofiler (Fas 2)
+För att varje operatör senare ska kunna ha sina egna inställningar delas konfigurationen i två lager:
 - **Stationslager (`~/.ueilogg/station.conf` – delat för datorn/klubben):** `CALL`, `QTH`, `GRIDSQUARE`, `CQ_ZONE`, `ITU_ZONE`, `STATE`, `DISTRICT`, `COUNTY`, `CLUB`, `RIG_*`, `CLUSTER_HOST/PORT`, `NET_SYNC_*`, klubbens `QRZ_*`, databasval.
 - **Operatörslager (`~/.ueilogg/operators/<CALL>.conf` – personlig överlagring/overlay):** `THEME`, `CUSTOM_THEME`, `AUTO_RST_59`, `SHOW_STATS`, `SHOW_SMETER`, `SHOW_SPACE_WEATHER`, `SHOW_NOTES`, `SHOW_CLUSTER`, `CLUSTER_BAND_FILTER`, `MOUSE_ENABLED`, `FILTER_LOG`, samt personligt `NAME`/`EMAIL`.
-- [ ] Vid operatörsbyte (`Ctrl+P`) laddas operatörens profilfil automatiskt ovanpå stationsinställningarna (om den finns) och applicerar färgtema och UI-inställningar direkt live.
+- [ ] Vid operatörsbyte (`Ctrl+O`) laddas operatörens profilfil automatiskt ovanpå stationsinställningarna (om den finns) och applicerar färgtema och UI-inställningar direkt live.
 
 ---
 
-## 3.6 Nätverkssynkronisering – kvarvarande
+## 3.6 Nätverkssynkronisering – Multi-op LAN-synk (Peer-to-Peer över TCP/IP)
 
-- [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op) — nyttjar `BAND=` som redan skickas i `SERIAL_REQ`.
+**SYNOPS:** Gör det möjligt att på ett lokalt nätverk (t.ex. en radioklubb eller ett Multi-op-contestläger) koppla ihop flera UEI-Logg-instanser som **jämlika peers (P2P-mesh)** utan Single Point of Failure. Varje dator annonserar sig automatiskt var 30:e sekund via UDP-broadcast, kopplar ihop sig med alla matchande peers över TCP/IP och synkar loggarna fullständigt åt båda håll **utan att några QSO tappas**. Varje nytt QSO syns omedelbart hos alla anslutna datorer – alltid med rätt operatörssignal (`OPERATOR`). För centrala tävlingslöpnummer (`STX`) utses automatiskt en **löpnummer-koordinator** bland aktiva peers med sömlös **automatisk failover** om koordinatorn (eller vilken nod som helst) försvinner.
+
+### 3.6.1 Arkitekturval: P2P-mesh (UDP-broadcast + TCP/IP) med automatisk koordinator
+Tre arkitekturer jämfördes: (1) enbart blind UDP-broadcast, (2) fast Master/Klient, och (3) **P2P-mesh med automatisk löpnummer-koordinator**.
+
+| Egenskap | Enbart blind UDP-broadcast | Fast Master/Klient | **Vald: P2P-mesh + auto-koordinator** |
+| :--- | :--- | :--- | :--- |
+| **Automatisk upptäckt på LAN** | Ja (UDP-broadcast var 30 s) | Ja (UDP-broadcast var 30 s) | **Ja** (UDP-broadcast var 30 s + `DISCOVER`) |
+| **Tål att valfri nod försvinner** | Ja, men tappar paket | Nej om Master försvinner | **Ja – 0 avbrott för QSO-synk** |
+| **Garanterad leverans (Wi-Fi/RF)** | Nej (tyst QSO-förlust) | Ja (TCP) | **Ja (TCP med kvittens)** |
+| **Full loggsynk vid hopkoppling** | Nej | Ja | **Ja – tvåvägs union på `sync_uuid`** |
+| **Centrala löpnummer (`STX`)** | Nej (krockrisk) | Ja (via Master) | **Ja – via auto-vald koordinator + failover** |
+| **Konfiguration** | Enkel | Rollval + larm vid 2 mastrar | **Enkel: bara På/Av (+ valfri prio)** |
+
+**Slutsats:** På ett lokalt nätverk med typiskt 2–16 datorer är full TCP-mesh helt trivialt för en enda `poll()`-tråd i C. **UDP-broadcast var 30:e sekund** används enbart för noll-konfigurerad upptäckt, medan **TCP/IP** sköter garanterad QSO-synk, anti-entropy catch-up och centrala löpnummer.
+
+### 3.6.2 Datamodell: Globalt unika QSO-ID:n, tombstones & revisionshistorik
+Eftersom SQLite `AUTOINCREMENT id` är lokalt per dator införs fyra bakåtkompatibla kolumner i `qsos` (`ALTER TABLE` i `db_open()`):
+- `sync_uuid TEXT UNIQUE`: Globalt unikt ID per QSO (32 hex-tecken UUIDv4 via `getrandom()`/`/dev/urandom`). Backfillas automatiskt för befintliga QSO:n när LAN-synk aktiveras.
+- `sync_rev INTEGER DEFAULT 1`: Monotont ökande revisionsnummer vid varje redigering (för deterministisk konfliktupplösning: högsta `sync_rev`, tie-break på `updated_ms`, sedan lägst `origin_node`).
+- `sync_deleted INTEGER DEFAULT 0`: Tombstone (soft-delete) så att raderingar synkas även till noder som varit offline och inte återuppstår vid återanslutning. `db_load_all()` filtrerar `WHERE sync_deleted = 0`.
+- `sync_origin TEXT DEFAULT ''`: `node_id` för den nod som skapade/senast ändrade posten (används för loop-skydd och tie-break).
+
+Metadata i `contest_meta`:
+- `net_node_id`: Stabilt slump-ID (16 hex) för denna installation (skapas en gång).
+- `net_sync_prio`: Valfri koordinatorprioritet (`0` = normal, `1` = föredragen koordinator, t.ex. klubbens huvuddator).
+
+### 3.6.3 Automatisk upptäckt (UDP-broadcast var 30:e sekund) & P2P-ihopkoppling
+- **Inställning (`F12` → `Tävlingsinställningar` → `Multi-op LAN`):** Enkel på/av-växling (`NET_SYNC_ENABLED=0|1`), valfri koordinatorprioritet (`NET_SYNC_PRIO`), separat UDP-port (`NET_SYNC_PORT`, default `17373`), separat TCP-lyssnarport (`NET_SYNC_TCP_PORT`, default `17374`), lokal NIC/IPv4-bindning (`NET_SYNC_BIND`, t.ex. `eth0`, `192.168.1.10`, `lo` eller tomt för alla), valfri manuell peer-lista (`NET_SYNC_PEERS` för routade nät/VPN) och valfri delad PIN (`NET_SYNC_PIN`, ömsesidig HMAC-SHA256).
+- **Portar:** Alla noder lyssnar på UDP-porten (`SO_REUSEADDR` + `SO_REUSEPORT`) och binder egen TCP-lyssnarport (med automatisk fallback till ledig port om upptagen — faktisk TCP-port annonseras alltid i UDP-beacon!).
+- **Periodisk broadcast:**
+  - Varje nod skickar en UDP-beacon var **30:e sekund** till `255.255.255.255`, `127.255.255.255` (lokala instanser) samt till varje aktivt IPv4-gränssnitts riktade broadcast-adress via `getifaddrs()` (eller enbart vald NIC:s broadcast när `NET_SYNC_BIND` är satt).
+  - Vid uppstart skickas direkt `UEILOGG_DISCOVER` + `UEILOGG_BEACON` (upprepas efter 2 s och 5 s) så att övriga noder svarar omedelbart med broadcast-beacon.
+  - Format (ren ASCII, max 512 byte):
+    `UEILOGG_BEACON V=1 APP=<version> NODE=<id> PRIO=<0|1> CALL=<station> LOG=<db_namn> TCP=<port> COUNT=<qso_cnt> AUTH=<0|1>`
+- **Deterministisk ihopkoppling (inga dubbla TCP-anslutningar):**
+  - En nod ignorerar egna beacons (`NODE == my_node_id`) och matchar automatiskt på **`LOG` (databasens filnamnsstam)** samt eventuell **delad PIN (`NET_SYNC_PIN`)** — oberoende av lokal huvudsignal (`CALL`).
+  - Peerns IP hämtas direkt från `recvfrom()`.
+  - För att undvika att Nod A och Nod B samtidigt öppnar varsin TCP-anslutning mot varandra initierar alltid noden med **lägst `node_id`** (lexikografiskt) utgående TCP-anslutning till den andra noden (och om en krock ändå inträffar eller en omstartad nod ansluter innan gammal socket timat ut ersätts den inaktiva sessionen deterministiskt).
+
+### 3.6.4 TCP-synkprotokoll, tvåvägs anti-entropy & automatisk löpnummer-koordinator
+Radbaserat UTF-8-protokoll över TCP (`\n`-terminerat, tab-separerade `NYCKEL=VÄRDE`-fält med enkel escaping av `\t`, `\n`, `\r`, `\\`, icke-blockerande `O_NONBLOCK`, `TCP_NODELAY` och `MSG_NOSIGNAL`):
+
+1. **Handshake (`HELLO` ↔ `HELLO_ACK`):**
+   - Båda sidor utbyter `PROTO=1`, `APP=<APP_VERSION>`, `CAPS=<valfria kapabiliteter>`, `NODE`, `PRIO`, `CALL`, `OP` (aktiv operatör), `LOG`, aktiv `CONTEST` (varnar om två peers kör olika contest-regler) samt valfri HMAC-autentisering (`NET_SYNC_PIN`).
+   - Vid oförenlig protokollversion svaras `HELLO_ACK OK=0 ERR=PROTO_MISMATCH PEER_PROTO=<n> PEER_APP=<ver>`.
+2. **Fullständig tvåvägssynk vid hopkoppling/återanslutning (anti-entropy – inga QSO tappas):**
+   - Direkt efter `HELLO_ACK` skickar båda sidor ett kompakt inventeringsmeddelande (`SYNC_INV`) med `(sync_uuid, sync_rev)` (eller blockhashar vid stora loggar) för sina kända poster.
+   - Respektive sida jämför mot sin lokala databas och begär (`SYNC_GET`) enbart de QSO:n som saknas eller har högre `sync_rev` hos peern, varpå peern svarar med `QSO_UPSERT` / `QSO_DELETE` och avslutar med `SYNC_DONE`.
+   - Resultatet är **100 % garanterad konvergens (union på `sync_uuid`)**: oavsett vilken dator som varit offline, kraschat eller startat sent får samtliga noder exakt samma kompletta logg utan att ett enda QSO någonsin tappas.
+3. **Realtidssynk av nya, redigerade och raderade QSO:n:**
+   - Nytt eller redigerat QSO på valfri nod → skickas omedelbart som `QSO_UPSERT` (inkl. `UUID`, `REV`, `DEL`, `ORIGIN`, `OP`, `QRZ_LOGID` och samtliga QSO-fält) till **alla** anslutna peers, som uppdaterar sin databas och ritar om loggtabellen direkt.
+   - Radering → `QSO_DELETE` (tombstone `sync_deleted=1`) som sprids likadant.
+   - Loop-skydd: mottagna QSO:n med oförändrad `(sync_uuid, sync_rev)` ignoreras direkt (idempotent).  
+4. **Automatisk löpnummer-koordinator & failover (`STX` i Contest-läge):**
+   - **Deterministiskt val utan extra trafik:** Varje nod känner till sin egen `(PRIO, NODE)` och alla anslutna peers `(PRIO, NODE)`. Den online-nod som har **högst `PRIO`** (och vid lika `PRIO`, **lägst `NODE`**) är automatiskt aktiv **löpnummer-koordinator**.
+   - **Löpnummerutdelning:** När en nod i Contest-läge ska logga ett QSO skickar den `SERIAL_REQ BAND=<band> UUID=<pending_uuid>` till den aktiva koordinatorn, som atomärt räknar upp räknaren och svarar `SERIAL_GRANT STX=<nr>` (< 5 ms på LAN).
+   - **Automatisk failover om koordinatorn försvinner:** Keepalive (`PING`/`PONG`) körs var 5:e sekund; om koordinatorn inte svarar inom ~10–12 s (eller TCP-kopplingen bryts) tas den bort ur aktiva peers. Alla kvarvarande noder räknar omedelbart fram **samma nya koordinator** (nästa nod i `(PRIO, NODE)`-ordningen), som initierar sin räknare från `max(alla kända STX i loggen) + 1` och fortsätter dela ut löpnummer sömlöst!
+   - **Nätverksklyvning (switch-fel):** Om LAN:et delas i två isolerade halvor fortsätter båda halvorna logga med varsin koordinator. När switchen kommer tillbaka gör P2P-synken union på `sync_uuid` så inga QSO tappas, och eventuella dubblett-`STX` som uppstod under klyvningen flaggas tydligt i statusraden.
+5. **Keepalive & automatisk återanslutning:** `PING`/`PONG` var 5:e sekund, timeout efter ~12 s, och automatisk återanslutning så fort noden hörs igen via UDP-beacon eller manuell peer-lista.
+
+### 3.6.5 Protokollversionering & bakåtkompatibilitet
+För att flera datorer på en klubb eller tävling alltid ska kunna kopplas ihop utan versionsstrul – även om olika datorer kör olika patchnivåer – gäller följande strikta kontrakt för nätverkskoden:
+- **Separat protokollversion (`NET_SYNC_PROTO_VERSION`):** Protokollversionen är en egen heltalskonstant i `src/net_sync.h` (startar på `1`), helt frikopplad från applikationens `APP_VERSION` i `src/version.h`. `APP=<version>` skickas bara som läsbar information till nätverksstatusmodalen/loggar och används **aldrig** för kompatibilitetsbeslut.
+- **Ingen brytning mellan patchnivåer eller i onödan:**
+  - **Patchnivåer (`x.y.Z`) får aldrig införa inkompatibla ändringar** i UDP-beacon eller TCP-protokollet (`v1.6.0` och `v1.6.5` ska alltid fungera sömlöst ihop).
+  - **Även minor-releaser (`x.Y.0`) ska behålla samma `PROTO`-version** genom rent additiva utökningar.
+  - Befintliga meddelandetyper, nyckelnamn och deras semantik är **frysta** inom samma `PROTO`-version (får aldrig byta namn, typ eller betydelse).
+- **Framåt- och bakåtkompatibel parsning:**
+  - Okända `NYCKEL=VÄRDE`-fält i ett meddelande ignoreras tyst (avvisar aldrig meddelandet).
+  - Utelämnade nya/valfria fält får alltid deterministiska standardvärden.
+  - Okända icke-kritiska meddelandetyper loggas på debugnivå och ignoreras utan att koppla ned TCP-sessionen.
+- **Kapabilitetsförhandling (`CAPS=`):** Nya frivilliga funktioner (t.ex. `peer_status`, `band_lock`, `chat`) annonseras som kommaseparerade nyckelord i `HELLO`/`HELLO_ACK` och aktiveras endast när *båda* sidor annonserar stöd – utan att höja `PROTO`.
+- **Tydlig felhantering om `PROTO` någon gång måste höjas (sista utväg):**
+  - Eftersom UDP-beacon alltid innehåller `V=<proto>` undviker noder att loop-ansluta mot en inkompatibel peer och visar i stället en tydlig varning i statusraden (t.ex. *"Inkompatibel peer på <IP>: protokoll v2 (UEI-Logg v2.0.0), denna nod kör v1"*).
+  - Samma kontroll sker vid TCP-handskakning (`HELLO_ACK OK=0 ERR=PROTO_MISMATCH PEER_PROTO=<n> PEER_APP=<ver>`).
+- **Frysta kompatibilitetstester ("gyllene v1-vektorer"):** I `tests/test_main.c` sparas frysta exempelsträngar för protokoll v1 (`BEACON`, `HELLO`, `HELLO_ACK`, `SYNC_INV`, `QSO_UPSERT`, `QSO_DELETE`, `SERIAL_REQ/GRANT`) – inkl. tester med extra okända nycklar och saknade valfria nycklar – så att `make test` omedelbart fångar varje oavsiktlig ändring som bryter bakåtkompatibiliteten.
+- Protokollet ska beskrivas i manualen (och i headerfilen som hör till det) så noga att det kan enkelt återskapas. Här ska beteenden, portnummer, exakt hur de olika kommunikationstyperna som finns beskrivas och för vilken version och det ska hållas uppdaterat vid varje ändring.
+- Vid eventuell inkompatibilitet ska information om detta visas på de klienter som försöker ansluta till någon av de andra att det inte kommer fungera. Den ska då inte göra vidare försök att ansluta annat än om den startas om.
+
+### 3.6.6 Trådmodell, SQLite-säkerhet & integration i UEI-Logg
+- [x] **Ny modul `src/net_sync.h` / `src/net_sync.c`:** En enda bakgrundstråd (`net_sync_thread_fn`) med `poll()` över UDP-socket, lokal TCP-lyssnare, anslutna peer-sockets (max 32) och `wakeup_pipe[2]`, plus självständig HMAC-SHA256 och komplett v1-protokollspecifikation i `src/net_sync.h`.
+- [x] **Strikt SQLite-trådsäkerhet:** `s_db` skrivs uteslutande från huvudtråden via `net_sync_pop_event()` i `src/main.c`; bakgrundstråden använder separat `SQLITE_OPEN_READONLY`-anslutning i WAL-läge för `SYNC_INV`/`SYNC_GET`.
+- [x] **Skydd av användarens UI-tillstånd:** Vid inkommande fjärr-QSO förblir `current_qso` orörd och pågående `editing_index` återställs via stabilt `sync_uuid`; loggtabell, statistikcache och `contest.next_nr` uppdateras direkt.
+- [x] **QRZ-dubblettskydd:** Synkade QSO:n från nätverket triggar aldrig automatisk QRZ-uppladdning på mottagande noder (`qrz_logid` synkas med i `QSO_UPSERT`).
+- [x] **Topplist, nätverksstatus & Tävlingsinställningar (`src/tui.c`, `src/settings.c`):** Klickbar topplistindikator `● LAN (N)` (+ `*` för koordinator), live statusmodal med peers/`OP`/`APP`/IP/band/bind-adress/koordinator, samt egen sektion **Tävlingsinställningar** i `F12` med `Tävling/Contest` och `Multi-op LAN` (inkl. separat `NET_SYNC_PORT` [UDP], `NET_SYNC_TCP_PORT` [TCP], `NET_SYNC_BIND` [NIC/IPv4], `NET_SYNC_PRIO`, `NET_SYNC_PEERS` och `NET_SYNC_PIN`).
+
+### 3.6.7 Genomförandefaser & verifiering
+- [x] **Fas 1 (Förutsättning):** Implementerade Avsnitt 3.5 (Operatörssignal `OPERATOR`) inkl. SQLite-migrering, `OPERATOR_CALL` i `station.conf`, responsiv `OP`-kolumn, topplist + `Ctrl+P`-modal, `OP <signal>` i Contest-läge, ADIF/CSV/QRZ/Cabrillo samt operatörsstatistik (221/221 tester godkända).
+- [x] **Fas 2 (Databas & protokollkärna):** Lade till `sync_uuid`, `sync_rev`, `sync_deleted`, `sync_updated_ms`, `sync_origin` (inkl. partiellt `UNIQUE INDEX`, backfill, tombstones och deterministisk konfliktupplösning i `src/db.c`) samt komplett v1-protokollkärna + HMAC-SHA256 i `src/net_sync.{h,c}`.
+- [x] **Fas 3 (UDP-discovery + P2P TCP-mesh & anti-entropy):** Implementerade `NetSyncNode` med UDP-broadcast var 30:e s (`255.255.255.255` + `getifaddrs()`), uppstarts-`DISCOVER` (+0/2/5 s), deterministisk peer-ihopkoppling, manuell peer-lista, RO-SQLite tvåvägs anti-entropy (`SYNC_INV`/`SYNC_GET`/`QSO_UPSERT`/`QSO_DELETE`/`SYNC_DONE`), keepalive (`PING`/`PONG`), blockering av inkompatibla protokollversioner samt löpnummer-koordinator med failover.
+- [x] **Fas 4 (Automatisk löpnummer-koordinator, failover, Tävlingsinställningar & UI):** Integrerade central `SERIAL_REQ`/`SERIAL_GRANT` i Contest-läge, topplistindikator (`● LAN (N)` + `*`), klickbar statusmodal, egen sektion **Tävlingsinställningar** i `F12` med UDP-/TCP-portar och NIC/IP-bindning (`NET_SYNC_PORT`, `NET_SYNC_TCP_PORT`, `NET_SYNC_BIND`, `NET_SYNC_PRIO`, `NET_SYNC_PEERS`, `NET_SYNC_PIN`) + förklarande hjälptext om PIN och databasnamn, samt fullständig dokumentation i `src/help.c`, `man/ueilogg.1` och `manual/manual.tex` (inkl. **Manuella peers** för multipla peers över VLAN/subnät och WSL2/NAT).
+- [x] **Fas 5 (Automatiserade integrationstester i `tests/test_main.c`):** Samtliga 12 tester i avsnitt `[34]` samt 5 tester i `[33]` passerar (totalt **234/234 tester godkända** i `v1.6.0`): standard-OP = `CALL` (normalisering, äldre QSO, statistik, Cabrillo & ADIF-import), frysta v1-kompatibilitetsvektorer inkl. okända nycklar & RFC 4231 HMAC-SHA256, NIC/IP-bindningsupplösning (`lo`/`127.0.0.1`/`0.0.0.0`) & `station.conf`-roundtrip, konfliktupplösning + tombstones, dubblettskydd + kronologisk ordning (`db_deduplicate_qsos`), komplett 3-nods loopback-test (UDP-upptäckt, tvåvägs anti-entropy, realtidssynk inkl. `OP`/hanterad/radfärg med lokal `INS`-markering, centrala löpnummer `STX`, koordinator-failover, forcerad fullsynk av både nya och gamla QSO vid återanslutning, blockering + varning vid `V=99`), omstart av master med `bind_addr='lo'` och olika huvudsignaler + gemensam databas/PIN, samt QRZ-radering (`F8`) i Auto/Manuell.
 - [ ] **Framtida övervägande (WAN-synk):** Utvärderade HTTP/3 / QUIC — ej lämpligt för lokalt P2P-mesh (tunga beroenden, löser inte NAT/broadcast). Vid framtida WAN-behov prioriteras WireGuard/Tailscale eller lättviktig symmetrisk kryptering (ChaCha20-Poly1305) ovanpå befintligt TCP v1-protokoll.
+
+### 3.6.8 Löpnummerstrategi i Multi-op Contest (Research & väg framåt)
+Research mot branschledande tävlingsprogram (**N1MM Logger+**, **DXLog.net**, **Win-Test**) samt loggranskningsregler för **CQ WPX**, **SAC** och **IARU/SSA** visar tre tydliga principer:
+1. **Exakt matchning & inga dubbletter:** Det nummer som skickas i luften måste exakt stämma med det loggade numret i Cabrillo-filen, och samma löpnummer får aldrig ges till två olika stationer inom samma nummerserie.
+2. **Luckor & lätt omkastad tidsordning är helt lagliga:** Tävlingskommittéer straffar inte enstaka hoppade nummer (*skipped numbers*) eller att två operatörer loggar `046` några sekunder före `045`. Man ska aldrig numrera om en Cabrillo-fil i efterhand.
+3. **Dynamisk bokning vs permanent förbokning per klient:** Permanent förbokning per klient (där varje dator alltid håller ett eget nummer direkt från start) undviks eftersom en passiv dator annars kan sitta på t.ex. `003` i flera timmar och skicka `003` mitt bland `450`. Branschstandard (N1MM+ / DXLog) är istället **dynamisk bokning med skillnad på RUN och S&P**:
+   - [x] **RUN-läge:** Löpnumret (`NR`) bokas och låses direkt hos koordinatorn på 2:a tecknet i anropssignalen (ej frekvens eller `OP`), samtidigt som `SERIAL_SYNC` omedelbart flyttar fram övriga passiva klienters förifyllda `Sänt`-meddelande.
+   - [x] **S&P-läge:** Löpnumret bokas och låses först när operatören lämnar `Signal`-fältet (`Tab`/`Space`/klick till `Mott`/`Sänt`), så man kan skriva in signaler och kolla **DUPE** i S&P utan att boka nummer i onödan.
+   - [x] **Återlämning vid rensning (`SERIAL_RELEASE` / `SERIAL_SYNC`):** Rensas ett bokat men ej loggat QSO (Backspace, `Esc`, VFO-wipe) rullar koordinatorn tillbaka numret till alla peers eller återanvänder det direkt till nästa bokning.
+   - [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op) — nyttjar `BAND=` som redan skickas i `SERIAL_REQ`.
+
+---
 
 ## 3.7 Ringläge
 
-- Ett QSO som kommer in över LAN under ringen får ett nytt lokalt `id` och visas. Den kanten lämnas till en senare version.
+**SYNOPS:** När man talar i en amatörradio-ring börjar man med en lista på stationer och vill sedan se det som körs under ringen, utan att den gamla loggen ligger i vägen. Ringläget är en sessionsvy som tillfälligt döljer loggrader som redan var hanterade när läget slogs på. Rader som var Ny (✗) blir kvar, och varje QSO som loggas därefter visas. Avstängning visar hela loggen igen. Inget raderas, och läget sparas varken i `station.conf` eller i SQLite.
+
+### 3.7.1 Vyregel
+
+Filtret får inte följa den levande `handled`-flaggan. QRZ auto och F5 sätter `handled = 1` direkt när ett QSO loggas eller markeras, och då skulle den nya raden försvinna ur ringen. I stället fryses en ögonblicksbild av de rader som redan var hanterade:
+
+- Vid påslag sparas SQLite-`id` (`QSO.id`, radens rowid) för varje rad med `handled != 0`. Rader med `handled == 0` (Ny, ✗) tas inte med.
+- `build_filtered_indices` i `src/tui.c` hoppar över de sparade id:na. Samma lista driver ritning i DX, contest och Display Mode samt piltangenter och sökning i `src/main.c`.
+- En rad som loggas efter påslag får ett nytt `id` och visas, även när QRZ auto eller F5 sätter `handled = 1` direkt. En Ny rad som redan syntes fortsätter synas om den senare markeras hanterad.
+- Avslag tömmer mängden. Alla rader kommer tillbaka.
+- F3-sökningen gäller ovanpå ringfiltret. Markering och scroll nollställs till översta synliga raden vid på och av.
+
+### 3.7.2 Tangent, status och hjälp
+
+- [x] **Ctrl+G** växlar läget, från formulär, logglista, DX-läge, contest-läge och Display Mode. Ctrl+R är redan RUN/S&P i contest-läge. Handlern ligger bland de globala tangenterna i `src/main.c`, före Display Mode-grinden.
+- [x] Statusraden talar om att ringläget slogs på eller av.
+- [x] Topplisten i `draw_top_bar_ex` (`src/tui.c`) visar `RING` när läget är på, via ett nytt fält på `MainScreenView`.
+- [x] Hjälptexten i `src/help.c` får en rad under globala tangenter och en kort notis under logghantering. Räknaren `line_count` uppdateras.
+
+### 3.7.3 Kod
+
+- [x] Sessionsmängden ägs i `src/main.c`.
+- [x] `src/tui.h` får `tui_set_ring_hidden(const int64_t *ids, int count)`. `build_filtered_indices` läser den. Anropsställena behöver inget nytt argument.
+- [x] Tom mängd betyder avstängt läge och samma resultat som i dag.
+
+### 3.7.4 Vad som lämnas orört
+
+Statistik, DUPE, export, QRZ och LAN-synk läser hela `log_list`. En station som körts före ringen kan alltså fortfarande ge DUPE. Det är avsiktligt: bara loggpanelen döljer rader.
+
+- [x] Byte av aktiv databas stänger ringläget, eftersom `id` är radens rowid i just den filen.
+- En QSO som kommer in över LAN under ringen och får ett nytt lokalt `id` visas. Den kanten lämnas till en senare version.
+
+
+
