@@ -130,6 +130,7 @@ install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -m 644 packaging/ueilogg.desktop "$(APPDIR)/ueilogg.desktop"
 	install -m 644 README.md "$(DOCDIR)/README.md"
 	install -m 644 CHANGELOG.md "$(DOCDIR)/CHANGELOG.md"
+	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(DOCDIR)/RELEASENOTES.md"; fi
 	@if [ -f "$(MANUAL_PDF)" ]; then install -m 644 "$(MANUAL_PDF)" "$(DOCDIR)/manual.pdf"; fi
 	@if [ -f "$(PROTOCOL_PDF)" ]; then install -m 644 "$(PROTOCOL_PDF)" "$(DOCDIR)/protocol.pdf"; fi
 	install -m 644 LICENSE "$(DOCDIR)/copyright"
@@ -149,6 +150,7 @@ deb: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	@command -v dpkg-deb >/dev/null 2>&1 || { echo "Fel: dpkg-deb saknas (installera paketet dpkg)."; exit 1; }
 	rm -rf $(DEB_STAGE)
 	mkdir -p $(DEB_STAGE)/DEBIAN dist
+	chmod 755 $(DEB_STAGE)/DEBIAN
 	$(MAKE) install DESTDIR=$(DEB_STAGE) PREFIX=/usr BINDIR=$(DEB_STAGE)/usr/bin DATADIR=$(DEB_STAGE)/usr/share/ueilogg DOCDIR=$(DEB_STAGE)/usr/share/doc/ueilogg MANDIR=$(DEB_STAGE)/usr/share/man APPDIR=$(DEB_STAGE)/usr/share/applications
 	INSTALLED_SIZE=$$(du -sk $(DEB_STAGE)/usr | cut -f1); \
 	sed -e "s/@VERSION@/$(APP_VERSION)/g" \
@@ -165,6 +167,7 @@ dist:
 	rm -rf $(DIST_STAGE)
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION) dist
 	cp -a configure Makefile install_dependencies.sh README.md CHANGELOG.md LICENSE $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
+	@if [ -f RELEASENOTES.md ]; then cp -a RELEASENOTES.md $(DIST_STAGE)/ueilogg-$(APP_VERSION)/; fi
 	@if [ -f dxcc.txt ]; then cp -a dxcc.txt $(DIST_STAGE)/ueilogg-$(APP_VERSION)/; fi
 	cp -a src tests packaging man contests $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
 	rm -f $(DIST_STAGE)/ueilogg-$(APP_VERSION)/src/*.o $(DIST_STAGE)/ueilogg-$(APP_VERSION)/tests/*.o
@@ -260,7 +263,15 @@ release: all check
 	else \
 		echo "Notering: pdflatex saknas – hoppar över manual.pdf och protocol.pdf."; \
 	fi
+	@if [ -f "$(PROTOCOL_PDF)" ]; then \
+		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
+	elif command -v $(PDFLATEX) >/dev/null 2>&1; then \
+		$(MAKE) protocol && install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
+	else \
+		echo "Notering: pdflatex saknas – hoppar över protocol.pdf."; \
+	fi
 	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
+	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(RELEASE_DIR)/doc/RELEASENOTES.md"; fi
 	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"; fi
 	@if [ -d contests ]; then \
 		install -d "$(RELEASE_DIR)/share/contests" && \
