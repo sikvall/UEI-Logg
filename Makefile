@@ -11,6 +11,8 @@ TOOL_TARGET = $(BIN_DIR)/dxcc
 TEST_TARGET = $(BIN_DIR)/testing
 MANUAL_SRC = manual/manual.tex
 MANUAL_PDF = manual/manual.pdf
+PROTOCOL_SRC = manual/protocol.tex
+PROTOCOL_PDF = manual/protocol.pdf
 BUILD_MANUAL = 1
 
 PREFIX ?= /usr/local
@@ -56,13 +58,13 @@ BIN_TARBALL = dist/ueilogg-$(APP_VERSION)-linux-$(HOST_ARCH).tar.gz
 RELEASE_DIR = release-$(APP_VERSION)
 RELEASE_TARBALL = release-$(APP_VERSION).tar.gz
 
-SRCS = src/main.c src/db.c src/tui.c src/logg.c src/settings.c src/contest.c src/stats_view.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c src/net_sync.c
+SRCS = src/main.c src/db.c src/tui.c src/tui_theme.c src/tui_meter.c src/tui_contest.c src/logg.c src/settings.c src/settings_store.c src/settings_exchange.c src/contest.c src/stats_view.c src/dxcc.c src/qrb.c src/util.c src/space_weather.c src/qrz.c src/file_dialog.c src/help.c src/theme_editor.c src/dxcluster.c src/rig_cat.c src/rig_settings.c src/net_sync.c src/net_sync_proto.c
 OBJS = $(SRCS:.c=.o)
 HEADERS = $(wildcard src/*.h)
 
 TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
-TEST_DEPS = src/db.o src/tui.o src/logg.o src/settings.o src/contest.o src/stats_view.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o src/net_sync.o
+TEST_DEPS = src/db.o src/tui.o src/tui_theme.o src/tui_meter.o src/tui_contest.o src/logg.o src/settings.o src/settings_store.o src/settings_exchange.o src/contest.o src/stats_view.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o src/net_sync.o src/net_sync_proto.o
 
 # Standardmål: Bygg huvudprogrammet, hjälpbinären, testbinären (och manualen om aktiverad)
 all: $(TARGET) $(TOOL_TARGET) $(TEST_TARGET) $(ALL_MANUAL)
@@ -99,6 +101,16 @@ $(MANUAL_PDF): $(MANUAL_SRC)
 	$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(MANUAL_SRC)
 	@if grep -q "Rerun to get" manual/manual.log; then \
 		$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(MANUAL_SRC); \
+	fi
+
+# Protokollbeskrivning för Multi-op LAN-synk
+protocol: $(PROTOCOL_PDF)
+
+$(PROTOCOL_PDF): $(PROTOCOL_SRC)
+	$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(PROTOCOL_SRC)
+	$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(PROTOCOL_SRC)
+	@if grep -q "Rerun to get" manual/protocol.log; then \
+		$(PDFLATEX) -interaction=nonstopmode -output-directory manual $(PROTOCOL_SRC); \
 	fi
 
 src/%.o: src/%.c $(HEADERS)
@@ -156,8 +168,9 @@ dist:
 	cp -a src tests packaging man contests $(DIST_STAGE)/ueilogg-$(APP_VERSION)/
 	rm -f $(DIST_STAGE)/ueilogg-$(APP_VERSION)/src/*.o $(DIST_STAGE)/ueilogg-$(APP_VERSION)/tests/*.o
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual
-	cp -a manual/manual.tex $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual/
+	cp -a manual/manual.tex manual/protocol.tex $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual/
 	@if [ -f manual/manual.pdf ]; then cp -a manual/manual.pdf $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual/; fi
+	@if [ -f manual/protocol.pdf ]; then cp -a manual/protocol.pdf $(DIST_STAGE)/ueilogg-$(APP_VERSION)/manual/; fi
 	tar -C $(DIST_STAGE) -czf $(DIST_TARBALL) ueilogg-$(APP_VERSION)
 	@echo "Skapade källkodstarboll: $(DIST_TARBALL)"
 
@@ -235,6 +248,7 @@ release: all check
 	install -m 644 man/ueilogg.1 "$(RELEASE_DIR)/man/man1/ueilogg.1"
 	install -m 644 man/dxcc.1 "$(RELEASE_DIR)/man/man1/dxcc.1"
 	install -m 644 $(MANUAL_SRC) "$(RELEASE_DIR)/manual/manual.tex"
+	install -m 644 $(PROTOCOL_SRC) "$(RELEASE_DIR)/manual/protocol.tex"
 	@if [ -f "$(MANUAL_PDF)" ]; then \
 		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
 	elif command -v $(PDFLATEX) >/dev/null 2>&1; then \
