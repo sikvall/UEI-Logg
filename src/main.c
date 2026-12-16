@@ -647,7 +647,7 @@ int main(int argc, char *argv[])
 			printf("Användning: ueilogg [alternativ]\n\n"
 			       "Alternativ:\n"
 			       "  -l, --logfile <filnamn>  Använd angiven databasfil som loggbok (default: ~/.ueilogg/%s)\n"
-			       "  -d, --display            Starta i skrivskyddat visningsläge (Display Mode för LAN-skärm)\n"
+			       "  -d, --display            Starta i skrivskyddat visningsläge (Display Mode, ruta I luften)\n"
 			       "  -h, --help               Visa denna hjälpinformation\n"
 			       "  -v, --version            Visa versionsinformation\n",
 			       DEFAULT_LOG_NAME);
