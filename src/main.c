@@ -61,6 +61,65 @@ static int64_t current_utc_epoch_ms(void)
 /**
  * @brief Initierar 1-minuts highlight-listan i Display Mode med eventuella QSO:n som loggats < 60 s sedan.
  */
+static int64_t *s_ring_ids;
+static int s_ring_on;
+
+static void ring_mode_clear(void)
+{
+	free(s_ring_ids);
+	s_ring_ids = NULL;
+	s_ring_on = 0;
+	tui_set_ring_hidden(NULL, 0);
+	tui_set_ring_mode(0);
+}
+
+static int ring_mode_arm(const QSOList *list)
+{
+	int n = 0;
+	if (list != NULL) {
+		for (size_t i = 0; i < list->count; ++i) {
+			if (list->items[i].handled != 0 && list->items[i].id > 0)
+				n++;
+		}
+	}
+	int64_t *ids = NULL;
+	if (n > 0) {
+		ids = malloc((size_t)n * sizeof(*ids));
+		if (ids == NULL)
+			return -1;
+		int k = 0;
+		for (size_t i = 0; i < list->count; ++i) {
+			if (list->items[i].handled != 0 && list->items[i].id > 0)
+				ids[k++] = list->items[i].id;
+		}
+	}
+	free(s_ring_ids);
+	s_ring_ids = ids;
+	s_ring_on = 1;
+	tui_set_ring_hidden(ids, n);
+	tui_set_ring_mode(1);
+	return n;
+}
+
+static void ring_note_db_switch(const char *before, const char *after,
+				char *status, size_t status_sz,
+				int *sel, int *scroll)
+{
+	if (!s_ring_on || before == NULL || after == NULL || strcmp(before, after) == 0)
+		return;
+	ring_mode_clear();
+	if (sel != NULL)
+		*sel = 0;
+	if (scroll != NULL)
+		*scroll = 0;
+	if (status != NULL && status_sz > 0) {
+		size_t len = strlen(status);
+		const char *note = " Ringläge avstängt.";
+		if (len + strlen(note) + 1 <= status_sz)
+			memcpy(status + len, note, strlen(note) + 1);
+	}
+}
+
 static void seed_display_highlights_from_log(DisplayHighlightTracker *tr, const QSOList *list)
 {
 	if (!tr || !list || list->count == 0) return;
@@ -1194,6 +1253,7 @@ int main(int argc, char *argv[])
 			.contest_invalid_band = c_invalid_band,
 			.contest_invalid_mode = c_invalid_mode,
 			.display_mode = display_mode,
+			.ring_mode = s_ring_on,
 			.display_highlights = &display_hl
 		};
 
@@ -1532,6 +1592,31 @@ int main(int argc, char *argv[])
 			}
 			continue;
 		}
+		if (ch == 7) {
+			/* Ctrl+G: ringläge. Globalt, även i Display Mode och Contest. */
+			band_selecting = 0;
+			if (s_ring_on) {
+				ring_mode_clear();
+				copy_str(status_msg, sizeof(status_msg),
+					 "Ringläge av: hela loggen visas.");
+			} else {
+				int n = ring_mode_arm(&log_list);
+				if (n < 0) {
+					copy_str(status_msg, sizeof(status_msg),
+						 "Fel: kunde inte slå på ringläget.");
+				} else if (n == 0) {
+					copy_str(status_msg, sizeof(status_msg),
+						 "Ringläge på: inga tidigare hanterade QSO att dölja. Ctrl+G visar hela loggen.");
+				} else {
+					snprintf(status_msg, sizeof(status_msg),
+						 "Ringläge på: %d tidigare hanterade QSO dolda. Ctrl+G visar hela loggen.",
+						 n);
+				}
+			}
+			selected_log_pos = 0;
+			log_scroll_offset = 0;
+			continue;
+		}
 		if (display_mode) {
 			/* Skrivskyddat visningsläge: endast bläddring, sökning, noter, statistik, hjälp, F12 & avslut */
 			if (ch == 27) {
@@ -1557,9 +1642,13 @@ int main(int argc, char *argv[])
 			} else if (ch == KEY_F(10) || ch == 17) {
 				break;
 			} else if (ch == KEY_F(12)) {
+				char db_before[128];
+				copy_str(db_before, sizeof(db_before), station.db_name);
 				run_settings_modal(&station, &current_qso, &editing_index, &log_list,
 						   &selected_log_pos, &log_scroll_offset,
 						   status_msg, sizeof(status_msg));
+				ring_note_db_switch(db_before, station.db_name, status_msg, sizeof(status_msg),
+						    &selected_log_pos, &log_scroll_offset);
 				display_auto_contest = 0;
 				contest_state_load_from_db(&contest, &log_list);
 				if (station.net_sync.enabled) {
@@ -1617,7 +1706,9 @@ int main(int argc, char *argv[])
 				search_filter[0] = '\0';
 				selected_log_pos = 0;
 				log_scroll_offset = 0;
-				copy_str(status_msg, sizeof(status_msg), "Sökning återställd – hela loggen visas.");
+				copy_str(status_msg, sizeof(status_msg),
+					 s_ring_on ? "Sökning återställd."
+						   : "Sökning återställd – hela loggen visas.");
 				continue;
 			}
 			if (focus_mode == FOCUS_LOG) {
@@ -1655,7 +1746,9 @@ int main(int argc, char *argv[])
 					free(tmp);
 					snprintf(status_msg, sizeof(status_msg), "Sökning '%s': %d träffar. (Esc återställer)", search_filter, hits);
 				} else {
-					copy_str(status_msg, sizeof(status_msg), "Sökning återställd – hela loggen visas.");
+					copy_str(status_msg, sizeof(status_msg),
+						 s_ring_on ? "Sökning återställd."
+							   : "Sökning återställd – hela loggen visas.");
 				}
 			}
 			continue;
@@ -1875,7 +1968,9 @@ int main(int argc, char *argv[])
 			int was_editing = (editing_index >= 0);
 			int was_contest = contest.enabled;
 			char prev_rule[128];
+			char db_before[128];
 			copy_str(prev_rule, sizeof(prev_rule), contest.rule_file);
+			copy_str(db_before, sizeof(db_before), station.db_name);
 			run_settings_modal(&station, &current_qso, &editing_index, &log_list,
 					   &selected_log_pos, &log_scroll_offset,
 					   status_msg, sizeof(status_msg));
@@ -1928,6 +2023,8 @@ int main(int argc, char *argv[])
 			if (station.show_space_weather) {
 				space_weather_refresh_async();
 			}
+			ring_note_db_switch(db_before, station.db_name, status_msg, sizeof(status_msg),
+					    &selected_log_pos, &log_scroll_offset);
 			continue;
 		}
 

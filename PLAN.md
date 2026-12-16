@@ -460,22 +460,22 @@ Filtret får inte följa den levande `handled`-flaggan. QRZ auto och F5 sätter 
 
 ### 3.7.2 Tangent, status och hjälp
 
-- [ ] **Ctrl+G** växlar läget, från formulär, logglista, DX-läge och contest-läge. Ctrl+R är redan RUN/S&P i contest-läge. Handlern läggs bland de globala tangenterna i `src/main.c`, bredvid `ch == 18`.
-- [ ] Statusraden talar om att ringläget slogs på eller av.
-- [ ] Topplisten i `draw_top_bar_ex` (`src/tui.c`) visar `RING` när läget är på, via ett nytt fält på `MainScreenView`.
-- [ ] Hjälptexten i `src/help.c` får en rad under globala tangenter och en kort notis under logghantering. Räknaren `line_count` uppdateras.
+- [x] **Ctrl+G** växlar läget, från formulär, logglista, DX-läge, contest-läge och Display Mode. Ctrl+R är redan RUN/S&P i contest-läge. Handlern ligger bland de globala tangenterna i `src/main.c`, före Display Mode-grinden.
+- [x] Statusraden talar om att ringläget slogs på eller av.
+- [x] Topplisten i `draw_top_bar_ex` (`src/tui.c`) visar `RING` när läget är på, via ett nytt fält på `MainScreenView`.
+- [x] Hjälptexten i `src/help.c` får en rad under globala tangenter och en kort notis under logghantering. Räknaren `line_count` uppdateras.
 
 ### 3.7.3 Kod
 
-- [ ] Sessionsmängden ägs i `src/main.c`.
-- [ ] `src/tui.h` får `tui_set_ring_hidden(const int64_t *ids, int count)`. `build_filtered_indices` läser den. Anropsställena behöver inget nytt argument.
-- [ ] Tom mängd betyder avstängt läge och samma resultat som i dag.
+- [x] Sessionsmängden ägs i `src/main.c`.
+- [x] `src/tui.h` får `tui_set_ring_hidden(const int64_t *ids, int count)`. `build_filtered_indices` läser den. Anropsställena behöver inget nytt argument.
+- [x] Tom mängd betyder avstängt läge och samma resultat som i dag.
 
 ### 3.7.4 Vad som lämnas orört
 
 Statistik, DUPE, export, QRZ och LAN-synk läser hela `log_list`. En station som körts före ringen kan alltså fortfarande ge DUPE. Det är avsiktligt: bara loggpanelen döljer rader.
 
-- [ ] Byte av aktiv databas stänger ringläget, eftersom `id` är radens rowid i just den filen.
+- [x] Byte av aktiv databas stänger ringläget, eftersom `id` är radens rowid i just den filen.
 - En QSO som kommer in över LAN under ringen och får ett nytt lokalt `id` visas. Den kanten lämnas till en senare version.
 
 

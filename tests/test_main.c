@@ -373,6 +373,29 @@ static void run_navigation_tests(void)
 	record_result(cpos_call_ok && cpos_qth_ok && f_cnt_empty == 0,
 		      "Markörposition (UTF-8) och tom sökfiltrering (återgång till inmatningsfokus) fungerar korrekt", NULL);
 
+	for (int i = 0; i < 20; ++i) {
+		list.items[i].id = 1000 + i;
+		list.items[i].handled = (i < 15) ? 1 : 0;
+	}
+	int64_t hidden[15];
+	for (int i = 0; i < 15; ++i)
+		hidden[i] = list.items[i].id;
+	tui_set_ring_hidden(hidden, 15);
+	int f_ring = build_filtered_indices(&list, NULL, indices, (int)list.count);
+	int ring_ok = (f_ring == 5) && (indices[0] == 19) && (indices[4] == 15);
+	list.items[15].handled = 1;
+	int f_stay = build_filtered_indices(&list, NULL, indices, (int)list.count);
+	int stay_ok = (f_stay == 5);
+	int f_search = build_filtered_indices(&list, "SM19", indices, (int)list.count);
+	int search_ok = (f_search == 1) && (indices[0] == 19);
+	int f_hidden_search = build_filtered_indices(&list, "SM0TEST", indices, (int)list.count);
+	int hidden_search_ok = (f_hidden_search == 0);
+	tui_set_ring_hidden(NULL, 0);
+	int f_back = build_filtered_indices(&list, NULL, indices, (int)list.count);
+	int back_ok = (f_back == 20);
+	record_result(ring_ok && stay_ok && search_ok && hidden_search_ok && back_ok,
+		      "build_filtered_indices döljer ringlägets frysta id och släpper dem när mängden töms", NULL);
+
 	free(indices);
 	free(list.items);
 }

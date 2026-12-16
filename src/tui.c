@@ -27,6 +27,47 @@
 
 /* Färgscheman och apply_color_theme ligger i tui_theme.c. */
 
+/* Ringläge: fryst mängd av SQLite-id som build_filtered_indices hoppar över. */
+static int64_t *s_ring_hidden_ids;
+static int s_ring_hidden_n;
+static int s_ring_mode;
+
+static int ring_id_cmp(const void *a, const void *b)
+{
+	int64_t ia = *(const int64_t *)a;
+	int64_t ib = *(const int64_t *)b;
+	return (ia > ib) - (ia < ib);
+}
+
+static int ring_id_is_hidden(int64_t id)
+{
+	if (s_ring_hidden_n <= 0 || s_ring_hidden_ids == NULL || id <= 0)
+		return 0;
+	return bsearch(&id, s_ring_hidden_ids, (size_t)s_ring_hidden_n,
+		       sizeof(int64_t), ring_id_cmp) != NULL;
+}
+
+void tui_set_ring_hidden(const int64_t *ids, int count)
+{
+	free(s_ring_hidden_ids);
+	s_ring_hidden_ids = NULL;
+	s_ring_hidden_n = 0;
+	if (ids == NULL || count <= 0)
+		return;
+	int64_t *copy = malloc((size_t)count * sizeof(*copy));
+	if (copy == NULL)
+		return;
+	memcpy(copy, ids, (size_t)count * sizeof(*copy));
+	qsort(copy, (size_t)count, sizeof(*copy), ring_id_cmp);
+	s_ring_hidden_ids = copy;
+	s_ring_hidden_n = count;
+}
+
+void tui_set_ring_mode(int on)
+{
+	s_ring_mode = on ? 1 : 0;
+}
+
 
 /**
  * @brief Initierar curses-läget, konfigurerar tangentbord och definierar specialtangenter.
@@ -109,6 +150,7 @@ static void reset_main_hitboxes(void)
 		g_main_hb.cluster_row_spot[i] = -1;
 		g_main_hb.log_row_pos[i] = -1;
 	}
+	g_main_hb.peer_inset.y1 = -1;
 }
 
 /**
@@ -334,6 +376,10 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
 		return res;
 	}
 
+	if (hb->peer_inset.y2 > hb->peer_inset.y1 && in_box(&hb->peer_inset, y, x)) {
+		return res;
+	}
+
 	if (in_box(&hb->log_box, y, x)) {
 		if (y >= 0 && y < UI_MAX_HIT_ROWS && hb->log_row_pos[y] >= 0) {
 			res.kind = HIT_LOG_ROW;
@@ -352,6 +398,10 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
  */
 void tui_cleanup(void)
 {
+	free(s_ring_hidden_ids);
+	s_ring_hidden_ids = NULL;
+	s_ring_hidden_n = 0;
+	s_ring_mode = 0;
 	mousemask(0, NULL);
 	endwin();
 }
@@ -649,7 +699,7 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
  * @brief Ritar översta statuslisten med programnamn, egen anropssignal, QTH och UTC-klocka.
  * @param st Min stations inställningar.
  */
-void draw_top_bar_ex(const StationSettings *st, int display_mode)
+void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 {
 	attron(COLOR_PAIR(CP_TOPBAR));
 	mvhline(0, 0, ' ', COLS);
@@ -725,6 +775,16 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode)
 		}
 	}
 
+	if (ring_mode) {
+		int ring_col = after_ver_col + 2;
+		if (ring_col + 6 < COLS) {
+			attron(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
+			mvprintw(0, ring_col, "[RING]");
+			attroff(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
+			after_ver_col = ring_col + 6;
+		}
+	}
+
 	char station_info[160];
 	char call_part[80] = "";
 	char clean_call[32] = "";
@@ -780,7 +840,7 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode)
 
 void draw_top_bar(const StationSettings *st)
 {
-	draw_top_bar_ex(st, 0);
+	draw_top_bar_ex(st, 0, 0);
 }
 
 /**
@@ -993,10 +1053,12 @@ int build_filtered_indices(const QSOList *log_list, const char *search_filter,
 	if (log_list == NULL || indices_out == NULL || max_out <= 0) return 0;
 
 	for (int i = (int)log_list->count - 1; i >= 0 && count < max_out; --i) {
+		const QSO *q = &log_list->items[i];
+		if (ring_id_is_hidden(q->id))
+			continue;
 		if (search_filter == NULL || search_filter[0] == '\0') {
 			indices_out[count++] = i;
 		} else {
-			const QSO *q = &log_list->items[i];
 			if (utf8_contains_ci(q->call, search_filter) ||
 			    utf8_contains_ci(q->name, search_filter) ||
 			    utf8_contains_ci(q->qth, search_filter) ||
@@ -1696,6 +1758,140 @@ void draw_cluster_box(int top_y, int left_x, int h, int w,
 
 /* Contest-huvudskärmen ligger i tui_contest.c. */
 
+/**
+ * @brief Jämför två peers för scoreboarden: koordinator först, sedan OP.
+ */
+static int display_peer_before(const NetSyncPeerInfo *a, const NetSyncPeerInfo *b)
+{
+	if (a->is_coordinator != b->is_coordinator) {
+		return a->is_coordinator > b->is_coordinator;
+	}
+	return strcmp(a->op_call, b->op_call) < 0;
+}
+
+/**
+ * @brief Ritar en infälld ruta nere till höger i loggen med anslutna peers OP och band.
+ * Rutan visas bara när LAN-synk är igång. Klick på rutan väljer ingen loggrad.
+ */
+void draw_display_peer_inset(int log_top, int log_h, int main_x, int main_w)
+{
+	const int op_w = 10;
+	const int band_w = 6;
+	const int box_w = op_w + band_w + 3;
+	NetSyncStatus ns;
+	int order[NET_SYNC_MAX_PEERS];
+	int n;
+	int max_box_h;
+	int max_body;
+	int body;
+	int extra;
+	int shown;
+	int box_h;
+	int box_x;
+	int box_y;
+	int row;
+	char cell[64];
+	char band_dsp[16];
+
+	g_main_hb.peer_inset.y1 = -1;
+	g_main_hb.peer_inset.y2 = -1;
+	net_sync_get_status(&ns);
+	if (!ns.running) return;
+	if (log_h < 7 || main_w < box_w + 4) return;
+
+	n = ns.peer_count;
+	if (n < 0) n = 0;
+	if (n > NET_SYNC_MAX_PEERS) n = NET_SYNC_MAX_PEERS;
+	for (int i = 0; i < n; ++i) order[i] = i;
+	for (int i = 1; i < n; ++i) {
+		int v = order[i];
+		int j = i;
+		while (j > 0 && display_peer_before(&ns.peers[v], &ns.peers[order[j - 1]])) {
+			order[j] = order[j - 1];
+			--j;
+		}
+		order[j] = v;
+	}
+
+	/* Rutan får täcka nederkanten men inte kolumnrubriken. */
+	max_box_h = log_h - 3;
+	max_body = max_box_h - 3;
+	if (max_body > 8) max_body = 8;
+	if (max_body < 1) return;
+
+	extra = 0;
+	shown = n;
+	if (n == 0) {
+		body = 1;
+	} else if (n > max_body) {
+		if (max_body >= 2) {
+			shown = max_body - 1;
+			extra = n - shown;
+		} else {
+			shown = 1;
+		}
+		body = shown + (extra ? 1 : 0);
+	} else {
+		body = n;
+	}
+	box_h = 3 + body;
+	box_x = main_x + main_w - 2 - box_w + 1;
+	box_y = log_top + log_h - 2 - box_h + 1;
+	if (box_y <= log_top + 1) return;
+
+	draw_box_with_title(box_y, box_x, box_h, box_w, "I luften", 0);
+	attron(COLOR_PAIR(CP_MAIN_BG));
+	for (int r = 1; r < box_h - 1; ++r) {
+		mvhline(box_y + r, box_x + 1, ' ', box_w - 2);
+	}
+	attroff(COLOR_PAIR(CP_MAIN_BG));
+
+	row = box_y + 1;
+	attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
+	utf8_pad_or_clip(cell, sizeof(cell), "OP", op_w, 0);
+	mvprintw(row, box_x + 1, "%s", cell);
+	utf8_pad_or_clip(cell, sizeof(cell), "Band", band_w, 0);
+	mvprintw(row, box_x + 2 + op_w, "%s", cell);
+	attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
+	row++;
+
+	if (n == 0) {
+		attron(COLOR_PAIR(CP_LABEL));
+		mvprintw(row, box_x + 1, "inga");
+		attroff(COLOR_PAIR(CP_LABEL));
+	} else {
+		for (int i = 0; i < shown; ++i) {
+			const NetSyncPeerInfo *p = &ns.peers[order[i]];
+			const char *op = p->op_call[0] ? p->op_call : "-";
+			int attr = p->is_coordinator ? A_BOLD : 0;
+
+			if (p->band[0] != '\0') {
+				format_band_display(p->band, band_dsp, sizeof(band_dsp));
+			} else {
+				band_dsp[0] = '\0';
+			}
+			utf8_pad_or_clip(cell, sizeof(cell), op, op_w, 0);
+			attron(COLOR_PAIR(CP_LOG_ROW) | attr);
+			mvprintw(row, box_x + 1, "%s", cell);
+			attroff(COLOR_PAIR(CP_LOG_ROW) | attr);
+			utf8_pad_or_clip(cell, sizeof(cell), band_dsp[0] ? band_dsp : "-", band_w, 0);
+			attron(COLOR_PAIR(CP_LOG_ROW));
+			mvprintw(row, box_x + 2 + op_w, "%s", cell);
+			attroff(COLOR_PAIR(CP_LOG_ROW));
+			row++;
+		}
+		if (extra > 0) {
+			attron(COLOR_PAIR(CP_LABEL));
+			mvprintw(row, box_x + 1, "+%d", extra);
+			attroff(COLOR_PAIR(CP_LABEL));
+		}
+	}
+
+	g_main_hb.peer_inset.y1 = box_y;
+	g_main_hb.peer_inset.y2 = box_y + box_h - 1;
+	g_main_hb.peer_inset.x1 = box_x;
+	g_main_hb.peer_inset.x2 = box_x + box_w - 1;
+}
 
 /**
  * @brief Ritar hela programmets huvudfönster inklusive inmatningssektion, loggtabell,
@@ -1733,7 +1929,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		return;
 	}
 
-	draw_top_bar_ex(st, view->display_mode);
+	draw_top_bar_ex(st, view->display_mode, view->ring_mode);
 
 	/* DX-KLUSTER PÅ VÄNSTER SIDA (döljs helt i Display Mode; annars om aktiverat och COLS >= 74) */
 	int cluster_visible = (!view->display_mode && st != NULL && st->show_cluster && COLS >= 74);
@@ -2239,6 +2435,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	}
 	if (filtered_indices) free(filtered_indices);
 
+	if (view->display_mode) {
+		draw_display_peer_inset(log_top, log_h, main_x, main_w);
+	}
+
 	/* RITA RYMDVÄDERSKOMPONENTEN (endast om show_sw och LINES >= 25) */
 	if (show_sw && LINES >= 25) {
 		int sw_top = log_top + log_h;
@@ -2424,7 +2624,8 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 				.cluster_scroll_offset = NULL,
 				.contest = contest,
 				.contest_sent = contest_sent,
-				.contest_rcvd = contest_rcvd
+				.contest_rcvd = contest_rcvd,
+				.ring_mode = s_ring_mode
 			};
 			draw_main_screen(&mv, &cur_y, &cur_x);
 			need_full_redraw = 0;

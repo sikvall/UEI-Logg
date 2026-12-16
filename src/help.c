@@ -54,6 +54,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Ctrl+A (^A)  - Utökad statistikskärm (5 flikar, filter y/b/r, e=Exportera)",
 			"Ctrl+W (^W)  - Växla mellan DX-läge och Contest-läge (i inmatningsrutan)",
 			"Ctrl+V (^V)  - Växla Display Mode (skrivskyddad LAN-skärm med 60 s QSO-highlight)",
+			"               Rutan I luften nere till höger visar peers OP och band.",
+			"Ctrl+G (^G)  - Ringläge: dölj QSO som redan var hanterade (nya och Ny syns)",
 			"F9           - Denna hjälpdialog (fungerar överallt i programmet)",
 			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt (fungerar överallt)",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
@@ -75,7 +77,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		32
+		34
 	},
 	{
 		"[2] Inmatning",
@@ -185,9 +187,15 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Sök och filtrering (F3 / Ctrl+F):",
 			"  * Filtrera rader på anropssignal, namn, QTH, frekvens, band eller mode.",
 			"  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
+			"",
+			"Ringläge (Ctrl+G):",
+			"  * Döljer rader som redan var hanterade när läget slogs på. Rader som var Ny",
+			"    och QSO som loggas därefter visas, även när de sedan markeras hanterade.",
+			"  * Ctrl+G igen visar hela loggen. Raderna ligger kvar och läget sparas inte.",
+			"  * Sökningen gäller ovanpå ringläget. Byte av databas stänger läget.",
 			NULL
 		},
-		26
+		32
 	},
 	{
 		"[5] DX-Kluster",

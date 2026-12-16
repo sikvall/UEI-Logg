@@ -9,7 +9,8 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Databasbyte via fildialog**: `F12` → *Aktiv databas* och *Byt databas* öppnar den befintliga fildialogen i `~/.ueilogg/` (filter `.sq3`). Välj en befintlig fil eller skriv ett nytt namn. Filer utanför `~/.ueilogg/` avvisas.
 - **Operatörssignal (`OPERATOR`)**: Skiljer på stationssignal och aktiv operatör. Byt operatör i realtid via `Ctrl+P`, klick i topplisten eller `OP <signal>` i signal-fältet — med egen `OP`-kolumn i loggen samt stöd i ADIF, CSV, Cabrillo 3.0, QRZ och statistikvyn (`Ctrl+A`).
 - **Multi-op LAN-synk (P2P-mesh)**: Realtidssynk av QSO, hanterad-status och radfärger mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med automatisk UDP-upptäckt, manuella peers (för subnät/VLAN och WSL2), delad PIN, forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen) samt automatisk löpnummer-koordinator med failover och RUN/S&P-bokning i Contest Mode.
-- **Display Mode (`-d` / `--display` & `Ctrl+V`)**: Skrivskyddat visningsläge för en LAN-ansluten skärm utan DX-kluster eller inmatningsruta. Visar statistik (DX eller Contest), logglistan med **1 minuts highlight på nyanlända QSO** samt rymdväder längst ned, och följer automatiskt aktivt Contest Mode över LAN.
+- **Display Mode (`-d` / `--display` & `Ctrl+V`)**: Skrivskyddat visningsläge för en LAN-ansluten skärm utan DX-kluster eller inmatningsruta. Visar statistik (DX eller Contest), logglistan med **1 minuts highlight på nyanlända QSO**, en infälld ruta **I luften** nere till höger med anslutna peers **OP** och **band**, samt rymdväder längst ned, och följer automatiskt aktivt Contest Mode över LAN.
+- **Ringläge (`Ctrl+G`)**: Sessionsvy för en amatörradio-ring. Döljer loggrader som redan var hanterade när läget slogs på. Rader som var Ny och QSO som loggas därefter visas. Avstängning visar hela loggen igen. Inget raderas och läget sparas inte. Topplisten visar `[RING]`.
 - **QRZ.COM-radering vid `F8`**: Raderar nu även på QRZ.COM (med bekräftelse och val `[L]` för enbart lokalt) i både *Automatisk* och *Manuell* direktloggning.
 
 ### Buggfixar
@@ -18,7 +19,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Gränssnitt**: Bredare QSO-nummerkolumn (`#`, upp till 99 999 QSO), rättade 256-färgskoder för *Turbo Pascal*-temat och förbättrad kontrast på `● CAT`/`● LAN`-indikatorerna.
 
 ### Tester
-- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback och failover) samt Display Mode (totalt **248 tester**).
+- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback och failover), Display Mode och ringlägets loggfilter (totalt **249 tester**).
 
 ## [1.5.3] - 2026-12-14
 

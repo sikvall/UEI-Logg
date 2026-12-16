@@ -195,7 +195,7 @@ Kör programmet direkt från terminalen (konfiguration, databas och \texttt{dxcc
 Huvudskärmen i UEI-Logg är indelad i fem tydliga komponenter uppifrån och ned:
 
 \subsection{Titelrad (Topbar)}
-Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.6.0 (2026-12-14)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}).
+Visar applikationens namn, versionsnummer och byggdatum hämtade från \texttt{src/version.h} (\texttt{UEI-Logg v1.6.0 (2026-12-14)}), operatörens stationssignal, hemort (QTH) och Maidenhead-lokator centrerat (t.ex.\ \texttt{SM5UEI Linköping JO88fk}, utan parenteser kring QTH) samt aktuell UTC-tid längst till höger (\texttt{YYYY-MM-DD HH:MM UTC}). I ringläge visas märket \texttt{[RING]}.
 
 \subsection{Statistikruta (Realtidsstatistik)}
 När terminalen har minst 30 rader och funktionen är påslagen i inställningarna visas en kompakt statuspanel:
@@ -282,6 +282,7 @@ Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
     \item \textbf{Återgång till loggläget vid redigering:} När en loggrad öppnas för redigering med \texttt{Enter} laddas den upp i inmatningsformuläret. När ändringen sedan sparas med \texttt{Enter} återgår markören och fokus automatiskt direkt tillbaka till loggraderna, vilket gör snabba justeringar mycket smidiga.
     \item \textbf{Tydliga noteringar:} Om ett QSO har en sparad notering som inte ryms i tabellkolumnen, visas noteringen tydligt indragen på raden direkt under själva kontakten.
     \item \textbf{Statusmarkörer:} En grön bock (\texttt{✓}) eller ett rött kryss (\texttt{✗}) anger om kontakten är hanterad eller ny. En asterisk (\texttt{*}) intill radnumret anger att raden är manuellt markerad för flervalsåtgärd (export, direktloggning, statusändring eller radering).
+    \item \textbf{Ringläge (\texttt{Ctrl+G}):} Sessionsvy för en amatörradio-ring. När läget slås på döljs de rader som redan var hanterade. Rader som var Ny och varje QSO som loggas därefter visas, även om de genast markeras hanterade. \texttt{Ctrl+G} igen visar hela loggen. Raderna ligger kvar i databasen och läget sparas varken i \texttt{station.conf} eller i SQLite. Sökning gäller ovanpå filtret. Byte av aktiv databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk läser fortfarande hela loggen.
 \end{itemize}
 
 \subsection{Rymdvädersruta}
@@ -336,6 +337,7 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{Ctrl+A} & Allmänt & Utökad statistikskärm (5 flikar, \texttt{y}=År, \texttt{b}=Band, \texttt{r}=Nollställ, \texttt{e}=Exportera) \\
 \texttt{Ctrl+W} & Inmatning & Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan \\
 \texttt{Ctrl+V} & Allmänt & Växla skrivskyddat \textbf{Display Mode} (LAN-skärm med statistik, logg, 60\,s QSO-highlight och rymdväder) \\
+\texttt{Ctrl+G} & Allmänt & \textbf{Ringläge}: dölj QSO som redan var hanterade. Nya rader och rader som var Ny syns. \texttt{Ctrl+G} igen visar hela loggen \\
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
@@ -879,7 +881,7 @@ Aktivera under \texttt{F12} $\rightarrow$ \textbf{Tävlingsinställningar} $\rig
 För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbskärm under tävling eller fältdag) finns ett skrivskyddat \textbf{Display Mode} som kan startas direkt från kommandoraden med \texttt{ueilogg -d} (eller \texttt{--display}, t.ex.\ \texttt{ueilogg --display -l contest.sq3}) eller växlas under körning med \texttt{Ctrl+V}.
 
 \begin{itemize}
-	\item \textbf{Ren visningslayout:} DX-klustret och inmatningsrutan (inkl.\ S-meter) döljs helt och varken DX-kluster eller CAT-radiostyrning startas. Skärmen visar topplisten med \texttt{[DISPLAY]} och klickbar \texttt{● LAN (N)}-indikator, \textbf{statistikrutan} (Contest- eller DX-versionen) överst, \textbf{logglistan} över hela den frigjorda höjden samt \textbf{rymdvädersrutan längst ned} (i både DX- och Contest-läge).
+	\item \textbf{Ren visningslayout:} DX-klustret och inmatningsrutan (inkl.\ S-meter) döljs helt och varken DX-kluster eller CAT-radiostyrning startas. Skärmen visar topplisten med \texttt{[DISPLAY]} och klickbar \texttt{● LAN (N)}-indikator, \textbf{statistikrutan} (Contest- eller DX-versionen) överst, \textbf{logglistan} över hela den frigjorda höjden samt \textbf{rymdvädersrutan längst ned} (i både DX- och Contest-läge). Nere till höger i loggen ligger en infälld ruta, \emph{I luften}, med anslutna peers operatör (\texttt{OP}) och det band de kör just nu. Koordinatorn visas i fetstil.
 	\item \textbf{1-minuts highlight på nyanlända QSO:} Varje nytt QSO som anländer över LAN (samt QSO:n loggade under senaste minuten vid växling till Display Mode) markeras tydligt i grönt och fetstil (\texttt{+}) under \textbf{60 sekunder} och återgår därefter automatiskt till normal radfärg. Historiska QSO:n som synkas in vid initial anslutning triggar inte falsk highlight.
 	\item \textbf{Automatisk Contest-följning och skrivskydd:} Om anslutna LAN-peers annonserar ett aktivt \texttt{CONTEST}-ID växlar visningsklienten automatiskt till motsvarande Contest-vy (och tillbaka till DX-läge om tävlingen avslutas). Klienten är helt skrivskyddad (ingen QSO-inmatning, redigering, radering, QRZ-synk eller löpnummerbokning, och \texttt{NET\_SYNC\_PRIO} hålls på \texttt{0}). Bläddring med piltangenter/\texttt{PgUp}/\texttt{PgDn}/\texttt{Home}/\texttt{End}/mushjul, sökning (\texttt{F3}), visning av noter (\texttt{F6}), utökad statistik (\texttt{Ctrl+A}), LAN-status, hjälp (\texttt{F9}) och inställningar (\texttt{F12}) fungerar som vanligt.
 \end{itemize}
@@ -918,7 +920,7 @@ För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbs
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (248 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (249 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Användarmanualen (\texttt{manual.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\

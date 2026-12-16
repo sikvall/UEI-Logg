@@ -614,6 +614,10 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	if (row_dupe) free(row_dupe);
 	if (filtered_indices) free(filtered_indices);
 
+	if (view->display_mode) {
+		draw_display_peer_inset(log_top, log_h, main_x, main_w);
+	}
+
 	if (sw_reserved > 0) {
 		int sw_top = log_top + log_h;
 		draw_space_weather_box(sw_top, main_x, main_w);

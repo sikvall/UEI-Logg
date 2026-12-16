@@ -166,6 +166,7 @@ typedef struct {
 	int       cluster_row_spot[UI_MAX_HIT_ROWS]; /* -1 om ingen spot på skärmrad y */
 	UiBoxRect log_box;
 	int       log_row_pos[UI_MAX_HIT_ROWS];      /* -1 om ingen loggrad på skärmrad y */
+	UiBoxRect peer_inset;                        /* Display Mode: OP/band-ruta, y1 < 0 om dold */
 } MainScreenHitboxes;
 
 typedef enum {
@@ -345,6 +346,19 @@ int build_filtered_indices(const QSOList *log_list, const char *search_filter,
 			   int *indices_out, int max_out);
 
 /**
+ * @brief Sätter de SQLite-id som loggvyn ska hoppa över i ringläge.
+ * Tom mängd (count <= 0 eller ids == NULL) stänger filtret.
+ * Anroparen äger sin kopia; funktionen tar en egen sorterad kopia.
+ */
+void tui_set_ring_hidden(const int64_t *ids, int count);
+
+/**
+ * @brief Talar om för TUI:t att ringläget är på, så tillfälliga omritningar
+ * (t.ex. bandväljaren) behåller RING-märket i topplisten.
+ */
+void tui_set_ring_mode(int on);
+
+/**
  * @brief Ritar en ncurses-ram med titel och anpassad färg beroende på fokus.
  * @param y Övre rad.
  * @param x Vänstra kolumn.
@@ -405,7 +419,7 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
  * @param st Min stations inställningar.
  */
 void draw_top_bar(const StationSettings *st);
-void draw_top_bar_ex(const StationSettings *st, int display_mode);
+void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode);
 
 /**
  * @brief Ritar den lilla statistikrutan ovanför QSO-inmatningen (2 rader data i ram).
@@ -507,6 +521,7 @@ typedef struct {
 	int                    contest_invalid_band;
 	int                    contest_invalid_mode;
 	int                    display_mode;
+	int                    ring_mode; /**< 1 när ringläget döljer redan hanterade rader */
 	const DisplayHighlightTracker *display_highlights;
 } MainScreenView;
 
@@ -515,6 +530,12 @@ typedef struct {
  */
 void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w,
 			      int *cur_y, int *cur_x);
+
+/**
+ * @brief Ritar en infälld ruta nere till höger i loggen med anslutna peers OP och band.
+ * Rutan visas bara i Display Mode när LAN-synk är igång.
+ */
+void draw_display_peer_inset(int log_top, int log_h, int main_x, int main_w);
 
 /**
  * @brief Ritar hela huvudskärmen (inmatningsformulär, rymdväder, kluster och loggtabell).

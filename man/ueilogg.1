@@ -118,6 +118,14 @@ logglistan med 1 minuts highlight på nyanlända QSO samt rymdväder längst ned
 och följer automatiskt aktivt Contest Mode annonserat över LAN. Kan även
 startas direkt med \fB\-d\fR / \fB\-\-display\fR.
 .TP
+.B Ctrl+G
+Växla \fBringläge\fR. Läget döljer loggrader som redan var hanterade när det
+slogs på. Rader som var Ny och QSO som loggas därefter visas, även om de
+sedan markeras hanterade. Nästa \fBCtrl+G\fR visar hela loggen igen. Inget
+raderas och läget sparas inte. Sökning gäller ovanpå filtret. Byte av aktiv
+databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk
+läser hela loggen. Topplisten visar \fB[RING]\fR medan läget är på.
+.TP
 .B Ctrl+R
 I Contest Mode: växla mellan \fBRUN\fR och \fBS&P\fR (Search & Pounce).
 .TP
@@ -331,7 +339,8 @@ Starta en dedikerad skärmklient med \fBueilogg \-d\fR (\fB\-\-display\fR) eller
 växla under körning med \fBCtrl+V\fR. Klienten körs skrivskyddat (ingen inmatning,
 CAT eller DX-kluster, och deltar inte som prioriterad löpnummer-koordinator),
 visar statistik (Contest eller DX) överst, logglistan med \fB1 minuts highlight\fR
-på nyanlända QSO samt rymdväder längst ned, och följer automatiskt aktivt
+på nyanlända QSO, en infälld ruta \fBI luften\fR nere till höger med anslutna
+peers \fBOP\fR och \fBband\fR, samt rymdväder längst ned, och följer automatiskt aktivt
 \fBCONTEST\fR-ID som annonseras av anslutna LAN-peers. Bläddring med pilar/PgUp/PgDn/mushjul,
 sökning (\fBF3\fR), noter (\fBF6\fR), utökad statistik (\fBCtrl+A\fR) och \fBF12\fR fungerar som vanligt.
 .SH RADIO CONTROL (CAT)
