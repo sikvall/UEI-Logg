@@ -67,6 +67,13 @@ const char *get_contests_dir_path(void);
 void normalize_db_name(const char *input, char *out, size_t out_sz);
 /** @brief Löser upp ett databasnamn eller absolut sökväg till fullständig filväg. */
 void resolve_db_path(const char *name_or_path, char *out, size_t out_sz);
+/**
+ * @brief Bygger sökväg till data installerad bredvid programmet:
+ *        `<katalog-för-exe>/../share/ueilogg/<rel>`.
+ *        Fungerar för /usr, /usr/local och `./install.sh --prefix=...`.
+ * @return 0 om sökvägen fick plats, annars -1.
+ */
+int build_installed_data_path(const char *rel, char *out, size_t out_sz);
 /** @brief Kopierar systemets standard-dxcc.txt till ~/.ueilogg/ om användaren saknar en egen. */
 int ensure_dxcc_file_seeded(void);
 /** @brief Kopierar saknade standardregelfiler (*.contest) till ~/.ueilogg/contests/. */

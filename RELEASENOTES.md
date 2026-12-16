@@ -29,7 +29,7 @@ UEI-Logg 1.6.0 är en större funktionsrelease som introducerar fullt stöd för
 - Begränsad QRZ-synk till faktiskt uppladdade ohanterade QSO (bevarar revision, tidsstämpel och ursprung för redan hanterade rader).
 - Dubblettskydd, strikt kronologisk ordning och tydliga felmeddelanden vid olika databasnamn eller fel PIN i LAN-synk.
 - Bredare QSO-nummerkolumn (`#`), rättade 256-färgskoder för *Turbo Pascal*-temat, förbättrad kontrast på `● CAT`/`● LAN` samt fixat temaarv och läsbarhetsskydd i färgprofilseditorn.
-- **260 automatiserade tester** (`make check`).
+- **269 automatiserade tester** (`make check`).
 
 ---
 

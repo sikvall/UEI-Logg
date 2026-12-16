@@ -162,7 +162,7 @@ deb: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	@echo "Skapade paket: $(DEB_PKG)"
 
 # Källkodstarboll (används som bas för RPM, Arch PKGBUILD, Alpine APKBUILD m.fl.)
-dist:
+dist: packaging/install.sh
 	@if [ -z "$(APP_VERSION)" ]; then echo "Fel: Kunde inte läsa APP_VERSION från src/version.h"; exit 1; fi
 	rm -rf $(DIST_STAGE)
 	mkdir -p $(DIST_STAGE)/ueilogg-$(APP_VERSION) dist
@@ -214,7 +214,7 @@ apk: dist
 	@echo "Skapade Alpine APK-paket i dist/"
 
 # Portabel binärtarboll för valfri Linux-distribution (Void, Gentoo, Slackware m.fl.)
-tarball: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
+tarball: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP) packaging/install.sh
 	@if [ -z "$(APP_VERSION)" ]; then echo "Fel: Kunde inte läsa APP_VERSION från src/version.h"; exit 1; fi
 	rm -rf $(TAR_STAGE)
 	mkdir -p $(TAR_STAGE) dist
@@ -239,7 +239,7 @@ package pkg:
 	fi
 
 # Bygg komplett release med binärer, manual, mansidor, källkod och alla byggbara distributionspaket
-release: all check
+release: all check packaging/install.sh
 	@if [ -z "$(APP_VERSION)" ]; then echo "Fel: Kunde inte läsa APP_VERSION från src/version.h"; exit 1; fi
 	@echo "=== Bygger release $(APP_VERSION) ==="
 	rm -rf "$(RELEASE_DIR)" "$(RELEASE_TARBALL)"
@@ -284,10 +284,15 @@ release: all check
 	$(MAKE) dist
 	$(MAKE) tarball
 	cp -f "$(DIST_TARBALL)" "$(BIN_TARBALL)" "$(RELEASE_DIR)/packages/"
-	@if command -v dpkg-deb >/dev/null 2>&1 && [ -f packaging/deb/control.in ]; then \
-		$(MAKE) deb && cp -f "$(DEB_PKG)" "$(RELEASE_DIR)/packages/"; \
+	@if command -v dpkg-deb >/dev/null 2>&1; then \
+		if [ ! -f packaging/deb/control.in ]; then \
+			echo "Fel: packaging/deb/control.in saknas – kan inte bygga .deb."; \
+			exit 1; \
+		fi; \
+		$(MAKE) deb && cp -f "$(DEB_PKG)" "$(RELEASE_DIR)/packages/" && \
+			echo "Skapade Debian-paket: $(RELEASE_DIR)/packages/$$(basename "$(DEB_PKG)")"; \
 	else \
-		echo "Hoppar över .deb (dpkg-deb eller packaging/deb/control.in saknas)."; \
+		echo "Hoppar över .deb (dpkg-deb saknas; installera paketet dpkg)."; \
 	fi
 	@if command -v rpmbuild >/dev/null 2>&1 && [ -f packaging/rpm/ueilogg.spec.in ]; then \
 		$(MAKE) rpm && find dist -maxdepth 1 -type f -name "*.rpm" -exec cp -f {} "$(RELEASE_DIR)/packages/" \;; \
@@ -311,6 +316,8 @@ release: all check
 	@echo "=== Release klar ==="
 	@echo "Katalog: $(RELEASE_DIR)/"
 	@echo "Tarboll: $(RELEASE_TARBALL)"
+	@echo "Paket i $(RELEASE_DIR)/packages/:"
+	@ls -1 "$(RELEASE_DIR)/packages"
 
 clean:
 	rm -rf $(BIN_DIR)

@@ -4472,9 +4472,112 @@ static void run_plan_regression_tests(void)
 /* ========================================================================= */
 /* [22] Tester för Contest Mode (Tävlingsläge)                               */
 /* ========================================================================= */
+static void mkdir_parents(const char *file_path)
+{
+	char buf[PATH_MAX];
+	snprintf(buf, sizeof(buf), "%s", file_path);
+	for (char *p = buf + 1; *p != '\0'; ++p) {
+		if (*p == '/') {
+			*p = '\0';
+			mkdir(buf, 0755);
+			*p = '/';
+		}
+	}
+}
+
 static void run_contest_mode_tests(void)
 {
 	printf("\n=== [22] Tester för Contest Mode (Tävlingsläge) ===\n");
+
+	/* 0. Data installerad via --prefix ($prefix/share/ueilogg) hittas från $prefix/bin */
+	{
+		char cwd[PATH_MAX];
+		int have_cwd = (getcwd(cwd, sizeof(cwd)) != NULL);
+		const char *orig_home_ptr = getenv("HOME");
+		char orig_home[PATH_MAX] = "";
+		int had_home = (orig_home_ptr != NULL && orig_home_ptr[0] != '\0');
+		if (had_home) copy_str(orig_home, sizeof(orig_home), orig_home_ptr);
+
+		char tmp_home[64];
+		snprintf(tmp_home, sizeof(tmp_home), "/tmp/ueilogg-pfx-%ld", (long)getpid());
+		mkdir(tmp_home, 0700);
+		setenv("HOME", tmp_home, 1);
+		char work[80];
+		snprintf(work, sizeof(work), "%s/empty", tmp_home);
+		mkdir(work, 0700);
+		int ch = chdir(work);
+
+		char dxcc_src[PATH_MAX] = "";
+		char contest_src[PATH_MAX] = "";
+		int paths_ok = (build_installed_data_path("dxcc.txt", dxcc_src, sizeof(dxcc_src)) == 0) &&
+			(build_installed_data_path("contests/nac.contest", contest_src, sizeof(contest_src)) == 0) &&
+			(strstr(dxcc_src, "/share/ueilogg/dxcc.txt") != NULL);
+		mkdir_parents(dxcc_src);
+		mkdir_parents(contest_src);
+		FILE *fp = fopen(dxcc_src, "w");
+		if (fp) {
+			fputs("MARKER-PFX-DXCC\nSM;Sverige\n", fp);
+			fclose(fp);
+		}
+		fp = fopen(contest_src, "w");
+		if (fp) {
+			fputs("MARKER-PFX-CONTEST\n", fp);
+			fclose(fp);
+		}
+
+		int seeded = (ch == 0) && ensure_dxcc_file_seeded();
+		ensure_contests_seeded();
+
+		char got[128] = "";
+		char dst[PATH_MAX];
+		snprintf(dst, sizeof(dst), "%s/.ueilogg/dxcc.txt", tmp_home);
+		fp = fopen(dst, "r");
+		if (fp) {
+			if (fgets(got, sizeof(got), fp) == NULL) got[0] = '\0';
+			fclose(fp);
+		}
+		int dxcc_ok = (strstr(got, "MARKER-PFX-DXCC") != NULL);
+
+		got[0] = '\0';
+		snprintf(dst, sizeof(dst), "%s/.ueilogg/contests/nac.contest", tmp_home);
+		fp = fopen(dst, "r");
+		if (fp) {
+			if (fgets(got, sizeof(got), fp) == NULL) got[0] = '\0';
+			fclose(fp);
+		}
+		int contest_ok = (strstr(got, "MARKER-PFX-CONTEST") != NULL);
+
+		unlink(dxcc_src);
+		unlink(contest_src);
+		char parent[PATH_MAX];
+		snprintf(parent, sizeof(parent), "%s", contest_src);
+		char *slash = strrchr(parent, '/');
+		if (slash) {
+			*slash = '\0';
+			rmdir(parent);
+			slash = strrchr(parent, '/');
+			if (slash) {
+				*slash = '\0';
+				rmdir(parent);
+				slash = strrchr(parent, '/');
+				if (slash) {
+					*slash = '\0';
+					rmdir(parent);
+				}
+			}
+		}
+		if (had_home) setenv("HOME", orig_home, 1);
+		else unsetenv("HOME");
+		int restored = have_cwd ? (chdir(cwd) == 0) : 1;
+		char rmcmd[96];
+		snprintf(rmcmd, sizeof(rmcmd), "rm -rf /tmp/ueilogg-pfx-%ld", (long)getpid());
+		int cleaned = 0;
+		if (strncmp(rmcmd, "rm -rf /tmp/ueilogg-pfx-", 23) == 0)
+			cleaned = (system(rmcmd) == 0);
+
+		record_result(paths_ok && seeded && dxcc_ok && contest_ok && restored && cleaned,
+			      "Installationsprefixets share/ueilogg (t.ex. ~/.local) seedar dxcc.txt och contests", NULL);
+	}
 
 	/* 1. Seeding, listning och validering av alla standardregelfiler */
 	{

@@ -138,6 +138,13 @@ void load_dxcc_file(const char *filename)
 		}
 	}
 	if (fp == NULL) {
+		/* <prefix>/share/ueilogg/dxcc.txt när binären ligger i <prefix>/bin */
+		char installed[PATH_MAX];
+		if (build_installed_data_path(DXCC_FILE_NAME, installed, sizeof(installed)) == 0) {
+			fp = fopen(installed, "r");
+		}
+	}
+	if (fp == NULL) {
 		/* Fallback till aktuell katalog och systemkataloger */
 		fp = fopen(get_path_basename(target), "r");
 	}

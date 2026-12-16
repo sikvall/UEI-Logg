@@ -1733,6 +1733,30 @@ static int copy_file_contents(const char *src, const char *dst)
 }
 
 /**
+ * @brief `<exe>/../share/ueilogg/<rel>` så att --prefix=$HOME/.local och /usr hittar samma layout.
+ * @return 0 om sökvägen fick plats, annars -1.
+ */
+int build_installed_data_path(const char *rel, char *out, size_t out_sz)
+{
+	if (out == NULL || out_sz == 0) return -1;
+	out[0] = '\0';
+	char exe[PATH_MAX];
+	ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+	if (len <= 0) return -1;
+	exe[len] = '\0';
+	char *slash = strrchr(exe, '/');
+	if (slash == NULL) return -1;
+	*slash = '\0';
+	const char *leaf = (rel != NULL) ? rel : "";
+	int n = snprintf(out, out_sz, "%s/../share/ueilogg/%s", exe, leaf);
+	if (n < 0 || (size_t)n >= out_sz) {
+		out[0] = '\0';
+		return -1;
+	}
+	return 0;
+}
+
+/**
  * @brief Säkerställer att ~/.ueilogg/dxcc.txt finns genom att vid behov kopiera från system- eller byggkatalog.
  * @return 1 om filen finns eller kopierades, annars 0.
  */
@@ -1757,13 +1781,17 @@ int ensure_dxcc_file_seeded(void)
 		}
 	}
 
-	const char *candidates[4] = {
+	char prefix_dxcc[PATH_MAX] = "";
+	build_installed_data_path(DXCC_FILE_NAME, prefix_dxcc, sizeof(prefix_dxcc));
+
+	const char *candidates[5] = {
 		exe_dxcc[0] ? exe_dxcc : NULL,
 		DXCC_FILE_NAME,
+		prefix_dxcc[0] ? prefix_dxcc : NULL,
 		SYSTEM_DXCC_FILE,
 		LOCAL_SYSTEM_DXCC_FILE
 	};
-	for (int i = 0; i < 4; ++i) {
+	for (int i = 0; i < 5; ++i) {
 		if (candidates[i] != NULL && access(candidates[i], R_OK) == 0) {
 			if (copy_file_contents(candidates[i], dst) == 0) {
 				return 1;
@@ -1821,9 +1849,13 @@ int ensure_contests_seeded(void)
 		}
 	}
 
-	const char *src_dirs[5] = {
+	char prefix_contests[PATH_MAX] = "";
+	build_installed_data_path(CONTESTS_DIR_NAME, prefix_contests, sizeof(prefix_contests));
+
+	const char *src_dirs[6] = {
 		CONTESTS_DIR_NAME,
 		exe_contests_a[0] ? exe_contests_a : NULL,
+		prefix_contests[0] ? prefix_contests : NULL,
 		exe_contests_b[0] ? exe_contests_b : NULL,
 		SYSTEM_CONTESTS_DIR,
 		LOCAL_SYSTEM_CONTESTS_DIR
@@ -1836,7 +1868,7 @@ int ensure_contests_seeded(void)
 		if (dn < 0 || dn >= (int)sizeof(dst_file)) continue;
 		if (access(dst_file, F_OK) == 0) continue;
 
-		for (int d = 0; d < 5; ++d) {
+		for (int d = 0; d < 6; ++d) {
 			if (src_dirs[d] == NULL) continue;
 			char src_file[PATH_MAX];
 			int sn = snprintf(src_file, sizeof(src_file), "%s/%s", src_dirs[d], DEFAULT_CONTEST_FILES[f]);
