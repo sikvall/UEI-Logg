@@ -2091,7 +2091,7 @@ void tui_draw_keybar(const UiKeyBarContext *ctx)
 	attroff(COLOR_PAIR(CP_TOPBAR));
 
 	UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
-	UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+	UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS] = {0};
 	int item_cnt = tui_build_keybar_items(ctx, items, UI_MAX_FKEY_ITEMS);
 	int placed_cnt = tui_layout_keybar(items, item_cnt, num_rows, COLS,
 					   placed, UI_MAX_FKEY_ITEMS);
