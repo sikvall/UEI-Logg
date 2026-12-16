@@ -28,6 +28,19 @@ void custom_theme_init_defaults(CustomTheme *ct);
 void custom_theme_init_preset(CustomTheme *ct, int preset);
 
 /**
+ * @brief Fyller en CustomTheme (alla 19 zoner) med basfärgerna för valfritt tema (0..THEME_COUNT-1).
+ * För inbyggda teman (0..14) kopieras respektive temas grundfärger; för THEME_CUSTOM (15)
+ * används saved_custom (med automatisk fallback till standardfärger om profilen är degenererad/nollställd).
+ */
+void custom_theme_from_theme(int theme_idx, const CustomTheme *saved_custom, CustomTheme *out);
+
+/**
+ * @brief Kontrollerar att en CustomTheme har tillräcklig kontrast för att rita ett läsbart editorgränssnitt.
+ * @return 1 om läsbar kontrast finns mellan bakgrund och text/etiketter/markering, annars 0.
+ */
+int custom_theme_is_ui_readable(const CustomTheme *ct);
+
+/**
  * @brief Applicerar färginställningarna i en CustomTheme på ncurses färgpar (CP_*).
  * @param ct Pekare till CustomTheme vars färger ska sättas.
  */

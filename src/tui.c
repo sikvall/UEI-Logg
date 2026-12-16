@@ -15,15 +15,319 @@
 #include "rig_cat.h"
 #include "util.h"
 #include <ctype.h>
+#include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include "theme_editor.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+
+/*
+ * Direktavläsning av nedtryckt Ctrl-tangent i både konsolläge (icke-X) och X11:
+ *   1. Linux-konsol (VT): ioctl(fd, TIOCLINUX, &sub=6) -> TIOCL_GETSHIFTSTATE
+ *      (direkt på STDIN_FILENO, /dev/tty eller aktiv /dev/ttyN under tmux/screen).
+ *   2. Lokal X11-terminal: dlopen("libX11.so.6") + XQueryPointer (ControlMask).
+ *   3. Linux evdev-reserv: EVIOCGKEY på läsbara /dev/input/event* (t.ex. kmscon/fbterm/Wayland).
+ */
+#define UEI_TIOCL_GETSHIFTSTATE 6
+/* KG_CTRL (2), KG_CTRLL (6), KG_CTRLR (7) enligt <linux/keyboard.h> */
+#define UEI_KG_CTRL_MASK        ((1U << 2) | (1U << 6) | (1U << 7))
+
+/* Linux evdev UAPI-konstanter utan namnkonflikt med ncurses KEY_* */
+#define UEI_EV_SYN              0x00
+#define UEI_EV_KEY              0x01
+#define UEI_EV_MSC              0x04
+#define UEI_KEY_LEFTCTRL        29
+#define UEI_KEY_A               30
+#define UEI_KEY_RIGHTCTRL       97
+#define UEI_KEY_BITMAP_BYTES    96
+#define UEI_MAX_EVDEV_FDS       4
+
+/* X11 ControlMask enligt <X11/X.h> */
+#define UEI_X11_CONTROL_MASK    (1U << 2)
+
+struct uei_input_mask {
+	uint32_t type;
+	uint32_t codes_size;
+	uint64_t codes_ptr;
+};
+
+#ifdef _IOC
+#define UEI_EVIOCGKEY(len)     _IOC(_IOC_READ, 'E', 0x18, (len))
+#define UEI_EVIOCGBIT(ev, len) _IOC(_IOC_READ, 'E', 0x20 + (ev), (len))
+#define UEI_EVIOCSMASK         _IOW('E', 0x93, struct uei_input_mask)
+#endif
+
+typedef void *(*fn_xopen_display_t)(const char *);
+typedef int (*fn_xclose_display_t)(void *);
+typedef unsigned long (*fn_xdefault_root_t)(void *);
+typedef void *(*fn_xset_err_handler_t)(int (*)(void *, void *));
+typedef int (*fn_xquery_pointer_t)(void *, unsigned long, unsigned long *,
+				   unsigned long *, int *, int *,
+				   int *, int *, unsigned int *);
+
+static struct {
+	int                 initialized;
+	int                 vt_use_stdin;
+	int                 vt_fd;
+	void               *x11_dl;
+	void               *x11_dpy;
+	unsigned long       x11_root;
+	fn_xclose_display_t x11_close_display;
+	fn_xquery_pointer_t x11_query_pointer;
+	int                 evdev_fds[UEI_MAX_EVDEV_FDS];
+	int                 evdev_cnt;
+} s_ctrl_det = { 0, 0, -1, NULL, NULL, 0UL, NULL, NULL, { -1, -1, -1, -1 }, 0 };
+
+static int noop_x11_error_handler(void *dpy, void *ev)
+{
+	(void)dpy;
+	(void)ev;
+	return 0;
+}
+
+static int vt_fd_supports_shiftstate(int fd)
+{
+#ifdef TIOCLINUX
+	unsigned char sub = UEI_TIOCL_GETSHIFTSTATE;
+
+	if (fd < 0)
+		return 0;
+	return (ioctl(fd, TIOCLINUX, &sub) == 0) ? 1 : 0;
+#else
+	(void)fd;
+	return 0;
+#endif
+}
+
+static int evdev_bit_is_set(const unsigned char *bits, int bit)
+{
+	return (bits[bit / 8] & (1U << (bit % 8))) != 0;
+}
+
+static void ctrl_detector_cleanup(void)
+{
+	if (s_ctrl_det.vt_fd >= 0) {
+		close(s_ctrl_det.vt_fd);
+		s_ctrl_det.vt_fd = -1;
+	}
+	for (int i = 0; i < s_ctrl_det.evdev_cnt; ++i) {
+		if (s_ctrl_det.evdev_fds[i] >= 0) {
+			close(s_ctrl_det.evdev_fds[i]);
+			s_ctrl_det.evdev_fds[i] = -1;
+		}
+	}
+	s_ctrl_det.evdev_cnt = 0;
+
+	if (s_ctrl_det.x11_dpy != NULL && s_ctrl_det.x11_close_display != NULL) {
+		s_ctrl_det.x11_close_display(s_ctrl_det.x11_dpy);
+		s_ctrl_det.x11_dpy = NULL;
+	}
+	if (s_ctrl_det.x11_dl != NULL) {
+		dlclose(s_ctrl_det.x11_dl);
+		s_ctrl_det.x11_dl = NULL;
+	}
+	s_ctrl_det.x11_close_display = NULL;
+	s_ctrl_det.x11_query_pointer = NULL;
+	s_ctrl_det.x11_root = 0UL;
+	s_ctrl_det.vt_use_stdin = 0;
+	s_ctrl_det.initialized = 0;
+}
+
+static void ctrl_detector_init(void)
+{
+	ctrl_detector_cleanup();
+	s_ctrl_det.initialized = 1;
+
+	/* 1A. Direkt Linux-konsol på STDIN_FILENO (/dev/tty1..63) */
+	if (vt_fd_supports_shiftstate(STDIN_FILENO)) {
+		s_ctrl_det.vt_use_stdin = 1;
+		return;
+	}
+
+	/* 1B. Kontrollerande terminal (/dev/tty) om den är en Linux-VT */
+	{
+		int tfd = open("/dev/tty", O_RDONLY | O_NOCTTY | O_CLOEXEC);
+		if (tfd >= 0) {
+			if (vt_fd_supports_shiftstate(tfd)) {
+				s_ctrl_det.vt_fd = tfd;
+				return;
+			}
+			close(tfd);
+		}
+	}
+
+	int is_ssh = (getenv("SSH_TTY") != NULL || getenv("SSH_CONNECTION") != NULL);
+
+	/* 2. Lokal X11-display (endast lokal AF_UNIX-socket: ":N" eller "unix:N", aldrig fjärr-TCP) */
+	const char *disp = getenv("DISPLAY");
+	if (disp != NULL && (disp[0] == ':' || strncmp(disp, "unix:", 5) == 0)) {
+		void *dl = dlopen("libX11.so.6", RTLD_LAZY);
+		if (dl == NULL)
+			dl = dlopen("libX11.so", RTLD_LAZY);
+		if (dl != NULL) {
+			fn_xopen_display_t open_dpy = NULL;
+			fn_xclose_display_t close_dpy = NULL;
+			fn_xdefault_root_t def_root = NULL;
+			fn_xset_err_handler_t set_err = NULL;
+			fn_xquery_pointer_t query_ptr = NULL;
+
+			*(void **)(&open_dpy)  = dlsym(dl, "XOpenDisplay");
+			*(void **)(&close_dpy) = dlsym(dl, "XCloseDisplay");
+			*(void **)(&def_root)  = dlsym(dl, "XDefaultRootWindow");
+			*(void **)(&set_err)   = dlsym(dl, "XSetErrorHandler");
+			*(void **)(&query_ptr) = dlsym(dl, "XQueryPointer");
+
+			if (open_dpy && close_dpy && def_root && query_ptr) {
+				if (set_err)
+					set_err(noop_x11_error_handler);
+				void *dpy = open_dpy(NULL);
+				if (dpy != NULL) {
+					s_ctrl_det.x11_dl = dl;
+					s_ctrl_det.x11_dpy = dpy;
+					s_ctrl_det.x11_root = def_root(dpy);
+					s_ctrl_det.x11_close_display = close_dpy;
+					s_ctrl_det.x11_query_pointer = query_ptr;
+				} else {
+					dlclose(dl);
+				}
+			} else {
+				dlclose(dl);
+			}
+		}
+	}
+
+	/* 1C. Konsolmultiplexer utan X11/Wayland (t.ex. tmux eller GNU screen i Linux-konsol) */
+	if (!is_ssh && s_ctrl_det.x11_dpy == NULL && getenv("WAYLAND_DISPLAY") == NULL) {
+		int afd = open("/sys/class/tty/tty0/active", O_RDONLY | O_CLOEXEC);
+		if (afd >= 0) {
+			char act[32];
+			ssize_t r = read(afd, act, sizeof(act) - 1);
+			close(afd);
+			if (r > 0) {
+				act[r] = '\0';
+				size_t len = strlen(act);
+				while (len > 0 && (act[len - 1] == '\n' || act[len - 1] == '\r' ||
+						   act[len - 1] == ' ')) {
+					act[--len] = '\0';
+				}
+				int valid_vt = (strncmp(act, "tty", 3) == 0 &&
+						isdigit((unsigned char)act[3]));
+				for (size_t k = 3; valid_vt && k < len; ++k) {
+					if (!isdigit((unsigned char)act[k]))
+						valid_vt = 0;
+				}
+				if (valid_vt) {
+					char vt_path[48];
+					snprintf(vt_path, sizeof(vt_path), "/dev/%s", act);
+					int vfd = open(vt_path, O_RDONLY | O_NOCTTY | O_CLOEXEC);
+					if (vfd >= 0) {
+						if (vt_fd_supports_shiftstate(vfd)) {
+							s_ctrl_det.vt_fd = vfd;
+						} else {
+							close(vfd);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/* 3. Linux evdev-reserv (kmscon, fbterm, Wayland eller lokal konsol med läsrättighet i input-gruppen) */
+#ifdef UEI_EVIOCGKEY
+	if (!is_ssh && !s_ctrl_det.vt_use_stdin && s_ctrl_det.vt_fd < 0) {
+		for (int i = 0; i < 32 && s_ctrl_det.evdev_cnt < UEI_MAX_EVDEV_FDS; ++i) {
+			char ev_path[48];
+			unsigned char caps[UEI_KEY_BITMAP_BYTES];
+
+			snprintf(ev_path, sizeof(ev_path), "/dev/input/event%d", i);
+			int efd = open(ev_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+			if (efd < 0)
+				continue;
+
+			memset(caps, 0, sizeof(caps));
+			if (ioctl(efd, UEI_EVIOCGBIT(UEI_EV_KEY, sizeof(caps)), caps) >= 0 &&
+			    evdev_bit_is_set(caps, UEI_KEY_LEFTCTRL) &&
+			    evdev_bit_is_set(caps, UEI_KEY_A)) {
+#ifdef UEI_EVIOCSMASK
+				/* Stäng av per-FD händelsekö så kärnan aldrig buffrar knapptryck här */
+				struct uei_input_mask m;
+				memset(&m, 0, sizeof(m));
+				m.type = UEI_EV_SYN;
+				(void)ioctl(efd, UEI_EVIOCSMASK, &m);
+				m.type = UEI_EV_KEY;
+				(void)ioctl(efd, UEI_EVIOCSMASK, &m);
+				m.type = UEI_EV_MSC;
+				(void)ioctl(efd, UEI_EVIOCSMASK, &m);
+#endif
+				s_ctrl_det.evdev_fds[s_ctrl_det.evdev_cnt++] = efd;
+			} else {
+				close(efd);
+			}
+		}
+	}
+#endif
+}
+
+int tui_has_live_ctrl_detector(void)
+{
+	if (!s_ctrl_det.initialized)
+		return 0;
+	return (s_ctrl_det.vt_use_stdin || s_ctrl_det.vt_fd >= 0 ||
+		s_ctrl_det.x11_dpy != NULL || s_ctrl_det.evdev_cnt > 0) ? 1 : 0;
+}
+
+int tui_is_ctrl_pressed(void)
+{
+	if (!s_ctrl_det.initialized)
+		return 0;
+
+#ifdef TIOCLINUX
+	if (s_ctrl_det.vt_use_stdin || s_ctrl_det.vt_fd >= 0) {
+		unsigned char sub = UEI_TIOCL_GETSHIFTSTATE;
+		int fd = s_ctrl_det.vt_use_stdin ? STDIN_FILENO : s_ctrl_det.vt_fd;
+		if (ioctl(fd, TIOCLINUX, &sub) == 0) {
+			if ((sub & UEI_KG_CTRL_MASK) != 0)
+				return 1;
+		}
+	}
+#endif
+
+	if (s_ctrl_det.x11_dpy != NULL && s_ctrl_det.x11_query_pointer != NULL) {
+		unsigned long root_ret = 0, child_ret = 0;
+		int rx = 0, ry = 0, wx = 0, wy = 0;
+		unsigned int mask = 0;
+		if (s_ctrl_det.x11_query_pointer(s_ctrl_det.x11_dpy, s_ctrl_det.x11_root,
+						 &root_ret, &child_ret,
+						 &rx, &ry, &wx, &wy, &mask)) {
+			if ((mask & UEI_X11_CONTROL_MASK) != 0)
+				return 1;
+		}
+	}
+
+#ifdef UEI_EVIOCGKEY
+	for (int i = 0; i < s_ctrl_det.evdev_cnt; ++i) {
+		unsigned char keys[UEI_KEY_BITMAP_BYTES];
+		memset(keys, 0, sizeof(keys));
+		if (s_ctrl_det.evdev_fds[i] >= 0 &&
+		    ioctl(s_ctrl_det.evdev_fds[i], UEI_EVIOCGKEY(sizeof(keys)), keys) >= 0) {
+			if (evdev_bit_is_set(keys, UEI_KEY_LEFTCTRL) ||
+			    evdev_bit_is_set(keys, UEI_KEY_RIGHTCTRL)) {
+				return 1;
+			}
+		}
+	}
+#endif
+
+	return 0;
+}
 
 /* Färgscheman och apply_color_theme ligger i tui_theme.c. */
 
@@ -121,9 +425,12 @@ void tui_init(void)
 	/* Sätt terminalens fönstertitel om terminalemulatorn stöder OSC */
 	printf("\033]0;%s (%s)\007", APP_TITLE_STRING, APP_BUILD_DATE);
 	fflush(stdout);
+
+	ctrl_detector_init();
 }
 
 typedef struct {
+	int y;
 	int x1;
 	int x2;
 	int key_code;
@@ -132,7 +439,6 @@ typedef struct {
 static MainScreenHitboxes g_main_hb;
 static FKeyHit g_fkey_hits[UI_MAX_FKEY_HITS];
 static int g_fkey_hit_count = 0;
-static int g_fkey_hit_y = -1;
 
 /**
  * @brief Nollställer huvudskärmens klickbara hitbox-tabell inför ny utritning.
@@ -195,6 +501,15 @@ void tui_set_mouse_enabled(int enabled)
 #endif
 #ifdef BUTTON5_RELEASED
 		mask |= BUTTON5_RELEASED;
+#endif
+#ifdef BUTTON_CTRL
+		mask |= BUTTON_CTRL;
+#endif
+#ifdef BUTTON_SHIFT
+		mask |= BUTTON_SHIFT;
+#endif
+#ifdef BUTTON_ALT
+		mask |= BUTTON_ALT;
 #endif
 		mousemask(mask, NULL);
 		mouseinterval(0);
@@ -284,14 +599,33 @@ const MainScreenHitboxes *tui_get_main_hitboxes(void)
 }
 
 /**
- * @brief Kontrollerar om musklick på (y, x) träffar en knapp i bottenradens F-tangentlist.
+ * @brief Registrerar färdigplacerade bottenlistknappar som klickbara mus-hitboxes.
+ */
+void tui_register_keybar_hits(int base_y, const UiKeyBarPlaced *placed, int placed_count)
+{
+	g_fkey_hit_count = 0;
+	if (!placed || placed_count <= 0) return;
+
+	for (int i = 0; i < placed_count && g_fkey_hit_count < UI_MAX_FKEY_HITS; ++i) {
+		if (placed[i].key_code == ERR) continue;
+		g_fkey_hits[g_fkey_hit_count].y = base_y + placed[i].row;
+		g_fkey_hits[g_fkey_hit_count].x1 = placed[i].x1;
+		g_fkey_hits[g_fkey_hit_count].x2 = placed[i].x2;
+		g_fkey_hits[g_fkey_hit_count].key_code = placed[i].key_code;
+		g_fkey_hit_count++;
+	}
+}
+
+/**
+ * @brief Kontrollerar om musklick på (y, x) träffar en knapp i bottenradernas F-tangentlist.
  * @return Motsvarande tangentkod (t.ex. KEY_F(12)) eller ERR vid miss.
  */
 int tui_hit_test_fkey_bar(int y, int x)
 {
-	if (y != g_fkey_hit_y) return ERR;
+	if (y < 0 || x < 0) return ERR;
 	for (int i = 0; i < g_fkey_hit_count; ++i) {
-		if (x >= g_fkey_hits[i].x1 && x <= g_fkey_hits[i].x2) {
+		if (y == g_fkey_hits[i].y &&
+		    x >= g_fkey_hits[i].x1 && x <= g_fkey_hits[i].x2) {
 			return g_fkey_hits[i].key_code;
 		}
 	}
@@ -398,6 +732,7 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
  */
 void tui_cleanup(void)
 {
+	ctrl_detector_cleanup();
 	free(s_ring_hidden_ids);
 	s_ring_hidden_ids = NULL;
 	s_ring_hidden_n = 0;
@@ -934,7 +1269,7 @@ int get_avail_log_rows_ex(const StationSettings *st, int is_contest)
 		sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;
 	}
 	int top_reserved = 1 + stats_reserved + 6 + smeter_rows;
-	int bot_reserved = 1;
+	int bot_reserved = TUI_MAIN_FKEY_ROWS;
 	int log_h = LINES - top_reserved - bot_reserved - sw_reserved;
 	int avail = log_h - 3;
 	return (avail > 0) ? avail : 1;
@@ -952,7 +1287,7 @@ int get_avail_log_rows_display(const StationSettings *st, int is_contest)
 	int stats_reserved = (LINES >= 24) ? 4 : 0;
 	int sw_reserved    = (LINES >= 25) ? 4 : 0;
 	int top_reserved   = 1 + stats_reserved;
-	int bot_reserved   = 1;
+	int bot_reserved   = TUI_MAIN_FKEY_ROWS;
 	int log_h          = LINES - top_reserved - bot_reserved - sw_reserved;
 	int avail          = log_h - 3;
 	return (avail > 0) ? avail : 1;
@@ -1170,117 +1505,654 @@ void draw_band_selector_aligned(int row, int colon_col, const char *val,
 }
 
 /**
- * @brief Ritar den nedersta funktionsknappsraden (F1..F12) beroende på aktivt fokusläge.
+ * @brief Returnerar antal rader som bottenlisten reserverar för en vy (alltid 1 rad).
  */
-void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *search_filter, int show_cluster)
+int tui_keybar_rows_for_view(UiKeyBarView view)
 {
-	int y = LINES - 1;
-	attron(COLOR_PAIR(CP_TOPBAR));
-	mvhline(y, 0, ' ', COLS);
-	attroff(COLOR_PAIR(CP_TOPBAR));
+	switch (view) {
+	case KEYBAR_VIEW_MAIN:
+	case KEYBAR_VIEW_DISPLAY:
+		return TUI_MAIN_FKEY_ROWS;
+	case KEYBAR_VIEW_SETTINGS:
+	case KEYBAR_VIEW_CABRILLO:
+	case KEYBAR_VIEW_RIG_SETTINGS:
+	case KEYBAR_VIEW_THEME_EDITOR:
+	case KEYBAR_VIEW_SEARCH:
+	default:
+		return 1;
+	}
+}
 
-	typedef struct {
-		const char *fkey;
-		const char *label;
-		int key_code;
-	} FKeyItem;
+/**
+ * @brief Fyller en UiKeyBarContext utifrån aktuell MainScreenView.
+ */
+void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView *view)
+{
+	if (!ctx) return;
+	memset(ctx, 0, sizeof(*ctx));
+	if (!view) return;
 
-	FKeyItem items[16];
-	int count = 0;
+	const StationSettings *st = view->st;
+	const QSO *qso = view->qso;
+	const ContestState *cs = view->contest;
 
-	if (mode_type == 1) {
-		items[count++] = (FKeyItem){"Enter", "Välj/Ändra", '\n'};
-		items[count++] = (FKeyItem){"F9",    "Hjälp",      KEY_F(9)};
-		items[count++] = (FKeyItem){"F12",   "Spara",      KEY_F(12)};
-		items[count++] = (FKeyItem){"Esc",   "Stäng",      27};
-	} else if (mode_type == 2) {
-		items[count++] = (FKeyItem){"^V",    "Normal",     22};
-		items[count++] = (FKeyItem){"F3",    (search_filter && search_filter[0]) ? "Sök*" : "Sök", KEY_F(3)};
-		if (search_filter && search_filter[0]) {
-			items[count++] = (FKeyItem){"Esc", "Återställ", 27};
-		}
-		items[count++] = (FKeyItem){"F6",    "Noter",      KEY_F(6)};
-		items[count++] = (FKeyItem){"^A",    (COLS >= 88) ? "Statistik" : "Stat", 1};
-		items[count++] = (FKeyItem){"Pilar", "Bläddra",    ERR};
-		items[count++] = (FKeyItem){"F9",    "Hjälp",      KEY_F(9)};
-		items[count++] = (FKeyItem){"F10",   (COLS >= 88) ? "Avsluta" : "Avsl", KEY_F(10)};
-		items[count++] = (FKeyItem){"F12",   (COLS >= 88) ? "Inställn." : "Inst", KEY_F(12)};
-	} else {
-		if (focus_mode == FOCUS_CLUSTER) {
-			items[count++] = (FKeyItem){"Enter", "Välj",     '\n'};
-			items[count++] = (FKeyItem){"Esc",   "Tillbaka", 27};
-			items[count++] = (FKeyItem){"^K",    "Växla",    11};
-			items[count++] = (FKeyItem){"Pilar", "Bläddra",  ERR};
-			items[count++] = (FKeyItem){"F1",    "Kluster*", KEY_F(1)};
-			items[count++] = (FKeyItem){"^B",    "Band",     2};
-			items[count++] = (FKeyItem){"^S",    "Spotta",   19};
-			items[count++] = (FKeyItem){"F12",   (COLS >= 92) ? "Inställn." : "Inst", KEY_F(12)};
-		} else if (focus_mode == FOCUS_LOG) {
-			items[count++] = (FKeyItem){"F1",    show_cluster ? "Kluster*" : "Kluster", KEY_F(1)};
-			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster", 11};
-			items[count++] = (FKeyItem){"Esc",   (search_filter && search_filter[0]) ? "Återställ" : "Rensa", 27};
-			items[count++] = (FKeyItem){"Enter", "Redigera", '\n'};
-			items[count++] = (FKeyItem){"^L",    "QRZ",      12};
-			items[count++] = (FKeyItem){"F4",    "Fokus",    KEY_F(4)};
-			items[count++] = (FKeyItem){"F5",    "Hant/Ny",  KEY_F(5)};
-			items[count++] = (FKeyItem){"F6",    "Noter",    KEY_F(6)};
-			items[count++] = (FKeyItem){"F7",    "Alla hant.", KEY_F(7)};
-			items[count++] = (FKeyItem){"F8",    "Radera",   KEY_F(8)};
-			items[count++] = (FKeyItem){"F12",   "Inställn.", KEY_F(12)};
-		} else {
-			items[count++] = (FKeyItem){"F1",  show_cluster ? "Kluster*" : "Kluster", KEY_F(1)};
-			if (show_cluster) items[count++] = (FKeyItem){"^K", "Kluster", 11};
-			items[count++] = (FKeyItem){"Esc", (search_filter && search_filter[0]) ? "Återställ" : "Rensa", 27};
-			items[count++] = (FKeyItem){"F2",  (COLS >= 92) ? "Klocka" : "UTC", KEY_F(2)};
-			items[count++] = (FKeyItem){"^L",  "QRZ",      12};
-			items[count++] = (FKeyItem){"F3",  (search_filter && search_filter[0]) ? "Sök*" : "Sök", KEY_F(3)};
-			items[count++] = (FKeyItem){"F4",  "Logg",     KEY_F(4)};
-			items[count++] = (FKeyItem){"F5",  (COLS >= 92) ? "Uppslag" : "Uppsl", KEY_F(5)};
-			items[count++] = (FKeyItem){"F6",  "Noter",    KEY_F(6)};
-			items[count++] = (FKeyItem){"F7",  "QRB",      KEY_F(7)};
-			items[count++] = (FKeyItem){"^A",  (COLS >= 98) ? "Statistik" : "Stat", 1};
-			items[count++] = (FKeyItem){"F9",  "Hjälp",    KEY_F(9)};
-			items[count++] = (FKeyItem){"F10", (COLS >= 92) ? "Avsluta" : "Avsl", KEY_F(10)};
-			if (show_cluster) {
-				items[count++] = (FKeyItem){"^B", "Band",   2};
-				items[count++] = (FKeyItem){"^S", "Spotta", 19};
+	ctx->view                = view->display_mode ? KEYBAR_VIEW_DISPLAY : KEYBAR_VIEW_MAIN;
+	ctx->focus_mode          = view->focus_mode;
+	ctx->ctrl_pressed        = view->ctrl_pressed ? 1 : 0;
+	ctx->active_field        = view->active_field;
+	ctx->is_contest          = (cs != NULL && cs->enabled) ? 1 : 0;
+	ctx->contest_sp          = (cs != NULL && cs->work_mode == CONTEST_WORK_SP) ? 1 : 0;
+	ctx->contest_ovr         = (cs != NULL && cs->overwrite_mode) ? 1 : 0;
+	ctx->ring_mode           = view->ring_mode ? 1 : 0;
+	ctx->search_active       = (view->search_filter != NULL && view->search_filter[0] != '\0') ? 1 : 0;
+	ctx->editing_active      = (view->editing_index >= 0) ? 1 : 0;
+	ctx->time_frozen         = (view->time_frozen > 0) ? 1 : 0;
+	ctx->has_call_input      = (qso != NULL && qso->call[0] != '\0') ? 1 : 0;
+	ctx->show_notes          = (st == NULL || st->show_notes) ? 1 : 0;
+	ctx->show_cluster        = (!view->display_mode && st != NULL && st->show_cluster) ? 1 : 0;
+	ctx->cluster_band_filter = (st != NULL && st->cluster_band_filter) ? 1 : 0;
+	ctx->cat_enabled         = (st != NULL && st->rig.enabled) ? 1 : 0;
+	ctx->cat_connected       = (ctx->cat_enabled && rig_cat_is_connected()) ? 1 : 0;
+	ctx->qrz_lookup_enabled  = (st != NULL && st->qrz_enabled != QRZ_MODE_OFF) ? 1 : 0;
+	ctx->qrz_log_enabled     = (st != NULL && st->qrz_log_enabled != QRZ_LOG_OFF) ? 1 : 0;
+	ctx->log_has_rows        = (view->log_list != NULL && view->log_list->count > 0) ? 1 : 0;
+
+	if (view->focus_mode == FOCUS_LOG && view->log_list != NULL) {
+		for (size_t i = 0; i < view->log_list->count; ++i) {
+			if (view->log_list->items[i].marked) {
+				ctx->has_marked_rows = 1;
 			}
-			items[count++] = (FKeyItem){"F12", (COLS >= 92) ? "Inställn." : "Inst", KEY_F(12)};
+			if (!view->log_list->items[i].handled) {
+				ctx->has_unhandled_rows = 1;
+			}
+			if (ctx->has_marked_rows && ctx->has_unhandled_rows) {
+				break;
+			}
+		}
+	}
+}
+
+/**
+ * @brief Intern hjälpare som lägger till en knappkandidat i out_items om plats finns.
+ */
+static void keybar_push(UiKeyBarItem *out, int *count, int max_items,
+			int row, int prio, const char *fkey,
+			const char *label_full, const char *label_short,
+			int key_code)
+{
+	if (!out || !count || *count >= max_items) return;
+	out[*count].row         = row;
+	out[*count].prio        = prio;
+	out[*count].fkey        = fkey ? fkey : "";
+	out[*count].label_full  = label_full ? label_full : "";
+	out[*count].label_short = label_short ? label_short : out[*count].label_full;
+	out[*count].key_code    = key_code;
+	(*count)++;
+}
+
+/**
+ * @brief Bygger den enradiga kontextkänsliga listan av knappar för angiven vy och UI-kontext.
+ * Normalt (ctrl_pressed == 0) visas primära åtgärder och funktionstangenter (Enter/Esc, F1..F12
+ * samt icke-Ctrl-verktyg). Så fort Ctrl trycks ned (ctrl_pressed == 1) växlar raden till att
+ * visa samtliga tangenter bundna till Ctrl i aktivt läge.
+ */
+int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int max_items)
+{
+	int n = 0;
+	if (!ctx || !out || max_items <= 0) return 0;
+
+	switch (ctx->view) {
+	case KEYBAR_VIEW_SETTINGS:
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL,
+				    "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", "Välj/Ändra",    "Ändra",  '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",         "Hjälp",  KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",       "Avsl",   KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Spara & stäng", "Spara",  KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",        "Stäng",  27);
+		return n;
+
+	case KEYBAR_VIEW_CABRILLO:
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", "Välj/Ändra",    "Ändra",  '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",         "Hjälp",  KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Exportera",     "Export", KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",        "Stäng",  27);
+		return n;
+
+	case KEYBAR_VIEW_RIG_SETTINGS: {
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL,
+				    "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+		const char *f3_full  = (ctx->rig_active_field == 2) ? "Välj modell" :
+				       (ctx->rig_active_field == 3) ? "Skanna port" : "Modell/enhet";
+		const char *f3_short = (ctx->rig_active_field == 2) ? "Modell" :
+				       (ctx->rig_active_field == 3) ? "Skanna" : "Mod/enh";
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F3",  f3_full,  f3_short, KEY_F(3));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F5",  "Återanslut", "Anslut", KEY_F(5));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F6",
+			    ctx->rig_debug_paused ? "Fortsätt*" : "Pausa logg",
+			    ctx->rig_debug_paused ? "Forts*"    : "Pausa", KEY_F(6));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F7",  "Rensa logg", "Rensa",  KEY_F(7));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",  "Hjälp",      "Hjälp",  KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", "Avsluta",    "Avsl",   KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Spara",      "Spara",  KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", "Stäng",      "Stäng",  27);
+		return n;
+	}
+
+	case KEYBAR_VIEW_THEME_EDITOR:
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL,
+				    "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Spara & aktivera", "Spara",  '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "P",     "Basmall",          "Mall",   'p');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "R",     "Återställ",        "Återst", 'r');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",            "Hjälp",  KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",          "Avsl",   KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",           "Avbr",   27);
+		return n;
+
+	case KEYBAR_VIEW_SEARCH:
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL,
+				    "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Bekräfta", "OK",    '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",   "Avbr",  27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "Del",   "Töm fält", "Töm",   KEY_DC);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",    "Hjälp", KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",  "Avsl",  KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F12",   "Inställn.","Inst",  KEY_F(12));
+		return n;
+
+	case KEYBAR_VIEW_DISPLAY:
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^V", "Normalläge", "Normal", 22);
+			keybar_push(out, &n, max_items, 0,
+				    ctx->ring_mode ? FKEY_PRIO_CRITICAL : FKEY_PRIO_HIGH, "^G",
+				    ctx->ring_mode ? "Ringläge*" : "Ringläge",
+				    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^A", "Statistik", "Stat", 1);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^F",
+				    ctx->search_active ? "Sök*" : "Sök",
+				    ctx->search_active ? "Sök*" : "Sök", 6);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^Home/End", "Topp/Slut", "Topp", ERR);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+		if (ctx->search_active) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", "Återställ", "Återst", 27);
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
+			    ctx->search_active ? "Sök*" : "Sök",
+			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+		if (!ctx->is_contest) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
+				    ctx->show_notes ? "Noter*" : "Noter",
+				    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "Pilar",   "Bläddra",   "Blädd", ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "PgUp/Dn", "Sida",      "Sida",  ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",      "Hjälp",     "Hjälp", KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F10",     "Avsluta",   "Avsl",  KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",     "Inställn.", "Inst",  KEY_F(12));
+		return n;
+
+	case KEYBAR_VIEW_MAIN:
+	default:
+		break;
+	}
+
+	/* === KEYBAR_VIEW_MAIN: Huvudskärmen (1 rad, växlar till Ctrl-knappar när Ctrl hålls nere) === */
+	if (ctx->focus_mode == FOCUS_CLUSTER) {
+		if (ctx->ctrl_pressed) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^K", "Lämna kluster", "Växla", 11);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^B",
+				    ctx->cluster_band_filter ? "Filter:Band*" : "Filter:Alla",
+				    ctx->cluster_band_filter ? "Band*"        : "Alla", 2);
+			keybar_push(out, &n, max_items, 0,
+				    ctx->has_call_input ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+				    "^S", "Spotta", "Spot", 19);
+			keybar_push(out, &n, max_items, 0,
+				    ctx->ring_mode ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL, "^G",
+				    ctx->ring_mode ? "Ringläge*" : "Ringläge",
+				    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^A", "Statistik", "Stat", 1);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^P", "Operatör",  "OP",   16);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^V", "Visning",   "Visn", 22);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,    "^D", "Dölj kluster", "Klust*", 4);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,    "^F",
+				    ctx->search_active ? "Sök*" : "Sök",
+				    ctx->search_active ? "Sök*" : "Sök", 6);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,    "^O", "Tillbaka",  "Tillb", 15);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,    "^Home/End", "Topp/Slut", "Topp", ERR);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,    "^Q", "Avsluta",   "Avsl",  17);
+			return n;
+		}
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter",
+			    ctx->cat_connected ? "Välj/QSY" : "Välj spot", "Välj", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Tillbaka",     "Tillb",  27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "Pilar", "Bläddra",      "Blädd",  ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F1",    "Dölj kluster", "Klust*", KEY_F(1));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F3",
+			    ctx->search_active ? "Sök*" : "Sök",
+			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F4",    "Formulär",     "Fält",   KEY_F(4));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",    "Hjälp",        "Hjälp",  KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10",   "Avsluta",      "Avsl",   KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Inställn.",    "Inst",   KEY_F(12));
+		return n;
+	}
+
+	if (ctx->focus_mode == FOCUS_LOG) {
+		if (ctx->ctrl_pressed) {
+			if (ctx->qrz_log_enabled) {
+				keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^L",
+					    ctx->has_marked_rows ? "QRZ-logg*" : "QRZ-logg",
+					    ctx->has_marked_rows ? "QRZ*"      : "QRZ", 12);
+			}
+			keybar_push(out, &n, max_items, 0,
+				    ctx->ring_mode ? FKEY_PRIO_CRITICAL : FKEY_PRIO_HIGH, "^G",
+				    ctx->ring_mode ? "Ringläge*" : "Ringläge",
+				    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^A", "Statistik", "Stat", 1);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^P", "Operatör",  "OP",   16);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^V", "Visning",   "Visn", 22);
+			keybar_push(out, &n, max_items, 0,
+				    ctx->show_cluster ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+				    "^K", "Klusterfokus", "Klust", 11);
+			if (ctx->show_cluster) {
+				keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^B",
+					    ctx->cluster_band_filter ? "Band*" : "Alla band",
+					    ctx->cluster_band_filter ? "Band*" : "Alla", 2);
+				keybar_push(out, &n, max_items, 0,
+					    ctx->has_call_input ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+					    "^S", "Spotta", "Spot", 19);
+			}
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^D",
+				    ctx->show_cluster ? "Kluster*" : "Kluster",
+				    ctx->show_cluster ? "Klust*"   : "Klust", 4);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^F",
+				    ctx->search_active ? "Sök*" : "Sök",
+				    ctx->search_active ? "Sök*" : "Sök", 6);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^O", "Formulär", "Fält", 15);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^Home/End", "Topp/Slut", "Topp", ERR);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^Q", "Avsluta", "Avsl", 17);
+			return n;
+		}
+
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Redigera", "Redig", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",
+			    ctx->search_active ? "Återställ" : "Formulär",
+			    ctx->search_active ? "Återst"    : "Tillb", 27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "Ins",
+			    ctx->has_marked_rows ? "Markera*" : "Markera",
+			    ctx->has_marked_rows ? "Märk*"    : "Märk", KEY_IC);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "c", "Radfärg", "Färg", 'c');
+		keybar_push(out, &n, max_items, 0,
+			    ctx->has_marked_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
+			    "r", "Rensa märk", "Rensa", 'r');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "w/s", "Flytta", "Flytt", ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F1",
+			    ctx->show_cluster ? "Kluster*" : "Kluster",
+			    ctx->show_cluster ? "Klust*"   : "Klust", KEY_F(1));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
+			    ctx->search_active ? "Sök*" : "Sök",
+			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F4", "Formulär", "Fält", KEY_F(4));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F5",
+			    ctx->has_marked_rows ? "Hant/Ny*" : "Hant/Ny",
+			    ctx->has_marked_rows ? "Hant*"    : "Hant", KEY_F(5));
+		if (!ctx->is_contest) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
+				    ctx->show_notes ? "Noter*" : "Noter",
+				    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+		}
+		keybar_push(out, &n, max_items, 0,
+			    ctx->has_unhandled_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
+			    "F7", "Alla hant.", "Alla", KEY_F(7));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F8",
+			    ctx->has_marked_rows ? "Radera*" : "Radera",
+			    ctx->has_marked_rows ? "Rad*"    : "Rad", KEY_F(8));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  "Hjälp",     "Hjälp", KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", "Avsluta",   "Avsl",  KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Inställn.", "Inst",  KEY_F(12));
+		return n;
+	}
+
+	/* === FOCUS_INPUT (Inmatningsformuläret: Contest-läge respektive DX-läge) === */
+	if (ctx->ctrl_pressed) {
+		if (ctx->is_contest) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^W", "DX-läge", "DX", 23);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^R",
+				    ctx->contest_sp ? "Läge:S&P" : "Läge:RUN",
+				    ctx->contest_sp ? "S&P"      : "RUN", 18);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^P", "Operatör", "OP", 16);
+		} else {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "^W", "Contest", "Cont", 23);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "^P", "Operatör", "OP",  16);
+			if (ctx->qrz_log_enabled) {
+				keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^L", "QRZ-logg", "QRZ", 12);
+			}
+		}
+
+		keybar_push(out, &n, max_items, 0,
+			    ctx->ring_mode ? FKEY_PRIO_CRITICAL : FKEY_PRIO_HIGH, "^G",
+			    ctx->ring_mode ? "Ringläge*" : "Ringläge",
+			    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^A", "Statistik", "Stat", 1);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "^V", "Visning",   "Visn", 22);
+		keybar_push(out, &n, max_items, 0,
+			    ctx->show_cluster ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+			    "^K", "Klusterfokus", "Fokus", 11);
+
+		if (ctx->show_cluster) {
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "^B",
+				    ctx->cluster_band_filter ? "Band*" : "Alla band",
+				    ctx->cluster_band_filter ? "Band*" : "Alla", 2);
+			keybar_push(out, &n, max_items, 0,
+				    ctx->has_call_input ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+				    "^S", "Spotta", "Spot", 19);
+		}
+
+		if (ctx->cat_enabled) {
+			keybar_push(out, &n, max_items, 0,
+				    ctx->cat_connected ? FKEY_PRIO_HIGH : FKEY_PRIO_NORMAL,
+				    "^T", "ATU Tune", "Tune", 20);
+		}
+		keybar_push(out, &n, max_items, 0,
+			    ctx->cat_connected ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
+			    "^Pilar", "±1/5kHz", "±kHz", ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^D",
+			    ctx->show_cluster ? "Kluster*" : "Kluster",
+			    ctx->show_cluster ? "Klust*"   : "Klust", 4);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^F",
+			    ctx->search_active ? "Sök*" : "Sök",
+			    ctx->search_active ? "Sök*" : "Sök", 6);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^O", "Logg",    "Logg", 15);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "^Q", "Avsluta", "Avsl", 17);
+		return n;
+	}
+
+	if (ctx->active_field == FLD_BAND) {
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Bandval", "Band", '\n');
+	} else if (ctx->editing_active) {
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Spara", "Spara", '\n');
+	} else if (ctx->has_call_input) {
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Logga", "Logga", '\n');
+	}
+
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",
+		    ctx->search_active ? "Återställ" : (ctx->editing_active ? "Avbryt" : "Rensa"),
+		    ctx->search_active ? "Återst"    : (ctx->editing_active ? "Avbr"   : "Rensa"), 27);
+	if (ctx->is_contest) {
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "Ins",
+			    ctx->contest_ovr ? "Läge:OVR" : "Läge:INS",
+			    ctx->contest_ovr ? "OVR"      : "INS", KEY_IC);
+	}
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F1",
+		    ctx->show_cluster ? "Kluster*" : "Kluster",
+		    ctx->show_cluster ? "Klust*"   : "Klust", KEY_F(1));
+	keybar_push(out, &n, max_items, 0,
+		    ctx->time_frozen ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW, "F2",
+		    ctx->time_frozen ? "Starta UTC" : "Klocka",
+		    ctx->time_frozen ? "UTC*"       : "UTC", KEY_F(2));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
+		    ctx->search_active ? "Sök*" : "Sök",
+		    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+	keybar_push(out, &n, max_items, 0,
+		    ctx->log_has_rows ? FKEY_PRIO_CRITICAL : FKEY_PRIO_LOW,
+		    "F4", "Logg", "Logg", KEY_F(4));
+
+	if (!ctx->is_contest) {
+		keybar_push(out, &n, max_items, 0,
+			    ctx->qrz_lookup_enabled ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW,
+			    "F5", "Uppslag", "Uppsl", KEY_F(5));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
+			    ctx->show_notes ? "Noter*" : "Noter",
+			    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F7", "QRB", "QRB", KEY_F(7));
+	}
+
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  "Hjälp",     "Hjälp", KEY_F(9));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10", "Avsluta",   "Avsl",  KEY_F(10));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Inställn.", "Inst",  KEY_F(12));
+
+	return n;
+}
+
+/**
+ * @brief Beräknar den totala kolumnbredden (inkl. 1 mellanslag mellan knappar) för synliga element på en rad.
+ */
+static int keybar_calc_row_width(const int *visible, const int *use_short,
+				 const int *klen, const int *flen, const int *slen,
+				 int n)
+{
+	int vis_cnt = 0;
+	int sum_w = 0;
+
+	for (int k = 0; k < n; ++k) {
+		if (!visible[k]) continue;
+		sum_w += klen[k] + (use_short[k] ? slen[k] : flen[k]);
+		vis_cnt++;
+	}
+	return (vis_cnt > 1) ? (sum_w + vis_cnt - 1) : sum_w;
+}
+
+/**
+ * @brief Placerar knappkandidater på 1 eller 2 rader inom total_cols kolumner.
+ * Komprimerar först etiketter från lägsta till högsta prioritet och gallrar därefter
+ * vid behov bort lägst prioriterade knappar medan vänster-till-höger-ordningen bevaras.
+ */
+int tui_layout_keybar(const UiKeyBarItem *items, int count,
+		      int num_rows, int total_cols,
+		      UiKeyBarPlaced *out_placed, int max_out)
+{
+	if (!items || count <= 0 || !out_placed || max_out <= 0 ||
+	    num_rows <= 0 || total_cols <= 0) {
+		return 0;
+	}
+	if (count > UI_MAX_FKEY_ITEMS) count = UI_MAX_FKEY_ITEMS;
+	if (num_rows > 2) num_rows = 2;
+
+	int placed_cnt = 0;
+
+	for (int r = 0; r < num_rows; ++r) {
+		int idx[UI_MAX_FKEY_ITEMS];
+		int prio[UI_MAX_FKEY_ITEMS];
+		int klen[UI_MAX_FKEY_ITEMS];
+		int flen[UI_MAX_FKEY_ITEMS];
+		int slen[UI_MAX_FKEY_ITEMS];
+		int visible[UI_MAX_FKEY_ITEMS];
+		int use_short[UI_MAX_FKEY_ITEMS];
+		int n = 0;
+
+		for (int i = 0; i < count; ++i) {
+			int item_row = items[i].row;
+			if (item_row < 0) item_row = 0;
+			if (item_row >= num_rows) item_row = num_rows - 1;
+			if (item_row != r) continue;
+
+			const char *fk = items[i].fkey ? items[i].fkey : "";
+			const char *lf = items[i].label_full ? items[i].label_full : "";
+			const char *ls = items[i].label_short ? items[i].label_short : lf;
+
+			idx[n]       = i;
+			prio[n]      = items[i].prio;
+			klen[n]      = utf8_display_width(fk);
+			flen[n]      = utf8_display_width(lf);
+			slen[n]      = utf8_display_width(ls);
+			visible[n]   = 1;
+			use_short[n] = (slen[n] >= flen[n]) ? 1 : 0;
+			n++;
+		}
+
+		if (n == 0) continue;
+
+		/* Steg 1: Komprimera etiketter stegvis från lägsta prioritet (höger-till-vänster vid lika) */
+		int row_w = keybar_calc_row_width(visible, use_short, klen, flen, slen, n);
+		while (row_w > total_cols) {
+			int best = -1;
+			int best_prio = -1;
+			for (int k = 0; k < n; ++k) {
+				if (!visible[k] || use_short[k]) continue;
+				if (prio[k] >= best_prio) {
+					best_prio = prio[k];
+					best = k;
+				}
+			}
+			if (best < 0) break;
+			use_short[best] = 1;
+			row_w = keybar_calc_row_width(visible, use_short, klen, flen, slen, n);
+		}
+
+		/* Steg 2: Prioritera bort minst viktiga knappar om raden fortfarande är för bred */
+		while (row_w > total_cols) {
+			int best = -1;
+			int best_prio = -1;
+			for (int k = 0; k < n; ++k) {
+				if (!visible[k]) continue;
+				if (prio[k] >= best_prio) {
+					best_prio = prio[k];
+					best = k;
+				}
+			}
+			if (best < 0) break;
+			visible[best] = 0;
+			row_w = keybar_calc_row_width(visible, use_short, klen, flen, slen, n);
+		}
+
+		/* Steg 3: Placera kvarvarande knappar i ursprunglig ordning från vänster till höger */
+		int col = 0;
+		for (int k = 0; k < n; ++k) {
+			if (!visible[k]) continue;
+			if (placed_cnt >= max_out) break;
+
+			const UiKeyBarItem *it = &items[idx[k]];
+			const char *lf = it->label_full ? it->label_full : "";
+			const char *ls = it->label_short ? it->label_short : lf;
+			const char *lbl = use_short[k] ? ls : lf;
+			int lw = use_short[k] ? slen[k] : flen[k];
+			int w = klen[k] + lw;
+
+			if (w <= 0 || col + w > total_cols) continue;
+
+			out_placed[placed_cnt].row      = r;
+			out_placed[placed_cnt].x1       = col;
+			out_placed[placed_cnt].x2       = col + w - 1;
+			out_placed[placed_cnt].fkey     = it->fkey ? it->fkey : "";
+			out_placed[placed_cnt].label    = lbl;
+			out_placed[placed_cnt].key_code = it->key_code;
+			placed_cnt++;
+
+			col += w + 1;
 		}
 	}
 
-	g_fkey_hit_count = 0;
-	g_fkey_hit_y = y;
+	return placed_cnt;
+}
 
-	int col = 0;
-	for (int i = 0; i < count; ++i) {
-		int klen = (int)strlen(items[i].fkey);
-		int llen = utf8_display_width(items[i].label);
-		if (col + klen + llen > COLS) break;
+/**
+ * @brief Ritar den kontextkänsliga 1- eller 2-radiga funktionsknappslisten längst ned
+ * och registrerar klickbara mus-hitboxes på rätt skärmrad.
+ */
+void tui_draw_keybar(const UiKeyBarContext *ctx)
+{
+	if (!ctx || LINES <= 0 || COLS <= 0) return;
 
-		int start_col = col;
+	int num_rows = tui_keybar_rows_for_view(ctx->view);
+	if (num_rows > LINES) num_rows = 1;
+	int base_y = LINES - num_rows;
+
+	attron(COLOR_PAIR(CP_TOPBAR));
+	for (int r = 0; r < num_rows; ++r) {
+		mvhline(base_y + r, 0, ' ', COLS);
+	}
+	attroff(COLOR_PAIR(CP_TOPBAR));
+
+	UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+	UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+	int item_cnt = tui_build_keybar_items(ctx, items, UI_MAX_FKEY_ITEMS);
+	int placed_cnt = tui_layout_keybar(items, item_cnt, num_rows, COLS,
+					   placed, UI_MAX_FKEY_ITEMS);
+
+	tui_register_keybar_hits(base_y, placed, placed_cnt);
+
+	for (int i = 0; i < placed_cnt; ++i) {
+		int y = base_y + placed[i].row;
+		int col = placed[i].x1;
+		int klen = utf8_display_width(placed[i].fkey);
 
 		attron(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
-		mvprintw(y, col, "%s", items[i].fkey);
+		mvprintw(y, col, "%s", placed[i].fkey);
 		attroff(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
 		col += klen;
 
 		attron(COLOR_PAIR(CP_FKEY_LABEL));
-		mvprintw(y, col, "%s", items[i].label);
+		mvprintw(y, col, "%s", placed[i].label);
 		attroff(COLOR_PAIR(CP_FKEY_LABEL));
-		col += llen;
 
-		if (items[i].key_code != ERR && g_fkey_hit_count < UI_MAX_FKEY_HITS) {
-			g_fkey_hits[g_fkey_hit_count].x1 = start_col;
-			g_fkey_hits[g_fkey_hit_count].x2 = col - 1;
-			g_fkey_hits[g_fkey_hit_count].key_code = items[i].key_code;
-			g_fkey_hit_count++;
-		}
-
-		if (col < COLS) {
-			mvaddch(y, col++, ' ');
+		int sep_col = placed[i].x2 + 1;
+		if (sep_col < COLS) {
+			mvaddch(y, sep_col, ' ');
 		}
 	}
+}
+
+/**
+ * @brief Väntar på nästa tangent/mus-händelse i en modal vy och ritar om bottenlisten
+ * direkt när Ctrl trycks ned eller släpps.
+ */
+int tui_poll_get_wch_keybar(UiKeyBarContext *kb_ctx, int cur_y, int cur_x, wint_t *wch_out)
+{
+	if (!tui_has_live_ctrl_detector() || kb_ctx == NULL) {
+		return tui_poll_get_wch(-1, wch_out);
+	}
+
+	while (1) {
+		int res = tui_poll_get_wch(50, wch_out);
+		if (res != ERR) {
+			return res;
+		}
+		int cur_ctrl = tui_is_ctrl_pressed();
+		if (cur_ctrl != kb_ctx->ctrl_pressed) {
+			kb_ctx->ctrl_pressed = cur_ctrl;
+			tui_draw_keybar(kb_ctx);
+			if (cur_y >= 0 && cur_x >= 0) {
+				move(cur_y, cur_x);
+			}
+			refresh();
+		}
+	}
+}
+
+/**
+ * @brief Bakåtkompatibel omslagsfunktion för bottenlisten.
+ */
+void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *search_filter, int show_cluster)
+{
+	UiKeyBarContext ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.view               = (mode_type == 1) ? KEYBAR_VIEW_SETTINGS :
+				 (mode_type == 2) ? KEYBAR_VIEW_DISPLAY  : KEYBAR_VIEW_MAIN;
+	ctx.focus_mode         = focus_mode;
+	ctx.ctrl_pressed       = tui_is_ctrl_pressed();
+	ctx.search_active      = (search_filter != NULL && search_filter[0] != '\0') ? 1 : 0;
+	ctx.show_cluster       = show_cluster ? 1 : 0;
+	ctx.show_notes         = 1;
+	ctx.qrz_lookup_enabled = 1;
+	ctx.qrz_log_enabled    = 1;
+	ctx.log_has_rows       = 1;
+	ctx.ring_mode          = s_ring_mode;
+	tui_draw_keybar(&ctx);
 }
 
 /**
@@ -1938,15 +2810,16 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int main_w = COLS - main_x;
 
 	if (cluster_visible) {
+		int cluster_h = LINES - 1 - TUI_MAIN_FKEY_ROWS;
 		g_main_hb.cluster_visible = 1;
 		g_main_hb.cluster_box.y1 = 1;
-		g_main_hb.cluster_box.y2 = LINES - 2;
+		g_main_hb.cluster_box.y2 = 1 + cluster_h - 1;
 		g_main_hb.cluster_box.x1 = 0;
 		g_main_hb.cluster_box.x2 = cluster_w - 1;
 		g_main_hb.cluster_title.y = 1;
 		g_main_hb.cluster_title.x1 = 0;
 		g_main_hb.cluster_title.x2 = cluster_w - 1;
-		draw_cluster_box_impl(1, 0, LINES - 2, cluster_w, qso->band, st->cluster_band_filter,
+		draw_cluster_box_impl(1, 0, cluster_h, cluster_w, qso->band, st->cluster_band_filter,
 				      log_list, (focus_mode == FOCUS_CLUSTER),
 				      selected_cluster_pos, cluster_scroll_offset, view->contest);
 	}
@@ -2124,7 +2997,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int show_sw = view->display_mode ? 1 : (st == NULL || st->show_space_weather);
 	int sw_reserved = (show_sw && LINES >= 25) ? 4 : 0;
 	int log_top = input_top + input_h;
-	int log_h = LINES - log_top - 1 - sw_reserved;
+	int log_h = LINES - log_top - TUI_MAIN_FKEY_ROWS - sw_reserved;
 	if (log_h < 3) log_h = 3;
 
 	char log_title[128];
@@ -2445,9 +3318,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		draw_space_weather_box(sw_top, main_x, main_w);
 	}
 
-	/* RITA F-TANGENTRAD ALLRA LÄNGST NED */
-	draw_bottom_fkey_bar(view->display_mode ? 2 : 0, focus_mode, search_filter,
-			     view->display_mode ? 0 : (st ? st->show_cluster : 0));
+	/* RITA KONTEXTKÄNSLIG ENRADIG FUNKTIONSKNAPPSLIST ALLRA LÄNGST NED */
+	UiKeyBarContext kb_ctx;
+	tui_populate_main_keybar_context(&kb_ctx, view);
+	tui_draw_keybar(&kb_ctx);
 
 	curs_set((view->display_mode || band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
 	move(*cur_y, *cur_x);
@@ -2473,14 +3347,18 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 
 	while (1) {
 		int y = LINES - 2;
+		const char *prompt = (COLS >= 76)
+			? "Sök i loggen (signal/namn/QTH/band): "
+			: "Sök i loggen: ";
+		int prompt_len = 2 + utf8_display_width(prompt);
+
 		attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 		mvhline(y, 0, ' ', COLS);
-		mvprintw(y, 2, "Sök i loggen (Esc/F3 avbryter, Enter bekräftar): ");
-		int prompt_len = 50;
+		mvprintw(y, 2, "%s", prompt);
 
 		attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 		int field_w = COLS - prompt_len - 4;
-		if (field_w > 30) field_w = 30;
+		if (field_w > 34) field_w = 34;
 		if (field_w < 5) field_w = 5;
 		for (int i = 0; i < field_w; ++i) mvaddch(y, prompt_len + i, ' ');
 		int sc = 0;
@@ -2491,18 +3369,35 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 		attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 		attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 
-		move(y, prompt_len + (cursor_pos - sc));
+		UiKeyBarContext s_ctx;
+		memset(&s_ctx, 0, sizeof(s_ctx));
+		s_ctx.view = KEYBAR_VIEW_SEARCH;
+		s_ctx.ctrl_pressed = tui_is_ctrl_pressed();
+		tui_draw_keybar(&s_ctx);
+
+		int cur_x_pos = prompt_len + (cursor_pos - sc);
+		curs_set(1);
+		move(y, cur_x_pos);
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = tui_poll_get_wch(-1, &wch);
+		int input_res = tui_poll_get_wch_keybar(&s_ctx, y, cur_x_pos, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
-			(void)getmouse(&mev);
-			continue;
+			if (getmouse(&mev) == OK &&
+			    (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED))) {
+				int fk = tui_hit_test_fkey_bar(mev.y, mev.x);
+				if (fk != ERR) {
+					ch = fk;
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
 		}
 
 		if (ch == KEY_F(10) || ch == 17) {
@@ -2576,7 +3471,7 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 	if (pop_x < 1) pop_x = 1;
 
 	int pop_y = band_row + 1;
-	int avail_h = (LINES - 1) - pop_y;
+	int avail_h = (LINES - TUI_MAIN_FKEY_ROWS) - pop_y;
 	int visible_items = BAND_OPTION_COUNT;
 	if (visible_items + 2 > avail_h) {
 		visible_items = avail_h - 2;
@@ -2587,6 +3482,7 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 	int scroll_offset = 0;
 	int need_full_redraw = 1;
 	int need_popup_redraw = 1;
+	int last_ctrl = tui_is_ctrl_pressed();
 
 	curs_set(0);
 
@@ -2602,31 +3498,33 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			if (scroll_offset < 0) scroll_offset = 0;
 		}
 
+		MainScreenView mv = {
+			.st = st,
+			.qso = qso,
+			.focus_mode = focus_mode,
+			.active_field = active_field,
+			.band_selecting = 1,
+			.field_cursor_pos = field_cursor_pos,
+			.time_frozen = *time_frozen,
+			.editing_index = editing_index,
+			.log_list = log_list,
+			.selected_log_pos = selected_log_pos,
+			.log_scroll_offset = log_scroll_offset,
+			.search_filter = search_filter,
+			.status_msg = status_msg,
+			.qrb_str = qrb_str,
+			.quj_str = quj_str,
+			.selected_cluster_pos = 0,
+			.cluster_scroll_offset = NULL,
+			.contest = contest,
+			.contest_sent = contest_sent,
+			.contest_rcvd = contest_rcvd,
+			.ring_mode = s_ring_mode,
+			.ctrl_pressed = last_ctrl
+		};
+
 		if (need_full_redraw) {
 			int cur_y = 0, cur_x = 0;
-			MainScreenView mv = {
-				.st = st,
-				.qso = qso,
-				.focus_mode = focus_mode,
-				.active_field = active_field,
-				.band_selecting = 1,
-				.field_cursor_pos = field_cursor_pos,
-				.time_frozen = *time_frozen,
-				.editing_index = editing_index,
-				.log_list = log_list,
-				.selected_log_pos = selected_log_pos,
-				.log_scroll_offset = log_scroll_offset,
-				.search_filter = search_filter,
-				.status_msg = status_msg,
-				.qrb_str = qrb_str,
-				.quj_str = quj_str,
-				.selected_cluster_pos = 0,
-				.cluster_scroll_offset = NULL,
-				.contest = contest,
-				.contest_sent = contest_sent,
-				.contest_rcvd = contest_rcvd,
-				.ring_mode = s_ring_mode
-			};
 			draw_main_screen(&mv, &cur_y, &cur_x);
 			need_full_redraw = 0;
 			need_popup_redraw = 1;
@@ -2666,8 +3564,20 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 			need_popup_redraw = 0;
 		}
 
-		int ch = getch();
+		wint_t wch = 0;
+		int tmo = tui_has_live_ctrl_detector() ? 50 : 250;
+		int input_res = tui_poll_get_wch(tmo, &wch);
+		int ch = (input_res == ERR) ? ERR :
+			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) {
+			int cur_ctrl = tui_is_ctrl_pressed();
+			if (cur_ctrl != last_ctrl) {
+				last_ctrl = cur_ctrl;
+				mv.ctrl_pressed = cur_ctrl;
+				UiKeyBarContext kb_ctx;
+				tui_populate_main_keybar_context(&kb_ctx, &mv);
+				tui_draw_keybar(&kb_ctx);
+			}
 			draw_top_bar(st);
 			refresh();
 			continue;
@@ -2726,7 +3636,7 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 				pop_x = COLS - list_w - 1;
 			}
 			if (pop_x < 1) pop_x = 1;
-			avail_h = (LINES - 1) - pop_y;
+			avail_h = (LINES - TUI_MAIN_FKEY_ROWS) - pop_y;
 			visible_items = BAND_OPTION_COUNT;
 			if (visible_items + 2 > avail_h) {
 				visible_items = avail_h - 2;

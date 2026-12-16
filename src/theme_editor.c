@@ -276,6 +276,235 @@ void custom_theme_init_preset(CustomTheme *ct, int preset)
 }
 
 /**
+ * @brief Hjälpare som kontrollerar att två palettindex inte är identiska eller kolliderar i mörk-på-mörk / ljus-på-ljus.
+ */
+static int palette_pair_is_readable(int fg_idx, int bg_idx)
+{
+	if (fg_idx < 0 || fg_idx >= CUSTOM_PALETTE_SIZE) return 0;
+	if (bg_idx < 0 || bg_idx >= CUSTOM_PALETTE_SIZE) return 0;
+	if (fg_idx == bg_idx) return 0;
+	if (PALETTE[fg_idx].color_256 == PALETTE[bg_idx].color_256) return 0;
+	if (has_colors() && get_palette_color(fg_idx) == get_palette_color(bg_idx)) return 0;
+
+	/* Förhindra svart/mörkgrå/mörkbrun mot varandra samt kritvit mot ljusgrå */
+	int fg_near_black = (fg_idx == 0 || fg_idx == 3 || fg_idx == 21);
+	int bg_near_black = (bg_idx == 0 || bg_idx == 3 || bg_idx == 21);
+	if (fg_near_black && bg_near_black) return 0;
+
+	int fg_near_white = (fg_idx == 1 || fg_idx == 2);
+	int bg_near_white = (bg_idx == 1 || bg_idx == 2);
+	if (fg_near_white && bg_near_white) return 0;
+
+	return 1;
+}
+
+/**
+ * @brief Returnerar 1 om en CustomTheme är tillräckligt kontrasterande för att rita editorns egna menyer läsbart.
+ */
+int custom_theme_is_ui_readable(const CustomTheme *ct)
+{
+	if (ct == NULL) return 0;
+	if (!palette_pair_is_readable(ct->fg_text, ct->bg_main)) return 0;
+	if (!palette_pair_is_readable(ct->label, ct->bg_main)) return 0;
+	if (!palette_pair_is_readable(ct->title, ct->bg_main)) return 0;
+	if (!palette_pair_is_readable(ct->border_active, ct->bg_main)) return 0;
+	if (!palette_pair_is_readable(ct->sel_fg, ct->sel_bg)) return 0;
+	if (!palette_pair_is_readable(ct->topbar_fg, ct->topbar_bg)) return 0;
+	return 1;
+}
+
+/**
+ * @brief Fyller samtliga 19 färgzoner i out utifrån valt tema (0..14 = inbyggda teman, 15 = sparad egen profil).
+ */
+void custom_theme_from_theme(int theme_idx, const CustomTheme *saved_custom, CustomTheme *out)
+{
+	if (out == NULL) return;
+	custom_theme_init_defaults(out);
+
+	switch (theme_idx) {
+	case 0: /* 1. UEI-tema */
+		custom_theme_init_defaults(out);
+		break;
+
+	case 1: /* 2. Turbo Pascal (MC Default) */
+		out->bg_main = 4;        out->fg_text = 1;
+		out->border = 9;         out->border_active = 1;
+		out->title = 14;         out->label = 9;
+		out->field_act_bg = 8;   out->field_act_fg = 0;
+		out->sel_bg = 8;         out->sel_fg = 0;
+		out->topbar_bg = 2;      out->topbar_fg = 0;
+		out->status_ok = 10;     out->status_warn = 17;
+		out->status_bar_bg = 16; out->status_bar_fg = 14;
+		break;
+
+	case 2: /* 3. MC Darkfar (Svart/Blå) */
+		out->bg_main = 0;        out->fg_text = 1;
+		out->border = 6;         out->border_active = 9;
+		out->title = 9;          out->label = 1;
+		out->field_act_bg = 8;   out->field_act_fg = 0;
+		out->sel_bg = 5;         out->sel_fg = 1;
+		out->topbar_bg = 5;      out->topbar_fg = 1;
+		out->status_ok = 10;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 1;
+		break;
+
+	case 3: /* 4. MC Gotar (Svart/Gul) */
+		out->bg_main = 0;        out->fg_text = 14;
+		out->border = 2;         out->border_active = 14;
+		out->title = 14;         out->label = 1;
+		out->field_act_bg = 14;  out->field_act_fg = 0;
+		out->sel_bg = 14;        out->sel_fg = 0;
+		out->topbar_bg = 14;     out->topbar_fg = 0;
+		out->status_ok = 10;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 1;
+		break;
+
+	case 4: /* 5. MC Sand (Ljusgrå/Blå) */
+		out->bg_main = 2;        out->fg_text = 0;
+		out->border = 5;         out->border_active = 0;
+		out->title = 5;          out->label = 0;
+		out->field_act_bg = 5;   out->field_act_fg = 1;
+		out->sel_bg = 5;         out->sel_fg = 1;
+		out->topbar_bg = 5;      out->topbar_fg = 1;
+		out->status_ok = 11;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 1;
+		break;
+
+	case 5: /* 6. MC Matrix (Fosforgrön) */
+		out->bg_main = 0;        out->fg_text = 10;
+		out->border = 11;        out->border_active = 1;
+		out->title = 1;          out->label = 10;
+		out->field_act_bg = 10;  out->field_act_fg = 0;
+		out->sel_bg = 10;        out->sel_fg = 0;
+		out->topbar_bg = 10;     out->topbar_fg = 0;
+		out->status_ok = 10;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 1;
+		break;
+
+	case 6: /* 7. Ljust (Grå/Orange/Blå) */
+		out->bg_main = 2;        out->fg_text = 0;
+		out->border = 15;        out->border_active = 6;
+		out->title = 6;          out->label = 0;
+		out->field_act_bg = 6;   out->field_act_fg = 1;
+		out->sel_bg = 6;         out->sel_fg = 1;
+		out->topbar_bg = 5;      out->topbar_fg = 1;
+		out->status_ok = 11;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 1;
+		break;
+
+	case 7: /* 8. Monokrom gråskala */
+		out->bg_main = 0;        out->fg_text = 2;
+		out->border = 2;         out->border_active = 1;
+		out->title = 1;          out->label = 2;
+		out->field_act_bg = 1;   out->field_act_fg = 0;
+		out->sel_bg = 2;         out->sel_fg = 0;
+		out->topbar_bg = 2;      out->topbar_fg = 0;
+		out->status_ok = 1;      out->status_warn = 2;
+		out->status_bar_bg = 1;  out->status_bar_fg = 0;
+		out->row_green_bg = 3;   out->row_yellow_bg = 2; out->row_red_bg = 3;
+		break;
+
+	case 8: /* 9. Ambra (Retro CRT) */
+		out->bg_main = 0;        out->fg_text = 15;
+		out->border = 13;        out->border_active = 15;
+		out->title = 14;         out->label = 15;
+		out->field_act_bg = 15;  out->field_act_fg = 0;
+		out->sel_bg = 15;        out->sel_fg = 0;
+		out->topbar_bg = 15;     out->topbar_fg = 0;
+		out->status_ok = 15;     out->status_warn = 17;
+		out->status_bar_bg = 15; out->status_bar_fg = 0;
+		break;
+
+	case 9: /* 10. Arktisk Natt (Nord Frost) */
+		out->bg_main = 3;        out->fg_text = 1;
+		out->border = 6;         out->border_active = 7;
+		out->title = 7;          out->label = 9;
+		out->field_act_bg = 7;   out->field_act_fg = 0;
+		out->sel_bg = 7;         out->sel_fg = 0;
+		out->topbar_bg = 7;      out->topbar_fg = 0;
+		out->status_ok = 10;     out->status_warn = 16;
+		out->status_bar_bg = 16; out->status_bar_fg = 1;
+		break;
+
+	case 10: /* 11. Field Day (Vintage Radio) */
+		out->bg_main = 21;       out->fg_text = 2;
+		out->border = 13;        out->border_active = 14;
+		out->title = 15;         out->label = 13;
+		out->field_act_bg = 13;  out->field_act_fg = 0;
+		out->sel_bg = 13;        out->sel_fg = 0;
+		out->topbar_bg = 13;     out->topbar_fg = 0;
+		out->status_ok = 12;     out->status_warn = 16;
+		out->status_bar_bg = 16; out->status_bar_fg = 1;
+		break;
+
+	case 11: /* 12. Mörkerläge (Crimson Night) */
+		out->bg_main = 0;        out->fg_text = 16;
+		out->border = 16;        out->border_active = 17;
+		out->title = 17;         out->label = 16;
+		out->field_act_bg = 17;  out->field_act_fg = 0;
+		out->sel_bg = 16;        out->sel_fg = 0;
+		out->topbar_bg = 16;     out->topbar_fg = 0;
+		out->status_ok = 16;     out->status_warn = 17;
+		out->status_bar_bg = 17; out->status_bar_fg = 0;
+		break;
+
+	case 12: /* 13. Solarized Dark (Djuphav) */
+		out->bg_main = 21;       out->fg_text = 2;
+		out->border = 5;         out->border_active = 8;
+		out->title = 8;          out->label = 6;
+		out->field_act_bg = 8;   out->field_act_fg = 0;
+		out->sel_bg = 5;         out->sel_fg = 1;
+		out->topbar_bg = 8;      out->topbar_fg = 0;
+		out->status_ok = 12;     out->status_warn = 16;
+		out->status_bar_bg = 16; out->status_bar_fg = 1;
+		break;
+
+	case 13: /* 14. Dracula (Neon Skymning) */
+		out->bg_main = 3;        out->fg_text = 1;
+		out->border = 5;         out->border_active = 19;
+		out->title = 7;          out->label = 18;
+		out->field_act_bg = 7;   out->field_act_fg = 0;
+		out->sel_bg = 20;        out->sel_fg = 1;
+		out->topbar_bg = 19;     out->topbar_fg = 0;
+		out->status_ok = 10;     out->status_warn = 16;
+		out->status_bar_bg = 16; out->status_bar_fg = 1;
+		break;
+
+	case 14: /* 15. Militärradio (Fältgrön) */
+		out->bg_main = 21;       out->fg_text = 2;
+		out->border = 11;        out->border_active = 13;
+		out->title = 13;         out->label = 12;
+		out->field_act_bg = 13;  out->field_act_fg = 0;
+		out->sel_bg = 11;        out->sel_fg = 14;
+		out->topbar_bg = 13;     out->topbar_fg = 0;
+		out->status_ok = 12;     out->status_warn = 16;
+		out->status_bar_bg = 16; out->status_bar_fg = 2;
+		break;
+
+	case THEME_CUSTOM:
+		if (saved_custom != NULL) {
+			/* Om en sparad profil är helt nollställd/degenererad (t.ex. 0,0,0,0... = Svart på Svart)
+			 * faller vi tillbaka på läsbara standardfärger i stället för en svart oläslig profil. */
+			int all_same = (saved_custom->bg_main == saved_custom->fg_text &&
+					saved_custom->bg_main == saved_custom->title &&
+					saved_custom->bg_main == saved_custom->label &&
+					saved_custom->sel_bg  == saved_custom->sel_fg);
+			if (!all_same) {
+				*out = *saved_custom;
+				for (int s = 0; s < CUSTOM_SLOT_COUNT; ++s) {
+					set_slot_val(out, s, get_slot_val(out, s));
+				}
+			}
+		}
+		break;
+
+	default:
+		custom_theme_init_defaults(out);
+		break;
+	}
+}
+
+/**
  * @brief Applicerar samtliga ncurses-färgpar utifrån en CustomTheme-profil.
  */
 void apply_custom_theme_pairs(const CustomTheme *ct)
@@ -312,24 +541,30 @@ void apply_custom_theme_pairs(const CustomTheme *ct)
 
 	short accent_yel = get_palette_color(14);
 	short accent_mag = get_palette_color(19);
+	short top_acc_fg = palette_pair_is_readable(ct->status_warn, ct->topbar_bg)
+		? c_status_warn : c_topbar_fg;
+	short live_fg    = get_contrast_fg_for_bg(ct->status_ok);
+	short frozen_fg  = get_contrast_fg_for_bg(14);
+	short mark_fg    = palette_pair_is_readable(ct->fg_text, 19)
+		? c_fg_text : get_contrast_fg_for_bg(19);
 
 	init_pair(CP_MAIN_BG,          c_fg_text,       c_bg_main);
 	init_pair(CP_TOPBAR,           c_topbar_fg,     c_topbar_bg);
-	init_pair(CP_TOPBAR_ACCENT,    c_status_warn,   c_topbar_bg);
+	init_pair(CP_TOPBAR_ACCENT,    top_acc_fg,      c_topbar_bg);
 	init_pair(CP_BORDER,           c_border,        c_bg_main);
 	init_pair(CP_BORDER_ACTIVE,    c_border_active, c_bg_main);
 	init_pair(CP_TITLE,            c_title,         c_bg_main);
 	init_pair(CP_LABEL,            c_label,         c_bg_main);
 	init_pair(CP_FIELD_INACTIVE,   c_fg_text,       c_bg_main);
 	init_pair(CP_FIELD_ACTIVE,     c_field_act_fg,  c_field_act_bg);
-	init_pair(CP_FROZEN_BADGE,     c_bg_main,       accent_yel);
-	init_pair(CP_LIVE_BADGE,       c_bg_main,       c_status_ok);
-	init_pair(CP_EDIT_BADGE,       c_fg_text,       accent_mag);
+	init_pair(CP_FROZEN_BADGE,     frozen_fg,       accent_yel);
+	init_pair(CP_LIVE_BADGE,       live_fg,         c_status_ok);
+	init_pair(CP_EDIT_BADGE,       mark_fg,         accent_mag);
 	init_pair(CP_TABLE_HEADER,     c_title,         c_bg_main);
 	init_pair(CP_LOG_ROW,          c_fg_text,       c_bg_main);
 	init_pair(CP_LOG_ROW_NEW,      c_fg_text,       c_bg_new);
 	init_pair(CP_LOG_SELECTED,     c_sel_fg,        c_sel_bg);
-	init_pair(CP_LOG_MARKED,       c_fg_text,       accent_mag);
+	init_pair(CP_LOG_MARKED,       mark_fg,         accent_mag);
 	init_pair(CP_FKEY_NUM,         c_topbar_fg,     c_topbar_bg);
 	init_pair(CP_FKEY_LABEL,       c_fg_text,       c_bg_main);
 	init_pair(CP_STATUS_OK,        c_status_ok,     c_bg_main);
@@ -579,13 +814,23 @@ int run_color_theme_editor(StationSettings *edit)
 {
 	if (edit == NULL) return 0;
 
-	CustomTheme temp = edit->custom_theme;
-	int orig_theme = edit->theme;
+	int orig_theme = (edit->theme >= 0 && edit->theme < THEME_COUNT) ? edit->theme : THEME_DEFAULT;
+	int base_theme_idx = orig_theme;
+	CustomTheme temp;
+	custom_theme_from_theme(orig_theme, &edit->custom_theme, &temp);
+
 	int sel_slot = 0;
 	int scroll_slot = 0;
 
-	/* Behåll aktivt tema för själva editorns gränssnitt och isolera ändringar till förhandsgranskningen */
-	apply_color_theme(orig_theme);
+	/* Synka aktiv egen profil och säkerställ att editorns egna menyer alltid ritas med ett läsbart tema.
+	 * Om användaren hade en trasig/oläslig egen profil aktiv används standardtemat för själva editorn
+	 * medan den redigerade profilen alltid visas i högerpanelens isolerade förhandsgranskning. */
+	set_custom_theme(&edit->custom_theme);
+	int editor_ui_theme = orig_theme;
+	if (orig_theme == THEME_CUSTOM && !custom_theme_is_ui_readable(&edit->custom_theme)) {
+		editor_ui_theme = THEME_DEFAULT;
+	}
+	apply_color_theme(editor_ui_theme);
 	apply_preview_pairs(&temp);
 	curs_set(0);
 
@@ -595,9 +840,14 @@ int run_color_theme_editor(StationSettings *edit)
 		draw_top_bar(edit);
 		draw_box_with_title(1, 0, LINES - 2, COLS, "Egen Färgprofilseditor", 1);
 
-		int start_y = (LINES >= 24) ? 3 : 2;
+		int start_y = (LINES >= 26) ? 3 : 2;
+		char sub_buf[160], sub_clip[160];
+		snprintf(sub_buf, sizeof(sub_buf),
+			 "Utgår från: %s – Pilar Vänster/Höger byter färg live ([P] Basmall)",
+			 THEME_NAMES[base_theme_idx]);
+		utf8_pad_or_clip(sub_clip, sizeof(sub_clip), sub_buf, (COLS > 4) ? (COLS - 4) : 1, 0);
 		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
-		mvprintw(start_y, 2, "Anpassa profilfärger med pilar. Ändringar visas live i realtid!");
+		mvprintw(start_y, 2, "%s", sub_clip);
 		attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
 
 		/* Vänster panel: Scrollbar lista över samtliga 19 färginställningar */
@@ -611,9 +861,9 @@ int run_color_theme_editor(StationSettings *edit)
 			scroll_slot = CUSTOM_SLOT_COUNT - max_vis;
 		}
 
-		int list_w = 48;
-		if (COLS < 88) list_w = COLS / 2;
-		if (list_w < 30) list_w = COLS - 4;
+		int list_w = (COLS >= 94) ? 48 : ((COLS >= 80) ? 42 : (COLS - 4));
+		if (list_w < 28) list_w = (COLS > 4) ? (COLS - 4) : 10;
+		int vis_rows = 0;
 
 		for (int vi = 0; vi < max_vis && scroll_slot + vi < CUSTOM_SLOT_COUNT; ++vi) {
 			int i = scroll_slot + vi;
@@ -622,17 +872,20 @@ int run_color_theme_editor(StationSettings *edit)
 			int color_idx = get_slot_val(&temp, i);
 			const char *c_name = PALETTE[color_idx].name;
 			char row_buf[128], row_clip[128];
+			vis_rows++;
 
 			if (is_sel) {
-				snprintf(row_buf, sizeof(row_buf), " > %-23s [ < %-13s > ] < ", SLOT_NAMES[i], c_name);
+				int lbl_w = (list_w >= 46) ? 23 : 19;
+				snprintf(row_buf, sizeof(row_buf), " > %-*.*s [ < %-13.13s > ]",
+					 lbl_w, lbl_w, SLOT_NAMES[i], c_name);
 				utf8_pad_or_clip(row_clip, sizeof(row_clip), row_buf, list_w, 0);
 				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 				mvprintw(r, 2, "%s", row_clip);
 				attroff(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 			} else {
 				char lbl_clip[64], val_clip[64];
-				int lbl_w = (list_w >= 44) ? 23 : (list_w / 2);
-				int val_w = list_w - lbl_w - 5;
+				int lbl_w = (list_w >= 46) ? 23 : ((list_w >= 40) ? 19 : (list_w / 2));
+				int val_w = list_w - lbl_w - 4;
 				if (val_w < 6) val_w = 6;
 				utf8_pad_or_clip(lbl_clip, sizeof(lbl_clip), SLOT_NAMES[i], lbl_w, 0);
 				snprintf(row_buf, sizeof(row_buf), "[ %-*s ]", val_w - 4 > 2 ? val_w - 4 : 2, c_name);
@@ -646,53 +899,96 @@ int run_color_theme_editor(StationSettings *edit)
 			}
 		}
 
-		/* Höger panel: Live-förhandsgranskning */
+		/* Höger panel: Live-förhandsgranskning (visas från 80x24 och uppåt) */
 		int prev_x = list_w + 3;
-		int prev_w = COLS - prev_x - 2;
+		int prev_w = COLS - prev_x - 1;
 		if (prev_w > 48) prev_w = 48;
-		if (prev_w >= 38 && list_y + 16 < LINES - 3) {
+		if (prev_w >= 34 && list_y + 16 <= LINES - 4) {
 			draw_editor_preview(list_y, prev_x, prev_w);
 		}
 
-		/* Instruktioner i nederkant (utan att skriva över undre ramlinjen på LINES - 2) */
+		/* Instruktion i rutan + generell kontextkänslig knapplist på LINES - 1 */
 		if (LINES >= 20) {
-			char i1[128], i2[128];
+			char i1[128];
 			utf8_pad_or_clip(i1, sizeof(i1),
-					 "Pilar Upp/Ned: Välj element.  Pilar Vänster/Höger: Byt färg direkt.",
-					 COLS - 4, 0);
-			utf8_pad_or_clip(i2, sizeof(i2),
-					 "[Enter/F2]: Spara & aktivera  [P]: Förinställd mall  [R]: Återställ  [Esc]: Avbryt",
-					 COLS - 2, 0);
+					 "Pilar Upp/Ned/Mus: Välj element  |  Pilar Vänster/Höger: Byt färg direkt",
+					 (COLS > 4) ? (COLS - 4) : 1, 0);
 			attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
 			mvprintw(LINES - 3, 2, "%s", i1);
 			attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
-			attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-			mvhline(LINES - 1, 0, ' ', COLS);
-			mvprintw(LINES - 1, 1, "%s", i2);
-			attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 		}
+		UiKeyBarContext kb_ctx;
+		memset(&kb_ctx, 0, sizeof(kb_ctx));
+		kb_ctx.view = KEYBAR_VIEW_THEME_EDITOR;
+		kb_ctx.ctrl_pressed = tui_is_ctrl_pressed();
+		tui_draw_keybar(&kb_ctx);
 
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = tui_poll_get_wch(-1, &wch);
+		int input_res = tui_poll_get_wch_keybar(&kb_ctx, -1, -1, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
-			(void)getmouse(&mev);
-			continue;
+			if (getmouse(&mev) == OK) {
+				int fk = tui_hit_test_fkey_bar(mev.y, mev.x);
+				if (fk != ERR && (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED))) {
+					ch = fk;
+				} else if (mev.bstate & BUTTON4_PRESSED) {
+					ch = KEY_UP;
+				}
+#ifdef BUTTON5_PRESSED
+				else if (mev.bstate & BUTTON5_PRESSED) {
+					ch = KEY_DOWN;
+				}
+#endif
+				else if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) &&
+					 mev.y >= list_y && mev.y < list_y + vis_rows &&
+					 mev.x >= 2 && mev.x < 2 + list_w) {
+					int clicked_slot = scroll_slot + (mev.y - list_y);
+					if (clicked_slot >= 0 && clicked_slot < CUSTOM_SLOT_COUNT) {
+						if (clicked_slot == sel_slot) {
+							int mid_val_x = 2 + ((list_w >= 46) ? 26 : 22) + 8;
+							ch = (mev.x < mid_val_x) ? KEY_LEFT : KEY_RIGHT;
+						} else {
+							sel_slot = clicked_slot;
+							continue;
+						}
+					} else {
+						continue;
+					}
+				} else if ((mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) &&
+					   mev.y >= list_y && mev.y < list_y + vis_rows &&
+					   mev.x >= 2 && mev.x < 2 + list_w) {
+					int clicked_slot = scroll_slot + (mev.y - list_y);
+					if (clicked_slot >= 0 && clicked_slot < CUSTOM_SLOT_COUNT) {
+						sel_slot = clicked_slot;
+						ch = KEY_LEFT;
+					} else {
+						continue;
+					}
+				} else {
+					continue;
+				}
+			} else {
+				continue;
+			}
 		}
 
 		if (ch == KEY_F(10) || ch == 17) {
 			tui_request_quit();
+			set_custom_theme(&edit->custom_theme);
 			apply_color_theme(orig_theme);
 			curs_set(1);
 			return 0;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(edit, 5);
+			apply_color_theme(editor_ui_theme);
+			apply_preview_pairs(&temp);
 			if (tui_quit_requested()) {
+				set_custom_theme(&edit->custom_theme);
 				apply_color_theme(orig_theme);
 				curs_set(1);
 				return 0;
@@ -700,6 +996,7 @@ int run_color_theme_editor(StationSettings *edit)
 			curs_set(0);
 			continue;
 		} else if (ch == 27) { /* Esc - avbryt */
+			set_custom_theme(&edit->custom_theme);
 			apply_color_theme(orig_theme);
 			curs_set(1);
 			return 0;
@@ -726,41 +1023,62 @@ int run_color_theme_editor(StationSettings *edit)
 			set_slot_val(&temp, sel_slot, new_val);
 			apply_preview_pairs(&temp);
 		} else if (ch == 'r' || ch == 'R') {
-			custom_theme_init_defaults(&temp);
+			int reset_base = (base_theme_idx >= 0 && base_theme_idx < THEME_CUSTOM)
+				? base_theme_idx : THEME_DEFAULT;
+			custom_theme_from_theme(reset_base, NULL, &temp);
+			base_theme_idx = reset_base;
 			apply_preview_pairs(&temp);
 		} else if (ch == 'p' || ch == 'P') {
-			/* Popup för att ladda förinställd mall */
-			const char * const PRESETS[] = {
-				"UEI-tema (Standard)",
-				"Klassisk Blå (Borland)",
-				"Marinblå (Solarized)",
-				"Neon Skymning (Dracula)",
-				"Fältgrön (Militär)",
-				"Fosforgrön (Matrix)",
-				"Ambra CRT (Orange)",
-				"Mörkerläge (Crimson Night)"
-			};
-			int p_sel = 0;
+			/* Popup för att ladda valfritt inbyggt färgschema (0..14) som basmall */
+			int preset_cnt = THEME_CUSTOM; /* 15 inbyggda färgscheman (0..14) */
+			int p_sel = (base_theme_idx >= 0 && base_theme_idx < preset_cnt) ? base_theme_idx : 0;
+			int p_scroll = 0;
+
 			while (1) {
-				int box_h = 12, box_w = (COLS >= 44) ? 42 : (COLS - 2);
-				if (box_w < 20) box_w = 20;
+				int avail_ph = (LINES > 6) ? (LINES - 6) : 6;
+				int vis_p = preset_cnt;
+				if (vis_p + 2 > avail_ph) {
+					vis_p = avail_ph - 2;
+					if (vis_p < 4) vis_p = 4;
+				}
+				int box_h = vis_p + 2;
+				int box_w = (COLS >= 44) ? 40 : (COLS - 2);
+				if (box_w < 22) box_w = 22;
 				int by = (LINES - box_h) / 2;
 				int bx = (COLS - box_w) / 2;
-				if (by < 0) by = 0;
+				if (by < 1) by = 1;
 				if (bx < 0) bx = 0;
-				draw_box_with_title(by, bx, box_h, box_w, "Ladda förinställd mall", 1);
-				int inner_w = box_w - 8;
+
+				if (p_sel < p_scroll) p_scroll = p_sel;
+				if (p_sel >= p_scroll + vis_p) p_scroll = p_sel - vis_p + 1;
+				if (p_scroll < 0) p_scroll = 0;
+				if (p_scroll + vis_p > preset_cnt) {
+					p_scroll = preset_cnt - vis_p;
+					if (p_scroll < 0) p_scroll = 0;
+				}
+
+				attron(COLOR_PAIR(CP_MAIN_BG));
+				for (int r = 1; r < box_h - 1; ++r) {
+					mvhline(by + r, bx + 1, ' ', box_w - 2);
+				}
+				attroff(COLOR_PAIR(CP_MAIN_BG));
+				draw_box_with_title(by, bx, box_h, box_w, "Välj basmall", 1);
+				if (p_scroll > 0) mvprintw(by, bx + box_w - 2, "^");
+				if (p_scroll + vis_p < preset_cnt) mvprintw(by + box_h - 1, bx + box_w - 2, "v");
+
+				int inner_w = box_w - 6;
 				if (inner_w < 8) inner_w = 8;
-				for (int i = 0; i < 8; ++i) {
+				for (int i = 0; i < vis_p && (p_scroll + i) < preset_cnt; ++i) {
+					int idx = p_scroll + i;
 					char pclip[64];
-					utf8_pad_or_clip(pclip, sizeof(pclip), PRESETS[i], inner_w, 0);
-					if (i == p_sel) {
+					utf8_pad_or_clip(pclip, sizeof(pclip), THEME_NAMES[idx], inner_w, 0);
+					if (idx == p_sel) {
 						attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
-						mvprintw(by + 2 + i, bx + 2, "> %s <", pclip);
+						mvprintw(by + 1 + i, bx + 1, " > %s < ", pclip);
 						attroff(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 					} else {
 						attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-						mvprintw(by + 2 + i, bx + 2, "  %s  ", pclip);
+						mvprintw(by + 1 + i, bx + 1, "   %s   ", pclip);
 						attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 					}
 				}
@@ -773,24 +1091,55 @@ int run_color_theme_editor(StationSettings *edit)
 				if (pch == ERR) continue;
 				if (pch == KEY_MOUSE) {
 					MEVENT mev;
-					(void)getmouse(&mev);
-					continue;
+					if (getmouse(&mev) == OK) {
+						if (mev.bstate & BUTTON4_PRESSED) {
+							pch = KEY_UP;
+						}
+#ifdef BUTTON5_PRESSED
+						else if (mev.bstate & BUTTON5_PRESSED) {
+							pch = KEY_DOWN;
+						}
+#endif
+						else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
+							if (mev.y >= by + 1 && mev.y < by + 1 + vis_p &&
+							    mev.x >= bx && mev.x < bx + box_w) {
+								int idx = p_scroll + (mev.y - (by + 1));
+								if (idx >= 0 && idx < preset_cnt) {
+									p_sel = idx;
+									pch = '\n';
+								} else {
+									continue;
+								}
+							} else {
+								pch = 27;
+							}
+						} else {
+							continue;
+						}
+					} else {
+						continue;
+					}
 				}
 				if (pch == 27) {
 					break;
 				} else if (pch == '\n' || pch == '\r' || pch == KEY_ENTER || pch == ' ') {
-					custom_theme_init_preset(&temp, p_sel);
+					custom_theme_from_theme(p_sel, NULL, &temp);
+					base_theme_idx = p_sel;
 					apply_preview_pairs(&temp);
 					break;
 				} else if (pch == KEY_UP || pch == 'k' || pch == 'K') {
-					p_sel = (p_sel + 7) % 8;
+					p_sel = (p_sel + preset_cnt - 1) % preset_cnt;
 				} else if (pch == KEY_DOWN || pch == 'j' || pch == 'J') {
-					p_sel = (p_sel + 1) % 8;
-				} else if (pch >= '1' && pch <= '8') {
-					p_sel = pch - '1';
-					custom_theme_init_preset(&temp, p_sel);
-					apply_preview_pairs(&temp);
-					break;
+					p_sel = (p_sel + 1) % preset_cnt;
+				} else if (pch >= '1' && pch <= '9') {
+					int target = pch - '1';
+					if (target < preset_cnt) {
+						p_sel = target;
+						custom_theme_from_theme(p_sel, NULL, &temp);
+						base_theme_idx = p_sel;
+						apply_preview_pairs(&temp);
+						break;
+					}
 				}
 			}
 		}

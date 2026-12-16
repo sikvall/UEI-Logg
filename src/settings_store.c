@@ -133,7 +133,14 @@ void load_station_settings(const char *filename, StationSettings *st)
 						*fields[ci] = 0;
 					}
 				}
-				st->custom_theme = ct_tmp;
+				/* Skydda mot nollställd/korrupt CUSTOM_THEME=0,0,0,... (t.ex. Svart på Svart överallt) */
+				int all_same = (ct_tmp.bg_main == ct_tmp.fg_text &&
+						ct_tmp.bg_main == ct_tmp.title &&
+						ct_tmp.bg_main == ct_tmp.label &&
+						ct_tmp.sel_bg  == ct_tmp.sel_fg);
+				if (!all_same) {
+					st->custom_theme = ct_tmp;
+				}
 			}
 		} else if (strcasecmp(key, "SMCB") == 0) {
 			/* Bakåtkompatibilitet: ignorera äldre SMCB-nyckel i station.conf */

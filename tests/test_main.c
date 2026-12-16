@@ -7002,6 +7002,409 @@ static void run_display_mode_tests(void)
 	record_result(disp_ct == norm_ct + 2, "Display Mode Contest ger +6 (ingen inmatning) -4 (rymdväder) = +2 loggrader", NULL);
 }
 
+static int find_placed_key(const UiKeyBarPlaced *placed, int cnt,
+			   int row, const char *fkey)
+{
+	for (int i = 0; i < cnt; ++i) {
+		if ((row < 0 || placed[i].row == row) &&
+		    strcmp(placed[i].fkey, fkey) == 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static void run_keybar_tests(void)
+{
+	printf("\n--- Tester för enradig kontext- och Ctrl-styrd knapplist & hitboxes ---\n");
+
+	/* 1. Radantal per vy (alltid 1 rad), logghöjdsbudget vid 24 rader samt headless Ctrl-detektor */
+	{
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		st.show_stats = 1;
+		st.show_space_weather = 1;
+		LINES = 24;
+
+		int rows_main = tui_keybar_rows_for_view(KEYBAR_VIEW_MAIN);
+		int rows_disp = tui_keybar_rows_for_view(KEYBAR_VIEW_DISPLAY);
+		int rows_set  = tui_keybar_rows_for_view(KEYBAR_VIEW_SETTINGS);
+		int rows_rig  = tui_keybar_rows_for_view(KEYBAR_VIEW_RIG_SETTINGS);
+		int log_dx24  = get_avail_log_rows_ex(&st, 0);
+		int log_ct24  = get_avail_log_rows_ex(&st, 1);
+		int log_dp24  = get_avail_log_rows_display(&st, 0);
+
+		int ok = (rows_main == 1 && rows_disp == 1 && rows_set == 1 && rows_rig == 1 &&
+			  log_dx24 == 13 && log_ct24 == 9 && log_dp24 == 15 &&
+			  tui_has_live_ctrl_detector() == 0 && tui_is_ctrl_pressed() == 0);
+		record_result(ok,
+			      "Alla vyer har enradig bottenlist (13/9/15 loggrader vid 24 rader) och säker headless Ctrl-status",
+			      NULL);
+	}
+
+	/* 2. DX-inmatning: normalt visas F-tangenter/Enter/Esc (inga ^), vid Ctrl visas alla ^-kommandon */
+	{
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view               = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode         = FOCUS_INPUT;
+		ctx.ctrl_pressed       = 0;
+		ctx.active_field       = FLD_CALL;
+		ctx.is_contest         = 0;
+		ctx.show_notes         = 1;
+		ctx.show_cluster       = 1;
+		ctx.cat_enabled        = 1;
+		ctx.cat_connected      = 1;
+		ctx.qrz_lookup_enabled = 1;
+		ctx.qrz_log_enabled    = 1;
+		ctx.log_has_rows       = 1;
+		ctx.ring_mode          = 1;
+		ctx.search_active      = 1;
+		ctx.has_call_input     = 1;
+
+		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
+
+		int i_ent = find_placed_key(placed, p, 0, "Enter");
+		int i_esc = find_placed_key(placed, p, 0, "Esc");
+		int i_f1  = find_placed_key(placed, p, 0, "F1");
+		int i_f5  = find_placed_key(placed, p, 0, "F5");
+		int i_f12 = find_placed_key(placed, p, 0, "F12");
+		int i_cw  = find_placed_key(placed, p, 0, "^W");
+		int i_cg  = find_placed_key(placed, p, 0, "^G");
+
+		int ok_norm = (i_ent >= 0 && strcmp(placed[i_ent].label, "Logga") == 0 &&
+			       i_esc >= 0 && strcmp(placed[i_esc].label, "Återställ") == 0 &&
+			       i_f1  >= 0 && strcmp(placed[i_f1].label, "Kluster*") == 0 &&
+			       i_f5  >= 0 && strcmp(placed[i_f5].label, "Uppslag") == 0 &&
+			       i_f12 >= 0 && strcmp(placed[i_f12].label, "Inställn.") == 0 &&
+			       i_cw  < 0 && i_cg < 0);
+		record_result(ok_norm,
+			      "DX-inmatning utan Ctrl visar enbart primära tangenter och F1-F12 på en rad med *-markörer",
+			      NULL);
+
+		/* Håll ned Ctrl i samma DX-kontext */
+		ctx.ctrl_pressed = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 160, placed, UI_MAX_FKEY_ITEMS);
+
+		int c_cw = find_placed_key(placed, p, 0, "^W");
+		int c_cp = find_placed_key(placed, p, 0, "^P");
+		int c_cl = find_placed_key(placed, p, 0, "^L");
+		int c_cg = find_placed_key(placed, p, 0, "^G");
+		int c_ca = find_placed_key(placed, p, 0, "^A");
+		int c_cv = find_placed_key(placed, p, 0, "^V");
+		int c_ck = find_placed_key(placed, p, 0, "^K");
+		int c_cb = find_placed_key(placed, p, 0, "^B");
+		int c_cs = find_placed_key(placed, p, 0, "^S");
+		int c_ct = find_placed_key(placed, p, 0, "^T");
+		int c_cd = find_placed_key(placed, p, 0, "^D");
+		int c_cf = find_placed_key(placed, p, 0, "^F");
+		int c_co = find_placed_key(placed, p, 0, "^O");
+		int c_cq = find_placed_key(placed, p, 0, "^Q");
+		int c_f1 = find_placed_key(placed, p, 0, "F1");
+
+		int ok_ctrl = (c_cw >= 0 && strcmp(placed[c_cw].label, "Contest") == 0 &&
+			       c_cg >= 0 && strcmp(placed[c_cg].label, "Ringläge*") == 0 &&
+			       c_cp >= 0 && c_cl >= 0 && c_ca >= 0 && c_cv >= 0 &&
+			       c_ck >= 0 && c_cb >= 0 && c_cs >= 0 && c_ct >= 0 &&
+			       c_cd >= 0 && c_cf >= 0 && c_co >= 0 && c_cq >= 0 &&
+			       c_f1 < 0);
+		record_result(ok_ctrl,
+			      "DX-inmatning med nedtryckt Ctrl visar alla bundna Ctrl-kommandon (^W..^Q) på bottenraden",
+			      NULL);
+
+		/* Contest S&P + Band-fält + Kluster/CAT av (utan resp. med Ctrl) */
+		ctx.is_contest    = 1;
+		ctx.contest_sp    = 1;
+		ctx.contest_ovr   = 1;
+		ctx.active_field  = FLD_BAND;
+		ctx.show_cluster  = 0;
+		ctx.cat_enabled   = 0;
+		ctx.cat_connected = 0;
+
+		ctx.ctrl_pressed = 0;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 130, placed, UI_MAX_FKEY_ITEMS);
+		int ct_ent = find_placed_key(placed, p, 0, "Enter");
+		int ct_ins = find_placed_key(placed, p, 0, "Ins");
+		int ct_f5  = find_placed_key(placed, p, 0, "F5");
+		int ct_cr0 = find_placed_key(placed, p, 0, "^R");
+
+		ctx.ctrl_pressed = 1;
+		int nc = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		UiKeyBarPlaced placed_c[UI_MAX_FKEY_ITEMS];
+		int pc = tui_layout_keybar(items, nc, 1, 130, placed_c, UI_MAX_FKEY_ITEMS);
+		int ct_cw  = find_placed_key(placed_c, pc, 0, "^W");
+		int ct_cr  = find_placed_key(placed_c, pc, 0, "^R");
+		int ct_cl  = find_placed_key(placed_c, pc, 0, "^L");
+		int ct_cb  = find_placed_key(placed_c, pc, 0, "^B");
+		int ct_ct  = find_placed_key(placed_c, pc, 0, "^T");
+
+		int ok_ct = (ct_ent >= 0 && strcmp(placed[ct_ent].label, "Bandval") == 0 &&
+			     ct_ins >= 0 && strcmp(placed[ct_ins].label, "Läge:OVR") == 0 &&
+			     ct_f5  < 0  && ct_cr0 < 0 &&
+			     ct_cw  >= 0 && strcmp(placed_c[ct_cw].label, "DX-läge") == 0 &&
+			     ct_cr  >= 0 && strcmp(placed_c[ct_cr].label, "Läge:S&P") == 0 &&
+			     ct_cl  < 0  && ct_cb < 0 && ct_ct < 0);
+		record_result(ok_ct,
+			      "Contest-kontext visar Ins OVR & Bandval normalt och ^W DX-läge + ^R S&P när Ctrl hålls nere",
+			      NULL);
+	}
+
+	/* 3. Fokusväxling i Logg, Kluster, Display Mode och Inställningar vid nedtryckt Ctrl */
+	{
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+
+		/* FOCUS_LOG med Ctrl */
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view            = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode      = FOCUS_LOG;
+		ctx.ctrl_pressed    = 1;
+		ctx.qrz_log_enabled = 1;
+		ctx.has_marked_rows = 1;
+		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int p = tui_layout_keybar(items, n, 1, 130, placed, UI_MAX_FKEY_ITEMS);
+		int log_cl = find_placed_key(placed, p, 0, "^L");
+		int log_co = find_placed_key(placed, p, 0, "^O");
+		int log_ok = (log_cl >= 0 && strcmp(placed[log_cl].label, "QRZ-logg*") == 0 &&
+			      log_co >= 0 && find_placed_key(placed, p, 0, "F8") < 0);
+
+		/* FOCUS_CLUSTER med Ctrl */
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view                = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode          = FOCUS_CLUSTER;
+		ctx.ctrl_pressed        = 1;
+		ctx.cluster_band_filter = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 130, placed, UI_MAX_FKEY_ITEMS);
+		int cl_ck = find_placed_key(placed, p, 0, "^K");
+		int cl_cb = find_placed_key(placed, p, 0, "^B");
+		int cl_ok = (cl_ck >= 0 && strcmp(placed[cl_ck].label, "Lämna kluster") == 0 &&
+			     cl_cb >= 0 && strcmp(placed[cl_cb].label, "Filter:Band*") == 0);
+
+		/* Display Mode normalt vs med Ctrl + F12 Inställningar med Ctrl */
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view         = KEYBAR_VIEW_DISPLAY;
+		ctx.ctrl_pressed = 0;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 100, placed, UI_MAX_FKEY_ITEMS);
+		int dp_norm_ok = (find_placed_key(placed, p, 0, "F3") >= 0 &&
+				  find_placed_key(placed, p, 0, "^V") < 0);
+
+		ctx.ctrl_pressed = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 100, placed, UI_MAX_FKEY_ITEMS);
+		int dp_ctrl_ok = (find_placed_key(placed, p, 0, "^V") >= 0 &&
+				  find_placed_key(placed, p, 0, "^G") >= 0 &&
+				  find_placed_key(placed, p, 0, "^A") >= 0 &&
+				  find_placed_key(placed, p, 0, "^F") >= 0 &&
+				  find_placed_key(placed, p, 0, "^Q") >= 0 &&
+				  find_placed_key(placed, p, 0, "F3") < 0);
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view         = KEYBAR_VIEW_SETTINGS;
+		ctx.ctrl_pressed = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 80, placed, UI_MAX_FKEY_ITEMS);
+		int set_ctrl_ok = (p == 1 && find_placed_key(placed, p, 0, "^Q") == 0);
+
+		record_result(log_ok && cl_ok && dp_norm_ok && dp_ctrl_ok && set_ctrl_ok,
+			      "Logg, Kluster, Display Mode och F12-inställningar växlar korrekt till sina Ctrl-bundna knappar",
+			      NULL);
+	}
+
+	/* 4. Prioritetsgallring och etikettkomprimering vid 80 resp. 60 kolumner (både normalt och med Ctrl) */
+	{
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced p80[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced p60[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced c80[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced c60[UI_MAX_FKEY_ITEMS];
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view               = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode         = FOCUS_INPUT;
+		ctx.show_notes         = 1;
+		ctx.show_cluster       = 1;
+		ctx.cat_enabled        = 1;
+		ctx.cat_connected      = 1;
+		ctx.qrz_lookup_enabled = 1;
+		ctx.qrz_log_enabled    = 1;
+		ctx.log_has_rows       = 1;
+		ctx.has_call_input     = 1;
+		ctx.ring_mode          = 1;
+
+		ctx.ctrl_pressed = 0;
+		int n0  = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int k80 = tui_layout_keybar(items, n0, 1, 80, p80, UI_MAX_FKEY_ITEMS);
+		int k60 = tui_layout_keybar(items, n0, 1, 60, p60, UI_MAX_FKEY_ITEMS);
+
+		ctx.ctrl_pressed = 1;
+		int n1   = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int kc80 = tui_layout_keybar(items, n1, 1, 80, c80, UI_MAX_FKEY_ITEMS);
+		int kc60 = tui_layout_keybar(items, n1, 1, 60, c60, UI_MAX_FKEY_ITEMS);
+
+		int bounds_ok = (k80 > 0 && k60 > 0 && kc80 > 0 && kc60 > 0);
+		for (int i = 0; i < k80; ++i) {
+			if (p80[i].row != 0 || p80[i].x1 < 0 || p80[i].x2 >= 80 || p80[i].x1 > p80[i].x2) bounds_ok = 0;
+			if (i > 0 && p80[i].x1 <= p80[i - 1].x2 + 1) bounds_ok = 0;
+		}
+		for (int i = 0; i < k60; ++i) {
+			if (p60[i].row != 0 || p60[i].x1 < 0 || p60[i].x2 >= 60 || p60[i].x1 > p60[i].x2) bounds_ok = 0;
+			if (i > 0 && p60[i].x1 <= p60[i - 1].x2 + 1) bounds_ok = 0;
+		}
+		for (int i = 0; i < kc80; ++i) {
+			if (c80[i].row != 0 || c80[i].x1 < 0 || c80[i].x2 >= 80 || c80[i].x1 > c80[i].x2) bounds_ok = 0;
+			if (i > 0 && c80[i].x1 <= c80[i - 1].x2 + 1) bounds_ok = 0;
+		}
+		for (int i = 0; i < kc60; ++i) {
+			if (c60[i].row != 0 || c60[i].x1 < 0 || c60[i].x2 >= 60 || c60[i].x1 > c60[i].x2) bounds_ok = 0;
+			if (i > 0 && c60[i].x1 <= c60[i - 1].x2 + 1) bounds_ok = 0;
+		}
+
+		/* Vid 60 kol behålls kritiska knappar (Enter, Esc, F4, F9, F12 resp. ^W, ^G) och lågprio gallras först */
+		int crit_kept = (find_placed_key(p60,  k60,  0, "Enter") >= 0 &&
+				 find_placed_key(p60,  k60,  0, "Esc")   >= 0 &&
+				 find_placed_key(p60,  k60,  0, "F4")    >= 0 &&
+				 find_placed_key(p60,  k60,  0, "F9")    >= 0 &&
+				 find_placed_key(p60,  k60,  0, "F12")   >= 0 &&
+				 find_placed_key(p60,  k60,  0, "F7")    < 0  &&
+				 find_placed_key(p60,  k60,  0, "F2")    < 0  &&
+				 find_placed_key(c60,  kc60, 0, "^W")    >= 0 &&
+				 find_placed_key(c60,  kc60, 0, "^G")    >= 0 &&
+				 find_placed_key(c60,  kc60, 0, "^Q")    < 0);
+		record_result(bounds_ok && crit_kept,
+			      "Prioritetslayout på 1 rad rymmer allt inom 80/60 kol i både normalläge och Ctrl-läge",
+			      NULL);
+	}
+
+	/* 5. Loggfokus & Radioinställningar: enradiga mus-hitboxes på LINES - 1 (både normalt och med Ctrl) */
+	{
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view            = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode      = FOCUS_LOG;
+		ctx.ctrl_pressed    = 0;
+		ctx.has_marked_rows = 1;
+		ctx.qrz_log_enabled = 1;
+
+		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
+		tui_register_keybar_hits(23, placed, p);
+
+		int i_f8  = find_placed_key(placed, p, 0, "F8");
+		int i_f12 = find_placed_key(placed, p, 0, "F12");
+		int i_ins = find_placed_key(placed, p, 0, "Ins");
+		int i_col = find_placed_key(placed, p, 0, "c");
+		int i_ws  = find_placed_key(placed, p, 0, "w/s");
+
+		int hit_ok = (i_f8 >= 0 && i_f12 >= 0 && i_ins >= 0 && i_col >= 0 && i_ws >= 0);
+		if (hit_ok) {
+			MainScreenHitboxes hb;
+			memset(&hb, 0, sizeof(hb));
+			hb.valid = 1;
+
+			UiHitResult hr0 = tui_hit_test_main(&hb, 23, placed[i_f12].x1 + 1);
+			UiHitResult hr1 = tui_hit_test_main(&hb, 23, placed[i_ins].x1 + 1);
+			int h_col       = tui_hit_test_fkey_bar(23, placed[i_col].x2);
+			int h_nonclick  = tui_hit_test_fkey_bar(23, placed[i_ws].x1);
+			int h_gap       = tui_hit_test_fkey_bar(23, placed[i_f8].x2 + 1);
+
+			/* Växla till Ctrl-läge på samma rad 23 och verifiera klick på ^L (12) och ^G (7) */
+			ctx.ctrl_pressed = 1;
+			int nc = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+			UiKeyBarPlaced placed_c[UI_MAX_FKEY_ITEMS];
+			int pc = tui_layout_keybar(items, nc, 1, 140, placed_c, UI_MAX_FKEY_ITEMS);
+			tui_register_keybar_hits(23, placed_c, pc);
+			int i_cl = find_placed_key(placed_c, pc, 0, "^L");
+			int i_cg = find_placed_key(placed_c, pc, 0, "^G");
+			int i_he = find_placed_key(placed_c, pc, 0, "^Home/End");
+			int h_cl = (i_cl >= 0) ? tui_hit_test_fkey_bar(23, placed_c[i_cl].x1 + 1) : ERR;
+			int h_cg = (i_cg >= 0) ? tui_hit_test_fkey_bar(23, placed_c[i_cg].x1 + 1) : ERR;
+			int h_he = (i_he >= 0) ? tui_hit_test_fkey_bar(23, placed_c[i_he].x1)     : -999;
+
+			hit_ok = (hr0.kind == HIT_FKEY && hr0.index == KEY_F(12) &&
+				  hr1.kind == HIT_FKEY && hr1.index == KEY_IC &&
+				  h_col == 'c' && h_nonclick == ERR && h_gap == ERR &&
+				  h_cl == 12 && h_cg == 7 && h_he == ERR);
+		}
+		record_result(hit_ok,
+			      "tui_hit_test_fkey_bar och tui_hit_test_main träffar klickbara knappar i både normalläge och Ctrl-läge",
+			      NULL);
+
+		/* Kontextkänslig F3/F6 i Radiostyrning */
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view             = KEYBAR_VIEW_RIG_SETTINGS;
+		ctx.rig_active_field = 3;
+		ctx.rig_debug_paused = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 100, placed, UI_MAX_FKEY_ITEMS);
+		int rf3 = find_placed_key(placed, p, 0, "F3");
+		int rf6 = find_placed_key(placed, p, 0, "F6");
+		record_result(rf3 >= 0 && strcmp(placed[rf3].label, "Skanna port") == 0 &&
+			      rf6 >= 0 && strcmp(placed[rf6].label, "Fortsätt*") == 0,
+			      "Radiostyrningens bottenrad anpassar F3 (Skanna port) och F6 (Fortsätt*) efter kontext",
+			      NULL);
+	}
+
+	/* 5. Färgprofilseditor: arv av aktivt färgtema (0..14), läsbarhetskontroll & skydd mot 0,0,0... */
+	{
+		int all_readable = 1;
+		for (int t = 0; t < THEME_CUSTOM; ++t) {
+			CustomTheme mapped;
+			memset(&mapped, 0, sizeof(mapped));
+			custom_theme_from_theme(t, NULL, &mapped);
+			if (!custom_theme_is_ui_readable(&mapped)) {
+				all_readable = 0;
+			}
+		}
+
+		/* Kontrollera att inbyggda teman (t.ex. Ljust=6 & Dracula=13) ger sina egna grundfärger, inte gammal custom_theme */
+		CustomTheme stale_zero;
+		memset(&stale_zero, 0, sizeof(stale_zero));
+		CustomTheme from_light, from_drac, from_broken_custom;
+		custom_theme_from_theme(6,  &stale_zero, &from_light);
+		custom_theme_from_theme(13, &stale_zero, &from_drac);
+		custom_theme_from_theme(THEME_CUSTOM, &stale_zero, &from_broken_custom);
+
+		int inherit_ok = (from_light.bg_main == 2 && from_light.fg_text == 0 &&
+				  from_drac.bg_main == 3  && from_drac.border_active == 19 &&
+				  custom_theme_is_ui_readable(&stale_zero) == 0 &&
+				  custom_theme_is_ui_readable(&from_broken_custom) == 1 &&
+				  from_broken_custom.bg_main == 4 && from_broken_custom.fg_text == 14);
+		record_result(all_readable && inherit_ok,
+			      "Färgprofilseditorn ärver alla 15 inbyggda temans grundfärger läsbart och reparerar nollställd profil",
+			      NULL);
+
+		/* Kontrollera att station.conf med korrupt CUSTOM_THEME=0,0,0,... faller tillbaka på läsbar standardprofil */
+		char bad_cfg[PATH_MAX];
+		snprintf(bad_cfg, sizeof(bad_cfg), "%s/bad_zero_theme.conf", get_app_data_dir());
+		FILE *fp = fopen(bad_cfg, "w");
+		if (fp) {
+			fprintf(fp, "THEME=15\nCUSTOM_THEME=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\n");
+			fclose(fp);
+		}
+		StationSettings loaded_bad;
+		load_station_settings(bad_cfg, &loaded_bad);
+		unlink(bad_cfg);
+		record_result(custom_theme_is_ui_readable(&loaded_bad.custom_theme) == 1 &&
+			      loaded_bad.custom_theme.bg_main == 4 &&
+			      loaded_bad.custom_theme.fg_text == 14,
+			      "load_station_settings avvisar oläslig CUSTOM_THEME=0,0,0,... (Svart på Svart) och behåller läsbar standard",
+			      NULL);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	(void)argc;
@@ -7054,6 +7457,7 @@ int main(int argc, char *argv[])
 	run_operator_tests();
 	run_net_sync_tests();
 	run_display_mode_tests();
+	run_keybar_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

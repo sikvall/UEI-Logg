@@ -712,7 +712,11 @@ static void draw_settings_dialog_view(const StationSettings *edit, int active, i
 		}
 	}
 
-	draw_bottom_fkey_bar(1, FOCUS_INPUT, NULL, 0);
+	UiKeyBarContext kb_ctx;
+	memset(&kb_ctx, 0, sizeof(kb_ctx));
+	kb_ctx.view = KEYBAR_VIEW_SETTINGS;
+	kb_ctx.ctrl_pressed = tui_is_ctrl_pressed();
+	tui_draw_keybar(&kb_ctx);
 	curs_set(is_settings_text_field(active) ? 1 : 0);
 	move(*cur_y, *cur_x);
 }
@@ -1626,7 +1630,12 @@ static void run_cabrillo_export_modal(const StationSettings *edit, const QSOList
 					 (COLS > 6) ? (COLS - 6) : 1, 0);
 			mvprintw(LINES - 3, 3, "%s", fclip);
 		}
-		draw_bottom_fkey_bar(1, FOCUS_INPUT, NULL, 0);
+		{
+			UiKeyBarContext cb_ctx;
+			memset(&cb_ctx, 0, sizeof(cb_ctx));
+			cb_ctx.view = KEYBAR_VIEW_CABRILLO;
+			tui_draw_keybar(&cb_ctx);
+		}
 		curs_set(active < 10 ? 1 : 0);
 		move(cur_y, cur_x);
 		refresh();
@@ -2251,8 +2260,15 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		draw_settings_dialog_view(&edit, active, cursor_pos, log_list, status_msg, &cur_y, &cur_x);
 		refresh();
 
+		UiKeyBarContext set_kb;
+		memset(&set_kb, 0, sizeof(set_kb));
+		set_kb.view = KEYBAR_VIEW_SETTINGS;
+		set_kb.ctrl_pressed = tui_is_ctrl_pressed();
+
 		wint_t wch = 0;
-		int input_res = tui_poll_get_wch(-1, &wch);
+		int input_res = tui_poll_get_wch_keybar(&set_kb,
+							is_settings_text_field(active) ? cur_y : -1,
+							cur_x, &wch);
 		int ch = (input_res == ERR) ? ERR : ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == KEY_F(10) || ch == 17) {
 			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,
@@ -2369,6 +2385,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 				copy_str(status_msg, status_sz, "Egen färgprofil sparad och aktiverad!");
 			} else {
+				set_custom_theme(&edit.custom_theme);
 				apply_color_theme(edit.theme);
 			}
 			continue;

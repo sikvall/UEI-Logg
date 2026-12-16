@@ -92,6 +92,17 @@ void tui_set_mouse_enabled(int enabled);
 int tui_poll_get_wch(int timeout_ms, wint_t *wch_out);
 
 /**
+ * @brief Returnerar 1 om direktavläsning av nedtryckt Ctrl-tangent finns tillgänglig
+ * (Linux-konsol TIOCLINUX, lokal X11 eller läsbar evdev-tangentbordsenhet), annars 0.
+ */
+int tui_has_live_ctrl_detector(void);
+
+/**
+ * @brief Returnerar 1 om någon Ctrl-tangent hålls nedtryckt just nu, annars 0.
+ */
+int tui_is_ctrl_pressed(void);
+
+/**
  * @brief Begär global avslutning (Ctrl+Q / F10) inifrån valfri modal/vy.
  */
 void tui_request_quit(void);
@@ -136,8 +147,10 @@ void tui_reset_double_click(UiDoubleClickState *state);
  */
 int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms);
 
-#define UI_MAX_HIT_ROWS 128
-#define UI_MAX_FKEY_HITS 16
+#define TUI_MAIN_FKEY_ROWS 1
+#define UI_MAX_HIT_ROWS    128
+#define UI_MAX_FKEY_ITEMS  32
+#define UI_MAX_FKEY_HITS   32
 
 typedef struct {
 	int y;
@@ -462,11 +475,128 @@ void draw_band_selector_aligned(int row, int colon_col, const char *val,
 				int *cur_y, int *cur_x);
 
 /**
- * @brief Ritar nedersta funktionsknappsraden (F1..F12) beroende på skärm och fokus.
- * @param mode_type 0 för huvudskärmen, 1 för inställningsskärmen.
- * @param focus_mode FOCUS_INPUT eller FOCUS_LOG.
- * @param search_filter Aktivt sökfilter (eller NULL).
- * @param show_cluster 1 om DX-klusterfönstret är aktivt.
+ * @brief Prioritetsnivåer för knappar i bottenlisten (lägre värde = viktigare, behålls längst vid smal terminal).
+ */
+typedef enum {
+	FKEY_PRIO_CRITICAL = 1, /**< Kritisk navigering/sparning (Esc, Enter, F12, F4, F9, ^V i Display) */
+	FKEY_PRIO_HIGH     = 2, /**< Viktiga primärkommandon (F1, F3, F5, F8, ^W, ^R, ^K, ^G) */
+	FKEY_PRIO_NORMAL   = 3, /**< Vanliga kommandon (^L, ^A, ^P, F6, Ins, c, ^B, ^S, F10) */
+	FKEY_PRIO_LOW      = 4  /**< Sekundära genvägar som kan döljas först på smal terminal (F2, F7, ^T, r, w/s) */
+} UiKeyBarPrio;
+
+/**
+ * @brief Vy-typ som styr antal rader och basknappar i bottenlisten.
+ */
+typedef enum {
+	KEYBAR_VIEW_MAIN = 0,     /**< Huvudskärm (DX- eller Contest-läge, 1 rad) */
+	KEYBAR_VIEW_DISPLAY,      /**< Display Mode (skrivskyddad LAN-vy, 1 rad) */
+	KEYBAR_VIEW_SETTINGS,     /**< F12 Inställningar (1 rad) */
+	KEYBAR_VIEW_CABRILLO,     /**< Cabrillo 3.0-exportdialog (1 rad) */
+	KEYBAR_VIEW_RIG_SETTINGS, /**< F12 -> Radiostyrning / CAT (1 rad) */
+	KEYBAR_VIEW_THEME_EDITOR, /**< F12 -> Färgprofilseditor (1 rad) */
+	KEYBAR_VIEW_SEARCH        /**< F3 Sökfält i nederkant (1 rad på LINES - 1) */
+} UiKeyBarView;
+
+/**
+ * @brief Dynamisk kontextbeskrivning för kontextkänslig knappuppsättning i bottenlisten.
+ */
+typedef struct {
+	UiKeyBarView view;
+	FocusMode    focus_mode;
+	int          ctrl_pressed;        /**< 1 när Ctrl hålls nedtryckt (visar Ctrl-bundna knappar) */
+	int          active_field;        /**< Aktivt inmatningsfält (FLD_*) */
+	int          is_contest;          /**< 1 om Contest Mode är aktivt */
+	int          contest_sp;          /**< 1 om Contest är i S&P, 0 om RUN */
+	int          contest_ovr;         /**< 1 om Contest är i OVR, 0 om INS */
+	int          ring_mode;           /**< 1 om ringläge (^G) är aktivt */
+	int          search_active;       /**< 1 om ett sökfilter (F3) är aktivt */
+	int          editing_active;      /**< 1 om ett befintligt QSO redigeras i formuläret */
+	int          time_frozen;         /**< >0 om UTC-klockan är fryst i formuläret */
+	int          has_call_input;      /**< 1 om Signal-fältet har text */
+	int          show_notes;          /**< 1 om noteringar visas i loggen (F6) */
+	int          show_cluster;        /**< 1 om DX-klustret är påslaget */
+	int          cluster_band_filter; /**< 1 om DX-klustret filtrerar på aktuellt band (^B) */
+	int          cat_enabled;         /**< 1 om CAT är påslaget i konfigurationen */
+	int          cat_connected;       /**< 1 om CAT är aktivt ansluten till radion */
+	int          qrz_lookup_enabled;  /**< 1 om QRZ-uppslag är Auto eller Manuell */
+	int          qrz_log_enabled;     /**< 1 om QRZ-direktlogg är Auto eller Manuell */
+	int          has_marked_rows;     /**< 1 om minst en loggrad är markerad med INS */
+	int          has_unhandled_rows;  /**< 1 om minst en loggrad är ohanterad (Ny ✗) */
+	int          log_has_rows;        /**< 1 om logglistan har minst ett QSO */
+	int          rig_active_field;    /**< Aktivt fält i Radiostyrning (för kontextuell F3) */
+	int          rig_debug_paused;    /**< 1 om live-debugrutan i Radiostyrning är pausad (F6) */
+} UiKeyBarContext;
+
+/**
+ * @brief Beskrivning av en kontextkänslig knappkandidat till bottenlisten.
+ */
+typedef struct {
+	int         row;         /**< Målrad i listen: 0 = övre raden, 1 = undre raden */
+	int         prio;        /**< Prioritet (FKEY_PRIO_CRITICAL .. FKEY_PRIO_LOW) */
+	const char *fkey;        /**< Tangenttext (t.ex. "F1", "^W", "Enter", "Ins") */
+	const char *label_full;  /**< Fullständig etikett på bredare skärm (t.ex. "Inställn.") */
+	const char *label_short; /**< Kompakt etikett vid platsbrist (t.ex. "Inst", NULL = samma som label_full) */
+	int         key_code;    /**< Ncurses-tangentkod vid musklick, eller ERR om ej klickbar */
+} UiKeyBarItem;
+
+/**
+ * @brief Färdigberäknad placering för en synlig knapp i bottenlisten.
+ */
+typedef struct {
+	int         row;      /**< Radindex i listen (0 .. num_rows - 1) */
+	int         x1;       /**< Startkolumn (inklusive) */
+	int         x2;       /**< Slutkolumn (inklusive) */
+	const char *fkey;     /**< Tangenttext */
+	const char *label;    /**< Vald etikett (label_full eller label_short) */
+	int         key_code; /**< Ncurses-tangentkod vid musklick (eller ERR) */
+} UiKeyBarPlaced;
+
+/**
+ * @brief Returnerar antal rader (1 eller 2) som bottenlisten reserverar för angiven vy.
+ */
+int tui_keybar_rows_for_view(UiKeyBarView view);
+
+/**
+ * @brief Bygger listan av kontextkänsliga knappkandidater för aktuell vy och UI-kontext.
+ * @return Antal genererade kandidater i out_items.
+ */
+int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out_items, int max_items);
+
+/**
+ * @brief Placerar knappkandidater på 1 eller 2 rader inom total_cols kolumner.
+ * Komprimerar etiketter stegvis vid utrymmesbrist och prioriterar bort lägst prioriterade
+ * knappar om inte alla får plats, med bibehållen vänster-till-höger-ordning.
+ * @return Antal placerade knappar i out_placed.
+ */
+int tui_layout_keybar(const UiKeyBarItem *items, int count,
+		      int num_rows, int total_cols,
+		      UiKeyBarPlaced *out_placed, int max_out);
+
+/**
+ * @brief Registrerar färdigplacerade bottenlistknappar som klickbara mus-hitboxes
+ * med start på skärmrad base_y (t.ex. LINES - num_rows).
+ */
+void tui_register_keybar_hits(int base_y, const UiKeyBarPlaced *placed, int placed_count);
+
+/**
+ * @brief Ritar den kontextkänsliga 1- eller 2-radiga funktionsknappslisten längst ned
+ * och registrerar klickbara mus-hitboxes för alla placerade knappar.
+ */
+void tui_draw_keybar(const UiKeyBarContext *ctx);
+
+/**
+ * @brief Väntar på nästa tangent eller mushändelse i en modal vy och uppdaterar
+ * automatiskt bottenlisten direkt när Ctrl trycks ned eller släpps.
+ * @param kb_ctx Pekare till vyns aktuella UiKeyBarContext.
+ * @param cur_y Markörrad att återställa efter omritning (< 0 om markören är dold).
+ * @param cur_x Markörkolumn att återställa efter omritning (< 0 om markören är dold).
+ * @param wch_out Pekare där avläst tecken/tangentkod lagras.
+ * @return OK, KEY_CODE_YES eller ERR (t.ex. vid KEY_RESIZE/signal).
+ */
+int tui_poll_get_wch_keybar(UiKeyBarContext *kb_ctx, int cur_y, int cur_x, wint_t *wch_out);
+
+/**
+ * @brief Bakåtkompatibel omslagsfunktion för bottenlisten.
  */
 void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *search_filter, int show_cluster);
 
@@ -522,8 +652,14 @@ typedef struct {
 	int                    contest_invalid_mode;
 	int                    display_mode;
 	int                    ring_mode; /**< 1 när ringläget döljer redan hanterade rader */
+	int                    ctrl_pressed; /**< 1 när Ctrl hålls nedtryckt för dynamisk bottenlist */
 	const DisplayHighlightTracker *display_highlights;
 } MainScreenView;
+
+/**
+ * @brief Fyller en UiKeyBarContext utifrån huvudskärmens aktuella MainScreenView-tillstånd.
+ */
+void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView *view);
 
 /**
  * @brief Ritar huvudskärmen i Contest Mode (statistik, inmatningsfack och loggtabell).

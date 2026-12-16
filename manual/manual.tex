@@ -297,8 +297,13 @@ När terminalen har minst 25 rader och funktionen är aktiverad i inställningar
     \item \textbf{Norrsken (Aurora):} Polarskensaktivitet och förutsättningar för aurorareflektion på VHF.
 \end{itemize}
 
-\subsection{Snabbvalstangentrad}
-Längst ned på skärmen visas alltid tillgängliga funktionstangenter och deras innebörd. Alla poster är klickbara med musen, bland annat \texttt{\^{}A Stat} (\texttt{Statistik} i breda terminaler) som öppnar den utökade statistikskärmen.
+\subsection{Kontextkänslig och Ctrl-styrd snabbvalstangentrad}
+Längst ned på skärmen visas en enradig, kontextkänslig funktionsknappslist:
+\begin{itemize}
+    \item \textbf{Normalläge:} Visar primära åtgärder (\texttt{Enter}, \texttt{Esc}), funktionstangenter (\texttt{F1}--\texttt{F12}) samt kontextuella radverktyg (\texttt{Ins}, \texttt{c}, \texttt{r}, \texttt{w/s}).
+    \item \textbf{När \texttt{Ctrl} hålls nedtryckt:} Så fort du trycker ned \texttt{Ctrl} växlar bottenraden direkt till att visa alla tangenter som är bundna till \texttt{Ctrl} i aktuellt läge (\texttt{\^{}W}, \texttt{\^{}R}, \texttt{\^{}P}, \texttt{\^{}L}, \texttt{\^{}G}, \texttt{\^{}A}, \texttt{\^{}V}, \texttt{\^{}K}, \texttt{\^{}B}, \texttt{\^{}S}, \texttt{\^{}T}, \texttt{\^{}Pilar}, \texttt{\^{}D}, \texttt{\^{}F}, \texttt{\^{}O}, \texttt{\^{}Q}), och återgår direkt när \texttt{Ctrl} släpps. Detta fungerar både i grafiska X11-terminaler och i ren icke-X Linux-konsol (konsolläge).
+\end{itemize}
+Listen anpassas dynamiskt efter fokus, tävlingsläge, sökfilter, ringläge, CAT och klusterstatus (aktiva lägen markeras med \texttt{*}). Vid smalare terminalbredd komprimeras etiketterna stegvis och de viktigaste knapparna prioriteras så att kritiska val alltid finns kvar. Samtliga visade knappar (även i \texttt{Ctrl}-läget) är klickbara med musen.
 
 \section{Tangentbordsnavigering och Kortkommandon}
 \label{sec:keys}
@@ -754,7 +759,7 @@ Byt ut \texttt{USERNAME} mot ditt användarnamn. Kommandot \texttt{newgrp dialou
 
 UEI-Logg har inbyggt musstöd i terminalen via \texttt{ncursesw} (kan slås av/på under \texttt{F12} $\rightarrow$ \emph{Musstyrning}, default \emph{På}, sparas som \texttt{MOUSE\_ENABLED} i \texttt{station.conf}):
 \begin{itemize}
-	\item \textbf{QSO-inmatning \& statusrad:} Klick på ett fält aktiverar fältet (klick på \emph{Band} öppnar bandväljaren direkt; klick på \texttt{[TID FRYST]}/\texttt{[LIVE UTC]} startar klockan live). Klick på \texttt{● CAT} öppnar Radioinställningarna. Klick på valfri F-knapp längst ned utlöser funktionstangenten.
+	\item \textbf{QSO-inmatning, bottenrad \& statusrad:} Klick på ett fält aktiverar fältet (klick på \emph{Band} öppnar bandväljaren direkt; klick på \texttt{[TID FRYST]}/\texttt{[LIVE UTC]} startar klockan live). Klick på \texttt{● CAT} öppnar Radioinställningarna. Klick på valfri knapp i bottenraden (både i normalläge och medan \texttt{Ctrl} hålls nere) utlöser motsvarande kommando.
 	\item \textbf{DX-Kluster:} Enkelklick på en spot överför signal/frekvens och skickar QSY till radion; klick på klusterrutans titelrad togglar bandfiltret (\texttt{Ctrl+B}); mushjul skrollar.
 	\item \textbf{Tidigare QSO:} Enkelklick markerar rad, dubbelklick laddar upp raden i formuläret för redigering, \textbf{högerklick} togglar mellan Ny (\ding{55}) och Hanterad ($\checkmark$), och mushjul bläddrar loggen.
 	\item \textbf{Modaler \& dialoger:} Fullt musstöd (klick och mushjul) i bandväljaren, 2-kolumns inställningar (\texttt{F12}) inkl.\ rullgardinsmenyer, Cabrillo-exportdialogen, Radioinställningar inkl.\ modellväljare/enhetsskanner, hjälpdialogen (\texttt{F9}, klickbara flikar) samt fildialogen. Håll ned \texttt{Shift} för vanlig terminal-kopiering.
@@ -813,7 +818,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 217 omfattande verifieringstester i 31 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 259 omfattande verifieringstester i 36 avsnitt i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -920,7 +925,7 @@ För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbs
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (249 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (259 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Användarmanualen (\texttt{manual.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\

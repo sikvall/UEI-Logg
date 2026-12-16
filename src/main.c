@@ -890,6 +890,7 @@ int main(int argc, char *argv[])
 	int last_drawn_tx_active = -1;
 	int last_drawn_tx_w_d = -1;
 	int last_drawn_tx_pk_d = -1;
+	int last_drawn_ctrl = -1;
 	int last_drawn_lines = 0, last_drawn_cols = 0;
 
 	while (1) {
@@ -1227,6 +1228,7 @@ int main(int argc, char *argv[])
 				need_redraw = 1;
 			}
 		}
+		int cur_ctrl = tui_is_ctrl_pressed();
 		MainScreenView view = {
 			.st = &station,
 			.qso = &current_qso,
@@ -1254,10 +1256,11 @@ int main(int argc, char *argv[])
 			.contest_invalid_mode = c_invalid_mode,
 			.display_mode = display_mode,
 			.ring_mode = s_ring_on,
+			.ctrl_pressed = cur_ctrl,
 			.display_highlights = &display_hl
 		};
 
-		/* Rita endast om skärmen när något faktiskt har ändrats (UTC-sekund, CAT/mätare, kluster, storlek eller input) */
+		/* Rita endast om skärmen när något faktiskt har ändrats (UTC-sekund, Ctrl, CAT/mätare, kluster, storlek eller input) */
 		time_t cur_sec = time(NULL);
 		unsigned int cur_cgen = station.show_cluster ? dxcluster_get_generation() : 0;
 		unsigned int cur_ngen = net_sync_get_generation();
@@ -1271,7 +1274,8 @@ int main(int argc, char *argv[])
 		int cur_tx_w_d = frame_snap.tx_power_valid ? (int)(frame_snap.tx_power_w * 10.0f) : -1;
 		int cur_tx_pk_d = frame_snap.tx_power_valid ? (int)(frame_snap.tx_power_peak_w * 10.0f) : -1;
 
-		if (need_redraw || cur_sec != last_drawn_sec || cur_cgen != last_drawn_cluster_gen ||
+		if (need_redraw || cur_ctrl != last_drawn_ctrl ||
+		    cur_sec != last_drawn_sec || cur_cgen != last_drawn_cluster_gen ||
 		    cur_ngen != last_drawn_net_gen ||
 		    frame_snap.seq != last_drawn_rig_seq ||
 		    cur_sm_db != last_drawn_smeter_db || cur_sm_pk != last_drawn_smeter_peak ||
@@ -1280,6 +1284,7 @@ int main(int argc, char *argv[])
 		    LINES != last_drawn_lines || COLS != last_drawn_cols) {
 			draw_main_screen(&view, &cur_y, &cur_x);
 			need_redraw = 0;
+			last_drawn_ctrl = cur_ctrl;
 			last_drawn_sec = cur_sec;
 			last_drawn_cluster_gen = cur_cgen;
 			last_drawn_net_gen = cur_ngen;
@@ -1293,10 +1298,13 @@ int main(int argc, char *argv[])
 			last_drawn_cols = COLS;
 		}
 
-		/* Anpassa väntetid för mjuk realtidsuppdatering (S-meter, TX-effekt, VFO, UTC).
+		/* Anpassa väntetid för mjuk realtidsuppdatering (Ctrl-detektor, S-meter, TX-effekt, VFO, UTC).
 		 * Använd tui_poll_get_wch() så att ncurses get_wch() aldrig kan blockera efter KEY_MOUSE. */
 		int ui_tmo = 250;
-		if (station.rig.enabled && frame_snap.state == RIG_CONN_CONNECTED && station.rig.poll_ms < 250) {
+		if (tui_has_live_ctrl_detector() && ui_tmo > 50) {
+			ui_tmo = 50;
+		}
+		if (station.rig.enabled && frame_snap.state == RIG_CONN_CONNECTED && station.rig.poll_ms < ui_tmo) {
 			ui_tmo = (station.rig.poll_ms < 40) ? 40 : station.rig.poll_ms;
 		}
 

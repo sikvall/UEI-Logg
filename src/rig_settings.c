@@ -743,6 +743,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 	int has_dialout = rig_cat_user_in_dialout();
 	uint64_t last_dbg_seq = 0;
 	uint64_t last_snap_seq = 0;
+	int last_rig_ctrl = -1;
 	int need_full_redraw = 1;
 
 	/* Slå på Hamlib TX/RX-spårning för live-debugrutan */
@@ -906,16 +907,15 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			last_dbg_seq = rig_cat_get_debug_seq();
 			last_snap_seq = snap.seq;
 
-			/* Funktionsrad längst ned */
-			attron(COLOR_PAIR(CP_FKEY_LABEL));
-			mvhline(LINES - 1, 0, ' ', COLS);
-			attroff(COLOR_PAIR(CP_FKEY_LABEL));
-			const char *bar = " F3 Modell/enhet  F5 Återanslut  F6 Pausa  F7 Rensa  F9 Hjälp  Esc/F12 Stäng";
-			char clip_bar[160];
-			utf8_pad_or_clip(clip_bar, sizeof(clip_bar), bar, COLS, 0);
-			attron(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
-			mvprintw(LINES - 1, 0, "%s", clip_bar);
-			attroff(COLOR_PAIR(CP_FKEY_NUM) | A_BOLD);
+			/* Kontextkänslig funktionsknappsrad längst ned */
+			UiKeyBarContext rig_kb;
+			memset(&rig_kb, 0, sizeof(rig_kb));
+			rig_kb.view             = KEYBAR_VIEW_RIG_SETTINGS;
+			rig_kb.ctrl_pressed     = tui_is_ctrl_pressed();
+			rig_kb.rig_active_field = active;
+			rig_kb.rig_debug_paused = debug_paused;
+			tui_draw_keybar(&rig_kb);
+			last_rig_ctrl = rig_kb.ctrl_pressed;
 
 			curs_set((get_rig_text_field_ptr(&edit->rig, active, NULL) != NULL) ? 1 : 0);
 			move(cur_y, cur_x);
@@ -939,14 +939,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				}
 #endif
 				else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
-					if (mev.y == LINES - 1) {
-						/* Klick i bottenraden (F3 / F5 / F6 / F7 / F9 / Esc) */
-						if (mev.x < 17) ch = KEY_F(3);
-						else if (mev.x < 32) ch = KEY_F(5);
-						else if (mev.x < 42) ch = KEY_F(6);
-						else if (mev.x < 52) ch = KEY_F(7);
-						else if (mev.x < 62) ch = KEY_F(9);
-						else ch = 27;
+					int fk = tui_hit_test_fkey_bar(mev.y, mev.x);
+					if (fk != ERR) {
+						ch = fk;
 					} else if (mev.y >= 2 && mev.y < 2 + RIG_SETTINGS_FIELDS &&
 						   mev.y < LINES - 2 &&
 						   (!side_by_side || mev.x < dbg_x)) {
@@ -975,13 +970,29 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			}
 		}
 		if (ch == ERR) {
-			/* Flimmerfri partiell uppdatering av debugrutan när bakgrundstrafik kommer in */
+			/* Flimmerfri partiell uppdatering av Ctrl-rad och debugruta */
+			int cur_ctrl = tui_is_ctrl_pressed();
+			int did_update = 0;
+			if (cur_ctrl != last_rig_ctrl) {
+				last_rig_ctrl = cur_ctrl;
+				UiKeyBarContext rig_kb;
+				memset(&rig_kb, 0, sizeof(rig_kb));
+				rig_kb.view             = KEYBAR_VIEW_RIG_SETTINGS;
+				rig_kb.ctrl_pressed     = cur_ctrl;
+				rig_kb.rig_active_field = active;
+				rig_kb.rig_debug_paused = debug_paused;
+				tui_draw_keybar(&rig_kb);
+				did_update = 1;
+			}
 			uint64_t cur_dbg = rig_cat_get_debug_seq();
 			rig_cat_get_snapshot(&snap);
 			if (!debug_paused && (cur_dbg != last_dbg_seq || snap.seq != last_snap_seq)) {
 				draw_rig_debug_box(dbg_y, dbg_x, dbg_h, dbg_w, debug_paused, &snap);
 				last_dbg_seq = cur_dbg;
 				last_snap_seq = snap.seq;
+				did_update = 1;
+			}
+			if (did_update) {
 				move(cur_y, cur_x);
 				refresh();
 			}

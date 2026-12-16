@@ -73,11 +73,13 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
 			"  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
 			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
-			"  Musstyrning     - Klick på fält/F-knappar/CAT/LAN/OP, enkelklick i kluster = QSY,",
+			"  Bottenlist      - Enradig kontextkänslig list: visar normalt Enter/Esc & F1-F12; håll",
+			"                    ned Ctrl (i både X11 och konsolläge) för att se alla Ctrl-knappar!",
+			"  Musstyrning     - Klick på fält/bottenlistens knappar/CAT/LAN/OP, klick i kluster = QSY,",
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		34
+		36
 	},
 	{
 		"[2] Inmatning",
@@ -279,7 +281,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
 			"    (Av/Auto/Manuell) samt Direktlogg (Av/Automatisk/Manuell via Ctrl+L).",
 			"  * Färgscheman: 16 teman (UEI-tema default) + 19-zoners egen färgprofilseditor",
-			"    (inkl. statusrad och grön/gul/röd QSO-rad med isolerad förhandsgranskning).",
+			"    (ärver automatiskt valt färgschemas grundfärger, P väljer valfri basmall).",
 			"  * Reglage för Auto RST 59/59, bandfilter, statistik-, rymdvädersruta & mus.",
 			"",
 			"Import, Export & Logg:",

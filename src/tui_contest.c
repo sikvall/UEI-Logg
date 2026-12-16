@@ -414,7 +414,7 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	/* 3. Förenklad 1-raders Contest-loggtabell (senast loggade QSO överst) */
 	int sw_reserved = (view->display_mode && LINES >= 25) ? 4 : 0;
 	int log_top = input_top + input_h;
-	int log_h = LINES - log_top - 1 - sw_reserved;
+	int log_h = LINES - log_top - TUI_MAIN_FKEY_ROWS - sw_reserved;
 	if (log_h < 4) log_h = 4;
 
 	char log_title[128];
@@ -623,8 +623,9 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		draw_space_weather_box(sw_top, main_x, main_w);
 	}
 
-	draw_bottom_fkey_bar(view->display_mode ? 2 : 0, focus_mode, search_filter,
-			     view->display_mode ? 0 : (st ? st->show_cluster : 0));
+	UiKeyBarContext kb_ctx;
+	tui_populate_main_keybar_context(&kb_ctx, view);
+	tui_draw_keybar(&kb_ctx);
 	curs_set((view->display_mode || band_selecting || focus_mode == FOCUS_CLUSTER) ? 0 : 1);
 	move(*cur_y, *cur_x);
 	refresh();
