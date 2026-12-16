@@ -36,8 +36,8 @@ endif
 endif
 
 ifeq ($(BUILD_MANUAL),1)
-ALL_MANUAL = manual
-INSTALL_MANUAL_DEP = $(MANUAL_PDF)
+ALL_MANUAL = manual protocol
+INSTALL_MANUAL_DEP = $(MANUAL_PDF) $(PROTOCOL_PDF)
 else
 ALL_MANUAL =
 INSTALL_MANUAL_DEP =
@@ -66,7 +66,7 @@ TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
 TEST_DEPS = src/db.o src/tui.o src/tui_theme.o src/tui_meter.o src/tui_contest.o src/logg.o src/settings.o src/settings_store.o src/settings_exchange.o src/contest.o src/stats_view.o src/dxcc.o src/qrb.o src/util.o src/space_weather.o src/qrz.o src/file_dialog.o src/help.o src/theme_editor.o src/dxcluster.o src/rig_cat.o src/rig_settings.o src/net_sync.o src/net_sync_proto.o
 
-# Standardmål: Bygg huvudprogrammet, hjälpbinären, testbinären (och manualen om aktiverad)
+# Standardmål: Bygg huvudprogrammet, hjälpbinären, testbinären (och manual samt protokoll om aktiverat)
 all: $(TARGET) $(TOOL_TARGET) $(TEST_TARGET) $(ALL_MANUAL)
 
 # Bekväma kortnamn för enskilda mål (bygger alltid i bin/)
@@ -131,6 +131,7 @@ install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -m 644 README.md "$(DOCDIR)/README.md"
 	install -m 644 CHANGELOG.md "$(DOCDIR)/CHANGELOG.md"
 	@if [ -f "$(MANUAL_PDF)" ]; then install -m 644 "$(MANUAL_PDF)" "$(DOCDIR)/manual.pdf"; fi
+	@if [ -f "$(PROTOCOL_PDF)" ]; then install -m 644 "$(PROTOCOL_PDF)" "$(DOCDIR)/protocol.pdf"; fi
 	install -m 644 LICENSE "$(DOCDIR)/copyright"
 
 install-strip: install
@@ -249,12 +250,15 @@ release: all check
 	install -m 644 man/dxcc.1 "$(RELEASE_DIR)/man/man1/dxcc.1"
 	install -m 644 $(MANUAL_SRC) "$(RELEASE_DIR)/manual/manual.tex"
 	install -m 644 $(PROTOCOL_SRC) "$(RELEASE_DIR)/manual/protocol.tex"
-	@if [ -f "$(MANUAL_PDF)" ]; then \
+	@if [ -f "$(MANUAL_PDF)" ] && [ -f "$(PROTOCOL_PDF)" ]; then \
 		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
+		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
 	elif command -v $(PDFLATEX) >/dev/null 2>&1; then \
-		$(MAKE) manual && install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
+		$(MAKE) manual protocol && \
+		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf" && \
+		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
 	else \
-		echo "Notering: pdflatex saknas – hoppar över manual.pdf."; \
+		echo "Notering: pdflatex saknas – hoppar över manual.pdf och protocol.pdf."; \
 	fi
 	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
 	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"; fi
@@ -306,4 +310,4 @@ clean:
 distclean: clean
 	rm -f config.mk config.log config.status
 
-.PHONY: all ueilogg dxcc testing clean distclean manual test check install install-strip uninstall deb dist rpm archpkg apk tarball package pkg release
+.PHONY: all ueilogg dxcc testing clean distclean manual protocol test check install install-strip uninstall deb dist rpm archpkg apk tarball package pkg release
