@@ -1015,6 +1015,8 @@ int export_qsos_cabrillo(const char *filename, const QSOList *list,
 /**
  * @brief Synkroniserar alla ej hanterade QSO (handled == 0) direkt mot QRZ.COM Logbook API.
  * Lyckade poster markeras som hanterade (handled = 1) i minnet och SQLite/ADIF.
+ * Bara de rader som lyckades i det här anropet skrivs till databasen. Redan
+ * hanterade rader lämnas orörda, så deras synkrevision inte höjs.
  * @param log_list Logglistan med QSO.
  * @param st Stationsinställningar (innehåller QRZ API-nyckel).
  * @param status_msg Buffer för statusmeddelande.
@@ -1056,6 +1058,14 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 	int fail_cnt = 0;
 	int step = 0;
 	char last_err[192] = "";
+	size_t *synced_idx = malloc((size_t)unhandled_count * sizeof(*synced_idx));
+	size_t synced_n = 0;
+	if (synced_idx == NULL) {
+		if (status_msg && status_sz > 0) {
+			copy_str(status_msg, status_sz, "Fel: kunde inte allokera minne för QRZ-synk.");
+		}
+		return -1;
+	}
 
 	for (size_t i = 0; i < log_list->count; ++i) {
 		if (log_list->items[i].handled != 0) continue;
@@ -1076,6 +1086,9 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 			if (logid_buf[0] != '\0') {
 				copy_str(log_list->items[i].qrz_logid, sizeof(log_list->items[i].qrz_logid), logid_buf);
 			}
+			if (synced_n < (size_t)unhandled_count) {
+				synced_idx[synced_n++] = i;
+			}
 			ok_cnt++;
 		} else {
 			fail_cnt++;
@@ -1087,11 +1100,12 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 
 	if (ok_cnt > 0 && db_is_open()) {
 		int in_tx = (db_begin_transaction() == 0);
-		for (size_t i = 0; i < log_list->count; ++i) {
-			if (log_list->items[i].handled && log_list->items[i].id > 0) {
-				db_set_handled(log_list->items[i].id, 1);
-				if (log_list->items[i].qrz_logid[0] != '\0') {
-					db_set_qrz_logid(log_list->items[i].id, log_list->items[i].qrz_logid);
+		for (size_t n = 0; n < synced_n; ++n) {
+			QSO *q = &log_list->items[synced_idx[n]];
+			if (q->id > 0) {
+				db_set_handled(q->id, 1);
+				if (q->qrz_logid[0] != '\0') {
+					db_set_qrz_logid(q->id, q->qrz_logid);
 				}
 			}
 		}
@@ -1099,6 +1113,7 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 			if (db_commit_transaction() != 0) db_rollback_transaction();
 		}
 	}
+	free(synced_idx);
 
 	if (!db_is_open()) {
 		save_all_qsos_adif(LOG_FILE, log_list, st);

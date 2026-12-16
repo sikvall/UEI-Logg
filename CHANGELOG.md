@@ -13,6 +13,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **QRZ.COM-radering vid `F8`**: Raderar nu även på QRZ.COM (med bekräftelse och val `[L]` för enbart lokalt) i både *Automatisk* och *Manuell* direktloggning.
 
 ### Buggfixar
+- **QRZ-synk av ohanterade**: Synken skriver bara de QSO som faktiskt laddades upp. Redan hanterade rader behåller revision, tidsstämpel och ursprung.
 - **LAN-synk**: Automatiskt dubblettskydd och strikt kronologisk ordning vid sammanslagning av befintliga loggböcker, samt tydliga varningar vid olika databasnamn eller fel PIN.
 - **Gränssnitt**: Bredare QSO-nummerkolumn (`#`, upp till 99 999 QSO), rättade 256-färgskoder för *Turbo Pascal*-temat och förbättrad kontrast på `● CAT`/`● LAN`-indikatorerna.
 

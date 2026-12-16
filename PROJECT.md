@@ -1,12 +1,12 @@
 # PROJECT.md – Arkitektur & Teknisk Specifikation för UEI-Logg
 
-Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.5.2`).
+Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.6.0`).
 
 ---
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.5.2, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
+- **Applikation**: **UEI-Logg** (v1.6.0, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek & versionskrav**: `ncursesw` (≥ 5.9, rekommenderat ≥ 6.0 för ABI 6 / `BUTTON5_PRESSED`, UTF-8 TUI), `sqlite3` (≥ 3.7.0, lokal WAL-databas och Online Backup API i `~/.ueilogg/`), `libcurl` (≥ 7.32.0 med SSL/HTTPS-stöd för QRZ.COM, rymdväder och DXCC-uppdatering), `libhamlib4` (Hamlib 4.x ABI ≥ 4.0, < 5.0, valfritt, laddas mjukt vid körning via `dlopen("libhamlib.so.4")`), `pthread`, `libm`, `libdl` samt C11 `<stdatomic.h>` (GCC ≥ 4.9 / Clang ≥ 3.6).
 - **Trådmodell**:
@@ -15,6 +15,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - `src/space_weather.c` – asynkron hämtning av rymdväder och HF-konditioner från `https://hf.avitec.se`.
     - `src/dxcluster.c` – asynkron telnet-klient mot DXSpider/W3LPL (`dxc.w3lpl.net:7373`, fallback port `23`) med automatisk återanslutning och icke-blockerande spottning (`Ctrl+S`).
     - `src/qrz.c` – asynkrona anropssignalsuppslag (QRZ.COM XML Data Service) samt direktloggning och tvåvägssynkronisering mot QRZ Logbook API.
+    - `src/net_sync.c` – Multi-op LAN-mesh. UDP-upptäckt, TCP-sessioner och löpnummerkoordinator körs i en bakgrundstråd. SQLite skrivs bara från huvudtråden. Protokollkodning och HMAC ligger i `src/net_sync_proto.c`.
     - `src/rig_cat.c` – Hamlib CAT/CI-V-bakgrundstråd med kontinuerlig pollning (ned till `20 ms`), kalibrerad S-meteravläsning (`RIG_LEVEL_STRENGTH`, 3/6 dB/S, HF `-73 dBm` / VHF `-93 dBm`) med peak-hold (2,0 s hålltid, 3 dB/s fall, QSY-reset > 5 kHz), brusgolvsmarkör (lägsta nivå i glidande 30 s-fönster) och avläsning i dBm + S-enhet, automatisk TX-uteffektsmätning (W och dBm) under PTT (`rig_get_ptt` + `RIG_LEVEL_RFPOWER_METER_WATTS`/`RIG_LEVEL_RFPOWER_METER` + `rig_power2mW`, 5-punkters glidande medelvärde och PEP peak-hold), asynkron QSY, `Ctrl+T` ATU-tuning (`RIG_OP_TUNE`), `Ctrl+Piltangenter` för frekvensstegning (`±1 kHz` / `±5 kHz`), USB-hotplug med `/dev/serial/by-id/`-fallback och flimmerfri hexdump-debugruta (`>` TX / `<` RX).
   - All datautväxling mellan bakgrundstrådar och huvudtråd sker via `pthread_mutex_t`-skyddade tillstånd och sekvensräknare.
 - **Radiostyrning (CAT / Hamlib)**:
@@ -38,8 +39,8 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Delvis statisk länkning* (`--enable-partial-static`, eller per bibliotek: `--enable-static-ncurses`, `--enable-static-curl`, `--enable-static-sqlite` med motsvarande `--disable-*` samt `--with-bundled-curl`/`--without-bundled-curl`): länkar valda applikationsbibliotek statiskt via `-Wl,-Bstatic ... -Wl,-Bdynamic` (verifierar arkitekturkompatibilitet för medföljande `lib/libcurl.a` innan användning), samtidigt som `glibc`/`libdl` och `OpenSSL` hålls dynamiska så att Hamlib `dlopen()` fungerar.
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static` (varnar om Hamlib är aktiverat eftersom `glibc` `-static` begränsar `dlopen()`).
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datarootdir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-sanitize[=LIST]`, `--enable-lto`, `--enable-hardening`, `--enable-native`, `--enable-strip`/`--disable-strip`, `--enable-strict-versions`, `--enable-color`/`--disable-color`, `--enable-manual`/`--disable-manual` (`--with-manual`/`--without-manual`), `--enable-hamlib`/`--disable-hamlib` (`--with-hamlib[=DIR]`/`--without-hamlib`), `--with-ncurses=DIR`, `--with-curl=DIR`, `--with-sqlite=DIR`, `--with-pkg-config=PATH` samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `MAKE`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
-  - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **217 enhets- och regressionstester** fördelade på 31 avsnitt, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY` och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng samt v1.4.0-regressionstester).
+  - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/manual.pdf`), `protocol` (`manual/protocol.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
+  - **Automatiserad testsvit (`bin/testing`)**: **248 enhets- och regressionstester**, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY` och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng, operatörssignal, Multi-op LAN-synk och Display Mode).
 
 ---
 
@@ -59,15 +60,22 @@ UEI-Logg/
 ├── src/
 │   ├── main.c                # Huvudloop, CLI-flaggor (-l/--logfile, --help, --version), tangent-/musstyrning & samordning
 │   ├── qsolog.h              # Globala konstanter, sökvägs-API och kärnstrukturer (QSO, QSOList, StationSettings, CustomTheme)
-│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.5.2") och APP_BUILD_DATE
-│   ├── tui.c / tui.h         # ncursesw-gränssnitt, 16 färgteman, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
+│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.6.0") och APP_BUILD_DATE
+│   ├── tui.c / tui.h         # ncursesw-gränssnitt, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
+│   ├── tui_theme.c           # Färgteman och aktivt tema
+│   ├── tui_meter.c           # S-meter och TX-effektmätare
+│   ├── tui_contest.c         # Contest-huvudskärm
 │   ├── logg.c / logg.h       # QSO-hantering i minne, validering, ADIF 3.1.8-import/export samt CSV-export
 │   ├── db.c / db.h           # SQLite3-databaslager (WAL-läge, CRUD, migrering från ADIF, databasbyte)
-│   ├── settings.c / settings.h # Inläsning/sparning av station.conf, F12-inställningar, Cabrillo 3.0 & Contest-guide
+│   ├── settings.c / settings.h # F12-inställningar, Cabrillo 3.0 & Contest-guide
+│   ├── settings_store.c      # Inläsning och sparning av station.conf
+│   ├── settings_exchange.c   # ADIF/CSV/Cabrillo-utbyte, tömning och QRZ-loggsynk
 │   ├── contest.c / contest.h # ncurses-fri tävlingsmotor (.contest-parser, mallmotor, DUPE, Auto-fill, Check Partial & poäng)
 │   ├── stats_view.c / stats_view.h # Utökad statistikberäkning och separat 5-fliks statistikskärm (Ctrl+A) med filter & Markdown-export
 │   ├── rig_cat.c / rig_cat.h # Hamlib CAT/CI-V-klient via dlopen, bakgrundstråd, QSY, ATU-tuning & hexdump-ringbuffert
 │   ├── rig_settings.c / rig_settings.h # Helskärmsinställningssida för Radio/CAT (F12 -> Radiostyrning), modellväljare, portskanner & live-debug
+│   ├── net_sync.c / net_sync.h # Multi-op LAN-mesh, UDP-upptäckt, TCP-sessioner och löpnummerkoordinator
+│   ├── net_sync_proto.c      # Protokollversion 1: kodning, HMAC-SHA256 och meddelanden
 │   ├── dxcluster.c / dxcluster.h # Asynkron telnet-klient mot DXSpider/W3LPL, spot-parsning, frekvenssortering & spottning
 │   ├── dxcc.c / dxcc.h       # Inläsning av dxcc.txt och realtidsuppslag av DXCC-land från anropssignal
 │   ├── dxcc_tool.c           # Fristående CLI-verktyg (bin/dxcc) för update, stat, lookup och version
@@ -79,7 +87,7 @@ UEI-Logg/
 │   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (196 tester i 30 avsnitt -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (248 tester -> bin/testing)
 ├── contests/                 # Standardregelfiler (.contest) för AM-testen, CQ WW, NAC, SAC, SSA Portabeltest & TEMPLATE
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
@@ -93,20 +101,23 @@ UEI-Logg/
 │   └── dxcc.1                # Manualsida i sektion 1 för dxcc
 ├── manual/
 │   ├── manual.tex            # Källkod i LaTeX för användarmanualen
-│   └── manual.pdf            # Genererad PDF-manual (make manual)
+│   ├── protocol.tex          # Protokollbeskrivning för Multi-op LAN, version 1
+│   ├── manual.pdf            # Genererad PDF-manual (make manual)
+│   └── protocol.pdf          # Genererad protokoll-PDF (make protocol)
 └── bin/                      # Byggda binärer (genereras vid make: bin/ueilogg, bin/dxcc, bin/testing)
 ```
 
 ### 2.2 Dokumentation
 
-Projektets dokumentation är uppdelad i sex sammanhängande delar:
+Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
 1. **[README.md](README.md)** – Översiktlig användar- och utvecklardokumentation: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor, `dxcc`-verktyget och kortkommandon.
-2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.5.2`).
+2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.6.0`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
-4. **Användarmanual i LaTeX/PDF ([manual/manual.tex](manual/manual.tex) → `manual/manual.pdf`)** – Komplett användarmanual i 12 avsnitt (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning samt Filstruktur). Byggs med `make manual` när `pdflatex` finns installerat.
-5. **Linux-manualsidor ([man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras i `$(MANDIR)/man1` via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
-6. **Inbyggd onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*).
+4. **Användarmanual i LaTeX/PDF ([manual/manual.tex](manual/manual.tex) → `manual/manual.pdf`)** – Komplett användarmanual (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN och Display Mode). Byggs med `make manual` när `pdflatex` finns installerat.
+5. **Protokollbeskrivning ([manual/protocol.tex](manual/protocol.tex) → `manual/protocol.pdf`)** – Multi-op LAN, protokollversion 1: UDP mot TCP, kodning, synk, koordinator och exempel på tråden. Byggs med `make protocol`.
+6. **Linux-manualsidor ([man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras i `$(MANDIR)/man1` via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
+7. **Inbyggd onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*). Fliken Inställningar pekar på `manual/protocol.tex`.
 
 ---
 
@@ -119,7 +130,7 @@ Projektets dokumentation är uppdelad i sex sammanhängande delar:
 
 ## 4. Kända buggar
 
-Inga kända kritiska eller öppna programbuggar i **v1.5.2** (samtliga **209/209** automatiserade tester i `bin/testing` passerar).
+Öppna buggar följs i [PLAN.md](PLAN.md) avsnitt 2. De är inte en förteckning över sådant som redan är åtgärdat i v1.6.0.
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:

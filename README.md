@@ -167,6 +167,7 @@ Alla dina filer sparas samlat i **`~/.ueilogg/`**:
 
 - **Inbyggd hjälp**: Tryck **`F9`** var som helst i programmet.
 - **Användarmanual (PDF)**: Byggs med `make manual` (`manual/manual.pdf`).
+- **Protokollbeskrivning för Multi-op LAN (PDF)**: Byggs med `make protocol` (`manual/protocol.pdf`). Källan är `manual/protocol.tex`.
 - **Ändringslogg**: [CHANGELOG.md](CHANGELOG.md)
 - **Teknisk översikt**: [PROJECT.md](PROJECT.md)
 - **Utvecklingsplan**: [PLAN.md](PLAN.md)

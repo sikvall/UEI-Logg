@@ -871,7 +871,8 @@ Aktivera under \texttt{F12} $\rightarrow$ \textbf{Tävlingsinställningar} $\rig
 	\item \textbf{TCP-protokoll (v1):} Radbaserad UTF-8 (\texttt{\textbackslash n}-terminerad, TAB-separerade \texttt{NYCKEL=VÄRDE}-fält med escaping av \texttt{\textbackslash\textbackslash}, \texttt{\textbackslash t}, \texttt{\textbackslash n}, \texttt{\textbackslash r}). Meddelandetyper: \texttt{HELLO}/\texttt{HELLO\_ACK}, \texttt{SYNC\_INV}/\texttt{SYNC\_INV\_END}, \texttt{SYNC\_GET}, \texttt{QSO\_UPSERT}, \texttt{QSO\_DELETE} (tombstone), \texttt{SYNC\_DONE}, \texttt{SERIAL\_REQ}/\texttt{SERIAL\_GRANT}, \texttt{PEER\_STATUS} samt \texttt{PING}/\texttt{PONG} (var 5:e s, timeout 12 s).
 	\item \textbf{Konfliktupplösning och anti-entropy:} Varje QSO bär globalt unikt \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} och \texttt{sync\_origin}. Högsta \texttt{sync\_rev} vinner, därefter högst \texttt{sync\_updated\_ms}, därefter lägst \texttt{sync\_origin}. Synkade QSO:n triggar aldrig automatisk QRZ-uppladdning på mottagande noder.
 	\item \textbf{Automatisk löpnummer-koordinator och failover:} Bland alla online-noder (inkl.\ egen nod) väljs noden med högst \texttt{PRIO} (och vid lika \texttt{PRIO}, lägst \texttt{NODE}) automatiskt som löpnummer-koordinator. Vid koordinatorbortfall utser övriga noder direkt samma nya koordinator som fortsätter från $\max(\text{STX}) + 1$.
-	\item \textbf{Versionskompatibilitet:} Protokollversionen (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) är frikopplad från applikationsversionen. Okända fält och icke-kritiska meddelandetyper ignoreras tyst. Vid oförenlig protokollversion (\texttt{V != 1} eller \texttt{ERR=PROTO\_MISMATCH}) visas en tydlig varning och inga vidare anslutningsförsök görs mot den noden förrän efter omstart. Fullständig referens finns i \texttt{src/net\_sync.h}.
+	\item \textbf{Versionskompatibilitet:} Protokollversionen (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) är frikopplad från applikationsversionen. Okända fält och icke-kritiska meddelandetyper ignoreras tyst. Vid oförenlig protokollversion (\texttt{V != 1} eller \texttt{ERR=PROTO\_MISMATCH}) visas en tydlig varning och inga vidare anslutningsförsök görs mot den noden förrän efter omstart.
+	\item \textbf{Protokollbeskrivning:} Hela utbytet, med kodning, tider, koordinator och byteexempel mellan två klienter, finns i \texttt{manual/protocol.tex}. Byggs med \texttt{make protocol}. Kontraktet i koden ligger i \texttt{src/net\_sync.h}.
 \end{itemize}
 
 \subsection{Display Mode (LAN-ansluten visningsskärm)}
@@ -898,10 +899,10 @@ För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbs
 		\texttt{src/version.h} & Central definition av programnamn, versionsnummer och byggdatum. \\
 		\texttt{src/main.c} & Huvudloop, händelselyssnare och tangentbordsstyrning. \\
 		\texttt{src/db.c} / \texttt{db.h} & SQLite3-databaslager i \texttt{\textasciitilde/.ueilogg/} (schema, \texttt{contest\_meta}, WAL, backup-rotation). \\
-		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, 16 färgteman, rutfördelning och mus-hitboxes. \\
+		\texttt{src/tui.c} / \texttt{tui.h} & Terminalgränssnitt i ncurses, rutfördelning och mus-hitboxes. Tema, S-meter och Contest-vy ligger i \texttt{tui\_theme.c}, \texttt{tui\_meter.c} och \texttt{tui\_contest.c}. \\
 		\texttt{src/theme\_editor.c} & Inbyggd editor för egen färgprofil (öppnas från \texttt{F12}). \\
 		\texttt{src/logg.c} / \texttt{logg.h} & QSO-datastrukturer, filsparning, ADIF 3.1.8 import/export och CSV-export. \\
-		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}), \texttt{station.conf} (backup/checksumma), Cabrillo 3.0 samt Contest-guide. \\
+		\texttt{src/settings.c} & 2-kolumns inställningar (\texttt{F12}) och Contest-guide. \texttt{station.conf} läses i \texttt{settings\_store.c}. Import, export och QRZ-synk ligger i \texttt{settings\_exchange.c}. \\
 		\texttt{src/contest.c} / \texttt{contest.h} & \texttt{ncurses}-fri tävlingsmotor (\texttt{.contest}-parser, mallmotor, DUPE, Auto-fill, Check Partial och live-poäng). \\
 		\texttt{src/stats\_view.c} / \texttt{stats\_view.h} & Utökad statistikberäkning och separat 5-fliks statistikskärm (\texttt{Ctrl+A}) med års-/bandfilter och Markdown-export. \\
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
@@ -909,7 +910,7 @@ För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbs
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
 		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ Radiostyrning) med live-debugruta. \\
-		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN-synk (P2P-mesh över UDP/TCP, v1-protokoll, anti-entropy, HMAC-SHA256 och löpnummer-koordinator). \\
+		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN-synk (P2P-mesh, anti-entropy och löpnummer-koordinator). Kodning och HMAC ligger i \texttt{net\_sync\_proto.c}. \\
 		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning, \texttt{\# @E:}-metadata och offline-gissning av CQ-/ITU-zon med Maidenhead-förfining. \\
 		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
@@ -917,10 +918,10 @@ För en extra skärm eller dedikerad dator på lokalt nätverk (t.ex.\ en klubbs
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (232 tester i 34 avsnitt, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (248 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
-		\texttt{manual/} & Denna manual (\texttt{manual.tex}) och kompilerad PDF. \\
+		\texttt{manual/} & Användarmanualen (\texttt{manual.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
 		\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
 		\texttt{\textasciitilde/.ueilogg/dxcc.txt} & Databas över DXCC-entiteter och prefix. \\

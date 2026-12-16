@@ -265,6 +265,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    IP:TCP-port, t.ex. '192.168.34.17:17374, 192.168.34.25:17374' (använd",
 			"    alltid TCP-porten 17374 och lämna Bind NIC/IP tomt). I WSL2 på Win11 kan",
 			"    även networkingMode=mirrored i .wslconfig ge automatisk UDP-upptäckt.",
+			"    Protokollversion 1 beskrivs i manual/protocol.tex (make protocol).",
 			"",
 			"QRZ.COM & Utseende:",
 			"  * QRZ.COM: Användare, lösenord, API-nyckel (maskerad), Auto-uppslag",
@@ -286,7 +287,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		51
+		58
 	},
 	{
 		"[7] Rymdväder",

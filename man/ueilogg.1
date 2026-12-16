@@ -321,6 +321,11 @@ Vid varje anslutning/återanslutning körs en forcerad fullsynk av samtliga QSO
 \fBINS\fR-markering alltid är lokal. En automatisk löpnummer-koordinator
 (\fBSTX\fR) väljs deterministiskt med sömlös failover vid nodbortfall.
 .TP
+.B Protokollbeskrivning
+Protokollet (version 1) beskrivs i \fImanual/protocol.tex\fR: UDP-upptäckt,
+TCP-session, synk, konfliktlösning, löpnummerkoordinator och exempel på tråden.
+Byggs med \fBmake protocol\fR. Kontraktet i koden ligger i \fIsrc/net_sync.h\fR.
+.TP
 .B Display Mode (visningsklient på LAN)
 Starta en dedikerad skärmklient med \fBueilogg \-d\fR (\fB\-\-display\fR) eller
 växla under körning med \fBCtrl+V\fR. Klienten körs skrivskyddat (ingen inmatning,
