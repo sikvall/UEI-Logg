@@ -5,6 +5,7 @@
 
 #include "tui.h"
 #include "rig_cat.h"
+#include "util.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -117,7 +118,12 @@ static void format_tx_tick_label(float val, int with_unit, int is_pct, char *out
 	if (fabsf(val - (float)iv) < 0.05f) {
 		snprintf(out, out_sz, "%d%s", iv, unit);
 	} else {
-		snprintf(out, out_sz, "%.1f%s", (double)val, unit);
+		format_double_c(out, out_sz, (double)val, 1);
+		size_t n = strlen(out);
+		if (unit[0] != '\0' && n + 1 < out_sz) {
+			out[n] = unit[0];
+			out[n + 1] = '\0';
+		}
 	}
 }
 

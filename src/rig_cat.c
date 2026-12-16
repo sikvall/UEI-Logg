@@ -867,7 +867,9 @@ void rig_cat_format_tx_power_text(float power_w, int is_pct, char *out, size_t o
 		if (power_w > 100.0f) power_w = 100.0f;
 		snprintf(out, out_sz, "%d%%", (int)(power_w + 0.5f));
 	} else if (power_w > 0.0f && power_w < 10.0f) {
-		snprintf(out, out_sz, "%.1f W", (double)power_w);
+		char num[32];
+		format_double_c(num, sizeof(num), (double)power_w, 1);
+		snprintf(out, out_sz, "%s W", num);
 	} else {
 		snprintf(out, out_sz, "%d W", (int)(power_w + 0.5f));
 	}

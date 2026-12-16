@@ -38,6 +38,9 @@ static int g_tests_run = 0;
 static int g_tests_passed = 0;
 static int g_tests_failed = 0;
 
+/* Användarens riktiga logg, sparad innan HOME pekas om till en tempkatalog. */
+static char g_user_home_log[PATH_MAX];
+
 #define ANSI_GREEN "\033[1;32m"
 #define ANSI_RED   "\033[1;31m"
 #define ANSI_BLUE  "\033[1;34m"
@@ -56,6 +59,77 @@ static void record_result(int success, const char *test_name, const char *detail
 			printf("        -> %s\n", detail);
 		}
 	}
+}
+
+static int sqlite_count_qsos_ro(const char *path, int *count_out)
+{
+	sqlite3 *db = NULL;
+	if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+		if (db) sqlite3_close(db);
+		return -1;
+	}
+	sqlite3_stmt *st = NULL;
+	int rc = sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM qsos;", -1, &st, NULL);
+	int count = 0;
+	if (rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) {
+		count = sqlite3_column_int(st, 0);
+		rc = 0;
+	} else {
+		rc = -1;
+	}
+	if (st) sqlite3_finalize(st);
+	sqlite3_close(db);
+	if (rc != 0) return -1;
+	if (count_out) *count_out = count;
+	return 0;
+}
+
+static int snapshot_sqlite_ro(const char *src, const char *dst)
+{
+	sqlite3 *in = NULL;
+	sqlite3 *out = NULL;
+	unlink(dst);
+	if (sqlite3_open_v2(src, &in, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+		if (in) sqlite3_close(in);
+		return -1;
+	}
+	if (sqlite3_open(dst, &out) != SQLITE_OK) {
+		if (out) sqlite3_close(out);
+		sqlite3_close(in);
+		return -1;
+	}
+	sqlite3_backup *bk = sqlite3_backup_init(out, "main", in, "main");
+	int ok = 0;
+	if (bk) {
+		int step = sqlite3_backup_step(bk, -1);
+		int fin = sqlite3_backup_finish(bk);
+		ok = (step == SQLITE_DONE && fin == SQLITE_OK);
+	}
+	sqlite3_close(out);
+	sqlite3_close(in);
+	if (!ok) unlink(dst);
+	return ok ? 0 : -1;
+}
+
+/**
+ * @brief Tar en skrivskyddad kopia av den logg appen faktiskt använder.
+ * Föredrar ~/.ueilogg/qsolog.sq3 framför en tom restfil i arbetskatalogen.
+ * @return 1 om dst innehåller QSO, 0 om ingen ifylld logg finns, -1 vid fel.
+ */
+static int prepare_prod_log_snapshot(const char *dst)
+{
+	const char *cands[2];
+	int nc = 0;
+	if (g_user_home_log[0] != '\0') cands[nc++] = g_user_home_log;
+	cands[nc++] = "qsolog.sq3";
+
+	for (int i = 0; i < nc; ++i) {
+		int count = 0;
+		if (access(cands[i], R_OK) != 0) continue;
+		if (sqlite_count_qsos_ro(cands[i], &count) != 0 || count <= 0) continue;
+		return snapshot_sqlite_ro(cands[i], dst) == 0 ? 1 : -1;
+	}
+	return 0;
 }
 
 /* ========================================================================= */
@@ -1361,28 +1435,44 @@ static void run_sqlite_tests(void)
 	db_close();
 	unlink(test_db_path);
 
-	/* 19. Verifiering mot reell databas qsolog.sq3 (om den finns på disk) */
-	if (access("qsolog.sq3", F_OK) == 0) {
-		db_open("qsolog.sq3");
-		QSOList prod_list;
-		memset(&prod_list, 0, sizeof(prod_list));
-		int loaded_prod = db_load_all_qsos(&prod_list);
-		int vasteras_found = 0;
-		int utf8_clean = 1;
-		for (size_t i = 0; i < prod_list.count; ++i) {
-			if (strstr(prod_list.items[i].qth, "Västerås") != NULL) {
-				vasteras_found = 1;
+	/* 19. Verifiering mot den logg appen använder (~/.ueilogg/qsolog.sq3).
+	   En tom qsolog.sq3 i arbetskatalogen är en gammal rest och ska inte fälla testet.
+	   Originalet öppnas aldrig skrivbart. */
+	{
+		const char *snap = "/tmp/test_prod_qsolog_utf8.sq3";
+		const char *tname = "qsolog.sq3 sanerad: QTH 'Västerås' och alla namn/qth är 100% ren UTF-8";
+		unlink(snap);
+		int prep = prepare_prod_log_snapshot(snap);
+		if (prep == 0) {
+			record_result(1, tname, NULL);
+		} else if (prep < 0 || db_open(snap) != 0) {
+			record_result(0, tname, "Kunde inte läsa produktionsloggen");
+			unlink(snap);
+		} else {
+			QSOList prod_list;
+			memset(&prod_list, 0, sizeof(prod_list));
+			int loaded_prod = db_load_all_qsos(&prod_list);
+			int vasteras_found = 0;
+			int utf8_clean = 1;
+			for (size_t i = 0; i < prod_list.count; ++i) {
+				if (strstr(prod_list.items[i].qth, "Västerås") != NULL) {
+					vasteras_found = 1;
+				}
+				if (utf8_display_width(prod_list.items[i].call) < 0 ||
+				    utf8_display_width(prod_list.items[i].name) < 0 ||
+				    utf8_display_width(prod_list.items[i].qth) < 0) {
+					utf8_clean = 0;
+				}
 			}
-			if (utf8_display_width(prod_list.items[i].call) < 0 ||
-			    utf8_display_width(prod_list.items[i].name) < 0 ||
-			    utf8_display_width(prod_list.items[i].qth) < 0) {
-				utf8_clean = 0;
-			}
+			int prod_ok = (loaded_prod > 0) && vasteras_found && utf8_clean;
+			char detail[128];
+			snprintf(detail, sizeof(detail), "poster=%d vasteras=%d utf8=%d",
+				 loaded_prod, vasteras_found, utf8_clean);
+			record_result(prod_ok, tname, prod_ok ? NULL : detail);
+			free(prod_list.items);
+			db_close();
+			unlink(snap);
 		}
-		int prod_ok = (loaded_prod > 0) && vasteras_found && utf8_clean;
-		record_result(prod_ok, "qsolog.sq3 sanerad: QTH 'Västerås' och alla namn/qth är 100% ren UTF-8", NULL);
-		free(prod_list.items);
-		db_close();
 	}
 }
 
@@ -1672,11 +1762,20 @@ static void run_swedish_chars_tests(void)
 		free(filter_list.items);
 	}
 
-	/* 9. Validering mot produktionsdatabasen qsolog.sq3 för alla Namn, QTH och Noteringar */
+	/* 9. Validering mot produktionsloggen (~/.ueilogg/qsolog.sq3) för Namn, QTH och Notering.
+	   Körs mot en kopia så att varken sanering eller raderingen av SM5EDIT rör originalet. */
 	{
-		if (access("qsolog.sq3", F_OK) == 0) {
-			db_close();
-			db_open("qsolog.sq3");
+		const char *snap = "/tmp/test_prod_qsolog_swedish.sq3";
+		const char *tname = "Produktionsdatabas qsolog.sq3: 100% giltig UTF-8 i alla Namn-, QTH- och Noteringsfält";
+		unlink(snap);
+		db_close();
+		int prep = prepare_prod_log_snapshot(snap);
+		if (prep == 0) {
+			record_result(1, tname, NULL);
+		} else if (prep < 0 || db_open(snap) != 0) {
+			record_result(0, tname, "Kunde inte läsa produktionsloggen");
+			unlink(snap);
+		} else {
 			sqlite3 *h = db_get_handle();
 			if (h) sqlite3_exec(h, "DELETE FROM qsos WHERE call='SM5EDIT';", NULL, NULL, NULL);
 			QSOList prod_list;
@@ -1699,9 +1798,13 @@ static void run_swedish_chars_tests(void)
 			}
 
 			int ok = (cnt > 0) && all_clean && swedish_found;
-			record_result(ok, "Produktionsdatabas qsolog.sq3: 100% giltig UTF-8 i alla Namn-, QTH- och Noteringsfält", NULL);
+			char detail[128];
+			snprintf(detail, sizeof(detail), "poster=%d utf8=%d svenska=%d",
+				 cnt, all_clean, swedish_found);
+			record_result(ok, tname, ok ? NULL : detail);
 			free(prod_list.items);
 			db_close();
+			unlink(snap);
 		}
 	}
 
@@ -3273,7 +3376,8 @@ static void run_dxcluster_tests(void)
 		QSO q;
 		memset(&q, 0, sizeof(q));
 		copy_str(q.call, sizeof(q.call), test_spot.call);
-		snprintf(q.freq, sizeof(q.freq), "%.3f", test_spot.freq_khz / 1000.0);
+		/* Samma formatering som Enter-hanteraren i main.c (alltid punkt, inte locale-komma). */
+		rig_cat_format_freq_mmmm_kkk(test_spot.freq_khz * 1000.0, q.freq, sizeof(q.freq));
 		copy_str(q.band, sizeof(q.band), test_spot.band);
 
 		FocusMode fm = FOCUS_CLUSTER;
@@ -8038,6 +8142,19 @@ int main(int argc, char *argv[])
 	(void)argv;
 
 	setlocale(LC_ALL, "");
+
+	/* Spara sökvägen till den riktiga loggen innan HOME pekas om. */
+	{
+		const char *orig_home = getenv("HOME");
+		g_user_home_log[0] = '\0';
+		if (orig_home != NULL && orig_home[0] != '\0') {
+			int n = snprintf(g_user_home_log, sizeof(g_user_home_log),
+					 "%s/%s/%s", orig_home, APP_DATA_DIR_NAME, DEFAULT_LOG_NAME);
+			if (n < 0 || (size_t)n >= sizeof(g_user_home_log)) {
+				g_user_home_log[0] = '\0';
+			}
+		}
+	}
 
 	/* Isolera HOME till en temporär katalog så att testerna aldrig rör användarens ~/.ueilogg/ */
 	char test_home[128];
