@@ -627,6 +627,45 @@ static void poll_rig_cat_updates(QSO *current_qso, StationSettings *station,
 }
 
 /**
+ * @brief Sprider stationens aktuella OP/band/frekvens/tävling till anslutna peers.
+ *
+ * HELLO bär med startvärdena, men rutan "I luften" i visningsläget läser därefter
+ * bara PEER_STATUS. Bandbyte via CAT, bandväljare, pilar, frekvensgenväg eller
+ * klusterspot måste därför annonseras här. Oförändrade värden skickas inte om.
+ * Visningsläget annonserar inget (tom status = passiv skärm). Halvfärdig
+ * frekvensinmatning och redigering av ett redan loggat QSO är inte "i luften"
+ * när ingen radio är ansluten.
+ */
+static void publish_on_air_status(int display_mode, const StationSettings *st,
+				  const QSO *qso, int editing_index,
+				  FocusMode focus_mode, int active_field, int field_fresh,
+				  const ContestState *contest, const RigSnapshot *snap)
+{
+	const char *band;
+	const char *freq;
+	const char *cid;
+	int cat_live;
+
+	if (display_mode || !st || !qso || !net_sync_is_running()) return;
+
+	band = qso->band;
+	freq = qso->freq;
+	cat_live = (st->rig.enabled && snap && snap->state == RIG_CONN_CONNECTED &&
+		    (snap->band[0] != '\0' || snap->freq_mhz_str[0] != '\0'));
+	if (cat_live) {
+		if (snap->band[0] != '\0') band = snap->band;
+		if (snap->freq_mhz_str[0] != '\0') freq = snap->freq_mhz_str;
+	} else if (editing_index >= 0 ||
+		   (focus_mode == FOCUS_INPUT && !field_fresh &&
+		    (active_field == FLD_FREQ || active_field == FLD_BAND))) {
+		return;
+	}
+
+	cid = (contest && contest->enabled) ? contest->rule.id : "";
+	net_sync_update_local_status(station_effective_operator(st), band, freq, cid);
+}
+
+/**
  * @brief Skickar QSY till radion när användaren manuellt ändrat frekvens, band eller mode
  * i QSO-formuläret (aldrig vid redigering av ett befintligt QSO).
  */
@@ -1319,6 +1358,8 @@ int main(int argc, char *argv[])
 		if (station.rig.enabled) {
 			rig_cat_get_snapshot(&frame_snap);
 		}
+		publish_on_air_status(display_mode, &station, &current_qso, editing_index,
+				      focus_mode, active_field, field_fresh, &contest, &frame_snap);
 		if (!display_mode && station.rig.enabled) {
 			if (frame_snap.state == RIG_CONN_LOCKED && prev_cat_state != RIG_CONN_LOCKED) {
 				if (frame_snap.lock_owner_pid > 0) {

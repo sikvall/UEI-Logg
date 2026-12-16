@@ -2034,10 +2034,46 @@ void net_sync_node_update_local_status(NetSyncNode *node, const char *op_call,
 {
 	if (!node) return;
 	pthread_mutex_lock(&node->mu);
-	if (op_call) copy_upper_str(node->local_op, sizeof(node->local_op), op_call);
-	if (band) copy_str(node->local_band, sizeof(node->local_band), band);
-	if (freq) copy_str(node->local_freq, sizeof(node->local_freq), freq);
-	if (contest_id) copy_str(node->local_contest, sizeof(node->local_contest), contest_id);
+
+	/* Jämför mot den trunkerade formen som faktiskt lagras, så ett oförändrat
+	 * anrop (t.ex. varje TUI-varv) inte skickar en ny PEER_STATUS. */
+	int changed = 0;
+	if (op_call) {
+		char norm[sizeof(node->local_op)];
+		copy_upper_str(norm, sizeof(norm), op_call);
+		if (strcmp(node->local_op, norm) != 0) {
+			copy_str(node->local_op, sizeof(node->local_op), norm);
+			changed = 1;
+		}
+	}
+	if (band) {
+		char norm[sizeof(node->local_band)];
+		copy_str(norm, sizeof(norm), band);
+		if (strcmp(node->local_band, norm) != 0) {
+			copy_str(node->local_band, sizeof(node->local_band), norm);
+			changed = 1;
+		}
+	}
+	if (freq) {
+		char norm[sizeof(node->local_freq)];
+		copy_str(norm, sizeof(norm), freq);
+		if (strcmp(node->local_freq, norm) != 0) {
+			copy_str(node->local_freq, sizeof(node->local_freq), norm);
+			changed = 1;
+		}
+	}
+	if (contest_id) {
+		char norm[sizeof(node->local_contest)];
+		copy_str(norm, sizeof(norm), contest_id);
+		if (strcmp(node->local_contest, norm) != 0) {
+			copy_str(node->local_contest, sizeof(node->local_contest), norm);
+			changed = 1;
+		}
+	}
+	if (!changed) {
+		pthread_mutex_unlock(&node->mu);
+		return;
+	}
 
 	char line[512];
 	size_t off = (size_t)snprintf(line, sizeof(line), "PEER_STATUS");

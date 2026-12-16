@@ -6587,6 +6587,34 @@ static int pump_node_events_to_db(NetSyncNode *node, const char *db_path)
 	return applied;
 }
 
+static int peer_has_status(const NetSyncStatus *st, const char *node_id,
+			   const char *op, const char *band, const char *freq)
+{
+	if (!st || !node_id) return 0;
+	for (int i = 0; i < st->peer_count; ++i) {
+		const NetSyncPeerInfo *p = &st->peers[i];
+		if (strcmp(p->node_id, node_id) != 0) continue;
+		if (op && strcmp(p->op_call, op) != 0) return 0;
+		if (band && strcmp(p->band, band) != 0) return 0;
+		if (freq && strcmp(p->freq, freq) != 0) return 0;
+		return 1;
+	}
+	return 0;
+}
+
+static int wait_peer_status(NetSyncNode *watcher, const char *node_id,
+			    const char *op, const char *band, const char *freq)
+{
+	for (int i = 0; i < 40; ++i) {
+		NetSyncStatus st;
+		net_sync_node_get_status(watcher, &st);
+		if (peer_has_status(&st, node_id, op, band, freq)) return 1;
+		struct timespec ts = { 0, 50 * 1000000L };
+		nanosleep(&ts, NULL);
+	}
+	return 0;
+}
+
 static int count_qsos_in_db(const char *db_path)
 {
 	int cnt = -1;
@@ -6934,6 +6962,26 @@ static void run_net_sync_tests(void)
 			}
 			record_result(hc_ok,
 				      "3-nods loopback: Hanterad-flagga & radfärg synkas i realtid medan markering (INS) är lokal", NULL);
+		}
+
+		/* Band/frekvens efter handskakning: visningslägets "I luften" läser PEER_STATUS, inte HELLO */
+		{
+			int saw_20 = 0, saw_40 = 0, saw_freq = 0;
+			if (mesh_ok && nA && nB && nC) {
+				net_sync_node_update_local_status(nB, "SM5B", "20 m", "14.200", "");
+				saw_20 = wait_peer_status(nA, "0000000000000002", "SM5B", "20 m", "14.200") &&
+					 wait_peer_status(nC, "0000000000000002", "SM5B", "20 m", "14.200");
+				/* Samma värden igen ska lämna den redan spridda statusen orörd */
+				net_sync_node_update_local_status(nB, "SM5B", "20 m", "14.200", "");
+				net_sync_node_update_local_status(nB, "sm5b", "40 m", "7.100", "");
+				saw_40 = wait_peer_status(nA, "0000000000000002", "SM5B", "40 m", "7.100") &&
+					 wait_peer_status(nC, "0000000000000002", "SM5B", "40 m", "7.100");
+				net_sync_node_update_local_status(nB, "SM5B", "40 m", "7.125", "");
+				saw_freq = wait_peer_status(nA, "0000000000000002", "SM5B", "40 m", "7.125") &&
+					   wait_peer_status(nC, "0000000000000002", "SM5B", "40 m", "7.125");
+			}
+			record_result(mesh_ok && saw_20 && saw_40 && saw_freq,
+				      "3-nods loopback: PEER_STATUS sprider band- och frekvensbyte till redan anslutna peers", NULL);
 		}
 
 		/* Failover: Döda koordinatorn (Nod A) -> Nod B tar över automatiskt och C får nästa STX + QSO synkas */

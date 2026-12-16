@@ -313,7 +313,11 @@ void net_sync_node_broadcast_upsert(NetSyncNode *node, const QSO *qso);
 void net_sync_node_broadcast_delete(NetSyncNode *node, const char *sync_uuid,
 				    int sync_rev, int64_t updated_ms, const char *origin);
 
-/** @brief Uppdaterar nodens annonserade operatör/band/frekvens/contest och skickar PEER_STATUS. */
+/**
+ * @brief Uppdaterar nodens annonserade operatör/band/frekvens/contest.
+ * Skickar PEER_STATUS bara när minst ett angivet fält faktiskt ändrats.
+ * NULL-argument lämnar motsvarande fält orört.
+ */
 void net_sync_node_update_local_status(NetSyncNode *node, const char *op_call,
 				       const char *band, const char *freq, const char *contest_id);
 
@@ -383,7 +387,10 @@ void net_sync_broadcast_upsert(const QSO *qso);
 /** @brief Skickar en lokal radering (tombstone) till alla anslutna peers. */
 void net_sync_broadcast_delete(const char *sync_uuid, int sync_rev, int64_t updated_ms, const char *origin);
 
-/** @brief Uppdaterar och sprider lokal operatörssignal, band, frekvens och tävlings-ID. */
+/**
+ * @brief Uppdaterar och sprider lokal operatörssignal, band, frekvens och tävlings-ID.
+ * Identiska värden skickas inte igen.
+ */
 void net_sync_update_local_status(const char *op_call, const char *band,
 				  const char *freq, const char *contest_id);
 
