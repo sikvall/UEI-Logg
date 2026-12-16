@@ -215,8 +215,17 @@ void db_generate_node_id(char *out, size_t out_sz);
 /** @brief Returnerar aktuell UTC-tidsstämpel i millisekunder sedan Unix epoch. */
 int64_t db_now_epoch_ms(void);
 
-/** @brief Läser eller skapar stabilt net_node_id i contest_meta. @return 0 vid framgång, -1 vid fel. */
+/** @brief Sätter huruvida processen startats som dedikerad visningsklient (-d/--display) före nod-ID skapas. */
+void db_set_display_node_mode(int display_mode);
+
+/** @brief Släpper ev. låst nod-ID-slot i aktuell process (används vid flernods-/multiprocesstester). */
+void db_reset_process_node_id(void);
+
+/** @brief Läser eller skapar ett instansunikt, slot-låst nod-ID i ~/.ueilogg/. @return 0 vid framgång, -1 vid fel. */
 int db_get_or_create_node_id(char *out, size_t out_sz);
+
+/** @brief Kontrollerar via SQLite PRAGMA data_version om en annan lokal process har skrivit till databasfilen. @return 1 vid extern ändring, annars 0. */
+int db_poll_external_change(void);
 
 /** @brief Tilldelar deterministiskt sync_uuid/sync_rev/sync_origin för befintliga QSO:n som saknar sync_uuid. @return Antal uppdaterade eller -1. */
 int db_backfill_sync_uuids(const char *node_id);

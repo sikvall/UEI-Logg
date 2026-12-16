@@ -31,6 +31,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 
 static int g_tests_run = 0;
 static int g_tests_passed = 0;
@@ -7050,6 +7051,229 @@ static void run_net_sync_tests(void)
 			unlink_sqlite_files(dbM2);
 			record_result(log_err_ok && pin_err_ok,
 				      "Tydliga felmeddelanden visas hos båda noder vid fel loggnamn och fel/saknad PIN", NULL);
+		}
+
+		/* 13. Flera samtidiga instanser på samma maskin (samma HOME & samma .sq3): slot-låsta unika nod-ID, viewer-prioritet & PRAGMA data_version */
+		{
+			char dbShared[128];
+			snprintf(dbShared, sizeof(dbShared), "/tmp/ueilogg_same_host_%ld.sq3", (long)getpid());
+			unlink_sqlite_files(dbShared);
+
+			db_reset_process_node_id();
+			db_set_display_node_mode(0);
+			int ok_open = (db_open(dbShared) == 0);
+			char id_main[24] = "";
+			(void)db_get_or_create_node_id(id_main, sizeof(id_main));
+
+			/* Starta 2 samtidiga barnprocesser mot samma HOME & samma databas (1 normal + 1 -d viewer) */
+			int p1_out[2] = { -1, -1 }, p1_hold[2] = { -1, -1 };
+			int p2_out[2] = { -1, -1 };
+			char id_second[24] = "", id_viewer[24] = "";
+			pid_t c1 = -1, c2 = -1;
+
+			if (pipe(p1_out) == 0 && pipe(p1_hold) == 0) {
+				fflush(stdout);
+				c1 = fork();
+				if (c1 == 0) {
+					close(p1_out[0]);
+					close(p1_hold[1]);
+					char cid[24] = "";
+					(void)db_get_or_create_node_id(cid, sizeof(cid));
+					ssize_t wr = write(p1_out[1], cid, strlen(cid) + 1);
+					(void)wr;
+					close(p1_out[1]);
+					char dummy = 0;
+					ssize_t rd = read(p1_hold[0], &dummy, 1);
+					(void)rd;
+					close(p1_hold[0]);
+					_exit(0);
+				}
+				close(p1_out[1]);
+				close(p1_hold[0]);
+				ssize_t r1 = read(p1_out[0], id_second, sizeof(id_second) - 1);
+				if (r1 > 0) id_second[r1] = '\0';
+				close(p1_out[0]);
+			}
+
+			if (pipe(p2_out) == 0) {
+				fflush(stdout);
+				c2 = fork();
+				if (c2 == 0) {
+					if (p1_hold[1] >= 0) close(p1_hold[1]);
+					close(p2_out[0]);
+					db_set_display_node_mode(1);
+					char vid[24] = "";
+					(void)db_get_or_create_node_id(vid, sizeof(vid));
+					ssize_t wr = write(p2_out[1], vid, strlen(vid) + 1);
+					(void)wr;
+					close(p2_out[1]);
+					_exit(0);
+				}
+				close(p2_out[1]);
+				ssize_t r2 = read(p2_out[0], id_viewer, sizeof(id_viewer) - 1);
+				if (r2 > 0) id_viewer[r2] = '\0';
+				close(p2_out[0]);
+			}
+
+			if (p1_hold[1] >= 0) {
+				char go = 1;
+				ssize_t wg = write(p1_hold[1], &go, 1);
+				(void)wg;
+				close(p1_hold[1]);
+			}
+			if (c1 > 0) (void)waitpid(c1, NULL, 0);
+			if (c2 > 0) (void)waitpid(c2, NULL, 0);
+
+			/* Omstart av primär instans efter att barnprocesserna avslutats ska återfå samma primära slot-ID */
+			db_reset_process_node_id();
+			db_set_display_node_mode(0);
+			char id_restarted[24] = "";
+			(void)db_get_or_create_node_id(id_restarted, sizeof(id_restarted));
+
+			/* Verifiera att db_poll_external_change() detekterar skrivning från en andra SQLite-anslutning mot samma fil */
+			(void)db_poll_external_change();
+			sqlite3 *ext_conn = NULL;
+			int ext_wrote = 0;
+			if (sqlite3_open(dbShared, &ext_conn) == SQLITE_OK && ext_conn != NULL) {
+				sqlite3_busy_timeout(ext_conn, 2000);
+				if (sqlite3_exec(ext_conn,
+						 "INSERT INTO qsos (call, qso_date, time_utc, band, mode, sync_uuid) "
+						 "VALUES ('SM5LOCAL', '2026-12-16', '14:00', '20 m', 'SSB', '1234567890abcdef1234567890abcdef');",
+						 NULL, NULL, NULL) == SQLITE_OK) {
+					ext_wrote = 1;
+				}
+				sqlite3_close(ext_conn);
+			}
+			int ext_detected = (ext_wrote && db_poll_external_change() == 1 && db_poll_external_change() == 0);
+
+			db_close();
+			unlink_sqlite_files(dbShared);
+
+			int ids_ok = (ok_open &&
+				      strlen(id_main) == 16 && strlen(id_second) == 16 && strlen(id_viewer) == 16 &&
+				      strcmp(id_main, id_second) != 0 &&
+				      strcmp(id_main, id_viewer) != 0 &&
+				      strcmp(id_second, id_viewer) != 0 &&
+				      id_main[0] != 'f' && id_second[0] != 'f' && id_viewer[0] == 'f' &&
+				      strcmp(id_main, id_viewer) < 0 && strcmp(id_second, id_viewer) < 0 &&
+				      strcmp(id_main, id_restarted) == 0);
+			record_result(ids_ok && ext_detected,
+				      "Samtidiga instanser på samma maskin får unika slot-låsta nod-ID (viewer viker för aktiv nod) & detekterar delad SQLite-ändring",
+				      NULL);
+		}
+
+		/* 14. Två lokala instanser (operatör + viewer på samma .sq3) + fjärrnod med ömsesidiga NET_SYNC_PEERS utan frånkopplingsloop */
+		{
+			char dbLocShared[128], dbRem[128];
+			snprintf(dbLocShared, sizeof(dbLocShared), "/tmp/ueilogg_loc_shared_%ld.sq3", (long)getpid());
+			snprintf(dbRem, sizeof(dbRem), "/tmp/ueilogg_rem_peer_%ld.sq3", (long)getpid());
+			unlink_sqlite_files(dbLocShared);
+			unlink_sqlite_files(dbRem);
+			if (db_open(dbLocShared) == 0) db_close();
+			if (db_open(dbRem) == 0) db_close();
+
+			int u_port = 41500 + (int)(getpid() % 4000);
+			NetSyncStartParams pOp, pView, pRem;
+			memset(&pOp, 0, sizeof(pOp));
+			copy_str(pOp.db_path, sizeof(pOp.db_path), dbLocShared);
+			copy_str(pOp.call, sizeof(pOp.call), "SM5UEI");
+			copy_str(pOp.op_call, sizeof(pOp.op_call), "SM5UEI");
+			copy_str(pOp.band, sizeof(pOp.band), "20 m");
+			copy_str(pOp.freq, sizeof(pOp.freq), "14.200");
+			copy_str(pOp.log_name, sizeof(pOp.log_name), "qsolog_samehost");
+			copy_str(pOp.node_id, sizeof(pOp.node_id), "2222000000000001");
+			pOp.udp_port = u_port;
+			pOp.tcp_port = u_port + 1;
+			pOp.loopback_only = 1;
+			/* Inkludera även egen lyssnarport i peers för att verifiera att självuppringning ignoreras */
+			snprintf(pOp.peers, sizeof(pOp.peers), "127.0.0.1:%d", u_port + 1);
+
+			/* Viewer på samma maskin med SAMMA .sq3 och samma önskade TCP-port (faller tillbaka till port 0) */
+			pView = pOp;
+			copy_str(pView.node_id, sizeof(pView.node_id), "ffff000000000002");
+			pView.prio = 0;
+
+			/* Fjärrnod med ömsesidig NET_SYNC_PEERS mot operatören (testar Simultaneous Open + >4s CONNECT_RETRY_MS) */
+			pRem = pOp;
+			copy_str(pRem.db_path, sizeof(dbRem), dbRem);
+			copy_str(pRem.op_call, sizeof(pRem.op_call), "SM0REM");
+			copy_str(pRem.node_id, sizeof(pRem.node_id), "5555000000000003");
+			pRem.tcp_port = u_port + 10;
+			snprintf(pRem.peers, sizeof(pRem.peers), "127.0.0.1:%d,127.0.0.1:%d", u_port + 1, u_port + 10);
+			snprintf(pOp.peers, sizeof(pOp.peers), "127.0.0.1:%d,127.0.0.1:%d", u_port + 1, u_port + 10);
+
+			NetSyncNode *nOp   = net_sync_node_start(&pOp);
+			NetSyncNode *nView = net_sync_node_start(&pView);
+			NetSyncNode *nRem  = net_sync_node_start(&pRem);
+			if (nView) net_sync_node_update_local_status(nView, "", "", "", "");
+
+			int connected_3 = 0;
+			for (int t = 0; t < 40; ++t) {
+				NetSyncStatus s1, s2, s3;
+				net_sync_node_get_status(nOp, &s1);
+				net_sync_node_get_status(nView, &s2);
+				net_sync_node_get_status(nRem, &s3);
+				if (s1.peer_count == 2 && s2.peer_count == 2 && s3.peer_count == 2 &&
+				    s1.is_coordinator == 1 && s2.is_coordinator == 0) {
+					connected_3 = 1;
+					break;
+				}
+				struct timespec ts = { 0, 50 * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+
+			/* Övervaka över ett helt 4,4 s CONNECT_RETRY_MS-intervall så ingen nod någonsin tappar eller oscillerar */
+			int stable_no_flap = connected_3;
+			for (int sample = 0; sample < 22 && stable_no_flap; ++sample) {
+				struct timespec ts = { 0, 200 * 1000000L };
+				nanosleep(&ts, NULL);
+				NetSyncStatus s1, s2, s3;
+				net_sync_node_get_status(nOp, &s1);
+				net_sync_node_get_status(nView, &s2);
+				net_sync_node_get_status(nRem, &s3);
+				if (s1.peer_count != 2 || s2.peer_count != 2 || s3.peer_count != 2) {
+					stable_no_flap = 0;
+				}
+			}
+
+			/* Logga ett QSO i den delade databasen via nOp och verifiera att både lokal viewer och fjärrnod får QSO_UPSERT */
+			QSO lq;
+			memset(&lq, 0, sizeof(lq));
+			copy_str(lq.call, sizeof(lq.call), "OH0VIEWER");
+			copy_str(lq.date, sizeof(lq.date), "2026-12-16");
+			copy_str(lq.time_utc, sizeof(lq.time_utc), "15:15");
+			copy_str(lq.band, sizeof(lq.band), "20 m");
+			copy_str(lq.mode, sizeof(lq.mode), "CW");
+			copy_str(lq.operator_call, sizeof(lq.operator_call), "SM5UEI");
+			db_open(dbLocShared);
+			db_insert_qso(&lq);
+			db_close();
+			net_sync_node_broadcast_upsert(nOp, &lq);
+
+			int view_got_evt = 0, rem_got_db = 0;
+			for (int t = 0; t < 30 && (!view_got_evt || !rem_got_db); ++t) {
+				NetSyncEvent ev;
+				while (net_sync_node_pop_event(nView, &ev)) {
+					if (ev.kind == NET_EVT_QSO_UPSERT && strcmp(ev.qso.call, "OH0VIEWER") == 0) {
+						view_got_evt = 1;
+					}
+				}
+				pump_node_events_to_db(nRem, dbRem);
+				if (count_qsos_in_db(dbRem) == 1) rem_got_db = 1;
+				if (view_got_evt && rem_got_db) break;
+				struct timespec ts = { 0, 50 * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+
+			net_sync_node_stop(nOp);
+			net_sync_node_stop(nView);
+			net_sync_node_stop(nRem);
+			unlink_sqlite_files(dbLocShared);
+			unlink_sqlite_files(dbRem);
+
+			record_result(connected_3 && stable_no_flap && view_got_evt && rem_got_db,
+				      "Två instanser på samma maskin (delad .sq3, op + viewer) + fjärrnod håller stabil 3-nods-mesh utan frånkoppling",
+				      NULL);
 		}
 	}
 }

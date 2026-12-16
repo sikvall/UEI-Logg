@@ -120,6 +120,74 @@ static void ring_note_db_switch(const char *before, const char *after,
 	}
 }
 
+static const QSO *find_qso_in_list_by_uuid(const QSOList *list, const char *uuid)
+{
+	if (!list || !uuid || !uuid[0]) return NULL;
+	for (size_t i = 0; i < list->count; ++i) {
+		if (strcmp(list->items[i].sync_uuid, uuid) == 0) {
+			return &list->items[i];
+		}
+	}
+	return NULL;
+}
+
+static void reload_log_list_preserving_state(QSOList *log_list, ContestState *contest,
+					     int *editing_index, const char *edit_uuid)
+{
+	if (!log_list || !db_is_open()) return;
+
+	char (*marked_uuids)[36] = NULL;
+	size_t marked_cnt = 0;
+	for (size_t mi = 0; mi < log_list->count; ++mi) {
+		if (log_list->items[mi].marked && log_list->items[mi].sync_uuid[0] != '\0') {
+			marked_cnt++;
+		}
+	}
+	if (marked_cnt > 0) {
+		marked_uuids = malloc(marked_cnt * sizeof(*marked_uuids));
+		if (marked_uuids) {
+			size_t k = 0;
+			for (size_t mi = 0; mi < log_list->count && k < marked_cnt; ++mi) {
+				if (log_list->items[mi].marked && log_list->items[mi].sync_uuid[0] != '\0') {
+					copy_str(marked_uuids[k++], 36, log_list->items[mi].sync_uuid);
+				}
+			}
+		}
+	}
+
+	db_load_all_qsos(log_list);
+	(void)db_poll_external_change();
+
+	if (marked_uuids) {
+		for (size_t mi = 0; mi < log_list->count; ++mi) {
+			for (size_t k = 0; k < marked_cnt; ++k) {
+				if (strcmp(log_list->items[mi].sync_uuid, marked_uuids[k]) == 0) {
+					log_list->items[mi].marked = 1;
+					break;
+				}
+			}
+		}
+		free(marked_uuids);
+	}
+
+	invalidate_log_stats_cache();
+	if (contest && contest->enabled) {
+		contest->next_nr = contest_compute_next_nr_for_rule(&contest->rule, log_list);
+		int net_nr = net_sync_get_next_serial();
+		if (net_nr > contest->next_nr) contest->next_nr = net_nr;
+	}
+	if (editing_index && edit_uuid && edit_uuid[0] != '\0') {
+		int new_eidx = -1;
+		for (size_t ei = 0; ei < log_list->count; ++ei) {
+			if (strcmp(log_list->items[ei].sync_uuid, edit_uuid) == 0) {
+				new_eidx = (int)ei;
+				break;
+			}
+		}
+		*editing_index = new_eidx;
+	}
+}
+
 static void seed_display_highlights_from_log(DisplayHighlightTracker *tr, const QSOList *list)
 {
 	if (!tr || !list || list->count == 0) return;
@@ -664,6 +732,7 @@ int main(int argc, char *argv[])
 	/* Sätt UTF-8 locale för korrekt teckenbredd, men håll LC_NUMERIC på "C" (alltid '.' i flyttal) */
 	setlocale(LC_ALL, "");
 	setlocale(LC_NUMERIC, "C");
+	db_set_display_node_mode(display_mode);
 
 	/* Säkerställ att ~/.ueilogg finns och seed:a dxcc.txt vid första start */
 	ensure_app_data_dir();
@@ -749,8 +818,8 @@ int main(int argc, char *argv[])
 		db_migrate_from_adif(get_default_adif_file_path(), &station);
 	}
 
-	/* Skapa automatisk backup (.1..5) av aktiv SQLite-databas vid uppstart */
-	if (db_count_qsos() > 0) {
+	/* Skapa automatisk backup (.1..5) av aktiv SQLite-databas vid uppstart (ej för skrivskyddad viewer) */
+	if (!display_mode && db_count_qsos() > 0) {
 		(void)db_backup_rotate(g_log_filename);
 	}
 
@@ -790,8 +859,13 @@ int main(int argc, char *argv[])
 		StationSettings ns_st = station;
 		if (display_mode) ns_st.net_sync.prio = 0;
 		net_sync_start(&ns_st, db_get_path(),
-			       "", station.last_band, station.last_freq,
+			       "",
+			       display_mode ? "" : station.last_band,
+			       display_mode ? "" : station.last_freq,
 			       db_get_max_stx_number());
+		if (display_mode) {
+			net_sync_update_local_status("", "", "", "");
+		}
 	}
 
 	/* Initiera terminalgränssnittet (ncurses) och aktivera valt tema & mus */
@@ -868,6 +942,11 @@ int main(int argc, char *argv[])
 					  contest_sent, sizeof(contest_sent),
 					  contest_rcvd, sizeof(contest_rcvd),
 					  &contest_sent_cursor_after_nr);
+		if (!display_mode) {
+			net_sync_update_local_status(station_effective_operator(&station),
+						     current_qso.band, current_qso.freq,
+						     contest.rule.id);
+		}
 	}
 
 	/* HUVUDLOOP */
@@ -882,6 +961,7 @@ int main(int argc, char *argv[])
 	size_t focus_log_idx_cap = 0;
 	int need_redraw = 1;
 	time_t last_drawn_sec = 0;
+	time_t last_ext_db_sec = 0;
 	unsigned int last_drawn_cluster_gen = 0;
 	unsigned int last_drawn_net_gen = 0;
 	uint64_t last_drawn_rig_seq = (uint64_t)-1;
@@ -947,13 +1027,52 @@ int main(int argc, char *argv[])
 					need_redraw = 1;
 				} else if (nev.kind == NET_EVT_QSO_UPSERT || nev.kind == NET_EVT_QSO_DELETE) {
 					if (db_is_open()) {
+						const QSO *mem_q = find_qso_in_list_by_uuid(&log_list, nev.qso.sync_uuid);
+						int inc_del = (nev.kind == NET_EVT_QSO_DELETE || nev.qso.sync_deleted != 0);
+						int inc_rev = (nev.qso.sync_rev > 0) ? nev.qso.sync_rev : 1;
+
+						/* Snabbväg: om vår RAM-lista redan har lika ny eller nyare aktiv post krävs inget SQLite-lås */
+						if (mem_q != NULL && !inc_del) {
+							int mem_newer_or_eq = 0;
+							if (mem_q->sync_rev != inc_rev) {
+								mem_newer_or_eq = (mem_q->sync_rev > inc_rev);
+							} else if (mem_q->sync_updated_ms != nev.qso.sync_updated_ms) {
+								mem_newer_or_eq = (mem_q->sync_updated_ms > nev.qso.sync_updated_ms);
+							} else {
+								mem_newer_or_eq = (strcmp(mem_q->sync_origin, nev.qso.sync_origin) <= 0);
+							}
+							if (mem_newer_or_eq) continue;
+						}
+
 						if (!in_sync_tx) {
 							in_sync_tx = (db_begin_transaction() == 0);
 						}
 						int changed = 0;
-						if (db_upsert_synced_qso(&nev.qso, &changed) == 0 && changed) {
+						int up_rc = db_upsert_synced_qso(&nev.qso, &changed);
+						int mem_needs_reload = 0;
+						int is_new_active_qso = 0;
+						if (up_rc == 0 && !changed) {
+							/* Om två instanser på samma maskin delar samma .sq3-fil har avsändaren redan
+							 * skrivit posten på disk (changed == 0), men mottagarens RAM-lista är utdaterad. */
+							QSO db_q;
+							int in_db = db_find_qso_by_uuid(nev.qso.sync_uuid, &db_q);
+							if (in_db == 1 && !db_q.sync_deleted) {
+								if (mem_q == NULL) {
+									mem_needs_reload = 1;
+									is_new_active_qso = 1;
+								} else if (mem_q->sync_rev != db_q.sync_rev ||
+									   mem_q->sync_updated_ms != db_q.sync_updated_ms ||
+									   strcmp(mem_q->sync_origin, db_q.sync_origin) != 0) {
+									mem_needs_reload = 1;
+								}
+							} else if (mem_q != NULL) {
+								mem_needs_reload = 1;
+							}
+						}
+						if (up_rc == 0 && (changed || mem_needs_reload)) {
 							any_db_change = 1;
-							if (nev.kind == NET_EVT_QSO_UPSERT && !nev.qso.sync_deleted) {
+							if ((changed || is_new_active_qso) &&
+							    nev.kind == NET_EVT_QSO_UPSERT && !nev.qso.sync_deleted) {
 								int64_t now_ep = current_utc_epoch_ms();
 								int64_t diff_ms = (nev.qso.sync_updated_ms > 0 && now_ep > 0)
 										  ? llabs(now_ep - nev.qso.sync_updated_ms) : 0;
@@ -971,55 +1090,21 @@ int main(int argc, char *argv[])
 				db_commit_transaction();
 			}
 			if (any_db_change && db_is_open()) {
-				/* Bevara lokala INS-markeringar (marked är alltid lokalt) över omladdning */
-				char (*marked_uuids)[36] = NULL;
-				size_t marked_cnt = 0;
-				for (size_t mi = 0; mi < log_list.count; ++mi) {
-					if (log_list.items[mi].marked && log_list.items[mi].sync_uuid[0] != '\0') {
-						marked_cnt++;
-					}
-				}
-				if (marked_cnt > 0) {
-					marked_uuids = malloc(marked_cnt * sizeof(*marked_uuids));
-					if (marked_uuids) {
-						size_t k = 0;
-						for (size_t mi = 0; mi < log_list.count && k < marked_cnt; ++mi) {
-							if (log_list.items[mi].marked && log_list.items[mi].sync_uuid[0] != '\0') {
-								copy_str(marked_uuids[k++], 36, log_list.items[mi].sync_uuid);
-							}
-						}
-					}
-				}
-				db_load_all_qsos(&log_list);
-				if (marked_uuids) {
-					for (size_t mi = 0; mi < log_list.count; ++mi) {
-						for (size_t k = 0; k < marked_cnt; ++k) {
-							if (strcmp(log_list.items[mi].sync_uuid, marked_uuids[k]) == 0) {
-								log_list.items[mi].marked = 1;
-								break;
-							}
-						}
-					}
-					free(marked_uuids);
-				}
-				invalidate_log_stats_cache();
-				if (contest.enabled) {
-					contest.next_nr = contest_compute_next_nr_for_rule(&contest.rule, &log_list);
-					int net_nr = net_sync_get_next_serial();
-					if (net_nr > contest.next_nr) contest.next_nr = net_nr;
-				}
-				/* Matcha pågående redigering via stabilt sync_uuid (rör aldrig current_qso) */
-				if (edit_uuid[0] != '\0') {
-					int new_eidx = -1;
-					for (size_t ei = 0; ei < log_list.count; ++ei) {
-						if (strcmp(log_list.items[ei].sync_uuid, edit_uuid) == 0) {
-							new_eidx = (int)ei;
-							break;
-						}
-					}
-					editing_index = new_eidx;
-				}
+				reload_log_list_preserving_state(&log_list, &contest, &editing_index, edit_uuid);
 				need_redraw = 1;
+			} else {
+				/* Bevaka även direkta SQLite-ändringar från en annan lokal instans (t.ex. när LAN-synk är av eller vid bulkimport) */
+				time_t now_ext = time(NULL);
+				if (now_ext != last_ext_db_sec) {
+					last_ext_db_sec = now_ext;
+					if (db_is_open() && db_poll_external_change()) {
+						reload_log_list_preserving_state(&log_list, &contest, &editing_index, edit_uuid);
+						if (display_mode) {
+							seed_display_highlights_from_log(&display_hl, &log_list);
+						}
+						need_redraw = 1;
+					}
+				}
 			}
 		}
 
@@ -1574,6 +1659,10 @@ int main(int argc, char *argv[])
 				if (station.show_cluster) {
 					dxcluster_stop();
 				}
+				if (station.rig.enabled) {
+					rig_cat_stop();
+				}
+				net_sync_update_local_status("", "", "", "");
 				focus_mode = FOCUS_INPUT;
 				selected_log_pos = 0;
 				log_scroll_offset = 0;
@@ -1595,6 +1684,9 @@ int main(int argc, char *argv[])
 				if (station.rig.enabled && rig_cat_has_hamlib() && !rig_cat_is_connected()) {
 					rig_cat_start(&station.rig);
 				}
+				net_sync_update_local_status(station_effective_operator(&station),
+							     current_qso.band, current_qso.freq,
+							     contest.enabled ? contest.rule.id : "");
 				copy_str(status_msg, sizeof(status_msg),
 					 "Åter i normalt loggläge (Ctrl+V för visningsläge).");
 			}
@@ -1663,13 +1755,14 @@ int main(int argc, char *argv[])
 					StationSettings ns_st = station;
 					ns_st.net_sync.prio = 0;
 					net_sync_start(&ns_st, db_get_path(),
-						       contest.enabled ? contest.rule.id : "",
-						       current_qso.band, current_qso.freq,
+						       "", "", "",
 						       db_get_max_stx_number());
+					net_sync_update_local_status("", "", "", "");
 				} else {
 					net_sync_stop();
 				}
 				dxcluster_stop();
+				rig_cat_stop();
 				continue;
 			} else if (ch == KEY_UP || ch == KEY_DOWN || ch == KEY_PPAGE || ch == KEY_NPAGE ||
 				   ch == KEY_HOME || ch == KEY_SHOME || ch == KEY_A1 || ch == KEY_CTRL_HOME ||
@@ -1915,6 +2008,8 @@ int main(int argc, char *argv[])
 				snprintf(status_msg, sizeof(status_msg),
 					 "Växlade till DX-läge (Ctrl+W för att återgå till %s).",
 					 contest.rule.id[0] ? contest.rule.id : "Contest");
+				net_sync_update_local_status(station_effective_operator(&station),
+							     current_qso.band, current_qso.freq, "");
 			} else {
 				if (contest.rule_file[0] == '\0') {
 					char rnames[16][128];
@@ -1960,6 +2055,9 @@ int main(int argc, char *argv[])
 				snprintf(status_msg, sizeof(status_msg),
 					 "Växlade till Contest-läge (%s). Ctrl+W för DX-läge.",
 					 contest.rule.id[0] ? contest.rule.id : contest.rule_file);
+				net_sync_update_local_status(station_effective_operator(&station),
+							     current_qso.band, current_qso.freq,
+							     contest.rule.id);
 			}
 			continue;
 		} else if (ch == 18 && contest.enabled) {

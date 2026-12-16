@@ -2671,10 +2671,16 @@ void draw_display_peer_inset(int log_top, int log_h, int main_x, int main_w)
 	if (!ns.running) return;
 	if (log_h < 7 || main_w < box_w + 4) return;
 
-	n = ns.peer_count;
-	if (n < 0) n = 0;
-	if (n > NET_SYNC_MAX_PEERS) n = NET_SYNC_MAX_PEERS;
-	for (int i = 0; i < n; ++i) order[i] = i;
+	n = 0;
+	for (int i = 0; i < ns.peer_count && i < NET_SYNC_MAX_PEERS; ++i) {
+		/* Dölj passiva visningsklienter (Display Mode) som inte sänder i luften */
+		if (ns.peers[i].op_call[0] == '\0' &&
+		    ns.peers[i].band[0] == '\0' &&
+		    ns.peers[i].freq[0] == '\0') {
+			continue;
+		}
+		order[n++] = i;
+	}
 	for (int i = 1; i < n; ++i) {
 		int v = order[i];
 		int j = i;
@@ -4124,7 +4130,7 @@ void run_net_sync_status_modal(const StationSettings *st)
 				attron(COLOR_PAIR(CP_MAIN_BG));
 				mvprintw(y++, left_x + 2, "%-15.15s %-9.9s %-14.14s %-8.8s %-7s %s",
 					 p->ip,
-					 p->op_call[0] ? p->op_call : "-",
+					 p->op_call[0] ? p->op_call : "(visning)",
 					 bf,
 					 p->app_version[0] ? p->app_version : "-",
 					 p->is_coordinator ? "Koord*" : "Peer",

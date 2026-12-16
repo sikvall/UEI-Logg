@@ -17,11 +17,11 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ### Buggfixar
 - **F5-uppslag**: Manuellt uppslag med `F5` kontrollerar nu QRZ.COM först (om aktivt och inloggning finns) och faller annars – samt vid utebliven QRZ-träff – automatiskt tillbaka på tidigare loggrader.
 - **QRZ-synk av ohanterade**: Synken skriver bara de QSO som faktiskt laddades upp. Redan hanterade rader behåller revision, tidsstämpel och ursprung.
-- **LAN-synk**: Automatiskt dubblettskydd och strikt kronologisk ordning vid sammanslagning av befintliga loggböcker, samt tydliga varningar vid olika databasnamn eller fel PIN.
+- **LAN-synk & flera instanser på samma maskin**: Varje körande instans får nu ett eget slot-låst nod-ID i `~/.ueilogg/` i stället för att dela `net_node_id` via databasfilen, med symmetrisk deduplicering vid dubbeluppringning och realtidsuppdatering (inkl. `PRAGMA data_version`) mot delad `.sq3`-fil. Två eller fler instanser på samma dator (t.ex. huvudklient + extra `ueilogg -d` viewer) håller därmed stabil LAN-koppling utan frånkopplingsloop. Automatiskt dubblettskydd och strikt kronologisk ordning vid sammanslagning av befintliga loggböcker, samt tydliga varningar vid olika databasnamn eller fel PIN.
 - **Gränssnitt**: Bredare QSO-nummerkolumn (`#`, upp till 99 999 QSO), rättade 256-färgskoder för *Turbo Pascal*-temat, förbättrad kontrast på `● CAT`/`● LAN`-indikatorerna samt fix i färgprofilseditorn så att valt färgschemas grundfärger alltid följer med in i editorn med läsbarhetsskydd och förhandsgranskning från `80×24`.
 
 ### Tester
-- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback och failover), Display Mode, ringlägets loggfilter, enradig kontext- och `Ctrl`-styrd knapplist, temaarv/läsbarhet i färgprofilseditorn samt `F5`-uppslag mot QRZ och tidigare loggrader (totalt **260 tester**).
+- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback, failover och flera samtidiga instanser/viewer på samma maskin), Display Mode, ringlägets loggfilter, enradig kontext- och `Ctrl`-styrd knapplist, temaarv/läsbarhet i färgprofilseditorn samt `F5`-uppslag mot QRZ och tidigare loggrader (totalt **264 tester**).
 
 ## [1.5.3] - 2026-12-14
 

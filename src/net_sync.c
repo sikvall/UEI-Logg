@@ -618,15 +618,16 @@ static void send_udp_packet(NetSyncNode *node, const char *payload, size_t len, 
 		return;
 	}
 
-	/* 255.255.255.255 + 127.255.255.255 (lokala instanser) + alla aktiva IPv4-gränssnitts broadcast */
+	/* 127.255.255.255 först (så lokala instanser på samma maskin kopplar över loopback),
+	 * därefter 255.255.255.255 + alla aktiva IPv4-gränssnitts broadcast */
 	struct sockaddr_in bcast;
 	memset(&bcast, 0, sizeof(bcast));
 	bcast.sin_family = AF_INET;
 	bcast.sin_port = htons((uint16_t)node->cfg.udp_port);
-	bcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+	(void)inet_pton(AF_INET, "127.255.255.255", &bcast.sin_addr);
 	(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
 		     (struct sockaddr *)&bcast, sizeof(bcast));
-	(void)inet_pton(AF_INET, "127.255.255.255", &bcast.sin_addr);
+	bcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
 	(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
 		     (struct sockaddr *)&bcast, sizeof(bcast));
 
@@ -690,9 +691,126 @@ static int has_peer_endpoint_locked(const NetSyncNode *node, const char *ip, int
 	return 0;
 }
 
+static int is_local_host_ip(const NetSyncNode *node, const char *ip)
+{
+	if (!ip || !ip[0]) return 0;
+	if (strncmp(ip, "127.", 4) == 0 || strcasecmp(ip, "localhost") == 0) return 1;
+	if (node && node->bind_ip[0] != '\0' &&
+	    strcmp(node->bind_ip, "0.0.0.0") != 0 &&
+	    strcmp(ip, node->bind_ip) == 0) {
+		return 1;
+	}
+	struct in_addr target;
+	if (inet_pton(AF_INET, ip, &target) != 1) return 0;
+
+	int match = 0;
+	struct ifaddrs *ifap = NULL;
+	if (getifaddrs(&ifap) == 0 && ifap != NULL) {
+		for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+			if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+			if (!(ifa->ifa_flags & IFF_UP)) continue;
+			struct sockaddr_in *sa = (struct sockaddr_in *)ifa->ifa_addr;
+			if (sa->sin_addr.s_addr == target.s_addr) {
+				match = 1;
+				break;
+			}
+		}
+		freeifaddrs(ifap);
+	}
+	return match;
+}
+
+static int is_own_listener_endpoint(const NetSyncNode *node, const char *ip, int tcp_port)
+{
+	if (!node || node->tcp_port_actual <= 0 || tcp_port != node->tcp_port_actual) return 0;
+	if (node->has_specific_bind && node->bind_ip[0] != '\0' && strcmp(node->bind_ip, "0.0.0.0") != 0) {
+		return (ip && strcmp(ip, node->bind_ip) == 0) ? 1 : 0;
+	}
+	return is_local_host_ip(node, ip);
+}
+
+static int peer_socket_is_dead(int fd)
+{
+	if (fd < 0) return 1;
+	char c = 0;
+	ssize_t r = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+	if (r == 0) return 1;
+	if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return 1;
+	return 0;
+}
+
+static void retire_duplicate_peer_slot_locked(PeerConn *old)
+{
+	if (!old) return;
+	if (old->fd >= 0) {
+		close(old->fd);
+		old->fd = -1;
+	}
+	old->node_id[0] = '\0';
+	old->handshake_done = 0;
+	old->connecting = 0;
+	old->out_len = 0;
+	old->last_rx_ms = 0;
+}
+
+static void bind_dial_target_node_id_locked(NetSyncNode *node, const PeerConn *p, const char *peer_node_id)
+{
+	if (!node || !p || !peer_node_id || !peer_node_id[0] || !p->outbound) return;
+	for (int i = 0; i < node->dial_count; ++i) {
+		if (strcmp(node->dial_targets[i].ip, p->ip) == 0 &&
+		    node->dial_targets[i].tcp_port == p->tcp_port) {
+			copy_str(node->dial_targets[i].node_id, sizeof(node->dial_targets[i].node_id), peer_node_id);
+		}
+	}
+}
+
+/**
+ * @brief Löser upp dubblettanslutningar mot samma peer_node_id deterministiskt och symmetriskt.
+ * @return 0 om anslutning p_idx ska behållas, -1 om p_idx ska stängas till förmån för befintlig session.
+ */
+static int resolve_duplicate_peer_locked(NetSyncNode *node, int p_idx, const char *peer_node_id)
+{
+	PeerConn *p = &node->peers[p_idx];
+	int64_t now = mono_now_ms();
+	int want_outbound = (strcmp(node->cfg.node_id, peer_node_id) < 0) ? 1 : 0;
+
+	for (int ei = 0; ei < node->peer_count; ++ei) {
+		if (ei == p_idx) continue;
+		PeerConn *old = &node->peers[ei];
+		if (strcmp(old->node_id, peer_node_id) != 0) continue;
+
+		if (!old->handshake_done) {
+			if (old->outbound == p->outbound || (now - old->connected_ms) > 1500 || peer_socket_is_dead(old->fd)) {
+				retire_duplicate_peer_slot_locked(old);
+			}
+			/* Låt pågående motsatt handskakning slutföras eller tima ut (NAT-säkert) */
+			continue;
+		}
+
+		int64_t age = now - old->last_rx_ms;
+		if (peer_socket_is_dead(old->fd) ||
+		    age > (PING_INTERVAL_MS + 1500) ||
+		    old->outbound == p->outbound) {
+			/* Gammal halvdöd socket eller omstartad peer i samma riktning: ersätt med ny */
+			retire_duplicate_peer_slot_locked(old);
+			continue;
+		}
+
+		/* Båda riktningarna är friska (Simultaneous Open): behåll kanonisk riktning på båda sidor */
+		if (p->outbound == want_outbound) {
+			retire_duplicate_peer_slot_locked(old);
+		} else {
+			return -1;
+		}
+	}
+	return 0;
+}
+
 static void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port, const char *known_node_id)
 {
 	if (node->peer_count >= NET_SYNC_MAX_PEERS) return;
+	if (known_node_id && strcmp(known_node_id, node->cfg.node_id) == 0) return;
+	if (is_own_listener_endpoint(node, ip, tcp_port)) return;
 	if (is_incompat_locked(node, known_node_id, ip)) return;
 	if (known_node_id && known_node_id[0] && has_peer_node_locked(node, known_node_id, -1)) return;
 	if (has_peer_endpoint_locked(node, ip, tcp_port)) return;
@@ -753,10 +871,17 @@ static void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int t
 
 static void record_dial_target_locked(NetSyncNode *node, const char *ip, int tcp_port, const char *node_id)
 {
+	if (is_own_listener_endpoint(node, ip, tcp_port)) return;
 	for (int i = 0; i < node->dial_count; ++i) {
 		if ((node_id && node_id[0] && strcmp(node->dial_targets[i].node_id, node_id) == 0) ||
 		    (strcmp(node->dial_targets[i].ip, ip) == 0 && node->dial_targets[i].tcp_port == tcp_port)) {
-			copy_str(node->dial_targets[i].ip, sizeof(node->dial_targets[i].ip), ip);
+			/* Behåll 127.0.0.1 för lokala instanser när efterföljande LAN-broadcast kommer in */
+			if (!(!node->has_specific_bind &&
+			      strncmp(node->dial_targets[i].ip, "127.", 4) == 0 &&
+			      strncmp(ip, "127.", 4) != 0 &&
+			      is_local_host_ip(node, ip))) {
+				copy_str(node->dial_targets[i].ip, sizeof(node->dial_targets[i].ip), ip);
+			}
 			node->dial_targets[i].tcp_port = tcp_port;
 			if (node_id && node_id[0]) copy_str(node->dial_targets[i].node_id, sizeof(node->dial_targets[i].node_id), node_id);
 			return;
@@ -939,8 +1064,9 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 					return;
 				}
 			}
+			bind_dial_target_node_id_locked(node, p, h.node_id);
 			if (strcmp(h.node_id, node->cfg.node_id) == 0 ||
-			    has_peer_node_locked(node, h.node_id, p_idx)) {
+			    resolve_duplicate_peer_locked(node, p_idx, h.node_id) != 0) {
 				*drop_peer = 1;
 				return;
 			}
@@ -1014,25 +1140,17 @@ static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *li
 			return;
 		}
 		if (strcmp(h.node_id, node->cfg.node_id) == 0) {
+			for (int di = 0; di < node->dial_count; ++di) {
+				if (is_own_listener_endpoint(node, node->dial_targets[di].ip, node->dial_targets[di].tcp_port)) {
+					copy_str(node->dial_targets[di].node_id, sizeof(node->dial_targets[di].node_id), h.node_id);
+				}
+			}
 			*drop_peer = 1;
 			return;
 		}
-		/* Om samma node_id redan finns (t.ex. omstartad master/peer innan gammal socket hann tima ut):
-		 * ersätt den gamla anslutningen om den inte nyligen haft trafik, annars avbryt dubblett. */
-		for (int ei = 0; ei < node->peer_count; ++ei) {
-			if (ei == p_idx) continue;
-			if (strcmp(node->peers[ei].node_id, h.node_id) == 0) {
-				int64_t age = mono_now_ms() - node->peers[ei].last_rx_ms;
-				if (!node->peers[ei].handshake_done || age > 1500) {
-					/* Markera gamla för borttagning genom att stänga dess fd och rensa node_id */
-					node->peers[ei].node_id[0] = '\0';
-					node->peers[ei].handshake_done = 0;
-					node->peers[ei].last_rx_ms = 0;
-				} else {
-					*drop_peer = 1;
-					return;
-				}
-			}
+		if (resolve_duplicate_peer_locked(node, p_idx, h.node_id) != 0) {
+			*drop_peer = 1;
+			return;
 		}
 
 		copy_str(p->node_id, sizeof(p->node_id), h.node_id);
@@ -1475,17 +1593,23 @@ static void *net_sync_thread_fn(void *arg)
 					}
 					if (strcmp(node->cfg.node_id, b.node_id) < 0) {
 						/* Deterministisk koppling: lägst node_id initierar TCP.
-						 * Om peern startat om på ny port eller gammal socket är död, uppdatera direkt. */
+						 * Om peern startat om på ny lyssnarport eller gammal socket är död, uppdatera direkt. */
+						const char *dial_ip = ip_str;
+						if (!node->has_specific_bind &&
+						    strncmp(ip_str, "127.", 4) != 0 &&
+						    is_local_host_ip(node, ip_str)) {
+							dial_ip = "127.0.0.1";
+						}
 						for (int ei = 0; ei < node->peer_count; ++ei) {
 							if (strcmp(node->peers[ei].node_id, b.node_id) == 0 &&
-							    (node->peers[ei].tcp_port != b.tcp_port ||
+							    ((node->peers[ei].outbound && node->peers[ei].tcp_port != b.tcp_port) ||
+							     peer_socket_is_dead(node->peers[ei].fd) ||
 							     (!node->peers[ei].handshake_done && now - node->peers[ei].connected_ms > 2000))) {
-								node->peers[ei].node_id[0] = '\0';
-								node->peers[ei].last_rx_ms = 0;
+								retire_duplicate_peer_slot_locked(&node->peers[ei]);
 							}
 						}
-						record_dial_target_locked(node, ip_str, b.tcp_port, b.node_id);
-						initiate_tcp_connect_locked(node, ip_str, b.tcp_port, b.node_id);
+						record_dial_target_locked(node, dial_ip, b.tcp_port, b.node_id);
+						initiate_tcp_connect_locked(node, dial_ip, b.tcp_port, b.node_id);
 					}
 					pthread_mutex_unlock(&node->mu);
 					continue;
@@ -1545,7 +1669,7 @@ static void *net_sync_thread_fn(void *arg)
 			PeerConn *p = &node->peers[i];
 			int drop = 0;
 
-			if (rev & (POLLERR | POLLHUP | POLLNVAL)) {
+			if (p->fd < 0 || (rev & (POLLERR | POLLHUP | POLLNVAL))) {
 				drop = 1;
 			}
 			if (!drop && p->connecting && (rev & POLLOUT)) {
@@ -1630,6 +1754,8 @@ static void *net_sync_thread_fn(void *arg)
 		for (int d = 0; d < node->dial_count; ++d) {
 			DialTarget *dt = &node->dial_targets[d];
 			if (now - dt->last_attempt_ms < CONNECT_RETRY_MS) continue;
+			if (dt->node_id[0] && strcmp(dt->node_id, node->cfg.node_id) == 0) continue;
+			if (is_own_listener_endpoint(node, dt->ip, dt->tcp_port)) continue;
 			if (dt->node_id[0] && has_peer_node_locked(node, dt->node_id, -1)) continue;
 			if (has_peer_endpoint_locked(node, dt->ip, dt->tcp_port)) continue;
 			dt->last_attempt_ms = now;

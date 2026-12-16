@@ -247,11 +247,22 @@ meddelandena; de hör till version~1 oavsett.
 
 \subsection{Nod-id}
 
-Varje databas får ett stabilt nod-id på 16 hexadecimala gemener
-(8 slumpbyte). Det sparas i SQLite-meta under nyckeln
-\texttt{net\_node\_id} och återanvänds vid varje start av samma fil.
+Varje körande instans får ett eget nod-id på 16 hexadecimala gemener
+(8 slumpbyte) som låses med ett \texttt{fcntl}-skrivlås i en numrerad
+slotfil under \texttt{\textasciitilde/.ueilogg/}:
+\texttt{.net\_node\_0.id}--\texttt{.net\_node\_31.id} för vanliga
+klienter, och \texttt{.net\_node\_v0.id}--\texttt{.net\_node\_v31.id}
+för visningsklienter startade med \texttt{-d} eller \texttt{--display}.
+Två eller fler instanser på samma maskin --- även mot exakt samma
+\texttt{.sq3}-fil --- samt maskiner som kopierat samma databasfil får
+därmed alltid skilda nod-id, samtidigt som en omstartad instans återfår
+samma slot-id.
+
 Id:t jämförs som vanlig text (\texttt{strcmp}), inte som tal.
-\texttt{0abc\ldots} är därför lägre än \texttt{f012\ldots}.
+Vanliga loggnoder får första tecknet i \texttt{0}--\texttt{e} medan
+visningsklienter (\texttt{-d}) börjar på \texttt{f}, så en passiv
+visningsskärm tar aldrig över rollen som löpnummerkoordinator från en
+aktiv station vid lika prioritet.
 
 Nod-id:t har tre uppgifter: att ignorera egna UDP-paket, att avgöra
 vem som ringer TCP, och att vid lika prioritet välja löpnummerkoordinator.
@@ -340,12 +351,13 @@ Upplösningen av bind-fältet:
           och \texttt{255.255.255.255} om kortet saknar broadcastadress.
 \end{itemize}
 
-Utan specifik bind skickas varje utskick tre vägar: begränsad broadcast
-\texttt{255.255.255.255}, loopback-broadcast \texttt{127.255.255.255},
-och den riktade broadcasten på varje IPv4-gränssnitt som är uppe och
-har broadcastadress. Alla går till UDP-porten. Loopback-broadcasten
-finns för att två instanser på samma maskin ska hitta varandra även
-när den vanliga LAN-broadcasten inte studsar tillbaka till avsändaren.
+Utan specifik bind skickas varje utskick tre vägar: loopback-broadcast
+\texttt{127.255.255.255} först, därefter begränsad broadcast
+\texttt{255.255.255.255} samt den riktade broadcasten på varje
+IPv4-gränssnitt som är uppe och har broadcastadress. Alla går till
+UDP-porten. Loopback-broadcasten sänds först så att flera instanser på
+samma maskin direkt hittar varandra och kopplar upp över
+\texttt{127.0.0.1} oberoende av fysiskt nätverkskort.
 
 Ett internt testläge kan begränsa utskicken till enbart
 \texttt{127.255.255.255}. Det används av den automatiserade
@@ -598,18 +610,27 @@ vilken programversion den annonserade.
 \label{sec:dubblett}
 
 En \texttt{HELLO} eller \texttt{HELLO\_ACK} med det egna nod-id:t
-stängs. Finns samma främmande nod-id redan:
+stängs, och den egna lyssnarporten på lokala IP-adresser rings aldrig
+upp. När en utgående handskakning lyckas binds målets nod-id till
+posten i uppringningslistan så att manuella peers inte ringer upp en
+redan ansluten nod på nytt.
+
+Finns samma främmande nod-id redan på en annan session:
 
 \begin{itemize}
-    \item är den gamla sessionen inte färdighandskakad, eller har den
-          inte tagit emot något på mer än 1\,500\,ms, kastas den gamla
-          och den nya behålls;
-    \item har den gamla tagit emot trafik inom 1\,500\,ms kastas den nya.
+    \item är den gamla socketen stängd av motparten, har den varit tyst
+          längre än ett keepalive-intervall (6\,500\,ms), eller går båda
+          sessionerna i samma riktning (omstartad granne), kastas den
+          gamla och den nya behålls;
+    \item är båda sessionerna friska i motsatt riktning (samtidig
+          dubbeluppringning) behåller båda sidor symmetriskt den
+          kanoniska förbindelse som öppnades av noden med lägst
+          \texttt{NODE} och stänger den andra.
 \end{itemize}
 
-Det täcker både den dubbla uppringningen och fallet att en nod startar
-om och hinner annonsera en ny session innan den gamla hunnit falla för
-timeout på 12 sekunder.
+Det täcker både samtidig dubbeluppringning (till exempel med ömsesidiga
+manuella peers) och fallet att en nod startar om innan den gamla
+sessionen hunnit falla för timeout på 12 sekunder.
 
 \section{Keepalive}
 \label{sec:ping}

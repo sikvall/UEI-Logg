@@ -7,6 +7,8 @@
 #include "logg.h"
 #include "net_sync.h"
 #include "util.h"
+#include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,10 +16,27 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DB_BACKUP_COUNT 5
+#define DB_BACKUP_COUNT   5
+#define DB_MAX_NODE_SLOTS 32
 
 static sqlite3 *s_db = NULL;
 static char s_db_path[PATH_MAX] = "";
+static int64_t s_last_data_version = -1;
+
+static int64_t db_read_data_version(void)
+{
+	if (s_db == NULL) return -1;
+	sqlite3_stmt *stmt = NULL;
+	if (sqlite3_prepare_v2(s_db, "PRAGMA data_version;", -1, &stmt, NULL) != SQLITE_OK) {
+		return -1;
+	}
+	int64_t ver = -1;
+	if (sqlite3_step(stmt) == SQLITE_ROW) {
+		ver = sqlite3_column_int64(stmt, 0);
+	}
+	sqlite3_finalize(stmt);
+	return ver;
+}
 
 static const char *SCHEMA_SQL =
 	"PRAGMA journal_mode = WAL;\n"
@@ -135,6 +154,7 @@ int db_open(const char *path)
 	(void)db_deduplicate_qsos();
 
 	copy_str(s_db_path, sizeof(s_db_path), path);
+	s_last_data_version = db_read_data_version();
 	return 0;
 }
 
@@ -148,6 +168,7 @@ void db_close(void)
 		s_db = NULL;
 	}
 	s_db_path[0] = '\0';
+	s_last_data_version = -1;
 }
 
 /**
@@ -1184,21 +1205,201 @@ int64_t db_now_epoch_ms(void)
 	return (int64_t)time(NULL) * 1000LL;
 }
 
+static pthread_mutex_t s_node_id_mu = PTHREAD_MUTEX_INITIALIZER;
+static char  s_proc_node_id[24] = "";
+static char  s_proc_node_dir[PATH_MAX] = "";
+static int   s_proc_node_lock_fd = -1;
+static int   s_proc_display_mode = 0;
+static pid_t s_proc_node_pid = 0;
+
+static int is_valid_typed_node_id(const char *s, int display_mode)
+{
+	if (s == NULL) return 0;
+	for (int i = 0; i < 16; ++i) {
+		unsigned char c = (unsigned char)s[i];
+		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+			return 0;
+		}
+	}
+	if (s[16] != '\0') return 0;
+	if (display_mode) {
+		return (s[0] == 'f') ? 1 : 0;
+	}
+	return (s[0] != 'f') ? 1 : 0;
+}
+
+static void generate_typed_node_id(int display_mode, char *out, size_t out_sz)
+{
+	static const char NORM_FIRST[] = "0123456789abcde";
+	db_generate_node_id(out, out_sz);
+	if (out == NULL || out_sz < 17) return;
+	if (display_mode) {
+		out[0] = 'f';
+	} else if (out[0] == 'f') {
+		unsigned char b = 0;
+		fill_random_bytes(&b, 1);
+		out[0] = NORM_FIRST[b % 15];
+	}
+}
+
+void db_set_display_node_mode(int display_mode)
+{
+	int want = display_mode ? 1 : 0;
+	pthread_mutex_lock(&s_node_id_mu);
+	if (s_proc_display_mode != want) {
+		if (s_proc_node_lock_fd >= 0) {
+			close(s_proc_node_lock_fd);
+			s_proc_node_lock_fd = -1;
+		}
+		s_proc_node_id[0] = '\0';
+		s_proc_node_dir[0] = '\0';
+		s_proc_display_mode = want;
+	}
+	pthread_mutex_unlock(&s_node_id_mu);
+}
+
+void db_reset_process_node_id(void)
+{
+	pthread_mutex_lock(&s_node_id_mu);
+	if (s_proc_node_lock_fd >= 0) {
+		close(s_proc_node_lock_fd);
+		s_proc_node_lock_fd = -1;
+	}
+	s_proc_node_id[0] = '\0';
+	s_proc_node_dir[0] = '\0';
+	s_proc_node_pid = 0;
+	pthread_mutex_unlock(&s_node_id_mu);
+}
+
 int db_get_or_create_node_id(char *out, size_t out_sz)
 {
 	if (out == NULL || out_sz < 17) return -1;
 	out[0] = '\0';
-	if (s_db == NULL) {
-		db_generate_node_id(out, out_sz);
+
+	const char *app_dir = get_app_data_dir();
+	pid_t cur_pid = getpid();
+
+	pthread_mutex_lock(&s_node_id_mu);
+	if (s_proc_node_id[0] != '\0' &&
+	    s_proc_node_pid == cur_pid &&
+	    strcmp(s_proc_node_dir, app_dir) == 0) {
+		copy_str(out, out_sz, s_proc_node_id);
+		pthread_mutex_unlock(&s_node_id_mu);
 		return 0;
 	}
-	char existing[32] = "";
-	if (db_get_meta("net_node_id", existing, sizeof(existing)) == 1 && strlen(existing) >= 8) {
-		copy_str(out, out_sz, existing);
+
+	if (s_proc_node_lock_fd >= 0) {
+		close(s_proc_node_lock_fd);
+		s_proc_node_lock_fd = -1;
+	}
+	s_proc_node_id[0] = '\0';
+
+	(void)ensure_app_data_dir();
+	int disp = s_proc_display_mode;
+	char locked_ids[DB_MAX_NODE_SLOTS][24];
+	int locked_cnt = 0;
+
+	for (int slot = 0; slot < DB_MAX_NODE_SLOTS; ++slot) {
+		char slot_path[PATH_MAX];
+		int sn = snprintf(slot_path, sizeof(slot_path), "%s/.net_node_%s%d.id",
+				  app_dir, disp ? "v" : "", slot);
+		if (sn < 0 || (size_t)sn >= sizeof(slot_path)) continue;
+
+		int fd = open(slot_path, O_RDWR | O_CREAT, 0600);
+		if (fd < 0) continue;
+		(void)fchmod(fd, 0600);
+		int fd_fl = fcntl(fd, F_GETFD, 0);
+		if (fd_fl >= 0) (void)fcntl(fd, F_SETFD, fd_fl | FD_CLOEXEC);
+
+		struct flock fl;
+		memset(&fl, 0, sizeof(fl));
+		fl.l_type = F_WRLCK;
+		fl.l_whence = SEEK_SET;
+		fl.l_start = 0;
+		fl.l_len = 0;
+
+		if (fcntl(fd, F_SETLK, &fl) != 0) {
+			/* Upptagen av annan körande ueilogg-instans på samma maskin */
+			char other_buf[32];
+			ssize_t or_n = read(fd, other_buf, sizeof(other_buf) - 1);
+			if (or_n > 0) {
+				other_buf[or_n] = '\0';
+				trim_str(other_buf);
+				if (other_buf[0] != '\0' && locked_cnt < DB_MAX_NODE_SLOTS) {
+					copy_str(locked_ids[locked_cnt++], sizeof(locked_ids[0]), other_buf);
+				}
+			}
+			close(fd);
+			continue;
+		}
+
+		char buf[32] = "";
+		ssize_t rn = read(fd, buf, sizeof(buf) - 1);
+		if (rn > 0) {
+			buf[rn] = '\0';
+			trim_str(buf);
+		}
+		int dup_of_locked = 0;
+		for (int j = 0; j < locked_cnt; ++j) {
+			if (strcmp(buf, locked_ids[j]) == 0) {
+				dup_of_locked = 1;
+				break;
+			}
+		}
+		if (!is_valid_typed_node_id(buf, disp) || dup_of_locked) {
+			for (int tries = 0; tries < 8; ++tries) {
+				generate_typed_node_id(disp, buf, sizeof(buf));
+				dup_of_locked = 0;
+				for (int j = 0; j < locked_cnt; ++j) {
+					if (strcmp(buf, locked_ids[j]) == 0) {
+						dup_of_locked = 1;
+						break;
+					}
+				}
+				if (!dup_of_locked) break;
+			}
+			if (ftruncate(fd, 0) == 0 && lseek(fd, 0, SEEK_SET) >= 0) {
+				char wbuf[24];
+				int wn = snprintf(wbuf, sizeof(wbuf), "%s\n", buf);
+				if (wn > 0) {
+					ssize_t wr = write(fd, wbuf, (size_t)wn);
+					(void)wr;
+				}
+			}
+		}
+
+		s_proc_node_lock_fd = fd;
+		copy_str(s_proc_node_id, sizeof(s_proc_node_id), buf);
+		copy_str(s_proc_node_dir, sizeof(s_proc_node_dir), app_dir);
+		s_proc_node_pid = cur_pid;
+		break;
+	}
+
+	if (s_proc_node_id[0] == '\0') {
+		/* Fallback om >32 samtidiga instanser körs eller filsystemet saknar fcntl-lås */
+		generate_typed_node_id(disp, s_proc_node_id, sizeof(s_proc_node_id));
+		copy_str(s_proc_node_dir, sizeof(s_proc_node_dir), app_dir);
+		s_proc_node_pid = cur_pid;
+	}
+
+	copy_str(out, out_sz, s_proc_node_id);
+	pthread_mutex_unlock(&s_node_id_mu);
+	return 0;
+}
+
+int db_poll_external_change(void)
+{
+	if (s_db == NULL) return 0;
+	int64_t cur = db_read_data_version();
+	if (cur < 0) return 0;
+	if (s_last_data_version < 0) {
+		s_last_data_version = cur;
 		return 0;
 	}
-	db_generate_node_id(out, out_sz);
-	(void)db_set_meta("net_node_id", out);
+	if (cur != s_last_data_version) {
+		s_last_data_version = cur;
+		return 1;
+	}
 	return 0;
 }
 
