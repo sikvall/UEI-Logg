@@ -169,6 +169,52 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			       char *status_msg, size_t status_sz);
 
 /**
+ * @brief Slår upp en anropssignal i tidigare loggrader och fyller i formulärfälten vid träff.
+ * @param qso Aktuellt QSO.
+ * @param log_list Loggbokslistan.
+ * @param st Stationsinställningar (valfri, används för QRB/QUJ).
+ * @param force_overwrite 1 för att skriva över befintliga icke-tomma fält (t.ex. F5), 0 för att endast fylla tomma.
+ * @param active_field Aktivt formulärfält (för marköruppdatering).
+ * @param cursor_pos Pekare till markörposition (kan vara NULL).
+ * @param status_msg Buffer för statusmeddelande (kan vara NULL).
+ * @param status_sz Storlek på statusbufferten.
+ * @param current_qrb Buffer för QRB-sträng (kan vara NULL).
+ * @param qrb_sz Storlek på QRB-bufferten.
+ * @param current_quj Buffer för QUJ-sträng (kan vara NULL).
+ * @param quj_sz Storlek på QUJ-bufferten.
+ * @return 1 om signalen hittades i tidigare loggrader, annars 0.
+ */
+int lookup_call_from_log(QSO *qso, const QSOList *log_list,
+			 const StationSettings *st,
+			 int force_overwrite,
+			 int active_field, int *cursor_pos,
+			 char *status_msg, size_t status_sz,
+			 char *current_qrb, size_t qrb_sz,
+			 char *current_quj, size_t quj_sz);
+
+/**
+ * @brief Utför manuellt F5-uppslag: kollar QRZ.COM först (om aktiv och inloggning finns), annars tidigare loggrader.
+ * @param qso Aktuellt QSO.
+ * @param log_list Loggbokslistan.
+ * @param st Stationsinställningar.
+ * @param active_field Aktivt formulärfält (för marköruppdatering).
+ * @param cursor_pos Pekare till markörposition (kan vara NULL).
+ * @param status_msg Buffer för statusmeddelande.
+ * @param status_sz Storlek på statusbufferten.
+ * @param current_qrb Buffer för QRB-sträng (kan vara NULL).
+ * @param qrb_sz Storlek på QRB-bufferten.
+ * @param current_quj Buffer för QUJ-sträng (kan vara NULL).
+ * @param quj_sz Storlek på QUJ-bufferten.
+ * @return 1 om uppslag startades mot QRZ.COM eller gav träff i loggen, annars 0.
+ */
+int manual_lookup_call_details(QSO *qso, const QSOList *log_list,
+			       const StationSettings *st,
+			       int active_field, int *cursor_pos,
+			       char *status_msg, size_t status_sz,
+			       char *current_qrb, size_t qrb_sz,
+			       char *current_quj, size_t quj_sz);
+
+/**
  * @brief Sparar senast använda frekvens, band och mode till stationsinställningarna.
  * @param qso Aktuellt QSO.
  * @param st Stationsinställningar.

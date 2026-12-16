@@ -698,6 +698,121 @@ static void run_settings_tests(void)
 			      "Vid Manuell och Av sker inget automatiskt QRZ-uppslag vid inmatning", NULL);
 	}
 
+	/* Testa F5 manuellt uppslag: QRZ först (om aktiv), annars tidigare loggrader */
+	{
+		QSO prev_items[2];
+		memset(prev_items, 0, sizeof(prev_items));
+		copy_str(prev_items[0].call, sizeof(prev_items[0].call), "SM5LOG");
+		copy_str(prev_items[0].name, sizeof(prev_items[0].name), "Anders");
+		copy_str(prev_items[0].qth,  sizeof(prev_items[0].qth),  "Linköping");
+		copy_str(prev_items[0].gridsquare, sizeof(prev_items[0].gridsquare), "JO78");
+
+		copy_str(prev_items[1].call, sizeof(prev_items[1].call), "SM5BOTH");
+		copy_str(prev_items[1].name, sizeof(prev_items[1].name), "LoggNamn");
+		copy_str(prev_items[1].qth,  sizeof(prev_items[1].qth),  "LoggStad");
+		copy_str(prev_items[1].gridsquare, sizeof(prev_items[1].gridsquare), "JO77");
+
+		QSOList log_list_f5 = { prev_items, 2, 2 };
+		StationSettings st_f5;
+		memset(&st_f5, 0, sizeof(st_f5));
+		copy_str(st_f5.gridsquare, sizeof(st_f5.gridsquare), "JO89");
+
+		/* 1. QRZ Av -> F5 hämtar från tidigare loggrad och skriver över gamla fält */
+		st_f5.qrz_enabled = QRZ_MODE_OFF;
+		QSO q_off;
+		memset(&q_off, 0, sizeof(q_off));
+		copy_str(q_off.call, sizeof(q_off.call), "SM5LOG");
+		copy_str(q_off.name, sizeof(q_off.name), "Gammalt");
+		char smsg[128] = "", qrb[32] = "-", quj[32] = "-";
+		int cur = 0;
+		int r_off = manual_lookup_call_details(&q_off, &log_list_f5, &st_f5,
+						       FLD_NAME, &cur, smsg, sizeof(smsg),
+						       qrb, sizeof(qrb), quj, sizeof(quj));
+		int ok_off = (r_off == 1 &&
+			      strcmp(q_off.name, "Anders") == 0 &&
+			      strcmp(q_off.qth, "Linköping") == 0 &&
+			      strcmp(q_off.gridsquare, "JO78") == 0 &&
+			      strstr(smsg, "Från logg:") != NULL &&
+			      strcmp(qrb, "-") != 0);
+
+		/* 2. QRZ Manuell utan inloggning -> F5 faller tillbaka på tidigare loggrad */
+		st_f5.qrz_enabled = QRZ_MODE_MANUAL;
+		st_f5.qrz_username[0] = '\0';
+		st_f5.qrz_password[0] = '\0';
+		QSO q_nocred;
+		memset(&q_nocred, 0, sizeof(q_nocred));
+		copy_str(q_nocred.call, sizeof(q_nocred.call), "SM5LOG");
+		smsg[0] = '\0';
+		int r_nocred = manual_lookup_call_details(&q_nocred, &log_list_f5, &st_f5,
+							  FLD_CALL, &cur, smsg, sizeof(smsg),
+							  qrb, sizeof(qrb), quj, sizeof(quj));
+		int ok_nocred = (r_nocred == 1 &&
+				 strcmp(q_nocred.name, "Anders") == 0 &&
+				 strstr(smsg, "Från logg:") != NULL);
+
+		/* 3. QRZ aktiv + träff i QRZ-cache -> F5 prioriterar QRZ framför tidigare loggrad */
+		copy_str(st_f5.qrz_username, sizeof(st_f5.qrz_username), "testuser");
+		copy_str(st_f5.qrz_password, sizeof(st_f5.qrz_password), "testpass");
+		store_qrz_cache("SM5BOTH", "QrzNamn", "QrzStad", "JO99", 1);
+
+		QSO q_both;
+		memset(&q_both, 0, sizeof(q_both));
+		copy_str(q_both.call, sizeof(q_both.call), "SM5BOTH");
+		smsg[0] = '\0';
+		copy_str(qrb, sizeof(qrb), "-");
+		int r_both = manual_lookup_call_details(&q_both, &log_list_f5, &st_f5,
+							FLD_CALL, &cur, smsg, sizeof(smsg),
+							qrb, sizeof(qrb), quj, sizeof(quj));
+		for (int w = 0; w < 200 && q_both.name[0] == '\0'; ++w) {
+			usleep(5000);
+			poll_qrz_background_result(&q_both, &log_list_f5, &st_f5,
+						   FLD_CALL, &cur, smsg, sizeof(smsg),
+						   qrb, sizeof(qrb));
+		}
+		int ok_qrz_first = (r_both == 1 &&
+				    strcmp(q_both.name, "QrzNamn") == 0 &&
+				    strcmp(q_both.qth, "QrzStad") == 0 &&
+				    strcmp(q_both.gridsquare, "JO99") == 0 &&
+				    strstr(smsg, "QRZ:") != NULL);
+
+		/* 4. QRZ aktiv + ingen träff i QRZ -> F5 faller tillbaka på tidigare loggrad */
+		store_qrz_cache("SM5LOG", "", "", "", 0);
+		QSO q_fb;
+		memset(&q_fb, 0, sizeof(q_fb));
+		copy_str(q_fb.call, sizeof(q_fb.call), "SM5LOG");
+		smsg[0] = '\0';
+		copy_str(qrb, sizeof(qrb), "-");
+		int r_fb = manual_lookup_call_details(&q_fb, &log_list_f5, &st_f5,
+						      FLD_CALL, &cur, smsg, sizeof(smsg),
+						      qrb, sizeof(qrb), quj, sizeof(quj));
+		for (int w = 0; w < 200 && q_fb.name[0] == '\0'; ++w) {
+			usleep(5000);
+			poll_qrz_background_result(&q_fb, &log_list_f5, &st_f5,
+						   FLD_CALL, &cur, smsg, sizeof(smsg),
+						   qrb, sizeof(qrb));
+		}
+		int ok_qrz_fallback = (r_fb == 1 &&
+				       strcmp(q_fb.name, "Anders") == 0 &&
+				       strcmp(q_fb.qth, "Linköping") == 0 &&
+				       strcmp(q_fb.gridsquare, "JO78") == 0 &&
+				       strstr(smsg, "Från logg:") != NULL);
+
+		/* 5. QRZ Av + saknas i loggen -> tydligt statusmeddelande */
+		st_f5.qrz_enabled = QRZ_MODE_OFF;
+		QSO q_miss;
+		memset(&q_miss, 0, sizeof(q_miss));
+		copy_str(q_miss.call, sizeof(q_miss.call), "SM5NONE");
+		smsg[0] = '\0';
+		int r_miss = manual_lookup_call_details(&q_miss, &log_list_f5, &st_f5,
+							FLD_CALL, &cur, smsg, sizeof(smsg),
+							qrb, sizeof(qrb), quj, sizeof(quj));
+		int ok_miss = (r_miss == 0 && strstr(smsg, "Ingen träff i loggen") != NULL);
+
+		record_result(ok_off && ok_nocred && ok_qrz_first && ok_qrz_fallback && ok_miss,
+			      "F5 manuellt uppslag kollar QRZ först (om aktiv) och faller annars tillbaka på tidigare loggrader",
+			      NULL);
+	}
+
 	/* Rymdväder: K/Kp och titelradens högerställda tidsstämpel */
 	{
 		SpaceWeatherData sw;

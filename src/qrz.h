@@ -75,7 +75,9 @@ void start_qrz_background_lookup_ex(const char *username, const char *password,
 
 /**
  * @brief Kontrollerar om QRZ-bakgrundsuppslagningen har slutförts och uppdaterar formuläret.
+ * Vid manuellt F5-uppslag som inte ger träff på QRZ.COM görs automatiskt återfall mot tidigare loggrader.
  * @param qso Det aktiva QSO:t.
+ * @param log_list Loggbokslistan för återfall vid manuellt uppslag (kan vara NULL).
  * @param st Min stations inställningar.
  * @param active_field Det för tillfället aktiva formulärfältet.
  * @param cursor_pos Pekare till markörpositionen.
@@ -84,7 +86,8 @@ void start_qrz_background_lookup_ex(const char *username, const char *password,
  * @param current_qrb Buffer för QRB.
  * @param qrb_sz Storlek på QRB-bufferten.
  */
-void poll_qrz_background_result(QSO *qso, const StationSettings *st,
+void poll_qrz_background_result(QSO *qso, const QSOList *log_list,
+				const StationSettings *st,
 				int active_field, int *cursor_pos,
 				char *status_msg, size_t status_sz,
 				char *current_qrb, size_t qrb_sz);

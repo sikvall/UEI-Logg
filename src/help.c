@@ -146,18 +146,19 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * DXCC uppdateras automatiskt i realtid så fort anropssignalen skrivs in.",
 			"",
 			"Manuellt uppslag:",
-			"  * F5: Slår upp mot QRZ.COM om det är aktiverat och inloggningsuppgifter finns.",
+			"  * F5: Slår upp mot QRZ.COM först (om aktivt och inloggning finns),",
+			"        annars (eller vid utebliven QRZ-träff) i tidigare loggrader.",
 			"        Vid träff fylls namn, QTH och lokator i och QRB beräknas.",
 			"",
 			"Konfiguration (F12):",
 			"  * Auto QRZ.COM kan ställas i tre lägen: Av, Auto eller Manuell:",
-			"    - Av: Helt avslaget (uppslag sker ej, varken automatiskt eller med F5).",
+			"    - Av: QRZ.COM avslaget (F5 söker då i tidigare loggrader).",
 			"    - Auto: Slår upp automatiskt i bakgrunden vid inmatning och paus.",
-			"    - Manuell: Uppslag sker endast när du aktivt trycker F5 i formuläret.",
+			"    - Manuell: QRZ-uppslag sker endast när du aktivt trycker F5 i formuläret.",
 			"  * För QRZ.COM krävs giltigt användarnamn och lösenord.",
 			NULL
 		},
-		21
+		22
 	},
 	{
 		"[4] Logghantering",

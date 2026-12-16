@@ -1914,7 +1914,7 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 
 	if (!ctx->is_contest) {
 		keybar_push(out, &n, max_items, 0,
-			    ctx->qrz_lookup_enabled ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW,
+			    (ctx->qrz_lookup_enabled || ctx->log_has_rows) ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW,
 			    "F5", "Uppslag", "Uppsl", KEY_F(5));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
 			    ctx->show_notes ? "Noter*" : "Noter",

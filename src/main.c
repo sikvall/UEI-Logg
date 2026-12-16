@@ -917,7 +917,7 @@ int main(int argc, char *argv[])
 		copy_str(prev_qrb, sizeof(prev_qrb), current_qrb);
 		char prev_status_qrz[128];
 		copy_str(prev_status_qrz, sizeof(prev_status_qrz), status_msg);
-		poll_qrz_background_result(&current_qso, &station,
+		poll_qrz_background_result(&current_qso, &log_list, &station,
 					   active_field, &field_cursor_pos,
 					   status_msg, sizeof(status_msg),
 					   current_qrb, sizeof(current_qrb));
@@ -2817,30 +2817,14 @@ int main(int argc, char *argv[])
 			copy_str(status_msg, sizeof(status_msg), "UTC-klockan startad – tickar live.");
 			continue;
 		} else if (ch == KEY_F(5)) {
-			/* F5: Manuellt uppslag mot QRZ.COM om på & inloggning ifylld */
+			/* F5: Manuellt uppslag – kollar QRZ.COM först (om aktiv), annars tidigare loggrader */
 			band_selecting = 0;
-			if (current_qso.call[0] == '\0') {
-				copy_str(status_msg, sizeof(status_msg), "Ange en anropssignal först.");
-				continue;
-			}
-
-			/* Om QRZ är aktiverat (Auto eller Manuell) och inloggningsuppgifter finns: prova QRZ.COM */
-			int qrz_ready = (station.qrz_enabled != QRZ_MODE_OFF) &&
-				(station.qrz_username[0] != '\0') &&
-				(station.qrz_password[0] != '\0');
-
-			if (qrz_ready) {
-				snprintf(status_msg, sizeof(status_msg), "Söker %s i QRZ.COM...", current_qso.call);
-				start_qrz_background_lookup_ex(station.qrz_username, station.qrz_password, current_qso.call, 1);
-				need_redraw = 1;
-			} else {
-				/* QRZ.COM kunde inte sökas (helt avslagen eller uppgifter saknas) */
-				if (station.qrz_enabled == QRZ_MODE_OFF) {
-					copy_str(status_msg, sizeof(status_msg), "QRZ.COM är helt avslaget i inställningarna (F12).");
-				} else if (station.qrz_username[0] == '\0' || station.qrz_password[0] == '\0') {
-					copy_str(status_msg, sizeof(status_msg), "QRZ.COM användarnamn/lösen saknas (F12).");
-				}
-			}
+			manual_lookup_call_details(&current_qso, &log_list, &station,
+						   active_field, &field_cursor_pos,
+						   status_msg, sizeof(status_msg),
+						   current_qrb, sizeof(current_qrb),
+						   current_quj, sizeof(current_quj));
+			need_redraw = 1;
 			continue;
 		} else if (ch == KEY_F(7)) {
 			/* F7 i inmatningsfältet: Ny beräkning av QRB & QUJ för angiven lokator (föredras) och om den saknas i stället QTH */

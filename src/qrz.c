@@ -4,6 +4,7 @@
  */
 
 #include "qrz.h"
+#include "logg.h"
 #include "qrb.h"
 #include "dxcc.h"
 #include "util.h"
@@ -808,7 +809,8 @@ void start_qrz_background_lookup(const char *username, const char *password, con
  * @param current_qrb Buffer för QRB-sträng.
  * @param qrb_sz Storlek på QRB-buffert.
  */
-void poll_qrz_background_result(QSO *qso, const StationSettings *st,
+void poll_qrz_background_result(QSO *qso, const QSOList *log_list,
+				const StationSettings *st,
 				int active_field, int *cursor_pos,
 				char *status_msg, size_t status_sz,
 				char *current_qrb, size_t qrb_sz)
@@ -888,8 +890,19 @@ void poll_qrz_background_result(QSO *qso, const StationSettings *st,
 			}
 		}
 	} else {
+		if (res_force && log_list != NULL &&
+		    lookup_call_from_log(qso, log_list, st, 1, active_field, cursor_pos,
+					 status_msg, status_sz,
+					 current_qrb, qrb_sz, NULL, 0)) {
+			return;
+		}
 		if (status_msg[0] == '\0' || strstr(status_msg, "QRZ")) {
-			snprintf(status_msg, status_sz, "QRZ.COM: Ingen träff för %s", res_call);
+			if (res_force && log_list != NULL) {
+				snprintf(status_msg, status_sz,
+					 "Ingen träff i QRZ.COM eller loggen för %s", res_call);
+			} else {
+				snprintf(status_msg, status_sz, "QRZ.COM: Ingen träff för %s", res_call);
+			}
 		}
 	}
 }
