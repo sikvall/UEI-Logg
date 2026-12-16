@@ -384,6 +384,9 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    R-SSB redan i Mode-fältet behålls det valet.",
 			"  * Robust USB-hotplug: Upptäcker urdragen kabel direkt (● CAT blir grå) och",
 			"    återansluter varje sekund med /dev/serial/by-id/-fallback (ttyUSB0->ttyUSB1).",
+			"  * Exklusivt CAT-lås mellan instanser: Startas flera UEI-Logg på samma dator",
+			"    låser första klienten CAT-resursen (serieport eller samma rigctld/flrig);",
+			"    nästa klient visar ● CAT! och tar över automatiskt vid F10, Ctrl+V el. F12 Av.",
 			"  * Dynamisk S-meter & TX-effekt: 2-raders S0-S9 + röda +10/+20/+40/+60 dB med",
 			"    ofiltrerad realtidsstapel, peak-hold (2 s, 3/6 dB/s), brusgolvsmarkör │",
 			"    (lägsta nivå senaste 30 s, skyddad vid TX/ATU) & sifferavläsning i dBm +",
@@ -399,7 +402,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"      newgrp dialout",
 			NULL
 		},
-		57
+		62
 	},
 	{
 		"[9] Contest",

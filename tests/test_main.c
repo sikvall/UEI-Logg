@@ -30,6 +30,7 @@
 #include "net_sync.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 
@@ -3547,6 +3548,245 @@ static void run_rig_cat_tests(void)
 			rig_cat_cleanup();
 			record_result(connected && qsy_ok,
 				      "RIG_MODEL_DUMMY (Hamlib live): anslut, QSY 14195.6 kHz USB -> 14.196 / 20 m", NULL);
+		}
+	}
+
+	/* 9. Kanoniska CAT-låsnycklar för TCP (rigctld/flrig) och serieportar inkl. symlänkar */
+	{
+		RigConfig c1, c2, c3, c_fl;
+		rig_config_init_defaults(&c1);
+		rig_config_init_defaults(&c2);
+		rig_config_init_defaults(&c3);
+		rig_config_init_defaults(&c_fl);
+
+		c1.conn_type = RIG_CONN_TYPE_RIGCTLD;
+		c1.port[0] = '\0';
+		c2.conn_type = RIG_CONN_TYPE_RIGCTLD;
+		copy_str(c2.port, sizeof(c2.port), "localhost:4532");
+		c3.conn_type = RIG_CONN_TYPE_RIGCTLD;
+		copy_str(c3.port, sizeof(c3.port), "[::1]:4532");
+		c_fl.conn_type = RIG_CONN_TYPE_FLRIG;
+		copy_str(c_fl.port, sizeof(c_fl.port), "localhost:12345");
+
+		char k1[128], d1[128], k2[128], d2[128], k3[128], k4[128], kfl[128];
+		rig_cat_build_lock_keys(&c1, NULL, NULL, k1, sizeof(k1), d1, sizeof(d1));
+		rig_cat_build_lock_keys(&c2, NULL, NULL, k2, sizeof(k2), d2, sizeof(d2));
+		rig_cat_build_lock_keys(&c3, NULL, NULL, k3, sizeof(k3), NULL, 0);
+		rig_cat_build_lock_keys(&c2, "127.0.0.1:4534", NULL, k4, sizeof(k4), NULL, 0);
+		rig_cat_build_lock_keys(&c_fl, NULL, NULL, kfl, sizeof(kfl), NULL, 0);
+
+		int tcp_ok = (strcmp(k1, "cat-rigctld-127.0.0.1-4532.lock") == 0) &&
+			     (strcmp(k1, k2) == 0) &&
+			     (strcmp(k1, k3) == 0) &&
+			     (d1[0] == '\0' && d2[0] == '\0') &&
+			     (strcmp(k1, k4) != 0) &&
+			     (strcmp(kfl, "cat-flrig-127.0.0.1-12345.lock") == 0);
+
+		ensure_app_data_dir();
+		char p_a[PATH_MAX], p_b[PATH_MAX], p_sym[PATH_MAX];
+		build_app_data_path("mock_tty0", p_a, sizeof(p_a));
+		build_app_data_path("mock_tty1", p_b, sizeof(p_b));
+		build_app_data_path("mock_tty0_link", p_sym, sizeof(p_sym));
+		unlink(p_a);
+		unlink(p_b);
+		unlink(p_sym);
+
+		FILE *fa = fopen(p_a, "w");
+		if (fa) fclose(fa);
+		FILE *fb = fopen(p_b, "w");
+		if (fb) fclose(fb);
+		int sym_rc = symlink(p_a, p_sym);
+
+		RigConfig sa, ssym, sb;
+		rig_config_init_defaults(&sa);
+		rig_config_init_defaults(&ssym);
+		rig_config_init_defaults(&sb);
+		copy_str(sa.port, sizeof(sa.port), p_a);
+		copy_str(ssym.port, sizeof(ssym.port), p_sym);
+		copy_str(sb.port, sizeof(sb.port), p_b);
+
+		char ia[128], da[128], isym[128], dsym[128], ib[128], db_k[128];
+		rig_cat_build_lock_keys(&sa, NULL, NULL, ia, sizeof(ia), da, sizeof(da));
+		rig_cat_build_lock_keys(&ssym, NULL, NULL, isym, sizeof(isym), dsym, sizeof(dsym));
+		rig_cat_build_lock_keys(&sb, NULL, NULL, ib, sizeof(ib), db_k, sizeof(db_k));
+
+		int ser_ok = (sym_rc == 0) &&
+			     (ia[0] != '\0' && da[0] != '\0') &&
+			     (strcmp(ia, isym) == 0) &&
+			     (strcmp(da, dsym) == 0) &&
+			     (strcmp(ia, ib) != 0) &&
+			     (strcmp(da, db_k) != 0);
+
+		unlink(p_sym);
+		unlink(p_a);
+		unlink(p_b);
+
+		record_result(tcp_ok && ser_ok,
+			      "rig_cat_build_lock_keys normaliserar localhost/IPv6 för rigctld/flrig samt symlänkar för serieportar",
+			      NULL);
+	}
+
+	/* 10. Exklusivt flock-lås mellan processer (fork) och automatisk frigöring vid SIGKILL */
+	{
+		int ready_p[2] = { -1, -1 };
+		int hold_p[2] = { -1, -1 };
+		int ok = 0;
+
+		if (pipe(ready_p) == 0 && pipe(hold_p) == 0) {
+			fflush(stdout);
+			pid_t cpid = fork();
+			if (cpid == 0) {
+				close(ready_p[0]);
+				close(hold_p[1]);
+				int cfd = -1;
+				long cown = 0;
+				int rc = rig_cat_try_lock_name("cat-fork-test.lock", "/dev/ttyUSB0", &cfd, &cown);
+				char ch = (rc == 0 && cfd >= 0) ? '1' : '0';
+				ssize_t wn = write(ready_p[1], &ch, 1);
+				(void)wn;
+				close(ready_p[1]);
+				char dummy_ch = 0;
+				ssize_t dn = read(hold_p[0], &dummy_ch, 1);
+				(void)dn;
+				_exit(0);
+			} else if (cpid > 0) {
+				close(ready_p[1]);
+				close(hold_p[0]);
+				char rch = '0';
+				ssize_t rn = read(ready_p[0], &rch, 1);
+				close(ready_p[0]);
+
+				int pfd = -1;
+				long owner_pid = 0;
+				int rc_blocked = rig_cat_try_lock_name("cat-fork-test.lock", "/dev/ttyUSB0",
+								       &pfd, &owner_pid);
+
+				(void)kill(cpid, SIGKILL);
+				int wstatus = 0;
+				(void)waitpid(cpid, &wstatus, 0);
+				close(hold_p[1]);
+
+				int pfd_after = -1;
+				long owner_after = 0;
+				int rc_after = rig_cat_try_lock_name("cat-fork-test.lock", "/dev/ttyUSB0",
+								     &pfd_after, &owner_after);
+				int got_fd = (pfd_after >= 0);
+				rig_cat_unlock_fd(&pfd_after);
+
+				ok = (rn == 1 && rch == '1') &&
+				     (rc_blocked == 1 && pfd == -1 && owner_pid == (long)cpid) &&
+				     (rc_after == 0 && got_fd && pfd_after == -1);
+			} else {
+				close(ready_p[0]);
+				close(ready_p[1]);
+				close(hold_p[0]);
+				close(hold_p[1]);
+			}
+		}
+		record_result(ok,
+			      "rig_cat_try_lock_name spärrar Klient 2 med ägarens PID och frigör låset direkt vid SIGKILL",
+			      NULL);
+	}
+
+	/* 11. Live-integrationstest: RIG_CONN_LOCKED i Klient 2 och automatisk övertagning när Klient 1 släpper */
+	{
+		rig_cat_init();
+		if (!rig_cat_has_hamlib()) {
+			record_result(1, "CAT-failover (Hamlib saknas): överhoppad utan fel", NULL);
+		} else {
+			int ready_p[2] = { -1, -1 };
+			int hold_p[2] = { -1, -1 };
+			int saw_locked = 0;
+			int took_over = 0;
+			int qsy_after_ok = 0;
+
+			if (pipe(ready_p) == 0 && pipe(hold_p) == 0) {
+				fflush(stdout);
+				pid_t cpid = fork();
+				if (cpid == 0) {
+					close(ready_p[0]);
+					close(hold_p[1]);
+					int cfd = -1;
+					int rc = rig_cat_try_lock_name("cat-dummy.lock", "dummy", &cfd, NULL);
+					char ch = (rc == 0 && cfd >= 0) ? '1' : '0';
+					ssize_t wn = write(ready_p[1], &ch, 1);
+					(void)wn;
+					close(ready_p[1]);
+					char dummy_ch = 0;
+					ssize_t dn = read(hold_p[0], &dummy_ch, 1);
+					(void)dn;
+					rig_cat_unlock_fd(&cfd);
+					_exit(0);
+				} else if (cpid > 0) {
+					close(ready_p[1]);
+					close(hold_p[0]);
+					char rch = '0';
+					ssize_t rn = read(ready_p[0], &rch, 1);
+					(void)rn;
+					close(ready_p[0]);
+
+					RigConfig dcfg;
+					rig_config_init_defaults(&dcfg);
+					dcfg.enabled = 1;
+					dcfg.conn_type = RIG_CONN_TYPE_SERIAL;
+					dcfg.model_id = RIG_MODEL_ID_DUMMY;
+					dcfg.poll_ms = 50;
+					rig_cat_start(&dcfg);
+
+					for (int i = 0; i < 40; ++i) {
+						RigSnapshot snap;
+						rig_cat_get_snapshot(&snap);
+						if (snap.state == RIG_CONN_LOCKED &&
+						    snap.lock_owner_pid == (long)cpid &&
+						    !rig_cat_is_connected()) {
+							saw_locked = 1;
+							break;
+						}
+						usleep(25000);
+					}
+
+					/* Låt Klient 1 släppa låset och invänta automatisk övertagning i Klient 2 */
+					close(hold_p[1]);
+					int wstatus = 0;
+					(void)waitpid(cpid, &wstatus, 0);
+
+					for (int i = 0; i < 60; ++i) {
+						RigSnapshot snap;
+						rig_cat_get_snapshot(&snap);
+						if (snap.state == RIG_CONN_CONNECTED &&
+						    rig_cat_is_connected() &&
+						    snap.lock_owner_pid == 0) {
+							took_over = 1;
+							break;
+						}
+						usleep(30000);
+					}
+
+					if (took_over) {
+						rig_cat_qsy_async(7074000.0, "PKTUSB");
+						for (int i = 0; i < 40; ++i) {
+							RigSnapshot snap;
+							rig_cat_get_snapshot(&snap);
+							if (strcmp(snap.freq_mhz_str, "7.074") == 0 &&
+							    strcmp(snap.band, "40 m") == 0) {
+								qsy_after_ok = 1;
+								break;
+							}
+							usleep(25000);
+						}
+					}
+					rig_cat_stop();
+				} else {
+					close(ready_p[0]);
+					close(ready_p[1]);
+					close(hold_p[0]);
+					close(hold_p[1]);
+				}
+			}
+			rig_cat_cleanup();
+			record_result(saw_locked && took_over && qsy_after_ok,
+				      "CAT-tråd går in i RIG_CONN_LOCKED när Klient 1 äger låset och tar automatiskt över när det släpps",
+				      NULL);
 		}
 	}
 }

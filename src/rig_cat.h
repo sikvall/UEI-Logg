@@ -90,7 +90,8 @@ typedef enum {
 	RIG_CONN_DISABLED = 0,
 	RIG_CONN_CONNECTING,
 	RIG_CONN_CONNECTED,
-	RIG_CONN_ERROR
+	RIG_CONN_ERROR,
+	RIG_CONN_LOCKED
 } RigConnState;
 
 typedef struct {
@@ -146,6 +147,7 @@ typedef struct {
 	float        tx_power_peak_w;  /* Kvarhängande maxeffekt (PEP peak-hold) i watt (eller %) */
 	float        tx_power_max_w;   /* Skalans maxeffekt i watt (t.ex. 10, 25, 50, 100, 200) */
 	int          perm_denied;      /* 1 om senaste felet var EACCES (dialout saknas) */
+	long         lock_owner_pid;   /* >0 om RIG_CONN_LOCKED och ägarens PID kunde läsas */
 	uint64_t     seq;              /* Ökar vid varje faktisk ändring från radion */
 	char         status_msg[128];  /* Läsbart tillstånd för UI/F12 */
 } RigSnapshot;
@@ -283,6 +285,28 @@ int  rig_cat_infer_spot_rig_mode(double freq_mhz, const char *spot_comment,
 				 int allow_bandplan_fallback,
 				 char *out_rig_mode, size_t out_rig_sz,
 				 char *out_log_mode, size_t out_log_sz);
+/**
+ * @brief Beräknar kanoniska låsfilsnamn för en CAT-konfiguration (serieport, rigctld/flrig eller dummy).
+ * @param cfg Aktuell radiokonfiguration.
+ * @param active_or_try_port Faktisk port/adress som provas (eller tom för cfg->port).
+ * @param fallback_by_id Eventuell känd /dev/serial/by-id/-sökväg.
+ * @param out_id_name Utbuffert för primärt låsfilsnamn.
+ * @param id_sz Storlek på out_id_name.
+ * @param out_dev_name Utbuffert för sekundärt enhetsnodslås (st_rdev/st_ino för existerande serieport, annars tom).
+ * @param dev_sz Storlek på out_dev_name.
+ */
+void rig_cat_build_lock_keys(const RigConfig *cfg, const char *active_or_try_port,
+			     const char *fallback_by_id,
+			     char *out_id_name, size_t id_sz,
+			     char *out_dev_name, size_t dev_sz);
+/**
+ * @brief Försöker ta ett icke-blockerande exklusivt CAT-lås i ~/.ueilogg/locks/.
+ * @return 0 om låset togs (*out_fd >= 0), 1 om låst av annan instans (*out_owner_pid > 0 om känt), -1 vid filfel.
+ */
+int  rig_cat_try_lock_name(const char *lock_name, const char *port_label,
+			   int *out_fd, long *out_owner_pid);
+/** @brief Släpper ett taget CAT-lås och stänger fildeskriptorn (*fd_ptr sätts till -1). */
+void rig_cat_unlock_fd(int *fd_ptr);
 
 #ifdef __cplusplus
 }

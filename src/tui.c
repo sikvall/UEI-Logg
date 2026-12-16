@@ -1055,8 +1055,15 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 	g_main_hb.cat_indicator.y = -1;
 	if (!display_mode) {
 		int cat_col = after_ver_col + 2;
-		if (cat_col + 6 < COLS) {
-			int cat_conn = (st != NULL && st->rig.enabled && rig_cat_is_connected());
+		RigSnapshot top_snap;
+		memset(&top_snap, 0, sizeof(top_snap));
+		if (st != NULL && st->rig.enabled) {
+			rig_cat_get_snapshot(&top_snap);
+		}
+		int cat_conn = (st != NULL && st->rig.enabled && top_snap.state == RIG_CONN_CONNECTED);
+		int cat_locked = (st != NULL && st->rig.enabled && top_snap.state == RIG_CONN_LOCKED);
+		int cat_w = cat_locked ? 6 : 5;
+		if (cat_col + cat_w + 1 < COLS) {
 			attron(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
 			       (cat_conn ? A_BOLD : A_DIM));
 			mvprintw(0, cat_col, "●");
@@ -1065,10 +1072,15 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 			attron(COLOR_PAIR(CP_TOPBAR));
 			mvprintw(0, cat_col + 1, " CAT");
 			attroff(COLOR_PAIR(CP_TOPBAR));
+			if (cat_locked) {
+				attron(COLOR_PAIR(CP_TOPBAR_ACCENT) | A_BOLD);
+				mvprintw(0, cat_col + 5, "!");
+				attroff(COLOR_PAIR(CP_TOPBAR_ACCENT) | A_BOLD);
+			}
 			g_main_hb.cat_indicator.y = 0;
 			g_main_hb.cat_indicator.x1 = cat_col;
-			g_main_hb.cat_indicator.x2 = cat_col + 4;
-			after_ver_col = cat_col + 5;
+			g_main_hb.cat_indicator.x2 = cat_col + cat_w - 1;
+			after_ver_col = cat_col + cat_w;
 		}
 	} else {
 		int dsp_col = after_ver_col + 2;

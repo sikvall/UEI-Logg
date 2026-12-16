@@ -891,6 +891,7 @@ int main(int argc, char *argv[])
 	int editing_index = -1;
 	int prev_editing_index = -1;
 	uint64_t last_rig_seq = 0;
+	RigConnState prev_cat_state = RIG_CONN_DISABLED;
 	int edit_from_log = 0;
 	int idle_ticks_on_call = 0;
 	int idle_ticks_on_qth = 0;
@@ -1313,6 +1314,33 @@ int main(int argc, char *argv[])
 				need_redraw = 1;
 			}
 		}
+		RigSnapshot frame_snap;
+		memset(&frame_snap, 0, sizeof(frame_snap));
+		if (station.rig.enabled) {
+			rig_cat_get_snapshot(&frame_snap);
+		}
+		if (!display_mode && station.rig.enabled) {
+			if (frame_snap.state == RIG_CONN_LOCKED && prev_cat_state != RIG_CONN_LOCKED) {
+				if (frame_snap.lock_owner_pid > 0) {
+					snprintf(status_msg, sizeof(status_msg),
+						 "CAT upptagen av annan UEI-Logg (PID %ld) – väntar tills den släpps.",
+						 frame_snap.lock_owner_pid);
+				} else {
+					copy_str(status_msg, sizeof(status_msg),
+						 "CAT upptagen av annan UEI-Logg – väntar tills den släpps.");
+				}
+				need_redraw = 1;
+			} else if (frame_snap.state == RIG_CONN_CONNECTED &&
+				   prev_cat_state == RIG_CONN_LOCKED) {
+				copy_str(status_msg, sizeof(status_msg),
+					 "CAT-anslutning övertagen – radion är nu ansluten.");
+				need_redraw = 1;
+			}
+			prev_cat_state = frame_snap.state;
+		} else {
+			prev_cat_state = RIG_CONN_DISABLED;
+		}
+
 		int cur_ctrl = tui_is_ctrl_pressed();
 		MainScreenView view = {
 			.st = &station,
@@ -1349,11 +1377,6 @@ int main(int argc, char *argv[])
 		time_t cur_sec = time(NULL);
 		unsigned int cur_cgen = station.show_cluster ? dxcluster_get_generation() : 0;
 		unsigned int cur_ngen = net_sync_get_generation();
-		RigSnapshot frame_snap;
-		memset(&frame_snap, 0, sizeof(frame_snap));
-		if (station.rig.enabled) {
-			rig_cat_get_snapshot(&frame_snap);
-		}
 		int cur_sm_db = frame_snap.smeter_valid ? frame_snap.smeter_db : -999;
 		int cur_sm_pk = frame_snap.smeter_valid ? frame_snap.smeter_peak_db : -999;
 		int cur_tx_w_d = frame_snap.tx_power_valid ? (int)(frame_snap.tx_power_w * 10.0f) : -1;
@@ -2894,7 +2917,14 @@ int main(int argc, char *argv[])
 			if (!station.rig.enabled || !rig_cat_has_hamlib()) {
 				copy_str(status_msg, sizeof(status_msg), "CAT-radiostyrning är inte aktiverad (F12 -> F4).");
 			} else if (!rig_cat_is_connected()) {
-				copy_str(status_msg, sizeof(status_msg), "Radion är inte ansluten (CAT).");
+				RigSnapshot tsnap;
+				rig_cat_get_snapshot(&tsnap);
+				if (tsnap.state == RIG_CONN_LOCKED) {
+					copy_str(status_msg, sizeof(status_msg),
+						 "CAT är låst av annan UEI-Logg-instans – väntar på att den släpps.");
+				} else {
+					copy_str(status_msg, sizeof(status_msg), "Radion är inte ansluten (CAT).");
+				}
 			} else if (rig_cat_tune_async() == 0) {
 				copy_str(status_msg, sizeof(status_msg), "Skickade ATU Tune-kommando till radion (Ctrl+T).");
 			} else {

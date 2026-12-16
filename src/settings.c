@@ -284,8 +284,14 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 				 edit->rig.model_id;
 			char mname[48];
 			rig_cat_lookup_model_name(dm, mname, sizeof(mname));
+			RigSnapshot rsnap;
+			rig_cat_get_snapshot(&rsnap);
 			char hint[96];
-			snprintf(hint, sizeof(hint), "På: %s", mname);
+			if (rsnap.state == RIG_CONN_LOCKED) {
+				snprintf(hint, sizeof(hint), "På (Låst): %s", mname);
+			} else {
+				snprintf(hint, sizeof(hint), "På: %s", mname);
+			}
 			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", hint, is_act, 0, cur_y, cur_x);
 		} else {
 			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", "Av – Konfigurera...", is_act, 0, cur_y, cur_x);
