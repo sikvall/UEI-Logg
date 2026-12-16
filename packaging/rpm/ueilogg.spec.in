@@ -1,0 +1,55 @@
+Name:           ueilogg
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Textbaserat loggboksprogram (TUI) för radioamatörer
+
+License:        MIT
+URL:            https://github.com/sm5uei/UEI-Logg
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  gcc
+BuildRequires:  make
+BuildRequires:  ncurses-devel
+BuildRequires:  libcurl-devel
+BuildRequires:  sqlite-devel
+Requires:       ncurses-libs
+Requires:       libcurl
+Requires:       sqlite-libs
+Recommends:     hamlib
+
+%description
+UEI-Logg är ett snabbt, tangentbords- och musstyrbart loggboksprogram (TUI)
+i terminalen för radioamatörer med SQLite3-lagring i ~/.ueilogg/,
+DXCC-uppslag (dxcc), DX-kluster, radiostyrning (CAT) via Hamlib,
+QRZ.COM-integration, ADIF/CSV-stöd, QRB/QUJ-beräkning och rymdväder.
+
+%prep
+%autosetup -n %{name}-%{version}
+
+%build
+./configure --prefix=%{_prefix} --disable-manual
+%make_build ueilogg dxcc
+
+%install
+make install DESTDIR=%{buildroot} PREFIX=%{_prefix} \
+	BINDIR=%{buildroot}%{_bindir} \
+	DATADIR=%{buildroot}%{_datadir}/%{name} \
+	DOCDIR=%{buildroot}%{_docdir}/%{name} \
+	MANDIR=%{buildroot}%{_mandir} \
+	APPDIR=%{buildroot}%{_datadir}/applications
+
+%files
+%license %{_docdir}/%{name}/copyright
+%doc %{_docdir}/%{name}/README.md
+%doc %{_docdir}/%{name}/CHANGELOG.md
+%{_bindir}/ueilogg
+%{_bindir}/dxcc
+%{_datadir}/%{name}/dxcc.txt
+%{_datadir}/%{name}/contests
+%{_datadir}/applications/ueilogg.desktop
+%{_mandir}/man1/ueilogg.1*
+%{_mandir}/man1/dxcc.1*
+
+%changelog
+* Mon Dec 07 2026 Anders Sikvall <sm5uei@avitec.se> - @VERSION@-1
+- Automatiskt genererat RPM-paket för UEI-Logg @VERSION@

@@ -1,0 +1,23 @@
+# Maintainer: Anders Sikvall <sm5uei@avitec.se>
+pkgname=ueilogg
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Textbaserat loggboksprogram (TUI) för radioamatörer"
+arch=('x86_64' 'aarch64' 'armv7h')
+url="https://github.com/sm5uei/UEI-Logg"
+license=('MIT')
+depends=('ncurses' 'curl' 'sqlite')
+optdepends=('hamlib: radiostyrning (CAT/CI-V) via libhamlib4')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+	./configure --prefix=/usr --disable-manual
+	make ueilogg dxcc
+}
+
+package() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+	make install DESTDIR="${pkgdir}" PREFIX=/usr
+}

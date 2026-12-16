@@ -1,0 +1,21 @@
+# Maintainer: Anders Sikvall <sm5uei@avitec.se>
+pkgname=ueilogg
+pkgver=@VERSION@
+pkgrel=0
+pkgdesc="Textbaserat loggboksprogram (TUI) för radioamatörer"
+url="https://github.com/sm5uei/UEI-Logg"
+arch="all"
+license="MIT"
+makedepends="gcc make ncurses-dev curl-dev sqlite-dev"
+depends="ncurses-libs libcurl sqlite-libs"
+source="${pkgname}-${pkgver}.tar.gz"
+options="!check"
+
+build() {
+	./configure --prefix=/usr --disable-manual
+	make ueilogg dxcc
+}
+
+package() {
+	make install DESTDIR="$pkgdir" PREFIX=/usr
+}
