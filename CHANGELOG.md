@@ -22,7 +22,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Gränssnitt**: Bredare QSO-nummerkolumn (`#`, upp till 99 999 QSO), rättade 256-färgskoder för *Turbo Pascal*-temat, förbättrad kontrast på `● CAT`/`● LAN`-indikatorerna samt fix i färgprofilseditorn så att valt färgschemas grundfärger alltid följer med in i editorn med läsbarhetsskydd och förhandsgranskning från `80×24`.
 
 ### Tester
-- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback, failover och flera samtidiga instanser/viewer på samma maskin), exklusivt CAT-lås och automatisk övertagning mellan instanser, Display Mode, ringlägets loggfilter, enradig kontext- och `Ctrl`-styrd knapplist, temaarv/läsbarhet i färgprofilseditorn samt `F5`-uppslag mot QRZ och tidigare loggrader (totalt **267 tester**).
+- Nya automatiserade tester för `OPERATOR`, Multi-op LAN-synk (inkl. 3-nods loopback, failover och flera samtidiga instanser/viewer på samma maskin), exklusivt CAT-lås och automatisk övertagning mellan instanser, Display Mode, ringlägets loggfilter, enradig kontext- och `Ctrl`-styrd knapplist, temaarv/läsbarhet i färgprofilseditorn samt `F5`-uppslag mot QRZ och tidigare loggrader (totalt **269 tester**).
 
 ## [1.5.3] - 2026-12-14
 

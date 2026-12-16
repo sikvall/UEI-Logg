@@ -77,7 +77,7 @@ Kontrollera särskilt:
 ### 2.1 Verifiera versionsnummer och dokumentation
 - [ ] Kontrollera `src/version.h`: `APP_VERSION` ska vara `"1.6.0"`.
 - [ ] Kontrollera `RELEASENOTES.md`: höjdpunkter, uppgraderingsnoteringar, filtabell och installationskommandon för `1.6.0`.
-- [ ] Kontrollera `CHANGELOG.md`: avsnitt `## [1.6.0] - 2026-12-16` är komplett (inkl. 260 tester och F5-uppslag).
+- [ ] Kontrollera `CHANGELOG.md`: avsnitt `## [1.6.0] - 2026-12-16` är komplett (inkl. 269 tester och F5-uppslag).
 - [ ] Kontrollera `README.md`, `man/ueilogg.1`, `man/dxcc.1` och `src/help.c` så att `1.6.0` och nya funktioner stämmer överens.
 - [ ] Kontrollera att arbetskatalogen inte har oönskade temporära filer (`git status`).
 
@@ -113,7 +113,7 @@ Kontrollpunkter:
 - [ ] Kompilering helt utan varningar (`-Wall -Wextra`).
 - [ ] `bin/ueilogg`, `bin/dxcc`, `bin/testing` skapade.
 - [ ] `manual/manual.pdf` och `manual/protocol.pdf` genererade utan LaTeX-fel.
-- [ ] `make check` rapporterar **260 av 260 tester godkända `[OK]`**.
+- [ ] `make check` rapporterar **269 av 269 tester godkända `[OK]`**.
 - [ ] Verifiera dynamiska beroenden och CAT-stöd:
   ```bash
   ldd bin/ueilogg
