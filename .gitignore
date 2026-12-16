@@ -18,6 +18,7 @@ manual/*.log
 manual/*.out
 manual/*.toc
 manual/manual.pdf
+manual/protocol.pdf
 build/
 dist/
 *.deb

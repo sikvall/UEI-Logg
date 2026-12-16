@@ -5,6 +5,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ## [1.6.0] - 2026-12-14
 
 ### Nyheter
+- **Protokollbeskrivning för Multi-op LAN**: `manual/protocol.tex` beskriver protokollversion 1: UDP-upptäckt, TCP-session, synk, konfliktlösning, löpnummerkoordinator och exempel på tråden. Byggs med `make protocol`.
 - **Databasbyte via fildialog**: `F12` → *Aktiv databas* och *Byt databas* öppnar den befintliga fildialogen i `~/.ueilogg/` (filter `.sq3`). Välj en befintlig fil eller skriv ett nytt namn. Filer utanför `~/.ueilogg/` avvisas.
 - **Operatörssignal (`OPERATOR`)**: Skiljer på stationssignal och aktiv operatör. Byt operatör i realtid via `Ctrl+P`, klick i topplisten eller `OP <signal>` i signal-fältet — med egen `OP`-kolumn i loggen samt stöd i ADIF, CSV, Cabrillo 3.0, QRZ och statistikvyn (`Ctrl+A`).
 - **Multi-op LAN-synk (P2P-mesh)**: Realtidssynk av QSO, hanterad-status och radfärger mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med automatisk UDP-upptäckt, manuella peers (för subnät/VLAN och WSL2), delad PIN, forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen) samt automatisk löpnummer-koordinator med failover och RUN/S&P-bokning i Contest Mode.

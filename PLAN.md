@@ -15,11 +15,56 @@ uppdatera den.
 
 ## 2.1 Prio 0 - Otroligt viktiga att lösa snabbt
 
+- [ ] **QRZ-synk av ohanterade skriver om revisionen på hela den hanterade loggen.**
+  `sync_unhandled_qsos_to_qrz` i `src/settings_exchange.c` laddar bara upp rader med `handled == 0`. När minst en lyckas går den sedan igenom *alla* rader som är hanterade i minnet och anropar `db_set_handled` och, om LOGID finns, `db_set_qrz_logid`. Båda höjer `sync_rev`, byter `sync_origin` och sätter ny tidsstämpel (`src/db.c`, `db_set_handled` / `db_set_qrz_logid`). En synk av ett enda nytt QSO kan alltså skriva om revisionen på tusentals oförändrade rader. Inget broadcast görs. Vid nästa inventering vinner de orörda kopiorna över en granne som hunnit redigera samma QSO, eftersom den lokala revisionen nu är högre.
+
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
+
+- [ ] **QRZ-status och hanterad-flagga lämnar inte noden på flera vägar.**
+  Enskild uppladdning via `log_qso_to_qrz` (`src/main.c`) läser tillbaka raden och broadcastar. Det gör inte Ctrl+L på markerade rader (`src/main.c`, samma fil, grenen med `m_cnt > 0`), inte ADIF-export som sätter `handled = 1` (`export_qsos_adif` i `src/settings_exchange.c`) och inte backfill av `qrz_logid` vid import när inga nya rader tillkom. SQLite-revisionen höjs, minnets `sync_rev` ligger kvar. F8 räknar sedan tombstonens revision från minnet (`sync_rev + 1`) innan `db_delete_qso` höjer databasens värde. Grannen kan avslå raderingen. En annan nod med autoläge av ser raden som ohanterad och laddar upp den till QRZ en gång till.
+
+- [ ] **Tömning, import och dubblettrensning raderar på riktigt i stället för att lämna gravstenar.**
+  `clear_log_book` anropar `db_clear_all_qsos`, som gör `DELETE FROM qsos` och inte skickar `QSO_DELETE`. `import_qsos_from_memory` ersätter hela tabellen via `db_replace_all_qsos` när minst en rad är ny, och broadcastar inte de nya raderna. `db_deduplicate_qsos` körs vid varje `db_open` och hårdraderar dubbletter. Gravstenarna försvinner ur inventeringen. Grannen, som fortfarande har raden, blir tillfrågad vid nästa `SYNC_INV` och QSO:t kommer tillbaka.
+
+- [ ] **En redigering som pågår kan skriva över en nyare synkad revision.**
+  Inkommande LAN-rad laddar om logglistan men rör inte formuläret (`src/main.c`, kommentaren vid matchning på `edit_uuid`). `db_update_qso` sätter revisionen till formulärets `sync_rev + 1`, inte till max av databas och formulär. Har grannen hunnit till en högre revision blir den lokala sparningen lägre, broadcasten underkänns, och nästa inventering skriver tillbaka grannens version. Den lokala ändringen försvinner.
+
+- [ ] **Första mötet mellan två UUID för samma QSO tappar den nyare texten.**
+  I `db_upsert_synced_qso` (`src/db.c`), när samma anrop, datum, tid, band och trafiksätt redan finns under ett annat UUID och det inkommande UUID:t är lägre, uppdateras bara UUID, revision och tidsstämpel. Fälten lämnas. Revision och tid höjs till max, så den inkommande posten kan sedan inte vinna `incoming_beats_local`. `changed` sätts inte, minnet behåller det gamla UUID:t, och en senare lokal redigering kan skriva tillbaka det.
+
+- [ ] **Backfill av UUID syns inte i den redan inlästa loggen.**
+  `main` läser in alla QSO innan `net_sync_start`. Backfillen, `db_backfill_sync_uuids`, körs först där och skriver deterministiska UUID i SQLite. Minnesraderna har fortfarande tomt `sync_uuid`. `sync_broadcast_qso_from_db` och redigeringsbroadcasten i `try_save_current_qso` (`src/logg.c`) avbryter då. `db_update_qso` mintar ett nytt slump-UUID när fältet är tomt och skriver över backfillen. Grannen som redan sett det deterministiska UUID:t får en andra kopia.
+
+- [ ] **Tävlingsläget loggar inte mot QRZ, varken automatiskt eller med Ctrl+L i formuläret.**
+  Enter i contest-grenen (`src/main.c`) anropar `try_save_current_qso` och gör sedan `continue`. Den når aldrig `log_qso_to_qrz`, som DX-läget anropar när `qrz_log_enabled == QRZ_LOG_AUTO`. Samma `continue` ligger sist i contest-grenen, så Ctrl+L i inmatningsrutan slukas också. Ctrl+L från logglistan fungerar. Tävlings-QSO blir kvar som ohanterade.
+
+- [ ] **Ett tävlingsnummer kan delas ut två gånger när koordinatorn inte svarar, och ett ledigt hål kan sänka räknaren.**
+  Timeout i `net_sync_request_serial` (500 ms) lämnar det lokalt gissade numret i `contest_reserved_nr` (`src/main.c`). Sparningen begär ett nytt nummer bara när `contest_reserved_nr <= 0`, så gissningen loggas. Avbryts anropet skickas `SERIAL_RELEASE` för samma nummer, även om koordinatorn aldrig bokade det. `SERIAL_SYNC` sätter mottagarens `next_serial` till `NEXT` och `max_stx` till `NEXT - 1` (`src/net_sync.c`). `NEXT` är lägsta återlämnade hål, inte högsta utdelade nummer. Efter ett koordinatorbyte utgår den nya koordinatorn från det sänkta `max_stx` och från loggade nummer, och kan ge ut ett nummer som redan är bokat men inte loggat. `SERIAL_REQ` delar dessutom ut ett nummer utan att titta på `is_coordinator`, så en nod som just slutat vara koordinator kan både ge ut numret och sända ett sänkande `SERIAL_SYNC`.
 
 ## 2.3 Prio 2 - Viktiga men kan vänta
 
+- [ ] **Redigering nollställer hanterad-flaggan och QRZ-anropet saknar befintligt LOGID.**
+  `try_save_current_qso` sätter `handled = 0` på varje ändring (`src/logg.c`). I DX-läge med QRZ auto följer en `ACTION=INSERT&OPTION=REPLACE` (`qrz_logbook_insert_ex`). `qrz_build_adif_record` tar inte med `qrz_logid`. QRZ matchar då anrop, datum, tid, band och trafiksätt. Ändras något av dem blir det en andra post, och det gamla LOGID skrivs över lokalt. I tävlingsläge sker ingen ny uppladdning, men `handled = 0` synkas, så en senare synk av ohanterade laddar upp samma QSO igen.
+
+- [ ] **QRZ-radering av fler än 50 QSO kan lämna ett halvfärdigt resultat.**
+  `qrz_logbook_delete` (`src/qrz.c`) skickar 50 LOGID i taget. Misslyckas en senare omgång returnerar funktionen 0 efter att de tidigare redan raderats hos QRZ. F8 avbryter då den lokala raderingen och säger att inget raderades. De QSO som försvunnit på QRZ ligger kvar i loggen.
+
+- [ ] **Bokat tävlingsnummer släpps inte om Sänt-fältet ändras, och reservbokningen vid Enter följs inte upp.**
+  Vid lyckat sparande i contest-läget nollställs `contest_reserved_nr` utan `net_sync_release_serial` och utan att jämföras med det nummer `contest_parse_sent` faktiskt skrev. Avviker fältet från bokningen ligger numret kvar hos koordinatorn och återanvänds inte. Reservvägen, när inget nummer var bokat, begär ett centralt nummer men sparar det inte i `contest_reserved_nr`. Misslyckas sparningen finns numret varken i loggen eller i en bokning som kan släppas.
+
+- [ ] **LAN-dialogen gör om automatisk TCP-port till en fast port.**
+  `tcp_port == 0` betyder följ UDP-porten. `run_net_sync_settings_modal` (`src/settings.c`) visar då `udp_port + 1`. Enter sparar det visade talet så fort det är större än 0. Nästa byte av UDP-porten lämnar TCP kvar på det gamla värdet.
+
 ## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
+
+- [ ] **Det sjuttonde återlämnade tävlingsnumret försvinner.**
+  `coord_release_serial_locked` (`src/net_sync.c`) rymmer 16 hål i `released_stx`. Ett äldre hål utöver det returneras utan att läggas i listan och utan att räknaren backas. Numret hoppas över.
+
+- [ ] **UDP-port 65535 godtas inte.**
+  Dialogen och inläsningen av `NET_SYNC_PORT` kräver `port < 65535` (`src/settings.c`, `src/settings_store.c`). TCP-porten bredvid använder `<= 65535`. 65535 är en giltig port och faller tyst tillbaka till standardporten.
+
+- [ ] **Temaeditorn förhandsvisar fel funktionspekare vid snabbval.**
+  Redan noterad under 3.2: `src/theme_editor.c` anropar `apply_custom_theme_pairs` i stället för `apply_preview_pairs` vid mallsnabbval `1`–`8`.
 
 # 3. Planer för nya funktioner
 
@@ -400,6 +445,42 @@ Research mot branschledande tävlingsprogram (**N1MM Logger+**, **DXLog.net**, *
    - [x] **S&P-läge:** Löpnumret bokas och låses först när operatören lämnar `Signal`-fältet (`Tab`/`Space`/klick till `Mott`/`Sänt`), så man kan skriva in signaler och kolla **DUPE** i S&P utan att boka nummer i onödan.
    - [x] **Återlämning vid rensning (`SERIAL_RELEASE` / `SERIAL_SYNC`):** Rensas ett bokat men ej loggat QSO (Backspace, `Esc`, VFO-wipe) rullar koordinatorn tillbaka numret till alla peers eller återanvänder det direkt till nästa bokning.
    - [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op) — nyttjar `BAND=` som redan skickas i `SERIAL_REQ`.
+
+---
+
+## 3.7 Ringläge
+
+**SYNOPS:** När man talar i en amatörradio-ring börjar man med en lista på stationer och vill sedan se det som körs under ringen, utan att den gamla loggen ligger i vägen. Ringläget är en sessionsvy som tillfälligt döljer loggrader som redan var hanterade när läget slogs på. Rader som var Ny (✗) blir kvar, och varje QSO som loggas därefter visas. Avstängning visar hela loggen igen. Inget raderas, och läget sparas varken i `station.conf` eller i SQLite.
+
+### 3.7.1 Vyregel
+
+Filtret får inte följa den levande `handled`-flaggan. QRZ auto och F5 sätter `handled = 1` direkt när ett QSO loggas eller markeras, och då skulle den nya raden försvinna ur ringen. I stället fryses en ögonblicksbild av de rader som redan var hanterade:
+
+- Vid påslag sparas SQLite-`id` (`QSO.id`, radens rowid) för varje rad med `handled != 0`. Rader med `handled == 0` (Ny, ✗) tas inte med.
+- `build_filtered_indices` i `src/tui.c` hoppar över de sparade id:na. Samma lista driver ritning i DX, contest och Display Mode samt piltangenter och sökning i `src/main.c`.
+- En rad som loggas efter påslag får ett nytt `id` och visas, även när QRZ auto eller F5 sätter `handled = 1` direkt. En Ny rad som redan syntes fortsätter synas om den senare markeras hanterad.
+- Avslag tömmer mängden. Alla rader kommer tillbaka.
+- F3-sökningen gäller ovanpå ringfiltret. Markering och scroll nollställs till översta synliga raden vid på och av.
+
+### 3.7.2 Tangent, status och hjälp
+
+- [ ] **Ctrl+G** växlar läget, från formulär, logglista, DX-läge och contest-läge. Ctrl+R är redan RUN/S&P i contest-läge. Handlern läggs bland de globala tangenterna i `src/main.c`, bredvid `ch == 18`.
+- [ ] Statusraden talar om att ringläget slogs på eller av.
+- [ ] Topplisten i `draw_top_bar_ex` (`src/tui.c`) visar `RING` när läget är på, via ett nytt fält på `MainScreenView`.
+- [ ] Hjälptexten i `src/help.c` får en rad under globala tangenter och en kort notis under logghantering. Räknaren `line_count` uppdateras.
+
+### 3.7.3 Kod
+
+- [ ] Sessionsmängden ägs i `src/main.c`.
+- [ ] `src/tui.h` får `tui_set_ring_hidden(const int64_t *ids, int count)`. `build_filtered_indices` läser den. Anropsställena behöver inget nytt argument.
+- [ ] Tom mängd betyder avstängt läge och samma resultat som i dag.
+
+### 3.7.4 Vad som lämnas orört
+
+Statistik, DUPE, export, QRZ och LAN-synk läser hela `log_list`. En station som körts före ringen kan alltså fortfarande ge DUPE. Det är avsiktligt: bara loggpanelen döljer rader.
+
+- [ ] Byte av aktiv databas stänger ringläget, eftersom `id` är radens rowid i just den filen.
+- En QSO som kommer in över LAN under ringen och får ett nytt lokalt `id` visas. Den kanten lämnas till en senare version.
 
 
 

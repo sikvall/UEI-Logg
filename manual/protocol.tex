@@ -1,0 +1,1604 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[swedish]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\DeclareUnicodeCharacter{2713}{\ensuremath{\checkmark}}
+\DeclareUnicodeCharacter{2717}{\ding{55}}
+\DeclareUnicodeCharacter{25CF}{\ensuremath{\bullet}}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{newpxtext,newpxmath}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue!60!black,
+    citecolor=black
+]{hyperref}
+
+\setlist{itemsep=2pt, topsep=3pt}
+
+\title{
+    \vspace{-1cm}
+    \LARGE\textbf{UEI-Logg v1.6.0}\\[0.3cm]
+    \large Multi-op LAN-synk\\[0.15cm]
+    \large Protokollversion 1
+}
+\author{Täpp Anders Sikvall\\ SM5UEI}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent Detta dokument är den fullständiga beskrivningen av hur UEI-Logg-noder
+på samma lokala nät hittar varandra och håller loggböckerna lika. Upptäckten
+sker med korta UDP-meddelanden. Själva loggen, handskakningen, löpnumren och
+driftstatusen går över en beständig TCP-förbindelse per granne. Texten följer
+implementationen i version~1.6.0: varje meddelande, fält, tidsgräns och
+beslut som koden faktiskt tar finns med. Protokollversionen är fryst som
+\texttt{PROTO=1} och är medvetet frikopplad från programmets versionsnummer.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Syfte och grundmodell}
+\label{sec:modell}
+
+Multi-op LAN-synk låter flera datorer som kör UEI-Logg dela \emph{en} logg
+under en tävling eller en vanlig körning. Det finns ingen central server.
+Varje startad instans är en nod med samma kod, samma lyssnare och samma
+rätt att både ringa upp och ta emot.
+
+Tre saker måste stämma innan två noder utbyter QSO:
+
+\begin{enumerate}
+    \item \textbf{Samma protokollversion.} Endast \texttt{V=1} / \texttt{PROTO=1}
+          accepteras. En avvikande version blockeras till nästa omstart.
+    \item \textbf{Samma loggstam.} Fältet \texttt{LOG} är filnamnet på den
+          aktiva SQLite-databasen utan katalog och utan ändelsen \texttt{.sq3}
+          eller \texttt{.db}. \texttt{qsolog.sq3} ger alltså stammen
+          \texttt{qsolog}. Mellanslag och tabbar i stammen byts mot
+          understreck. Två stationer som har var sin databas med samma namn
+          i \texttt{\textasciitilde/.ueilogg/} betraktas som samma logg.
+          Stationssignalen \texttt{CALL} behöver \emph{inte} vara densamma:
+          olika operatörer på samma logg är normaltillståndet.
+    \item \textbf{Samma PIN-läge.} Antingen har båda en delad PIN, eller så
+          har ingen det. Själva hemligheten kontrolleras först på TCP.
+          UDP tittar bara på om PIN krävs eller inte.
+\end{enumerate}
+
+När de tre villkoren är uppfyllda öppnas högst en TCP-session per grannod.
+Över den sessionen sker handskakning, inventering av hela loggen,
+löpande uppdateringar, raderingar, löpnummer och en kort status om vem som
+sitter vid radion. UDP används inte till något av det.
+
+Källan till beteendet är \texttt{src/net\_sync.h} (fryst översikt),
+\texttt{src/net\_sync\_proto.c} (kodning, HMAC och formattering) och
+\texttt{src/net\_sync.c} (sockets, tråd och beslut). Konfliktregler när en
+rad väl har kommit fram ligger i \texttt{src/db.c}.
+
+\section{Trådar och ansvar}
+\label{sec:tradar}
+
+Varje nod har en bakgrundstråd och en huvudtråd. Huvudtråden äger
+ncurses-ritningen och den skrivbara SQLite-anslutningen. Den får inte
+blockera i \texttt{recv} eller \texttt{send}.
+
+\begin{itemize}
+    \item \textbf{Bakgrundstråden} öppnar filen skrivskyddat\\
+          (\texttt{SQLITE\_OPEN\_READONLY}).
+          \mbox{Busy-timeout} är 2\,s. Den kör
+          \texttt{poll()} med 250\,ms timeout. I samma vändning bevakas
+          ett wakeup-rör, UDP-socketen, TCP-lyssnaren och varje
+          ansluten granne. Tråden tolkar rader och lägger färdiga
+          händelser i en kö.
+    \item \textbf{Huvudtråden} plockar kön utan att vänta
+          (\texttt{NET\_EVT\_QSO\_UPSERT},\\
+          \texttt{NET\_EVT\_QSO\_DELETE},
+          \texttt{NET\_EVT\_WARNING}).\\
+          Vinnande poster skrivs via \texttt{db\_upsert\_synced\_qso}.
+          När operatören loggar ett QSO
+          lägger huvudtråden en färdig textrad i en utkö. Bakgrundstråden
+          vaknar via röret och skriver raden till varje granne vars
+          handskakning är klar.
+    \item \textbf{Det enda undantaget} är bokning av tävlingslöpnummer.
+          Då väntar huvudtråden på en villkorsvariabel, normalt högst
+          500\,ms, och gör om försöket en gång om koordinatorn föll bort
+          under väntan.
+\end{itemize}
+
+WAL-läget gör att den skrivskyddade bakgrundsläsningen och huvudtrådens
+skrivningar kan pågå samtidigt. Bakgrundstråden skickar aldrig en
+halvskriven rad: den läser färdiga rader ur SQLite och huvudtråden
+publicerar ett QSO först när det är sparat.
+
+En generationsräknare ökas vid ny händelse, ny granne, ny koordinator
+eller nytt löpnummer. Gränssnittet använder den för att veta att
+topplistans \texttt{● LAN (N)} behöver ritas om. En asterisk visas på
+den nod som just nu är koordinator.
+
+\section{UDP och TCP, var för sig}
+\label{sec:transport}
+
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+ & \textbf{UDP} & \textbf{TCP} \\
+\midrule
+Uppgift &
+Hitta grannar och tala om var TCP-lyssnaren finns. &
+All tillförlitlig trafik: handskakning, logg, radering, löpnummer, status, keepalive. \\
+Port, standard &
+\texttt{17373} (\texttt{NET\_SYNC\_PORT}). &
+\texttt{17374}, alltså UDP-porten plus ett (\texttt{NET\_SYNC\_TCP\_PORT}). Om den porten är upptagen väljer operativsystemet en ledig port, som sedan annonseras. \\
+Riktning &
+Broadcast, riktad broadcast och ibland unicast till avsändarens IP. &
+En full duplex-session per granne. Noden med lägst \texttt{NODE} ringer. Mottagaren accepterar. \\
+Format &
+En datagramrad, blanksteg mellan \texttt{NYCKEL=VÄRDE}. Ingen radbrytning krävs. Högst 512~byte tas emot. &
+UTF-8-rader avslutade med \texttt{\textbackslash n}. Fält separeras med tabb. Värden escapes. \\
+Tillstånd &
+Inget. Ett tappat datagram upptäcks vid nästa beacon eller discover. &
+Handskakning, inventering, synkat eller inte, senaste mottagning. \\
+Autentisering &
+Bara flaggan \texttt{AUTH=0} eller \texttt{AUTH=1}. &
+HMAC-SHA256 över nod och loggstam när PIN är satt. \\
+\bottomrule
+\end{tabularx}
+
+UDP kan stängas av genom att sätta UDP-porten till 0. Då sker ingen
+automatisk upptäckt, men lyssnaren för TCP startar ändå och manuella
+peers kan ringas upp. I normal drift är UDP på.
+
+Trafiken är IPv4. Det finns ingen TLS och ingen kryptering av QSO-fälten.
+PIN:en bevisar att motparten känner hemligheten. Den döljer inte innehållet
+för någon som redan sitter på samma LAN och kan läsa paket.
+
+\section{Kodning och kompatibilitet}
+\label{sec:kodning}
+
+\subsection{UDP-rader}
+
+En UDP-rad börjar med ett fast verb, antingen \texttt{UEILOGG\_BEACON}
+eller \texttt{UEILOGG\_DISCOVER}, följt av ett blanksteg och sedan
+token separerade av blanksteg eller tabb. Varje token har formen
+\texttt{NYCKEL=VÄRDE}. Nyckeln jämförs exakt, skiftlägeskänsligt.
+Värden på UDP escapes \emph{inte}. Därför får anropssignal, nod-id och
+loggstam inte innehålla blanksteg. Loggstammen saneras innan den sänds.
+En avslutande nyrad, om någon skulle finnas, tas bort före tolkningen.
+
+Okända nycklar hoppas över. En beacon är giltig om \texttt{V} är större
+än noll, \texttt{NODE} inte är tomt och \texttt{TCP} är större än noll.
+En discover är giltig om både \texttt{V} och \texttt{NODE} finns.
+
+\subsection{TCP-rader}
+
+Varje TCP-meddelande är en rad. Mottagaren läser bytes till nästa
+\texttt{\textbackslash n}. Ett avslutande \texttt{\textbackslash r}
+tas bort, så både LF och CRLF fungerar. Verbet står först och följs
+av en tabb, sedan noll eller flera fält \texttt{NYCKEL=VÄRDE}, också
+de åtskilda med tabb.
+
+I värden som byggs med den vanliga fältkodaren gäller:
+
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Tecken & På tråden & Kommentar \\
+\midrule
+\texttt{\textbackslash} & \texttt{\textbackslash\textbackslash} & måste komma först i avkodningen \\
+tabb & \texttt{\textbackslash t} & får inte delas som fältgräns \\
+\texttt{\textbackslash n} & \texttt{\textbackslash n} & får inte avsluta raden i förtid \\
+\texttt{\textbackslash r} & \texttt{\textbackslash r} & \\
+övriga, inkl.\ UTF-8 & oförändrade & å, ä, ö och andra tecken går rakt igenom \\
+\bottomrule
+\end{tabularx}
+
+Avkodningen är strikt parvis: ett ensamt avslutande bakstreck utan
+nästföljande tecken lämnas okonsumerat i den meningen att slingan
+stannar. En okänd sekvens \texttt{\textbackslash X} blir tecknet
+\texttt{X}. Tomma värden är tillåtna och betyder tom sträng.
+
+Heltal skrivs decimalt utan utfyllnad. 64-bitars tidsstämplar skrivs
+som \texttt{\%lld}. Text som redan är säker (UUID, hex, rena heltal)
+kan i några korta meddelanden skrivas utan escape-hjälparen. Det gäller
+\texttt{QSO\_DELETE}, \texttt{SERIAL\_GRANT}, \texttt{SERIAL\_RELEASE},
+\texttt{SERIAL\_SYNC} och \texttt{PING}/\texttt{PONG}.
+\texttt{SERIAL\_REQ} escapar däremot band och UUID.
+
+\subsection{Fryst version 1}
+
+Inom \texttt{PROTO=1} gäller:
+
+\begin{itemize}
+    \item Okända \texttt{NYCKEL=VÄRDE}-fält ignoreras.
+    \item Ett utelämnat valfritt fält får sitt standardvärde (tom sträng,
+          revision 1, inte raderad, färg 0).
+    \item Ett okänt verb efter godkänd handskakning ignoreras. Sessionen
+          bryts inte.
+    \item Ett verb som inte kan tolkas \emph{under} handskakningen, eller
+          en \texttt{HELLO} med fel version, fel logg eller fel PIN,
+          bryter just den sessionen.
+\end{itemize}
+
+\texttt{APP} är programmets versionssträng, i den här utgåvan
+\texttt{1.6.0}. Den visas i statusrutan och i varningar. Den används
+inte som villkor för att koppla upp, så två 1.6-byggen med samma
+protokoll kan skilja sig i \texttt{APP} och ändå synka.
+
+\texttt{CAPS} annonseras som \texttt{peer\_status,serial\_coord}.
+Listan är informativ. Mottagaren kräver den inte för att förstå
+meddelandena; de hör till version~1 oavsett.
+
+\section{Identiteter}
+\label{sec:id}
+
+\subsection{Nod-id}
+
+Varje databas får ett stabilt nod-id på 16 hexadecimala gemener
+(8 slumpbyte). Det sparas i SQLite-meta under nyckeln
+\texttt{net\_node\_id} och återanvänds vid varje start av samma fil.
+Id:t jämförs som vanlig text (\texttt{strcmp}), inte som tal.
+\texttt{0abc\ldots} är därför lägre än \texttt{f012\ldots}.
+
+Nod-id:t har tre uppgifter: att ignorera egna UDP-paket, att avgöra
+vem som ringer TCP, och att vid lika prioritet välja löpnummerkoordinator.
+
+\subsection{QSO-identitet}
+
+Varje QSO som ska kunna synkas har \texttt{sync\_uuid}, 32 hexadecimala
+gemener utan bindestreck. Nya poster får ett UUIDv4: bitarna för version
+sätts till \texttt{0100} och varianten till \texttt{10}.
+
+Poster som redan fanns i databasen innan synkfältet infördes får i
+stället ett deterministiskt id, så att två noder som var för sig
+öppnar samma historiska logg träffar samma rad:
+
+\begin{verbatim}
+HMAC-SHA256("ueilogg-qso-uuid-v1",
+            "CALL|YYYY-MM-DD|HH:MM|BAND|MODE")
+\end{verbatim}
+
+De första 32 hextecknen används. \texttt{CALL}, \texttt{BAND} och
+\texttt{MODE} är versaler, datum och tid är normaliserade. Krockar
+samma deterministiska id redan i \emph{den} databasen byts just den
+raden till ett slump-UUID.
+
+Till varje UUID hör:
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Fält & Betydelse \\
+\midrule
+\texttt{sync\_rev} &
+Heltal, minst 1. Varje ändring som ska synas hos grannarna ökar revisionen med ett. \\
+\texttt{sync\_updated\_ms} &
+Unix-tid i millisekunder, väggklocka, då revisionen skrevs. \\
+\texttt{sync\_origin} &
+Nod-id för den nod som skrev den vinnande revisionen. \\
+\texttt{sync\_deleted} &
+1 om raden är en gravsten. Raden ligger kvar så att en sen nod inte kan väcka den igen. \\
+\bottomrule
+\end{tabularx}
+
+Lokal markeringsflagga (att en rad är tillfälligt markerad i gränssnittet)
+finns inte på tråden. Hanterad-flagga och radfärg finns.
+
+\subsection{Loggstam och anrop}
+
+\texttt{LOG} kommer från databasens filnamn, inte från en fri text i
+inställningarna. \texttt{CALL} är stationens anropssignal.
+\texttt{OP} är den operatör som just nu sitter vid den noden och kan
+bytas utan att \texttt{CALL} ändras. På en QSO-rad är \texttt{OP} den
+operatör som loggade just det QSO:t. Saknas den fylls den, vid sändning,
+med stationens \texttt{CALL} eller nodens aktuella operatör.
+
+\section{UDP-upptäckt}
+\label{sec:udp}
+
+\subsection{Sockets och adresser}
+
+Lyssnaren är en icke-blockerande UDP-socket bunden till
+\texttt{0.0.0.0} och den konfigurerade porten, även om man har valt ett
+enskilt nätverkskort för utgående trafik. Bindningen till alla
+gränssnitt är avsiktlig: broadcast, inklusive
+\texttt{127.255.255.255}, måste kunna träffa varje lokal instans.
+
+Socketen har \texttt{SO\_REUSEADDR}, \texttt{SO\_REUSEPORT} och
+\texttt{SO\_BROADCAST}. Flera UEI-Logg på samma dator kan därför dela
+porten. Det är också därför ett svar på discover alltid skickas som
+broadcast och inte bara som unicast: de andra lokala instanserna hör
+broadcasten via \texttt{SO\_REUSEPORT}.
+
+Har man angett ett nätverkskort eller en konkret IPv4-adress öppnas en
+andra UDP-socket, bunden till den adressen och till en tillfällig
+avsändarport, och all utgående upptäckt går därifrån. Då når paketen
+bara det kortets broadcast. Är bind-adressen ogiltig loggas en varning
+och noden faller tillbaka till alla gränssnitt.
+
+Upplösningen av bind-fältet:
+
+\begin{itemize}
+    \item tomt, \texttt{0.0.0.0} eller \texttt{*} betyder alla gränssnitt;
+    \item en IPv4-adress matchas mot ett upp-interface;
+    \item ett kortnamn, till exempel \texttt{eth0} eller \texttt{lo},
+          matchas på samma sätt;
+    \item loopback får broadcastadressen \texttt{127.255.255.255};
+    \item ett vanligt kort använder gränssnittets riktade broadcast,
+          och \texttt{255.255.255.255} om kortet saknar broadcastadress.
+\end{itemize}
+
+Utan specifik bind skickas varje utskick tre vägar: begränsad broadcast
+\texttt{255.255.255.255}, loopback-broadcast \texttt{127.255.255.255},
+och den riktade broadcasten på varje IPv4-gränssnitt som är uppe och
+har broadcastadress. Alla går till UDP-porten. Loopback-broadcasten
+finns för att två instanser på samma maskin ska hitta varandra även
+när den vanliga LAN-broadcasten inte studsar tillbaka till avsändaren.
+
+Ett internt testläge kan begränsa utskicken till enbart
+\texttt{127.255.255.255}. Det används av den automatiserade
+tre-nods-loopen och är inte ett inställningsfält i \texttt{F12}.
+
+\subsection{När det sänds}
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Tidpunkt & Vad som sänds \\
+\midrule
+Direkt vid start &
+En \texttt{UEILOGG\_DISCOVER} och en \texttt{UEILOGG\_BEACON}. \\
+2 sekunder efter start &
+Samma par igen. \\
+5 sekunder efter start &
+Samma par en sista gång. Därefter ingen mer discover från denna start. \\
+Var 30:e sekund &
+Endast beacon. \\
+När en discover tas emot och loggstammen stämmer &
+Omedelbar beacon som broadcast, plus en unicast-beacon till avsändarens
+IP om den inte är \texttt{127.*} och noden inte kör i rent loopback-läge. \\
+\bottomrule
+\end{tabularx}
+
+Discover vid start, efter två sekunder och efter fem sekunder täcker
+noder som just själva höll på att binda sin socket. Den vanliga beacon
+håller sedan katalogerna färska och fångar en nod som bytt TCP-port
+efter omstart.
+
+\subsection{\texttt{UEILOGG\_BEACON}}
+
+Exempel, utan radbrytning på tråden:
+
+\begin{verbatim}
+UEILOGG_BEACON V=1 APP=1.6.0 NODE=0123456789abcdef PRIO=1
+CALL=SM5UEI LOG=qsolog TCP=17374 COUNT=1280 AUTH=1
+\end{verbatim}
+
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Fält & Standard om tomt & Betydelse \\
+\midrule
+\texttt{V} & 1 & Protokollversion. Måste vara 1 för att session ska öppnas. \\
+\texttt{APP} & programversion & Visas för operatören. Styr inte uppkopplingen. \\
+\texttt{NODE} & -- & Avsändarens 16-hex-id. Obligatoriskt. \\
+\texttt{PRIO} & 0 & 0 vanlig nod, 1 föredragen koordinator. Allt utom noll blir 1. \\
+\texttt{CALL} & \texttt{UNKNOWN} & Stationssignal, görs till versaler hos mottagaren. \\
+\texttt{LOG} & \texttt{qsolog} & Loggstam. Måste vara lika med den egna. \\
+\texttt{TCP} & -- & Den \emph{faktiska} TCP-lyssnarporten, efter eventuellt fallback. Obligatorisk och \(> 0\). \\
+\texttt{COUNT} & 0 & Antal QSO som inte är gravstenar. Informationsfält. \\
+\texttt{AUTH} & 0 & 1 om avsändaren har en PIN satt. Inte själva HMAC:en. \\
+\bottomrule
+\end{tabularx}
+
+Eget \texttt{NODE} ignoreras tyst. Fel version läggs på blocklistan och
+ger en varning; ingen TCP öppnas. Fel loggstam ger en varning högst en
+gång var tionde sekund och ingen TCP. Olika \texttt{AUTH}-flagga
+(ena sidan har PIN, den andra inte) ger samma typ av dämpad varning
+och ingen TCP. Först när version, logg och PIN-läge stämmer går noden
+vidare till uppringningsregeln i avsnitt~\ref{sec:vem-ringer}.
+
+\subsection{\texttt{UEILOGG\_DISCOVER}}
+
+\begin{verbatim}
+UEILOGG_DISCOVER V=1 NODE=0123456789abcdef CALL=SM5UEI LOG=qsolog
+\end{verbatim}
+
+Discover ber alla som känner igen loggstammen att genast svara med en
+beacon. Den innehåller inte TCP-port, prioritet eller PIN-flagga, och
+den öppnar aldrig en TCP-session av sig själv. Eget nod-id ignoreras.
+Annan loggstam ignoreras utan varning: discover är en förfrågan, inte
+ett påstående om att den andra noden är felkonfigurerad. Fel version
+på en discover ger inget svar, eftersom bara en beacon med version~1
+leder vidare.
+
+\subsection{Vem som ringer}
+\label{sec:vem-ringer}
+
+När en giltig beacon för den egna loggen kommer in jämförs nod-id som
+text. Är det egna id:t strikt lägre än beaconens \texttt{NODE} är det
+den här noden som öppnar TCP mot beaconens avsändar-IP och beaconens
+\texttt{TCP}-port. Är det egna id:t högre gör den här noden ingenting
+på UDP-sidan och väntar på att den andra ringer. Lika id betyder att
+det är den egna noden, vilket redan filtrerats bort.
+
+Regeln är deterministisk även om båda ser varandras beacon samtidigt.
+Då ringer bara den lägre. Skulle båda ändå få en session, till exempel
+för att båda också har varandra som manuella peers, stängs dubbletten
+när handskakningen ser att \texttt{NODE} redan finns. Detaljerna står
+i avsnitt~\ref{sec:dubblett}.
+
+En känd granne som annonserar en ny TCP-port, eller vars påbörjade
+handskakning är äldre än två sekunder, släpps så att den nya porten
+kan ringas direkt. Det är vägen tillbaka efter en omstart där
+lyssnarporten blev en annan.
+
+\subsection{Manuella peers}
+
+Fältet \texttt{NET\_SYNC\_PEERS} är en lista åtskild med komma,
+semikolon eller blanksteg. Varje post är \texttt{värd} eller
+\texttt{värd:tcp-port}. Utan port används UDP-porten plus ett, normalt
+17374. Värden är en IPv4-adress eller ett namn som slås upp till IPv4.
+
+En manuell peer rings \emph{utan} jämförelsen av nod-id, eftersom id:t
+inte är känt förrän \texttt{HELLO} kommer tillbaka. Försöket upprepas
+var fjärde sekund så länge varken det nod-id som senare lärts in eller
+samma IP och port redan har en session. Misslyckad \texttt{connect}
+och misslyckad namnuppslagning blir en varning i händelsekön.
+
+Manuella peers är vägen över VLAN, VPN och WSL2 i NAT-läge, där
+UDP-broadcast på 17373 inte når fram. Då anges mottagarens TCP-port,
+inte UDP-porten. UDP kan fortfarande vara på; den skadar inte, den
+hittar bara inte grannen.
+
+\section{TCP-sessionen}
+\label{sec:tcp}
+
+\subsection{Lyssnare}
+
+TCP-lyssnaren är icke-blockerande, med \texttt{SO\_REUSEADDR} och
+kön 16. Önskad port är den konfigurerade TCP-porten, eller UDP-porten
+plus ett om TCP-porten är 0. Misslyckas \texttt{bind} provas port 0,
+och den port operativsystemet då valde är den som skrivs in i senare
+beacons. En bind-adress som inte finns på maskinen ger en varning och
+lyssnaren faller tillbaka till \texttt{0.0.0.0}.
+
+Varje \texttt{accept} ger en icke-blockerande socket med
+\texttt{TCP\_NODELAY} och \texttt{SO\_KEEPALIVE}. Grannen bokförs med
+sin IP. Portfältet på en \emph{inkommande} session är den tillfälliga
+klientporten, inte motpartens lyssnarport. Dubblettskyddet litar
+därför på \texttt{NODE} efter handskakningen, inte på portnumret.
+Fler än 32 sessioner samtidigt avvisas genom att den nya socketen
+stängs direkt.
+
+\subsection{Utgående anrop}
+
+Upp till 32 sessioner, inklusive de som ännu inte handskakats.
+Innan ett anrop görs kontrolleras att noden inte står på blocklistan,
+att samma nod-id inte redan finns och att samma IP och lyssnarport
+inte redan finns. \texttt{connect} är icke-blockerande. När
+\texttt{poll} rapporterar att socketen är skrivbar läses
+\texttt{SO\_ERROR}. Fel blir en varning och sessionen tas bort.
+Lyckad anslutning skickar genast \texttt{HELLO}. Den som tar emot
+anropet skickar inte \texttt{HELLO} först. Den väntar.
+
+\subsection{Inramning och köer}
+
+Varje granne har en mottagningsbuffert på 32\,768 byte. Bytes läses
+tills en nyrad skiljer ut en hel rad, som då tolkas. Växer bufferten
+full utan en nyrad bryts sessionen: en rad får inte vara oändlig.
+Utgående bytes ligger i en kö som börjar på 4\,096 byte och fördubblas
+vid behov, med taket 32\,MiB. När taket nås släpps nya köförsök för
+den grannen i stället för att växa vidare. Blir socketen skrivbar
+skickas kön med \texttt{MSG\_NOSIGNAL}, så ett avbrott inte ger
+\texttt{SIGPIPE} till hela programmet.
+
+Vid nedkoppling görs ett sista icke-blockerande försök att tömma
+utkön, sedan stängs socketen. En granne som försvinner får sitt
+återuppringningsur nollställt, så nästa försök inte väntar ut de
+fyra sekunderna.
+
+\subsection{\texttt{HELLO}}
+\label{sec:hello}
+
+\texttt{HELLO} skickas av den som ringde, när TCP-handskakningen på
+socketnivå är klar.
+
+\begin{verbatim}
+HELLO	PROTO=1	APP=1.6.0	CAPS=peer_status,serial_coord
+NODE=0123456789abcdef	PRIO=1	CALL=SM5UEI	OP=SM5UEI
+LOG=qsolog	CONTEST=SAC-SSB	BAND=20 m	FREQ=14.200
+AUTH=<64 hex gemener>
+\end{verbatim}
+
+Tabbarna ovan är de riktiga fältgränserna. \texttt{AUTH} utelämnas
+helt när ingen PIN är satt.
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Fält & Betydelse \\
+\midrule
+\texttt{PROTO} & Måste vara 1. Annars \texttt{HELLO\_ACK} med \texttt{OK=0} och \texttt{ERR=PROTO\_MISMATCH}. \\
+\texttt{APP} & Avsändarens programversion. \\
+\texttt{CAPS} & \texttt{peer\_status,serial\_coord}. \\
+\texttt{NODE} & Avsändarens nod-id. \\
+\texttt{PRIO} & 0 eller 1. Används när koordinatorn väljs. \\
+\texttt{CALL} & Stationssignal, versaler. \\
+\texttt{OP} & Aktiv operatör just nu. \\
+\texttt{LOG} & Loggstam. Måste vara identisk med mottagarens, byte för byte. \\
+\texttt{CONTEST} & Aktivt tävlings-id, eller tomt i vanlig DX-körning. \\
+\texttt{BAND}, \texttt{FREQ} & Vad noden annonserar att den kör. Påverkar inte vilka QSO som synkas. \\
+\texttt{AUTH} & HMAC enligt avsnitt~\ref{sec:pin}. Saknas eller stämmer inte när PIN krävs: \texttt{ERR=AUTH\_FAIL}. \\
+\bottomrule
+\end{tabularx}
+
+Mottagaren svarar med \texttt{HELLO\_ACK}. Vid \texttt{OK=1} sparas
+grannens id, prioritet, programversion, operatör, band, frekvens och
+tävling, handskakningen markeras klar och en full inventering skickas
+omedelbart. Olika tävlings-id ger en varning men bryter inte sessionen.
+QSO synkas ändå. Visningsläge hos en ren skärmnod kan använda det
+annonserade tävlings-id:t för att välja contest-vy.
+
+\subsection{\texttt{HELLO\_ACK}}
+
+\begin{verbatim}
+HELLO_ACK	OK=1	PROTO=1	APP=1.6.0	CAPS=peer_status,serial_coord
+NODE=fedcba9876543210	PRIO=0	OP=SM0ABC	LOG=qsolog
+CONTEST=SAC-SSB	BAND=40 m	FREQ=7.100	AUTH=<64 hex>
+\end{verbatim}
+
+Vid fel ser början ut så här:
+
+\begin{verbatim}
+HELLO_ACK	OK=0	PROTO=1	...	ERR=LOG_MISMATCH
+HELLO_ACK	OK=0	PROTO=1	...	ERR=AUTH_FAIL
+HELLO_ACK	OK=0	PROTO=1	ERR=PROTO_MISMATCH	PEER_PROTO=1	PEER_APP=1.6.0
+\end{verbatim}
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Fält & Betydelse \\
+\midrule
+\texttt{OK} & 1 om sessionen får fortsätta, annars 0. En \texttt{HELLO} utan \texttt{OK} tolkas som lyckad. \\
+\texttt{ERR} & \texttt{PROTO\_MISMATCH}, \texttt{AUTH\_FAIL} eller \texttt{LOG\_MISMATCH}. Bara meningsfullt när \texttt{OK=0}. \\
+\texttt{PEER\_PROTO}, \texttt{PEER\_APP} & Vad \emph{mottagaren av den ursprungliga HELLO} kör. Följer med vid protokollfel så att varningen kan visa båda sidor. \\
+\texttt{LOG} & Tas med när loggstammen inte är tom. Vid kontroll av HMAC på en lyckad ACK används mottagarens egen loggstam tillsammans med ACK:ens \texttt{NODE}, eftersom loggarna redan måste vara lika. \\
+övriga & Samma betydelse som i \texttt{HELLO}. \texttt{CALL} kan förekomma men formatteraren för ACK tar inte med den. \\
+\bottomrule
+\end{tabularx}
+
+Den som ringde gör vid \texttt{OK=1} samma sak som mottagaren: sparar
+identiteten, kräver rätt HMAC om egen PIN är satt, skickar sin
+inventering och noterar koordinatorn på nytt. \texttt{OK=0} ger en
+svensk varning som skiljer på tom PIN hos den ena sidan och en PIN som
+inte stämmer, och sessionen tas bort. Bara \texttt{PROTO\_MISMATCH}
+läggs på blocklistan. Fel PIN och fel logg får försöka igen nästa
+gång beacon eller den manuella listan säger till, så att en rättad
+inställning inte kräver omstart.
+
+\subsection{Blocklista}
+
+Högst 32 inkompatibla peers minns noden. En träff på nod-id, eller på
+IP om id saknas, gör att inga nya TCP-försök görs. Listan lever lika
+länge som processen. Omstart eller att LAN-synken startas om rensar den.
+Varningen säger att den andra noden kör en annan protokollversion och
+vilken programversion den annonserade.
+
+\subsection{Dubbletter}
+\label{sec:dubblett}
+
+En \texttt{HELLO} eller \texttt{HELLO\_ACK} med det egna nod-id:t
+stängs. Finns samma främmande nod-id redan:
+
+\begin{itemize}
+    \item är den gamla sessionen inte färdighandskakad, eller har den
+          inte tagit emot något på mer än 1\,500\,ms, kastas den gamla
+          och den nya behålls;
+    \item har den gamla tagit emot trafik inom 1\,500\,ms kastas den nya.
+\end{itemize}
+
+Det täcker både den dubbla uppringningen och fallet att en nod startar
+om och hinner annonsera en ny session innan den gamla hunnit falla för
+timeout på 12 sekunder.
+
+\section{Keepalive}
+\label{sec:ping}
+
+När handskakningen är klar och det gått minst 5 sekunder sedan förra
+utgående ping skickas:
+
+\begin{verbatim}
+PING	TS=1712345678901
+\end{verbatim}
+
+\texttt{TS} är avsändarens monotona klocka i millisekunder, inte
+väggklockan. Mottagaren svarar utan att tolka värdet vidare:
+
+\begin{verbatim}
+PONG	TS=1712345678901
+\end{verbatim}
+
+Saknas \texttt{TS=} blir svaret \texttt{PONG\textbackslash tTS=0}.
+Både ping och pong, och varje annan giltig rad, flyttar fram
+\texttt{senast mottaget}. Har ingenting kommit in på 12 sekunder
+betraktas grannen som död, sessionen tas bort och koordinatorn
+räknas om. TCP:s egen \texttt{SO\_KEEPALIVE} är bara ett extra nätverksstöd
+under samma timeout. Det är de 12 sekunderna som operatören upplever
+som tiden tills en död nod försvinner ur \texttt{● LAN (N)} och, om
+den var koordinator, tills någon annan tar över löpnumren.
+
+\section{Inventering och anti-entropy}
+\label{sec:anti}
+
+Direkt efter godkänd handskakning skickar \emph{båda} hållen en
+inventering av den egna databasen. Anti-entropy betyder här att två
+loggar som har varit isär jämför UUID och revision och därefter ber
+om de rader de saknar eller som grannen har i en nyare revision.
+Inventeringen är också vägen tillbaka efter ett avbrott: varje ny
+session börjar om från hela katalogen, inte från en sparad högsta
+punkt.
+
+\subsection{\texttt{SYNC\_INV} och \texttt{SYNC\_INV\_END}}
+
+En inventeringsrad räknar upp UUID och revision, kommaseparerat,
+högst 25 poster per rad och med en radbuffert på 2\,048 byte:
+
+\begin{verbatim}
+SYNC_INV	ITEMS=uuid-ett:3,uuid-tva:1,uuid-tre:4
+SYNC_INV	ITEMS=uuid-fyra:2
+SYNC_INV_END
+\end{verbatim}
+
+Urvalet i databasen är varje rad med icke-tomt \texttt{sync\_uuid},
+\emph{inklusive gravstenar}. \texttt{COUNT} i beacon räknar däremot
+bara levande rader. Finns ingen databas, eller går frågan inte att
+köra, skickas bara \texttt{SYNC\_INV\_END}.
+
+Mottagaren delar \texttt{ITEMS} på komma och varje post på det sista
+kolonet i paret \texttt{uuid:rev}. Under den första inventeringen efter
+anslutning, och efter en begärd fullsynk, läggs \emph{varje} UUID i en
+behovslista. Det är medvetet försiktigt: en nod som varit borta ska
+få grannens kopia även om den lokala revisionen ser lika hög ut, och
+själva skrivningen avgör sedan om kopian vinner. Utanför fullsynk
+begärs UUID:t om det saknas lokalt eller om grannens revision är
+högre än eller lika med den lokala.
+
+\texttt{SYNC\_INV\_END} tömmer behovslistan till en eller flera
+\texttt{SYNC\_GET} och slår av fullsynksflaggan för den sessionen.
+
+\subsection{\texttt{SYNC\_GET} och \texttt{SYNC\_DONE}}
+
+\begin{verbatim}
+SYNC_GET	UUIDS=uuid-ett,uuid-tva,uuid-tre
+SYNC_DONE
+\end{verbatim}
+
+Högst 20 UUID per rad, samma radtak på 2\,048 byte. Mottagaren av
+\texttt{SYNC\_GET} slår upp varje UUID i den skrivskyddade databasen.
+En levande rad svaras med \texttt{QSO\_UPSERT}. En gravsten svaras med
+\texttt{QSO\_DELETE}. Ett okänt UUID hoppas över. När listan är
+genomgången skickas \texttt{SYNC\_DONE}.
+
+Den som bad om raderna markerar grannen som synkad när
+\texttt{SYNC\_DONE} kommer. Var behovslistan tom redan vid
+\texttt{SYNC\_INV\_END} markeras grannen synkad direkt, utan att vänta
+på \texttt{SYNC\_DONE}. Flaggan syns i nätverksstatusen. Den ändrar
+inte vilka senare realtidsrader som tas emot.
+
+\subsection{Tvingad fullsynk}
+
+En explicit fullsynk, från återanslutning eller från anropet som
+tvingar alla grannar att inventera igen, nollställer synkad-flaggan,
+sätter fullsynk och skickar en ny inventering. Historiska rader som
+kommer in den vägen är riktiga upserts. Gränssnittets enminuts-markering
+av nyanlända QSO tittar på hur nära \texttt{sync\_updated\_ms} ligger
+i tiden, så en gammal rad som bara hämtas ikapp tänds inte som om den
+just loggades.
+
+\section{Realtidssynk av QSO}
+\label{sec:qso}
+
+När huvudtråden har sparat ett nytt eller ändrat QSO läggs en
+\texttt{QSO\_UPSERT}-rad i utkön och kopieras till varje granne med
+klar handskakning. Samma väg tar en radering, då som
+\texttt{QSO\_DELETE} med revisionen ökad ett steg mot den rad som
+raderades. Grannen som tar emot raden lägger den i händelsekön.
+Huvudtråden där kör konfliktregeln och skriver bara om den inkommande
+sidan vinner.
+
+\subsection{\texttt{QSO\_UPSERT}}
+
+Verbet följs av tabbseparerade fält. Ordningen nedan är den som
+sänds. Mottagaren är oberoende av ordningen och ignorerar okända
+nycklar.
+
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Fält & Standard & Innehåll \\
+\midrule
+\texttt{UUID} & -- & 32 hex. Utan detta, eller utan anrop och utan gravsten, kastas raden. \\
+\texttt{REV} & 1 & Revision, minst 1. \\
+\texttt{DEL} & 0 & 1 om raden är en gravsten inbäddad i en upsert. \\
+\texttt{UPD} & 0 & \texttt{sync\_updated\_ms}. \\
+\texttt{ORIGIN} & tom & Nod-id som följer raden. Sätts när raden skapas och lämnas kvar vid en senare redigering. \\
+\texttt{CALL} & tom & Motstation. Krävs om \texttt{DEL} inte är 1. \\
+\texttt{NAME} & tom & Namn. \\
+\texttt{DATE} & tom & QSO-datum. \\
+\texttt{TIME} & tom & UTC-tid. \\
+\texttt{GRID} & tom & Maidenhead. \\
+\texttt{FREQ} & tom & Frekvens. \\
+\texttt{BAND} & tom & Band. \\
+\texttt{MODE} & tom & Trafiksätt. \\
+\texttt{RSTS} & tom & Sänt RST. \\
+\texttt{RSTR} & tom & Mottaget RST. \\
+\texttt{QTH} & tom & Motstationens QTH. \\
+\texttt{DXCC} & tom & DXCC-text. \\
+\texttt{COMM} & tom & Notering. \\
+\texttt{DIST} & tom & QRB så som den sparats. \\
+\texttt{HANDLED} & 0 & 1 om raden är hanterad (QRZ-bock och motsvarande). Synkas. \\
+\texttt{COLOR} & 0 & Radfärg 0--3. Värden utanför intervallet blir 0. Synkas. \\
+\texttt{QRZ} & tom & QRZ-logg-id. \\
+\texttt{STX} & tom & Sänt löpnummer eller utbytesfält, fri text. \\
+\texttt{SRX} & tom & Mottaget löpnummer eller utbyte, fri text. \\
+\texttt{CQZ} & tom & CQ-zon. \\
+\texttt{ITUZ} & tom & ITU-zon. \\
+\texttt{CONTEST} & tom & Tävlings-id på just detta QSO. \\
+\texttt{OP} & tom & Operatör som loggade QSO:t, versaler. \\
+\bottomrule
+\end{tabularx}
+
+En upsert som bär ett numeriskt löpnummer i \texttt{STX} höjer nodens
+kända högsta löpnummer, så att en senare bokning inte kan ge tillbaka
+ett nummer som redan finns på en synkad rad. Gravstenar som kommer som
+upsert med \texttt{DEL=1} behandlas av samma kö som en vanlig upsert.
+
+\subsection{\texttt{QSO\_DELETE}}
+
+\begin{verbatim}
+QSO_DELETE	UUID=<32 hex>	REV=4	UPD=1712345678901	ORIGIN=0123456789abcdef
+\end{verbatim}
+
+Det här är den korta formen av en gravsten. \texttt{UUID} måste finnas.
+Revision under 1 blir 1. Mottagaren sätter raderad-flaggan och lägger
+händelsen i samma kö. Saknas övriga QSO-fält är det avsiktligt: träffen
+sker på UUID, och en vinnande gravsten räcker för att den lokala raden
+inte ska visas eller återuppstå.
+
+\subsection{Vad en mottagen rad gör med löpnumret}
+
+Hittas ett heltal i \texttt{STX}, även om fältet innehåller mer text
+runt siffrorna, och talet är större än det lokalt loggade max, höjs
+max. Numret plockas också bort ur koordinatorns lista över släppta
+nummer. Nästa lediga nummer blir minst det nya maxet plus ett.
+Därmed kan en nod som inte själv är koordinator ändå inte föreslå ett
+nummer som en granne redan har loggat.
+
+\section{Konfliktlösning}
+\label{sec:konflikt}
+
+Jämförelsen är total och likadan på varje nod. Givet en inkommande
+post och den lokala posten med samma UUID:
+
+\begin{enumerate}
+    \item Högre \texttt{sync\_rev} vinner.
+    \item Vid lika revision vinner högre \texttt{sync\_updated\_ms}.
+    \item Vid lika tid vinner den vars \texttt{sync\_origin} är
+          lexikografiskt minst. Lika origin lämnar den lokala raden
+          orörd.
+\end{enumerate}
+
+En förlorande kopia kastas och genererar ingen ny utsändning. En
+vinnande kopia skrivs över den lokala raden, inklusive gravsten.
+Eftersom förloraren inte skickas tillbaka uppstår ingen pingis.
+En nod som var offline spelar upp sin högre revision när den får
+kontakt, och de andra accepterar den om den fortfarande är högst.
+
+\subsection{Samma QSO, olika UUID}
+
+Första gången två databaser möts kan samma kontakt finnas under två
+olika UUID, eftersom de loggades var för sig. Om den inkommande raden
+inte är en gravsten och anrop, datum och tid finns, söks en levande
+lokal rad med samma anrop, samma normaliserade datum, samma
+normaliserade tid, samma band och samma trafiksätt.
+
+\begin{itemize}
+    \item Saknar den lokala raden UUID, eller är den inkommande UUID:n
+          lägre, byter den lokala raden till den inkommande UUID:n.
+          Revision och tidsstämpel höjs till max av de två. Nästa
+          inventering träffar då samma id på båda håll.
+    \item Är den lokala UUID:n redan den lägre, men den inkommande
+          revisionen ändå vinner enligt regeln ovan, uppdateras fälten
+          och den lägre lokala UUID:n behålls.
+    \item Annars lämnas den lokala raden och den inkommande kopian
+          införs inte som en andra rad.
+\end{itemize}
+
+Nya poster som inte träffar någon sådan dubblett sätts in, och deras
+manuella sorteringsnyckel nollställs så att listan följer datum och tid
+i stället för att en sen synk hamnar överst bara för att den anlände sist.
+
+\subsection{Gravstenar}
+
+En radering sprids som högre revision med \texttt{sync\_deleted=1},
+antingen som \texttt{QSO\_DELETE} eller som upsert med \texttt{DEL=1}.
+Raden finns kvar i databasen. Inventeringen tar med den. En nod som
+vaknar med den gamla levande kopian förlorar jämförelsen och gömmer
+raden. En nod som aldrig sett UUID:t lägger in gravstenen och skapar
+därmed inte kontakten. Beacon-räknaren hoppar över den.
+
+\section{Löpnummerkoordinatorn}
+\label{sec:serial}
+
+Tävlingslöpnummer ska vara unika i den gemensamma loggen även när två
+operatörer trycker Enter samma sekund. En nod är koordinator. De andra
+ber den om nästa nummer. Valet görs om så fort en handskakning blir
+klar eller en granne försvinner, och varje nod räknar själv med samma
+regel, så de behöver inte rösta.
+
+\subsection{Vem som är koordinator}
+
+Bland den egna noden och varje granne med klar handskakning vinner
+högst \texttt{PRIO}. \texttt{PRIO=1} är alltså alltid före \texttt{PRIO=0}.
+Vid lika prioritet vinner det lägsta nod-id:t. Den nod vars id är
+lika med vinnaren vet att det är den själv. De andra ser samma vinnare
+i fältet för koordinatorns id. Prioriteten sätts med
+\texttt{NET\_SYNC\_PRIO}. En ren visningsskärm håller den på 0 och ber
+aldrig om nummer.
+
+Blir en nod koordinator och inte var det nyss, läser den högsta
+\texttt{STX} ur databasen och höjer sitt max om databasen ligger högre.
+Nästa nummer att dela ut är minst max plus ett.
+
+\subsection{Numrets liv}
+
+Koordinatorn håller:
+
+\begin{itemize}
+    \item \texttt{logged\_max\_stx}, högsta nummer som faktiskt setts på en loggrad;
+    \item \texttt{max\_stx}, högsta nummer som antingen loggats eller bokats;
+    \item \texttt{next\_serial}, nästa obrukade nummer ovanför max;
+    \item en lista på högst 16 släppta nummer som bokats men inte loggats,
+          och som får återanvändas.
+\end{itemize}
+
+Vid utdelning tas det minsta släppta numret som fortfarande är högre
+än senast loggade max. Finns inget sådant delas \texttt{next\_serial}
+ut och räknaren stegas. Släpps precis det senast utdelade numret
+backas räknaren, och eventuella hål direkt under dras ihop samma väg.
+Släpps ett äldre hål sparas det i listan om där finns plats.
+Ett nummer som redan finns på en loggrad återanvänds aldrig: listan
+rensas mot \texttt{logged\_max\_stx}.
+
+\subsection{\texttt{SERIAL\_REQ} och \texttt{SERIAL\_GRANT}}
+
+Bara huvudtråden på en nod som \emph{inte} själv är koordinator skickar
+begäran, och bara till den TCP-session vars \texttt{NODE} är den
+aktuella koordinatorn:
+
+\begin{verbatim}
+SERIAL_REQ	REQID=7	BAND=20 m	UUID=00112233445566778899aabbccddeeff
+SERIAL_GRANT	REQID=7	STX=42
+\end{verbatim}
+
+\texttt{REQID} är en räknare i den begärande processen så att ett sent
+svar på ett tidigare försök inte kan blandas ihop med det nya.
+\texttt{BAND} och \texttt{UUID} talar om vilket QSO som håller på att
+loggas. Koordinatorn sparar dem inte och viktar dem inte. Den delar ut
+nästa nummer och svarar med samma \texttt{REQID}. Därefter skickar den
+\texttt{SERIAL\_SYNC} till \emph{övriga} grannar, inte tillbaka till den
+som just fick \texttt{GRANT}, eftersom den redan vet sitt nummer.
+
+Den begärande huvudtråden väntar tills \texttt{REQID} kommer tillbaka
+eller tiden går ut (500\,ms om anroparen inte ber om något annat).
+Hinner koordinatorn dö under väntan markeras försöket misslyckat och
+det görs om en gång mot den koordinator som de kvarvarande noderna
+just har valt. Tar tiden slut utan att koordinatorn dog avbryts
+bokningen. Är noden själv koordinator delas numret ut lokalt, utan
+\texttt{SERIAL\_REQ}, och \texttt{SERIAL\_SYNC} skickas till alla
+handskakade grannar.
+
+\subsection{\texttt{SERIAL\_SYNC} och \texttt{SERIAL\_RELEASE}}
+
+\begin{verbatim}
+SERIAL_SYNC	NEXT=43
+SERIAL_RELEASE	STX=42
+\end{verbatim}
+
+\texttt{NEXT} är nästa nummer som är ledigt att visa och att boka.
+Mottagaren höjer det om det skulle vara lägre än det egna loggade
+maxet plus ett, och sätter sedan sitt \texttt{next\_serial} till
+\texttt{NEXT} och sitt max till \texttt{NEXT} minus ett. Förifyllda
+sända löpnummer på de andra stationerna följer därmed med utan att
+varje nod behöver fråga.
+
+\texttt{SERIAL\_RELEASE} skickas av en nod som bokade ett nummer och
+inte loggade det. Raden går ut till alla grannar, men bara den som
+för tillfället är koordinator ändrar räknaren. Lyckas släppet skickar
+koordinatorn en ny \texttt{SERIAL\_SYNC}. En koordinator som själv
+släpper ett nummer gör samma utskick direkt.
+
+\subsection{Failover}
+
+När sessionen till den sittande koordinatorn tas bort, av timeout,
+fel eller stängd socket, körs valet igen innan tråden går vidare.
+Alla kvarvarande noder har samma lista över levande, handskakade
+grannar och samma prioritet och nod-id, så de pekar ut samma nya
+koordinator. Den nya koordinatorn fortsätter från sitt max, som redan
+innehåller nummer den sett via upserts och via tidigare
+\texttt{SERIAL\_SYNC}. En bokning som hängde mot den döda noden
+vaknar och provas en gång mot den nya.
+
+\section{Operatörsstatus}
+\label{sec:status}
+
+Byter noden operatör, band, frekvens eller aktiv tävling skickas:
+
+\begin{verbatim}
+PEER_STATUS	OP=SM5UEI	BAND=20 m	FREQ=14.200	CONTEST=SAC-SSB
+\end{verbatim}
+
+Värdena escapes. Mottagaren uppdaterar bara det som finns med i raden
+och ritar om statusvyn. Meddelandet ändrar inga QSO och byter inte
+koordinator. Prioritet och nod-id ligger fast från \texttt{HELLO} tills
+sessionen bryts. Ett byte av prioritet kräver att synken startas om,
+eftersom \texttt{PRIO} inte har något senare meddelande.
+
+\texttt{PEER\_STATUS} är också det som gör att en visningsskärm kan
+följa med när de loggande noderna går in i eller lämnar en tävling:
+skärmen läser grannarnas annonserade \texttt{CONTEST}.
+
+\section{PIN och HMAC-SHA256}
+\label{sec:pin}
+
+PIN:en är en delad hemlighet, \texttt{NET\_SYNC\_PIN}. Tom PIN betyder
+öppet LAN för den loggstammen. Så fort en sida har satt PIN måste den
+andra ha samma PIN.
+
+HMAC följer RFC~2104 med SHA-256, implementerad i programmet utan
+externt kryptobibliotek. Nyckeln är PIN:ens byte. Är den längre än
+64 byte hashas den först till 32 byte och fylls ut med nollor till ett
+block. Inre och yttre utfyllnad är \texttt{0x36} respektive
+\texttt{0x5c}. Resultatet skrivs som 64 hexadecimala gemener.
+
+Meddelandet som hashas är exakt
+
+\begin{verbatim}
+<node-id>|<loggstam>
+\end{verbatim}
+
+utan citattecken och utan avslutande nyrad. Både \texttt{HELLO} och
+\texttt{HELLO\_ACK} signeras med \emph{avsändarens} nod-id och
+avsändarens loggstam. Mottagaren räknar om HMAC med sin egen PIN och
+jämför med \texttt{AUTH}. På en ACK används mottagarens loggstam i
+stället för att lita på ACK:ens \texttt{LOG}-fält; de är lika om
+handskakningen kommit så långt att \texttt{OK=1}.
+
+Jämförelsen på UDP är grövre och sker före TCP:
+
+\begin{itemize}
+    \item båda saknar PIN: uppkoppling tillåts, \texttt{AUTH} utelämnas;
+    \item båda har PIN: uppkoppling tillåts, och HMAC måste sedan stämma;
+    \item bara den ena har PIN: beacon ger varning och ingen TCP;
+          skulle en \texttt{HELLO} ändå anlända med \texttt{AUTH} när
+          den egna PIN:en är tom, eller utan \texttt{AUTH} när den egna
+          PIN:en är satt, svarar noden \texttt{AUTH\_FAIL} och stänger.
+\end{itemize}
+
+Varningstexterna skiljer på de tre fallen operatören kan råka ut för:
+egen PIN tom mot en granne som kräver PIN, egen PIN satt mot en granne
+som saknar PIN, och PIN på båda håll som inte är samma hemlighet.
+
+SHA-256-implementationen kontrolleras av testsviten mot HMAC-vektorerna
+i RFC~4231. Samma funktion används internt för de deterministiska
+QSO-UUID:na, med en annan fast nyckel och ett annat meddelande. Den
+nyckeln är inte en PIN och skickas inte på nätet.
+
+\section{Tider, tak och buffertar}
+\label{sec:tak}
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Gräns & Värde i 1.6.0 \\
+\midrule
+Protokollversion & 1 \\
+Standard UDP-port & 17373 \\
+Standard TCP-port & 17374, eller ledig port om 17374 är upptagen \\
+Samtidiga TCP-sessioner & 32 \\
+Blocklista & 32, lever tills processen startar om synken \\
+UDP-mottagning & 512 byte nyttolast \\
+TCP mottagningsbuffert per granne & 32\,768 byte, rad måste rymmas \\
+TCP utkö per granne & start 4\,096 byte, tak 32\,MiB \\
+Inventering per rad & 25 poster \texttt{uuid:rev} \\
+Hämtning per rad & 20 UUID \\
+Poll-period & 250 ms \\
+Discover & vid start, +2 s, +5 s \\
+Beacon & var 30:e s, samt genast som svar på discover \\
+Ping & var 5:e s efter handskakning \\
+Tystnads-timeout & 12 s sedan senaste mottagna byte som ingick i en rad \\
+Återuppringning & var 4:e s mot kända och manuella mål \\
+Dubblett av levande session & den nya kastas om den gamla hörts inom 1\,500 ms \\
+Omstartad lyssnarport & gammal halvfärdig session släpps efter 2 s \\
+Varning om fel logg eller PIN på beacon & högst var 10:e s \\
+Löpnumrets väntan & 500 ms, sedan ett omförsök om koordinatorn dog \\
+Släppta löpnummer & högst 16 sparade hål \\
+Händelsekö & start 64 poster, fördubblas vid behov \\
+Utkö från huvudtråden & start 32 rader, fördubblas vid behov \\
+SQLite busy i bakgrunden & 2 s \\
+\bottomrule
+\end{tabularx}
+
+Inget av talen förhandlas på tråden. En framtida protokollversion kan
+ändra dem. Inom version~1 är de en del av hur UEI-Logg beter sig, inte
+fält som motparten kan be om att få ändrade.
+
+\section{Ett fullständigt förlopp}
+\label{sec:forlopp}
+
+Två noder, A med lägre nod-id och B med högre, samma loggstam
+\texttt{qsolog}, samma PIN, A har prioritet 1. Båda startar inom någon
+sekund.
+
+\begin{enumerate}
+    \item Båda binder UDP \texttt{0.0.0.0:17373} och TCP-lyssnare.
+          A får 17374. B får 17374 på sin dator. De sänder discover
+          och beacon till broadcast.
+    \item A ser B:s beacon. A:s id är lägre, så A anropar B:s IP på
+          den TCP-port beaconen angav. B ser A:s beacon, konstaterar
+          att det egna id:t är högre och väntar.
+    \item A skickar \texttt{HELLO} med \texttt{PRIO=1}, loggstam, PIN-HMAC
+          och tom eller ifylld tävling. B kontrollerar version, logg
+          och HMAC, svarar \texttt{HELLO\_ACK} med \texttt{OK=1} och
+          sin egen HMAC.
+    \item Båda markerar sessionen klar, räknar ut att A är koordinator
+          och skickar \texttt{SYNC\_INV} över hela sin katalog, avslutad
+          med \texttt{SYNC\_INV\_END}.
+    \item A ber med \texttt{SYNC\_GET} om de UUID där B har något A
+          vill ha. B gör likadant. Svaren är \texttt{QSO\_UPSERT} och
+          \texttt{QSO\_DELETE}, sedan \texttt{SYNC\_DONE}. Huvudtrådarna
+          skriver bara vinnande revisioner. Dubbletter med olika UUID
+          men samma anrop, tid, band och trafiksätt konvergerar till
+          den lägre UUID:n.
+    \item Var femte sekund går \texttt{PING} och \texttt{PONG}.
+          Var 30:e sekund går en ny beacon. Den öppnar ingen andra
+          session, eftersom nod-id:t redan finns.
+    \item B ska logga ett QSO och är inte koordinator. B skickar
+          \texttt{SERIAL\_REQ} med nästa \texttt{REQID}. A svarar
+          \texttt{SERIAL\_GRANT} och talar om \texttt{SERIAL\_SYNC}
+          för eventuella övriga noder. B skriver QSO:t med det numret,
+          höjer revisionen och sänder \texttt{QSO\_UPSERT}. A tar emot,
+          ser att revisionen är ny och lägger in raden.
+    \item B byter operatör. \texttt{PEER\_STATUS} uppdaterar A:s
+          statusruta. Inga QSO ändras.
+    \item A dör. Efter 12 sekunder utan rad tar B bort sessionen,
+          räknar om och blir själv koordinator eftersom ingen med
+          högre prioritet finns kvar. Nästa lokala Enter på B delar
+          ut numret lokalt. När A kommer tillbaka annonserar den sin
+          port, B eller A ringer enligt id-regeln, inventeringen körs
+          igen och A ser de QSO som loggades medan den var borta.
+          A tar tillbaka koordinatorrollen så snart handskakningen är
+          klar, eftersom prioritet 1 fortfarande slår B:s prioritet 0.
+\end{enumerate}
+
+Tre eller fler noder är samma mekanik. Varje par har sin egen
+TCP-session. Lägst id i varje par ringer. Koordinatorn är global för
+den mängd noder som just nu ser varandra via färdiga handskakningar,
+inte en egenskap hos en enskild länk. En nod som inte har direkte
+session till koordinatorn ber inte om nummer den vägen: begäran skickas
+bara på den session vars nod-id är koordinatorns. I ett fullt mesh,
+vilket upptäckten bygger upp så länge alla hör varandras beacon eller
+finns i de manuella listorna, har varje nod den sessionen.
+
+\section{Exempel på tråden}
+\label{sec:exempel}
+
+Två noder, samma loggstam \texttt{qsolog}, ingen PIN. A har det lägre
+nod-id:t och prioritet~1. B har det högre id:t och prioritet~0. A ligger
+på \texttt{192.168.1.10} och B på \texttt{192.168.1.20}. Båda har fått
+TCP-port 17374. A har redan en loggrad. B:s logg är tom.
+
+\begin{tabular}{lll}
+\toprule
+Uppgift & A & B \\
+\midrule
+Nod-id & \texttt{0123456789abcdef} & \texttt{fedcba9876543210} \\
+Signal / operatör & \texttt{SM5UEI} & \texttt{SM0ABC} \\
+Band / frekvens & \texttt{40 m} / \texttt{7.100} & \texttt{20 m} / \texttt{14.200} \\
+Levande QSO & 1 & 0 \\
+\bottomrule
+\end{tabular}
+
+I listorna nedan är varje block \emph{ett} meddelande. På UDP skiljs
+token med blanksteg och datagrammet har ingen nyrad. På TCP skiljs
+fälten med tabb och raden avslutas med ett nyradstecken. Fälten står
+på var sin rad här bara för att de ska rymmas.
+
+\subsection{A hittar B och kopplar upp}
+
+Båda sänder discover och beacon till broadcast vid start. A:s beacon:
+
+\begin{verbatim}
+UEILOGG_BEACON
+V=1
+APP=1.6.0
+NODE=0123456789abcdef
+PRIO=1
+CALL=SM5UEI
+LOG=qsolog
+TCP=17374
+COUNT=1
+AUTH=0
+\end{verbatim}
+
+B:s beacon är likadan med \texttt{NODE=fedcba9876543210},
+\texttt{PRIO=0}, \texttt{CALL=SM0ABC}, \texttt{COUNT=0}. Discover från
+A, också utan nyrad:
+
+\begin{verbatim}
+UEILOGG_DISCOVER
+V=1
+NODE=0123456789abcdef
+CALL=SM5UEI
+LOG=qsolog
+\end{verbatim}
+
+A jämför nod-id. \texttt{0123\ldots} är lägre än \texttt{fedc\ldots},
+så A öppnar TCP mot B:s annonserade port,
+\texttt{192.168.1.20:17374}. B ser A:s beacon,
+konstaterar att det egna id:t är högre och ringer inte tillbaka.
+Direkt efter att anropet gått igenom skickar bara A:
+
+\begin{verbatim}
+HELLO
+PROTO=1
+APP=1.6.0
+CAPS=peer_status,serial_coord
+NODE=0123456789abcdef
+PRIO=1
+CALL=SM5UEI
+OP=SM5UEI
+LOG=qsolog
+CONTEST=
+BAND=40 m
+FREQ=7.100
+\end{verbatim}
+
+\texttt{CONTEST} följer med även när tävlingen är tom. \texttt{AUTH}
+saknas eftersom ingen PIN är satt. B kontrollerar version, loggstam
+och att \texttt{AUTH} är tomt, och svarar:
+
+\begin{verbatim}
+HELLO_ACK
+OK=1
+PROTO=1
+APP=1.6.0
+CAPS=peer_status,serial_coord
+NODE=fedcba9876543210
+PRIO=0
+OP=SM0ABC
+LOG=qsolog
+CONTEST=
+BAND=20 m
+FREQ=14.200
+\end{verbatim}
+
+ACK saknar \texttt{CALL}. Båda markerar sessionen klar och räknar ut
+att A är koordinator, eftersom prioritet~1 slår prioritet~0. Därefter
+inventerar båda, oberoende av varandra på samma duplex-förbindelse.
+B har inga rader och skickar bara
+
+\begin{verbatim}
+SYNC_INV_END
+\end{verbatim}
+
+A har en rad och skickar
+
+\begin{verbatim}
+SYNC_INV
+ITEMS=a1b2c3d4e5f60718293a4b5c6d7e8f90:1
+\end{verbatim}
+
+\begin{verbatim}
+SYNC_INV_END
+\end{verbatim}
+
+A:s behovslista är tom, så A skickar inget \texttt{SYNC\_GET} och
+markerar sig synkad med en gång. B begär den enda UUID:n, även om
+revisionen hade varit densamma, eftersom den första inventeringen
+alltid är en fullsynk:
+
+\begin{verbatim}
+SYNC_GET
+UUIDS=a1b2c3d4e5f60718293a4b5c6d7e8f90
+\end{verbatim}
+
+A läser raden ur den skrivskyddade databasen och svarar med hela
+\texttt{QSO\_UPSERT}-raden, sedan
+
+\begin{verbatim}
+SYNC_DONE
+\end{verbatim}
+
+B skriver raden och markerar sessionen synkad när \texttt{SYNC\_DONE}
+kommer. Ingen av sidorna kvitterar själva QSO-raden. TCP garanterar
+att raden kom fram i den här sessionen. Tappas sessionen körs samma
+inventering igen vid nästa handskakning.
+
+\subsection{B ändrar en loggrad som A redan har}
+
+Raden som just kom över har UUID
+\texttt{a1b2c3d4e5f60718293a4b5c6d7e8f90}, revision~1, ursprung
+\texttt{0123456789abcdef} och mottaget RST \texttt{599}. Operatören
+på B öppnar raden, ändrar RST till \texttt{559} och skriver noteringen
+\texttt{svag}.
+
+B sparar först lokalt. Revisionen blir 2 och tidsstämpeln sätts till
+sparögonblicket, här \texttt{1734300123456}. Ursprunget lämnas kvar:
+det är fortfarande A:s nod-id, eftersom fältet redan var satt när raden
+skapades. Operatörsfältet är fortfarande \texttt{SM5UEI}, eftersom B
+inte ändrade det. Först därefter läggs en färdig rad i utkön. Den går bara
+till grannar med klar handskakning, alltså till A:
+
+\begin{verbatim}
+QSO_UPSERT
+UUID=a1b2c3d4e5f60718293a4b5c6d7e8f90
+REV=2
+DEL=0
+UPD=1734300123456
+ORIGIN=0123456789abcdef
+CALL=DL1ABC
+NAME=
+DATE=2026-12-16
+TIME=12:34
+GRID=JO31
+FREQ=7.100
+BAND=40 m
+MODE=SSB
+RSTS=59
+RSTR=559
+QTH=
+DXCC=Germany
+COMM=svag
+DIST=912
+HANDLED=0
+COLOR=0
+QRZ=
+STX=
+SRX=
+CQZ=14
+ITUZ=28
+CONTEST=
+OP=SM5UEI
+\end{verbatim}
+
+Det är hela raden, inte en diff. A jämför mot sin lokala kopia av
+samma UUID. Revision~2 är högre än revision~1, så A skriver över
+RST och notering. A sänder inte raden tillbaka. En förlorande eller
+redan känd kopia ger inget nytt meddelande, och därför uppstår ingen
+rundgång.
+
+Skulle A i samma ögonblick ha sparat en egen ändring som också blev
+revision~2, vinner den högre tidsstämpeln. Är även den lika vinner
+det lexikografiskt lägsta ursprunget, och är ursprunget detsamma
+behåller mottagaren sin lokala rad.
+
+\subsection{Byte på tråden}
+
+Samma meddelanden som ovan, nu som de ligger i paketet. Åtta byte per
+rad. I ASCII-kolumnen blir styrtecken en punkt. Tre värden räcker för
+att läsa dumpen: \texttt{20} är blanksteg, \texttt{09} är tabb och
+\texttt{0a} är nyrad (LF). UDP har blanksteg och ingen nyrad. TCP har
+tabb mellan fälten och en nyrad sist.
+
+A:s beacon är ett UDP-datagram på 105 byte. Det slutar på tecknet
+\texttt{0}, inte på \texttt{0a}:
+
+\begin{verbatim}
+0000  55 45 49 4c 4f 47 47 5f  |UEILOGG_|
+0008  42 45 41 43 4f 4e 20 56  |BEACON V|
+0010  3d 31 20 41 50 50 3d 31  |=1 APP=1|
+0018  2e 36 2e 30 20 4e 4f 44  |.6.0 NOD|
+0020  45 3d 30 31 32 33 34 35  |E=012345|
+0028  36 37 38 39 61 62 63 64  |6789abcd|
+0030  65 66 20 50 52 49 4f 3d  |ef PRIO=|
+0038  31 20 43 41 4c 4c 3d 53  |1 CALL=S|
+0040  4d 35 55 45 49 20 4c 4f  |M5UEI LO|
+0048  47 3d 71 73 6f 6c 6f 67  |G=qsolog|
+0050  20 54 43 50 3d 31 37 33  | TCP=173|
+0058  37 34 20 43 4f 55 4e 54  |74 COUNT|
+0060  3d 31 20 41 55 54 48 3d  |=1 AUTH=|
+0068  30                       |0|
+\end{verbatim}
+
+Offset \texttt{000e} är \texttt{20}, blanksteget efter
+\texttt{BEACON}. Offset \texttt{0068} är sista byten. En mottagare
+som väntar på nyrad får aldrig någon.
+
+A:s \texttt{HELLO} är 146 byte på TCP-strömmen. Första tabben ligger
+direkt efter verbet, offset \texttt{0005}:
+
+\begin{verbatim}
+0000  48 45 4c 4c 4f 09 50 52  |HELLO.PR|
+0008  4f 54 4f 3d 31 09 41 50  |OTO=1.AP|
+0010  50 3d 31 2e 36 2e 30 09  |P=1.6.0.|
+0018  43 41 50 53 3d 70 65 65  |CAPS=pee|
+0020  72 5f 73 74 61 74 75 73  |r_status|
+0028  2c 73 65 72 69 61 6c 5f  |,serial_|
+0030  63 6f 6f 72 64 09 4e 4f  |coord.NO|
+0038  44 45 3d 30 31 32 33 34  |DE=01234|
+0040  35 36 37 38 39 61 62 63  |56789abc|
+0048  64 65 66 09 50 52 49 4f  |def.PRIO|
+0050  3d 31 09 43 41 4c 4c 3d  |=1.CALL=|
+0058  53 4d 35 55 45 49 09 4f  |SM5UEI.O|
+0060  50 3d 53 4d 35 55 45 49  |P=SM5UEI|
+0068  09 4c 4f 47 3d 71 73 6f  |.LOG=qso|
+0070  6c 6f 67 09 43 4f 4e 54  |log.CONT|
+0078  45 53 54 3d 09 42 41 4e  |EST=.BAN|
+0080  44 3d 34 30 20 6d 09 46  |D=40 m.F|
+0088  52 45 51 3d 37 2e 31 30  |REQ=7.10|
+0090  30 0a                    |0.|
+\end{verbatim}
+
+Offset \texttt{0084} är \texttt{20}, blanksteget inuti värdet
+\texttt{40 m}. Byten efter \texttt{m} är \texttt{09}, tabben före
+\texttt{FREQ}. Blanksteg i ett värde är alltså inte en fältgräns.
+Sista byten,
+offset \texttt{0091}, är \texttt{0a}. Där slutar raden. Nästa verb
+börjar på nästa byte i samma TCP-ström, utan längdfält framför.
+
+\subsection{Tidsdiagram}
+
+Tiderna räknas från den egna starten, inte från en gemensam klocka.
+Discover-skuren är 0, 2 och 5 sekunder. Ping räknas från handskakningen
+och går var femte sekund åt båda hållen, oberoende av varandra.
+\texttt{TS} är avsändarens monotona millisekundräknare. Det är inte
+UTC, och \texttt{PONG} ekar samma fält.
+
+\begin{verbatim}
+tid     A                                B
+|
+0       DISCOVER + BEACON  (broadcast)
+        <-------- samma från B -------->
+        TCP 192.168.1.20:17374
+        HELLO -------------------------->
+        <------------------------ HELLO_ACK
+        SYNC_INV  (kan korsa B:s svar)
+        <---------------------- SYNC_INV_END
+        <------------------------ SYNC_GET
+        QSO_UPSERT
+        SYNC_DONE ---------------------->
+|
+2 s     DISCOVER + BEACON igen, båda
+5 s     sista DISCOVER
+        PING TS=18420 ------------------>
+        <---------------- PONG TS=18420
+        <------------------------ PING
+        PONG -------------------------->
+|
+10 s    PING <--------------------------> PONG
+  ...     var 5:e s, från båda
+30 s    bara BEACON, därefter var 30:e s
+|
+        12 s utan en enda mottagen rad
+        => sessionen släpps, valet görs om
+\end{verbatim}
+
+\texttt{PING} från A, 14 byte. Punkten efter \texttt{PING} är tabben,
+och raden slutar med \texttt{0a}:
+
+\begin{verbatim}
+0000  50 49 4e 47 09 54 53 3d  |PING.TS=|
+0008  31 38 34 32 30 0a        |18420.|
+\end{verbatim}
+
+B:s svar är samma rad med verbet \texttt{PONG} och oförändrat
+\texttt{TS}. En rad åt endera hållet, även en ping, nollställer
+tystnadsräknaren på 12 sekunder. En beacon på UDP gör det inte. Den
+går inte genom TCP-sessionen.
+
+\subsection{Utbyte mellan A och B}
+
+Diagrammet är en möjlig ordning på samma duplex-förbindelse, inte en
+låst turordning. Båda skickar sin inventering så fort den egna
+handskakningen är klar, och de två \texttt{SYNC\_INV} kan korsa
+varandra. A ringer eftersom nod-id:t är lägre. Att A också blir
+koordinator beror på prioriteten, inte på att A ringde.
+
+\begin{verbatim}
+A  192.168.1.10                     B  192.168.1.20
+NODE 0123..  PRIO 1                NODE fedc..  PRIO 0
+|                                  |
+| UDP :17373  broadcast            |
+| DISCOVER, BEACON                 |
+|--------------------------------->|
+|<---------------------------------|
+|                                  |
+| TCP till B:17374                 |
+| HELLO                            |
+|--------------------------------->|
+|                      HELLO_ACK   |
+|<---------------------------------|
+|                                  |
+| båda: koordinator = A            |
+|                                  |
+| SYNC_INV  uuid:1                 |
+|--------------------------------->|
+|                  SYNC_INV_END    |
+|<---------------------------------|
+|                  SYNC_GET  uuid  |
+|<---------------------------------|
+| QSO_UPSERT                       |
+| SYNC_DONE                        |
+|--------------------------------->|
+\end{verbatim}
+
+A skickar inget \texttt{SYNC\_GET}. B:s katalog var tom. Efter
+\texttt{SYNC\_DONE} är sessionen synkad. Nästa QSO går som en ensam
+\texttt{QSO\_UPSERT} utan att inventeringen körs om.
+
+\subsection{Vem som ringer och vem som är koordinator}
+
+De två rollerna väljs med olika regler och kan falla på olika noder.
+
+\begin{tabular}{lll}
+\toprule
+Prioritet & Vem som ringer & Koordinator \\
+\midrule
+A = 1, B = 0 & A, lägre nod-id & A, högre prio \\
+A = 0, B = 0 & A, lägre nod-id & A, lägst id vid lika prio \\
+A = 0, B = 1 & A, lägre nod-id & B, högre prio \\
+\bottomrule
+\end{tabular}
+
+Uppringningen ändras inte när prioriteten byter ägare. Bara
+löpnumrens väg gör det. En tredje nod C, med id
+\texttt{89abcdef01234567} och prioritet 0, gör skillnaden synlig.
+\texttt{0123\ldots} är lägre än \texttt{89ab\ldots}, som är lägre än
+\texttt{fedc\ldots}. Meshens uppringning blir därför alltid densamma:
+
+\begin{verbatim}
+uppringning, lägst NODE ringer, oberoende av prio
+
+        A  0123..
+       / \
+      /   \
+     v     v
+    B       C
+     ^     /
+      \   /
+       \ /
+        C ringer B
+\end{verbatim}
+
+När A har prioritet 1 är A koordinator. B och C ber bara den session
+vars nod-id är A. A delar ut numret lokalt när A själv loggar, och
+skickar då \texttt{SERIAL\_SYNC} till både B och C. När B ber om ett
+nummer svarar A med \texttt{GRANT} till B och \texttt{SYNC} till de
+övriga, alltså till C och inte tillbaka till B:
+
+\begin{verbatim}
+A är koordinator (prio 1). C bara åskådare till just det här numret.
+
+B                              A                         C
+| SERIAL_REQ                   |                         |
+| REQID=1 BAND=40 m            |                         |
+|----------------------------->|                         |
+|              SERIAL_GRANT    |                         |
+|              REQID=1 STX=42  |                         |
+|<-----------------------------|                         |
+|                              | SERIAL_SYNC NEXT=43     |
+|                              |------------------------>|
+|                              |                         |
+| QSO_UPSERT  STX=42  REV=1    |                         |
+|----------------------------->|                         |
+|                              | QSO_UPSERT vidare       |
+|                              |------------------------>|
+\end{verbatim}
+
+\texttt{SERIAL\_REQ} från B, 67 byte. \texttt{UUID} är det QSO som
+håller på att loggas. A sparar det inte och viktar det inte:
+
+\begin{verbatim}
+0000  53 45 52 49 41 4c 5f 52  |SERIAL_R|
+0008  45 51 09 52 45 51 49 44  |EQ.REQID|
+0010  3d 31 09 42 41 4e 44 3d  |=1.BAND=|
+0018  34 30 20 6d 09 55 55 49  |40 m.UUI|
+0020  44 3d 62 31 62 32 63 33  |D=b1b2c3|
+0028  64 34 65 35 66 36 30 37  |d4e5f607|
+0030  31 38 32 39 33 61 34 62  |18293a4b|
+0038  35 63 36 64 37 65 38 66  |5c6d7e8f|
+0040  39 31 0a                 |91.|
+\end{verbatim}
+
+\texttt{SERIAL\_GRANT} tillbaka, 28 byte. Samma \texttt{REQID}.
+\texttt{STX} är numret A just tog ur sin räknare:
+
+\begin{verbatim}
+0000  53 45 52 49 41 4c 5f 47  |SERIAL_G|
+0008  52 41 4e 54 09 52 45 51  |RANT.REQ|
+0010  49 44 3d 31 09 53 54 58  |ID=1.STX|
+0018  3d 34 32 0a              |=42.|
+\end{verbatim}
+
+Och \texttt{SERIAL\_SYNC} till C, 20 byte. C får veta nästa lediga
+nummer utan att själv ha frågat:
+
+\begin{verbatim}
+0000  53 45 52 49 41 4c 5f 53  |SERIAL_S|
+0008  59 4e 43 09 4e 45 58 54  |YNC.NEXT|
+0010  3d 34 33 0a              |=43.|
+\end{verbatim}
+
+Byts prioriteten så att B har 1 och A har 0 är uppringningspilarna
+ovan oförändrade. A ringer fortfarande både B och C, och C ringer
+fortfarande B. Koordinatorn är nu B. A:s egen loggning skickar
+\texttt{SERIAL\_REQ} till sessionen mot B, inte till C. B svarar A
+och talar om nästa nummer för C:
+
+\begin{verbatim}
+B är koordinator (prio 1). A ringer fortfarande.
+
+A                              B                         C
+| SERIAL_REQ                   |                         |
+|----------------------------->|                         |
+|              SERIAL_GRANT    |                         |
+|<-----------------------------|                         |
+|                              | SERIAL_SYNC NEXT=...    |
+|                              |------------------------>|
+\end{verbatim}
+
+C ber också B, på sessionen C själv öppnade. C ber aldrig A, även
+om A ringde upp C och även om A har det lägsta id:t. Asterisken i
+gränssnittet följer koordinatorn, alltså B i det här fallet och A i
+det förra. \texttt{PEER\_STATUS} flyttar den inte.
+
+Försvinner A medan A är koordinator väntar B och C tolv sekunder utan
+rad, släpper sessionen och räknar om. Högst kvarvarande prioritet
+vinner, och vid lika prioritet det lägsta kvarvarande id:t. Med B och
+C båda på prioritet 0 blir C koordinator, eftersom
+\texttt{89ab\ldots} är lägre än \texttt{fedc\ldots}. Nästa Enter på C
+delar ut numret lokalt. B skickar nästa \texttt{SERIAL\_REQ} till C.
+
+\section{Det som lämnas utanför}
+\label{sec:utanfor}
+
+Följande är medvetet inte en del av version~1:
+
+\begin{itemize}
+    \item IPv6, multicast-grupper och TCP till annan port än den som
+          beaconen eller den manuella listan anger.
+    \item Kryptering, certifikat och inloggning per operatör. PIN är
+          en gemensam HMAC-nyckel för hela loggen.
+    \item Överföring av \texttt{station.conf}, teman, radioprofiler
+          eller klusterinställningar. Bara loggrader, gravstenar,
+          löpnummer och den korta driftstatusen går över.
+    \item Den tillfälliga markeringsflaggan i gränssnittet.
+    \item DX-kluster, CAT-trafik och QRZ.com. De har egna vägar.
+          En QRZ-bock som redan lagts in i QSO:t synkas som
+          \texttt{HANDLED} och \texttt{QRZ}, men själva HTTPS-anropet
+          till QRZ görs inte om av grannen bara för att raden anlände.
+    \item Förhandling om buffertstorlek, om beacon-intervall eller om
+          vem som ska vara koordinator utöver regeln prioritet sedan
+          nod-id.
+\end{itemize}
+
+En implementation som vill tala med UEI-Logg 1.6.0 gör alltså så här.
+Den annonserar \texttt{UEILOGG\_BEACON} med \texttt{V=1} och en verklig
+TCP-port, accepterar TCP, svarar på \texttt{HELLO} med
+\texttt{HELLO\_ACK}, inventerar med \texttt{uuid:rev}, hämtar rader
+med \texttt{QSO\_UPSERT} och \texttt{QSO\_DELETE}, behåller gravstenar,
+jämför revision sedan tid sedan origin, och låter lägst nod-id bland
+dem med högst prioritet dela ut \texttt{STX}. Allt annat på UDP kan
+den ignorera. Allt okänt på TCP efter handskakningen kan den också
+ignorera, utan att stänga.
+
+\end{document}

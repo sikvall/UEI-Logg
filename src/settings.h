@@ -187,6 +187,14 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 int clear_log_book(QSOList *log_list, const StationSettings *st);
 
 /**
+ * @brief Skapar ett standardiserat exportfilnamn: <signal>_<YYMMDD>_<HHMMSS>[_nya].<ext>.
+ * @param ext Filändelse utan punkt (t.ex. "adi" eller "csv").
+ */
+void build_default_export_filename_with_ext(char *out, size_t out_sz,
+					     const StationSettings *st, int only_new,
+					     const char *ext);
+
+/**
  * @brief Skapar ett standardiserat CSV-exportfilnamn i formatet <signal>_<YYMMDD>_<HHMMSS>[_nya].csv.
  * @param out Buffer där filnamnet skrivs.
  * @param out_sz Storlek på målbuffer.

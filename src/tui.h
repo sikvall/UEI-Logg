@@ -195,6 +195,11 @@ typedef struct {
 const MainScreenHitboxes *tui_get_main_hitboxes(void);
 
 /**
+ * @brief Skrivbar åtkomst till samma klickytor som tui_get_main_hitboxes().
+ */
+MainScreenHitboxes *tui_main_hitboxes(void);
+
+/**
  * @brief Träfftestar en skärmkoordinat (y, x) mot huvudskärmens klickytor och bottenrad.
  */
 UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x);
@@ -216,6 +221,11 @@ void apply_color_theme(int theme_idx);
  * @param ct Pekare till CustomTheme-struktur.
  */
 void set_custom_theme(const CustomTheme *ct);
+
+/**
+ * @brief Returnerar index för det färgschema som senast applicerades (0..THEME_COUNT-1).
+ */
+int tui_active_theme(void);
 
 /**
  * @brief Returnerar 1 om S-metern/TX-mätaren ska visas (CAT aktiv + inställning tillåter), annars 0.
@@ -244,6 +254,11 @@ int tui_smeter_db_to_col(int db_rel_s9, int bar_w);
  * @brief Mappar TX-uteffekt (0..max_w) linjärt till kolumnindex [0..bar_w-1].
  */
 int tui_tx_power_to_col(float power_w, float max_w, int bar_w);
+
+/**
+ * @brief Ritar 2-raders S-meter / TX-effektmätare vänsterställd nederst i inmatningsrutan.
+ */
+void draw_smeter_widget(int y, int main_x, int main_w, const RigSnapshot *snap);
 
 /**
  * @brief Beräknar hur många rader i terminalen som är tillgängliga för loggtabellen.
@@ -494,6 +509,12 @@ typedef struct {
 	int                    display_mode;
 	const DisplayHighlightTracker *display_highlights;
 } MainScreenView;
+
+/**
+ * @brief Ritar huvudskärmen i Contest Mode (statistik, inmatningsfack och loggtabell).
+ */
+void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w,
+			      int *cur_y, int *cur_x);
 
 /**
  * @brief Ritar hela huvudskärmen (inmatningsformulär, rymdväder, kluster och loggtabell).

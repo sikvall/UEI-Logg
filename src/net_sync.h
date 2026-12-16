@@ -233,6 +233,13 @@ void net_sync_escape_val(const char *src, char *dst, size_t dst_sz);
 /** @brief Avkodar escape-sekvenser (\t, \n, \r, \\) tillbaka till UTF-8. */
 void net_sync_unescape_val(const char *src, char *dst, size_t dst_sz);
 
+/** @brief Lägger till \tNYCKEL=värde (escapad) i en protokollrad. @return 0 eller -1. */
+int net_sync_append_kv(char *buf, size_t buf_sz, size_t *off, const char *key, const char *val);
+/** @brief Lägger till \tNYCKEL=<heltal> i en protokollrad. @return 0 eller -1. */
+int net_sync_append_kv_int(char *buf, size_t buf_sz, size_t *off, const char *key, int val);
+/** @brief Lägger till \tNYCKEL=<64-bitars heltal> i en protokollrad. @return 0 eller -1. */
+int net_sync_append_kv_i64(char *buf, size_t buf_sz, size_t *off, const char *key, int64_t val);
+
 /** @brief Beräknar HMAC-SHA256 (64 lowercase hex-tecken) för PIN-autentisering. */
 void net_sync_hmac_sha256_hex(const char *key, const char *msg, char out_hex[65]);
 
