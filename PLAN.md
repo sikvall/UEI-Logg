@@ -20,6 +20,12 @@ Gå även tillbaka och uppdatera PLAN.md genom att ta bort det som är
 genomfört när det är testat för att vara säker på att det inte
 hänger kvar i onödan
 
+##  1.2 Coding style
+Vi följer Linux-kernelns coding style i detta projekt. Tab för
+indrag, rader ska helst vara < 100 tecken, braces enligt standard
+och så vidare.
+
+
 # 2. Buggar som ska åtgärdas
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
@@ -425,3 +431,5 @@ när 2–3 hjälpmoduler redan är ute.
 - [ ] Data-drivna temtabeller i `tui_theme.c` i stället för jätte-`apply_color_theme` (kopplar till 3.2).
 - [ ] Sektionsbanners i stora `.c`-filer i samma stil som `net_sync.c`.
 - [ ] Aggressiv prefixharmonisering av alla `draw_*`/`get_*` under `tui_*` — bara om vi medvetet tar API-svepet.
+
+
