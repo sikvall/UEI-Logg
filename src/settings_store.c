@@ -50,7 +50,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 
 	FILE *fp = fopen(filename, "r");
 	if (fp == NULL) {
-		set_custom_theme(&st->custom_theme);
+		tui_set_custom_theme(&st->custom_theme);
 		return;
 	}
 
@@ -299,7 +299,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->qrz_log_enabled = QRZ_LOG_OFF;
 		}
 	}
-	set_custom_theme(&st->custom_theme);
+	tui_set_custom_theme(&st->custom_theme);
 }
 
 #define CONFIG_BACKUP_COUNT 5

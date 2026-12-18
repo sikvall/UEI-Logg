@@ -14,24 +14,6 @@ extern "C" {
 #endif
 
 /**
- * @brief Slår upp en anropssignal synkront via QRZ.COM XML-tjänst.
- * @param username QRZ.COM användarnamn.
- * @param password QRZ.COM lösenord.
- * @param call_in Anropssignal att söka efter.
- * @param name_out Buffer för operatörens förnamn.
- * @param name_sz Storlek på namnbuffer.
- * @param qth_out Buffer för ort/land.
- * @param qth_sz Storlek på QTH-buffer.
- * @param grid_out Buffer för Maidenhead-lokator.
- * @param grid_sz Storlek på lokatorbuffer.
- * @return 1 om information hämtades med framgång, annars 0.
- */
-int qrz_lookup(const char *username, const char *password, const char *call_in,
-	       char *name_out, size_t name_sz,
-	       char *qth_out, size_t qth_sz,
-	       char *grid_out, size_t grid_sz);
-
-/**
  * @brief Slår upp i intern minnescache för QRZ.COM.
  * @param call_in Anropssignal.
  * @param name_out Buffer för förnamn.
@@ -159,28 +141,6 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 			  char *logid_out, size_t logid_sz,
 			  char *err_out, size_t err_sz);
 
-/**
- * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT).
- * @param api_key QRZ Logbook API-nyckel.
- * @param qso QSO som ska loggas.
- * @param st Stationsinställningar.
- * @param err_out Buffer för felmeddelande vid misslyckande.
- * @param err_sz Storlek på felmeddelandebuffert.
- * @return 1 vid framgång, 0 vid fel.
- */
-int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
-		       char *err_out, size_t err_sz);
-
-/**
- * @brief Raderar ett eller flera QSO:n på QRZ.COM via ACTION=DELETE&LOGIDS=...
- * @param api_key QRZ Logbook API-nyckel.
- * @param logids Array av numeriska QRZ LOGID-strängar.
- * @param count Antal element i logids.
- * @param deleted_count_out Valfritt: totalt antal raderade poster enligt QRZ.
- * @param err_out Buffer för felmeddelande vid misslyckande.
- * @param err_sz Storlek på felmeddelandebuffert.
- * @return 1 vid framgång, 0 vid fel.
- */
 /**
  * @brief Returnerar 1 om radering mot QRZ.COM ska vara aktiv (Direktlogg satt till Automatisk eller Manuell samt API-nyckel ifylld).
  */

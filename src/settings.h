@@ -223,6 +223,150 @@ int autofill_station_zones(StationSettings *st, int *auto_cq, int *auto_itu,
 			   char *status_out, size_t status_sz);
 
 /**
+ * @brief Index för fälten i den grupperade 2-kolumns inställningsdialogen (F12).
+ *
+ * Antalet måste stämma med STATION_FIELD_COUNT i qsolog.h.
+ */
+enum {
+	/* Vänster kolumn: Min Station (12 fält) */
+	SET_FLD_CALL = 0,
+	SET_FLD_NAME,
+	SET_FLD_QTH,
+	SET_FLD_GRID,
+	SET_FLD_TIMEZONE,
+	SET_FLD_CQ_ZONE,
+	SET_FLD_ITU_ZONE,
+	SET_FLD_STATE,
+	SET_FLD_DISTRICT,
+	SET_FLD_COUNTY,
+	SET_FLD_CLUB,
+	SET_FLD_EMAIL,
+	/* Vänster kolumn: Radio (CAT) (1 fält) */
+	SET_FLD_RIG_CAT,
+	/* Vänster kolumn: Databas & Backup (3 fält) */
+	SET_FLD_DB_NAME,
+	SET_FLD_DB_PICK,
+	SET_FLD_DB_BACKUP,
+	/* Vänster kolumn: Tävlingsinställningar (2 fält) */
+	SET_FLD_CONTEST_MODE,
+	SET_FLD_NET_SYNC,
+	/* Höger kolumn: QRZ.COM (7 fält) */
+	SET_FLD_QRZ_USER,
+	SET_FLD_QRZ_PASS,
+	SET_FLD_QRZ_API,
+	SET_FLD_QRZ_MODE,
+	SET_FLD_QRZ_LOG,
+	SET_FLD_QRZ_SYNC_UP,
+	SET_FLD_QRZ_SYNC_DOWN,
+	/* Höger kolumn: Utseende & Gränssnitt (8 fält) */
+	SET_FLD_THEME,
+	SET_FLD_CUSTOM_THEME,
+	SET_FLD_AUTO_RST,
+	SET_FLD_FILTER_LOG,
+	SET_FLD_SHOW_STATS,
+	SET_FLD_SHOW_SW,
+	SET_FLD_SHOW_SMETER,
+	SET_FLD_MOUSE,
+	/* Höger kolumn: Import, Export & Logg (5 fält) */
+	SET_FLD_IMPORT_ADIF,
+	SET_FLD_EXPORT_ADIF,
+	SET_FLD_EXPORT_CSV,
+	SET_FLD_EXPORT_CABRILLO,
+	SET_FLD_CLEAR_LOG
+};
+
+/** @brief Fält 0..17 i vänster kolumn, 18..37 i höger kolumn. */
+#define SET_LEFT_COL_COUNT 18
+
+/**
+ * @brief Returnerar 1 om angivet fältindex i F12 är ett redigerbart textfält.
+ */
+int is_settings_text_field(int idx);
+
+/**
+ * @brief Returnerar 1 om angivet fältindex i F12 är ett reglage (< värde >).
+ */
+int is_settings_toggle_field(int idx);
+
+/**
+ * @brief Returnerar fältindex för en musposition i F12, eller -1 om ingen träff.
+ */
+int settings_hit_test(int y, int x);
+
+/**
+ * @brief Ritar en grupprubrik (t.ex. "── Min Station ──") i en kolumn på inställningssidan.
+ */
+void draw_settings_group_header(int y, int x1, int col_w, const char *title);
+
+/**
+ * @brief Ritar en reglagerad (< värde >) med dynamisk fältbredd i inställningsdialogen (F12).
+ */
+void draw_settings_toggle_row(int y, int colon_col, int fcol, int val_w,
+			      const char *label, const char *value,
+			      int is_active, int *cur_y, int *cur_x);
+
+/**
+ * @brief Ritar en åtgärdsrad ([ text ]) med dynamisk fältbredd i inställningsdialogen (F12).
+ */
+void draw_settings_action_row(int y, int colon_col, int fcol, int val_w,
+			      const char *label, const char *hint,
+			      int is_active, int warn_when_active,
+			      int *cur_y, int *cur_x);
+
+/**
+ * @brief Ritar inställningsfönstret (F12) i 2 kolumner med logiska undergrupper (eller 1 kolumn vid smal terminal).
+ */
+void draw_settings_dialog_view(const StationSettings *edit, int active, int cursor_pos,
+			       const QSOList *log_list, const char *status_msg,
+			       int *cur_y, int *cur_x);
+
+/**
+ * @brief Visar en rullgardinsmeny för val av färgschema.
+ * @return 0 vid avbryt, 1 vid bekräftat val, 2 vid Tab, 3 vid Shift-Tab, 4 vid F12.
+ */
+int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, const char *status_msg);
+
+/**
+ * @brief Kör gemensamt exportflöde för ADIF (is_csv=0) och CSV (is_csv=1).
+ */
+void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing_index,
+		       QSOList *log_list, int is_csv,
+		       char *status_msg, size_t status_sz);
+
+/**
+ * @brief Interaktiv "Starta ny tävling / Contest Mode"-dialog i F12.
+ * @return 1 om Contest/DX-mode ändrades eller ny tävlingsdatabas startades, 0 vid Esc.
+ */
+int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
+			    char *orig_db_name, QSO *qso, int *editing_index,
+			    QSOList *log_list, int *selected_log_pos,
+			    int *log_scroll_offset,
+			    char *status_msg, size_t status_sz);
+
+/**
+ * @brief Öppnar en interaktiv dialog för Cabrillo 3.0-export, förifylld från station.conf + contest_meta.
+ */
+void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_list,
+			       char *status_msg, size_t status_sz);
+
+/**
+ * @brief Konfigurationsmodal för Multi-op LAN-synk (P2P-mesh över UDP/TCP).
+ * @return 1 om användaren sparade ändringar, 0 vid avbryt.
+ */
+int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t status_sz);
+
+/**
+ * @brief Sparar ändrade stationsinställningar till station.conf och applicerar databas-, tema-, mus- och CAT-ändringar.
+ * @return 0 vid framgång, -1 om databasbytet misslyckades.
+ */
+int save_and_apply_settings(StationSettings *st, StationSettings *edit,
+			    const char *orig_db_name,
+			    QSO *qso, int *editing_index,
+			    QSOList *log_list, int *selected_log_pos,
+			    int *log_scroll_offset,
+			    char *status_msg, size_t status_sz);
+
+/**
  * @brief Visar och hanterar inställningsdialogen (F12).
  * @param st Min stations inställningar.
  * @param qso Aktuellt QSO i formuläret.

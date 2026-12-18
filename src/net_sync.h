@@ -58,8 +58,16 @@
  *      * SERIAL_REQ   REQID=<int> BAND=<band> UUID=<pending_uuid>
  *      * SERIAL_GRANT REQID=<int> STX=<int>
  *      * PEER_STATUS  OP=<op> BAND=<band> FREQ=<freq> CONTEST=<cid>
+ *                     [SHOW_CL=<0|1>]
  *      * PING         TS=<ms>
  *      * PONG         TS=<ms>
+ *      * CLUSTER_STATE  UP=<0|1> [HOST=<host>] [PORT=<port>]
+ *      * CLUSTER_SPOT   CALL=<c> FREQ=<kHz> SPOTTER=<s> COMM=<c> TIME=<t> [BAND=<b>]
+ *      * CLUSTER_RESET
+ *      * CLUSTER_DX     FREQ=<kHz> CALL=<c> COMM=<c> OP=<op>
+ *      * CLUSTER_DX_NAK ERR=OFFLINE
+ *    - CLUSTER_* hör till PROTO=1 och skickas bara till peers med cap cluster_share.
+ *      Äldre noder ignorerar verben. CAPS jämförs inte vid handskakningen.
  *
  * 4. KONFLIKTUPPLÖSNING & ANTI-ENTROPY
  *    - Varje QSO identifieras globalt av sync_uuid (32 hex UUIDv4).
@@ -86,6 +94,7 @@
 #define NET_SYNC_H
 
 #include "qsolog.h"
+#include "dxcluster.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -98,7 +107,7 @@ extern "C" {
 #define NET_SYNC_DEFAULT_PORT    17373
 #define NET_SYNC_MAX_PEERS       32
 #define NET_SYNC_MAX_INCOMPAT    32
-#define NET_SYNC_CAPS_V1         "peer_status,serial_coord"
+#define NET_SYNC_CAPS_V1         "peer_status,serial_coord,cluster_share"
 
 /**
  * @brief Tolkad UDP-beacon från en peer på LAN.
@@ -178,13 +187,26 @@ typedef struct {
 typedef enum {
 	NET_EVT_QSO_UPSERT = 1,
 	NET_EVT_QSO_DELETE = 2,
-	NET_EVT_WARNING    = 3
+	NET_EVT_WARNING    = 3,
+	NET_EVT_CLUSTER_SPOT = 4,
+	NET_EVT_CLUSTER_RESET = 5,
+	NET_EVT_CLUSTER_STATE = 6,
+	NET_EVT_CLUSTER_DX = 7,
+	NET_EVT_CLUSTER_DX_NAK = 8,
+	NET_EVT_CLUSTER_PEER = 9
 } NetSyncEventKind;
 
 typedef struct {
 	NetSyncEventKind kind;
 	QSO  qso;
 	char warning[256];
+	DxSpot spot;
+	int  cl_up;
+	char cl_host[64];
+	int  cl_port;
+	char cl_op[32];
+	char cl_err[32];
+	char peer_node[24];
 } NetSyncEvent;
 
 /** Opak nodinstans (möjliggör multi-nod loopback-tester i samma process). */
@@ -293,6 +315,34 @@ int net_sync_format_serial_grant(int req_id, int stx_nr, char *out, size_t out_s
 /** @brief Tolkar SERIAL_GRANT-rad. @return 1 om giltig, 0 annars. */
 int net_sync_parse_serial_grant(const char *line, int *req_id, int *stx_nr);
 
+/** @brief 1 om caps-listan innehåller namnet som eget kommaseparerat token. */
+int net_sync_caps_has(const char *caps, const char *name);
+
+/** @brief Formaterar CLUSTER_STATE. @return Skrivna bytes eller -1. */
+int net_sync_format_cluster_state(int up, const char *host, int port, char *out, size_t out_sz);
+/** @brief Tolkar CLUSTER_STATE. @return 1 om giltig, 0 annars. */
+int net_sync_parse_cluster_state(const char *line, int *up, char *host, size_t host_sz, int *port);
+
+/** @brief Formaterar CLUSTER_SPOT. @return Skrivna bytes eller -1. */
+int net_sync_format_cluster_spot(const DxSpot *spot, char *out, size_t out_sz);
+/** @brief Tolkar CLUSTER_SPOT. @return 1 om giltig, 0 annars. */
+int net_sync_parse_cluster_spot(const char *line, DxSpot *spot);
+
+/** @brief 1 om raden är CLUSTER_RESET. */
+int net_sync_parse_cluster_reset(const char *line);
+
+/** @brief Formaterar CLUSTER_DX. @return Skrivna bytes eller -1. */
+int net_sync_format_cluster_dx(double freq_khz, const char *call, const char *comment,
+			       const char *op, char *out, size_t out_sz);
+/** @brief Tolkar CLUSTER_DX. @return 1 om giltig, 0 annars. */
+int net_sync_parse_cluster_dx(const char *line, double *freq_khz, char *call, size_t call_sz,
+			      char *comment, size_t comment_sz, char *op, size_t op_sz);
+
+/** @brief Formaterar CLUSTER_DX_NAK. @return Skrivna bytes eller -1. */
+int net_sync_format_cluster_dx_nak(const char *err, char *out, size_t out_sz);
+/** @brief Tolkar CLUSTER_DX_NAK. @return 1 om giltig, 0 annars. */
+int net_sync_parse_cluster_dx_nak(const char *line, char *err, size_t err_sz);
+
 /* ========================================================================= */
 /* Multi-instans P2P-nod API (för app + 3-nods loopback-tester)              */
 /* ========================================================================= */
@@ -394,9 +444,6 @@ void net_sync_broadcast_delete(const char *sync_uuid, int sync_rev, int64_t upda
 void net_sync_update_local_status(const char *op_call, const char *band,
 				  const char *freq, const char *contest_id);
 
-/** @brief Meddelar koordinatorn om ett observerat högsta STX-nummer. */
-void net_sync_note_stx(int stx_nr);
-
 /** @brief Triggar omedelbar forcerad fullsynk av samtliga QSO mot alla anslutna peers. */
 void net_sync_force_full_sync(void);
 
@@ -417,6 +464,32 @@ void net_sync_get_status(NetSyncStatus *out);
 
 /** @brief Returnerar monotont ökande generationsräknare för gränssnittsomritning. */
 unsigned int net_sync_get_generation(void);
+
+/** @brief Annonserar om den lokala klusterpanelen är på (PEER_STATUS SHOW_CL). */
+void net_sync_set_show_cluster(int on);
+
+/** @brief 1 om sittande koordinator annonserar cluster_share. Egen nod räknas som ja. */
+int net_sync_coordinator_has_cluster_share(void);
+
+/** @brief Antal handskakade grannar med cluster_share och SHOW_CL=1. */
+int net_sync_cluster_peers_want(void);
+
+/** @brief Skickar CLUSTER_STATE till grannar med cluster_share. */
+void net_sync_cluster_state(int up, const char *host, int port);
+
+/** @brief Skickar en CLUSTER_SPOT till grannar med cluster_share. */
+void net_sync_cluster_spot(const DxSpot *spot);
+
+/**
+ * @brief CLUSTER_RESET följt av spots till en granne, eller till alla med cap om only_node är NULL.
+ */
+void net_sync_cluster_replay(const DxSpot *spots, int count, const char *only_node);
+
+/** @brief Ber koordinatorn skicka en dx-spot (CLUSTER_DX). */
+void net_sync_cluster_dx(double freq_khz, const char *call, const char *comment, const char *op);
+
+/** @brief CLUSTER_DX_NAK till en bestämd granne. */
+void net_sync_cluster_dx_nak(const char *node_id, const char *err);
 
 #ifdef __cplusplus
 }

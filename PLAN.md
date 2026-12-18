@@ -309,8 +309,119 @@ Konfigurationen delas i två lager:
 
 ## 3.6 Kvar från Multi-op och ringläge
 
-Multi-op LAN-synken (P2P-mesh, protokoll v1) och ringläget (`Ctrl+G`) är införda. Kvar:
+Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX-kluster över LAN är införda. Klusterdelningen stannar på protokollversion 1. Beteendet står i `manual/manual.tex` och den normativa texten i `manual/protocol.tex`, avsnittet *Delat DX-kluster*. Kvar:
 
 - [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op). `BAND=` skickas redan i `SERIAL_REQ`.
 - [ ] **WAN-synk:** HTTP/3 / QUIC passar inte det lokala P2P-meshet. Vid behov senare: WireGuard/Tailscale, eller lättviktig symmetrisk kryptering (ChaCha20-Poly1305) ovanpå befintligt TCP v1.
 - [ ] **Ringläge och inkommande LAN-QSO:** Ett QSO som anländer över LAN medan ringläget är på får ett nytt lokalt `id` och visas. Hur den kanten ska bete sig är inte avgjord.
+
+---
+
+# 4. Kodstruktur, stil och dokumentation
+
+Inventering 2026-04-18. Redan utbrutet som förebild: `tui_theme`/`tui_meter`/`tui_contest`,
+`settings_store`/`settings_exchange`/`file_dialog`, `net_sync_proto`, `rig_settings`.
+Lived stil är nära Linux kernel C (tabbar, `{` på egen rad för funktioner, `snake_case`,
+PascalCase-typer). Dokumentation är doxygen (`@brief`/`@param`, svenska) — behåll det,
+konvertera inte till kerneldoc.
+
+**Inriktning:** fasvis. Fas 1 först. Konservativa namnbyten (static/interna + uppenbart
+historiska publika namn). Ingen storbang av `main()`-loopen i fas 1. `make check` efter
+varje utbrytning. Föredra ett publikt `foo.h` med sektionsbanners + `foo_bar.c`-hjälpare
+(som `net_sync`/`settings`), inte många små publika headers om det inte behövs för include-isolering.
+
+## 4.1 Principer
+
+- [ ] Tab-indent, kernel-brace-stil, radlängd helst ≤100.
+- [ ] Nya/ändrade publika funktioner får doxygen i `.h`; `.c` får kort `@brief` när det tillför något (undvik drift mellan .h och .c).
+- [ ] `draw_*` = måla, `run_*` = modal/loop, `tui_*` / `rig_cat_*` / `net_sync_*` = infrastruktur.
+- [ ] Buggfixar (kapitel 2) har alltid företräde framför denna sektion.
+
+## 4.2 Fas 1 — högst värde, lägst risk
+
+### main.c (~3800; ~25 hjälpfunktioner + jätteloop)
+
+- [x] Flytta `#include` så att de kommer före första funktionen.
+- [x] Bryt ut `ring_mode.c` / `ring_mode.h`: `ring_mode_clear`/`arm`/`note_db_switch` + `s_ring_*`.
+- [x] Bryt ut `rig_form.c` / `rig_form.h`: QSY/poll/on-air (`rig_form_issue_qsy`, `rig_qsy_from_form`,
+      `poll_rig_cat_updates`, `publish_on_air_status`).
+- [x] Flytta `utf8_overwrite_char_at` och `utc_epoch_ms` till `util`.
+- [ ] Överväg `contest_*`-sessionhjälpare till `contest.c` eller `contest_session.c`
+      (`find_and_load_contest_by_id`, `contest_step_field`, `contest_prepare_new_entry`,
+      `contest_call_should_reserve_nr`, `contest_commit_field_on_leave` med QSY-hook).
+- [x] Fyll saknade `@brief` på ring/reload/QSY-hjälpare; rätta felkopplad kommentar ovanför `s_ring_ids`.
+
+*Senare (inte fas 1):* extrahera fokusblock ur `main()` till t.ex. `main_input_log.c`,
+`main_input_form.c`, `main_input_contest.c`, `main_input_global.c` bakom delad kontext —
+när 2–3 hjälpmoduler redan är ute.
+
+### tui.c (~3800)
+
+- [x] `tui_keybar.c` — keybar build/layout/draw.
+- [x] `tui_modal.c` — progress/delete/checksum/operator/net-sync-status-modaler.
+- [x] `tui_display.c` — `display_highlight_*`, peer-inset, `get_avail_log_rows_display`.
+- [x] `tui_log_view.c` — kolumnlayout, `build_filtered_indices`, ring-TUI-state.
+- [x] `tui_form.c` — fältwidgets, banddropdown, sökfält, `reset_qso_form` / field-nav.
+- [ ] Valfritt: `tui_cluster.c`, `tui_chrome.c` (topbar/stats/rymväder).
+- [x] Kvar i `tui.c`: init/cleanup, poll/mus, `draw_box_with_title`, `draw_main_screen`, layoutlim (~1570 rader).
+- [x] Rätta doxygen-drift: felkopplade briefs, `CONFIRM_YES`, field-intervall, `display_highlight_*`.
+
+### util.c (~1900)
+
+- [x] `util_path.c` — appdatakatalog, seed DXCC/contests, `resolve_db_path`.
+- [x] `util_freq.c` — frekvens/band parse/normalize/display.
+- [ ] Ev. `util_utf8.c` / `util_time.c` om path+freq inte räcker.
+- [ ] Överväg `curl_util.h` så att `util.h` inte drar in libcurl överallt.
+- [ ] `adif_extract_field_value` närmare ADIF (`logg` / exchange) när ADIF rörs ändå.
+
+### Små stil-/API-puts (fas 1, konservativt)
+
+- [x] Byt bort historiskt `_ex` där inget syskon finns (`get_avail_log_rows_ex` → `get_avail_log_rows`).
+- [x] Tema: `apply_color_theme` / `set_custom_theme` → `tui_apply_color_theme` / `tui_set_custom_theme`.
+- [x] Föråldrad `tui_poll_get_wch_keybar` fanns redan inte kvar.
+
+## 4.3 Fas 2 — när fas 1 sitter
+
+### settings.c (~2700 UI kvar)
+
+- [x] `settings_ui.c` — fältenum, draw, tema-dropdown, export-dialog-UI.
+- [x] `settings_contest_ui.c` — contest-setup + Cabrillo-export-modaler.
+- [x] `settings_net_ui.c` — `run_net_sync_settings_modal`.
+- [x] Kvar i `settings.c`: `run_settings_modal`, save/apply, DB-byte, zonifyllnad (~875 rader).
+- [ ] Ev. dela `settings.h` i store/exchange-sektioner eller egna headers.
+
+### rig_cat.c (~3000)
+
+- [x] Först rena hjälpmoduler (inte tråden): `rig_cat_smeter.c`, `rig_cat_mode.c`,
+      `rig_cat_debug.c`, `rig_cat_lock.c`, `rig_cat_hamlib.c` (+ `rig_cat_internal.h`).
+- [x] Kvar i `rig_cat.c`: tråd + start/stop/snapshot/QSY (~1494; tråden själv ~790).
+- [ ] Harmoniera `rig_config_*` vs `rig_cat_*` där det är förvirrande; dokumentera lock-API i `.c` eller lita konsekvent på `.h`.
+
+### net_sync.c (~2400)
+
+- [x] Privat `net_sync_internal.h` för `NetSyncNode` / `PeerConn`.
+- [x] `net_sync_handlers.c` — `handle_peer_line_locked`.
+- [x] `net_sync_peer.c` — kö/dial/UDP/beacon (+ bind-addr).
+- [x] `net_sync_coord.c` — koordinator + STX.
+- [x] Flytta `net_sync_resolve_bind_addr` ut ur proto till `net_sync_peer.c`.
+- [ ] Bestäm policy: doxygen endast i `.h` (nuvarande) eller spegla korta briefs i `.c` som övriga moduler.
+
+### logg.c (~1300)
+
+- [x] `logg_adif.c` — ADIF read/write + `assign_adif_field`.
+- [x] `logg_lookup.c` — call-lookup-stegen (log → QRZ auto → manual).
+- [x] Dokumentera lookup-ordningen på ett ställe (`logg_lookup.c`-header).
+
+## 4.4 Fas 3 — main-loopen
+
+- [x] Tunn delad kontext: `AppLoopCtx` i `main_loop.h` (pekare in i `main()`-lokaler).
+- [x] Bryt ut: mushantering, globala tangenter, `FOCUS_CLUSTER`, `FOCUS_LOG`, `FOCUS_INPUT` (DX), contest 3-facksflöde
+      (`main_input_mouse/global/cluster/log/form/contest.c`). `main.c` ~1094 rader (init/poll/draw/dispatch/shutdown).
+- [ ] Ev. bryta ut poll/redraw och idle-lookup ytterligare om `main()` växer igen.
+
+## 4.5 Förbättringsförslag (backlog, ej måste i fas 1)
+
+- [ ] Konvergera ADIF-vägarna `load_qsos_from_adif` (`logg`) och `import_qsos_from_memory` (`settings_exchange`) bakom en parser.
+- [ ] Data-drivna temtabeller i `tui_theme.c` i stället för jätte-`apply_color_theme` (kopplar till 3.2).
+- [ ] Sektionsbanners i stora `.c`-filer i samma stil som `net_sync.c`.
+- [ ] Aggressiv prefixharmonisering av alla `draw_*`/`get_*` under `tui_*` — bara om vi medvetet tar API-svepet.

@@ -102,14 +102,6 @@ int save_all_qsos_adif(const char *filename, const QSOList *list, const StationS
 int append_qso_adif(const char *filename, const QSO *qso, const StationSettings *st);
 
 /**
- * @brief Skriver ett enskilt ADIF-fält (<TAG:LEN>VAL) till filen om värdet inte är tomt.
- * @param fp Filpekare.
- * @param tag ADIF-tagg (t.ex. "CALL").
- * @param val Fältets textvärde.
- */
-void write_adif_field(FILE *fp, const char *tag, const char *val);
-
-/**
  * @brief Skriver ADIF 3.1.8-huvud till en ny fil.
  * @param fp Filpekare.
  */

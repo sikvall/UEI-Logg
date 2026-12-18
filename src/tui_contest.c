@@ -201,7 +201,7 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		badge_pair = CP_STATUS_OK;
 		badge_attr = A_BOLD;
 	} else if (editing_index >= 0) {
-		snprintf(badge, sizeof(badge), "[REDIGERAR #%d]", editing_index + 1);
+		snprintf(badge, sizeof(badge), "[REDIGERAR #%d]", tui_qso_row_number(log_list, editing_index));
 		badge_pair = CP_EDIT_BADGE;
 	} else if (view->time_frozen > 0) {
 		copy_str(badge, sizeof(badge), "[TID FRYST]");
@@ -412,9 +412,12 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	}
 
 	/* 3. Förenklad 1-raders Contest-loggtabell (senast loggade QSO överst) */
+	UiKeyBarContext kb_rows_ctx;
+	tui_populate_main_keybar_context(&kb_rows_ctx, view);
+	int keybar_rows = tui_keybar_rows(&kb_rows_ctx, COLS);
 	int sw_reserved = (view->display_mode && LINES >= 25) ? 4 : 0;
 	int log_top = input_top + input_h;
-	int log_h = LINES - log_top - TUI_MAIN_FKEY_ROWS - sw_reserved;
+	int log_h = LINES - log_top - keybar_rows - sw_reserved;
 	if (log_h < 4) log_h = 4;
 
 	char log_title[128];
@@ -555,7 +558,7 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		attron(COLOR_PAIR(r_col) | r_attr);
 		mvhline(row_y, main_x + 1, ' ', main_w - 2);
 		mvprintw(row_y, main_x + 1, "%c", is_hl ? '+' : (is_mrk ? '*' : (is_sel ? '>' : ' ')));
-		mvprintw(row_y, col_num, "%5d", actual_idx + 1);
+		mvprintw(row_y, col_num, "%5d", tui_qso_row_number(log_list, actual_idx));
 
 		char d_str[16], t_str[16], s_str[96], r_str[96], cell[96];
 		format_date_yymmdd(item->date, d_str, sizeof(d_str));

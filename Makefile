@@ -114,13 +114,29 @@ DIST_FILES = configure Makefile install_dependencies.sh \
 
 SRCS = \
 	src/main.c \
+	src/main_input_mouse.c \
+	src/main_input_global.c \
+	src/main_input_cluster.c \
+	src/main_input_log.c \
+	src/main_input_form.c \
+	src/main_input_contest.c \
 	src/db.c \
 	src/tui.c \
 	src/tui_theme.c \
 	src/tui_meter.c \
 	src/tui_contest.c \
+	src/tui_keybar.c \
+	src/tui_modal.c \
+	src/tui_display.c \
+	src/tui_log_view.c \
+	src/tui_form.c \
 	src/logg.c \
+	src/logg_adif.c \
+	src/logg_lookup.c \
 	src/settings.c \
+	src/settings_ui.c \
+	src/settings_contest_ui.c \
+	src/settings_net_ui.c \
 	src/settings_store.c \
 	src/settings_exchange.c \
 	src/contest.c \
@@ -128,6 +144,8 @@ SRCS = \
 	src/dxcc.c \
 	src/qrb.c \
 	src/util.c \
+	src/util_freq.c \
+	src/util_path.c \
 	src/space_weather.c \
 	src/qrz.c \
 	src/file_dialog.c \
@@ -135,8 +153,18 @@ SRCS = \
 	src/theme_editor.c \
 	src/dxcluster.c \
 	src/rig_cat.c \
+	src/rig_cat_smeter.c \
+	src/rig_cat_mode.c \
+	src/rig_cat_debug.c \
+	src/rig_cat_lock.c \
+	src/rig_cat_hamlib.c \
+	src/rig_form.c \
 	src/rig_settings.c \
+	src/ring_mode.c \
 	src/net_sync.c \
+	src/net_sync_handlers.c \
+	src/net_sync_peer.c \
+	src/net_sync_coord.c \
 	src/net_sync_proto.c
 
 OBJS = $(SRCS:.c=.o)
@@ -146,7 +174,7 @@ TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
 TEST_DEPS = $(filter-out src/main.o,$(OBJS))
 
-DXCC_OBJS = src/dxcc_tool.o src/util.o
+DXCC_OBJS = src/dxcc_tool.o src/util.o src/util_path.o
 
 # ------------------------------------------------------------------------------
 #  Programmen

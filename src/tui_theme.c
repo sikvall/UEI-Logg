@@ -32,7 +32,7 @@ static int g_custom_theme_init = 0;
 /**
  * @brief Kopierar och lagrar aktiv egen färgprofil (CustomTheme) för användning vid temabyte.
  */
-void set_custom_theme(const CustomTheme *ct)
+void tui_set_custom_theme(const CustomTheme *ct)
 {
 	if (ct != NULL) {
 		g_custom_theme = *ct;
@@ -48,7 +48,7 @@ static int s_active_theme = THEME_DEFAULT;
  * crimson mörkerläge, solarized dark, dracula, militärradio och egen färgprofil.
  * @param theme_idx Index på schemat (0..THEME_COUNT-1).
  */
-void apply_color_theme(int theme_idx)
+void tui_apply_color_theme(int theme_idx)
 {
 	if (!has_colors()) return;
 	start_color();

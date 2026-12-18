@@ -825,12 +825,12 @@ int run_color_theme_editor(StationSettings *edit)
 	/* Synka aktiv egen profil och säkerställ att editorns egna menyer alltid ritas med ett läsbart tema.
 	 * Om användaren hade en trasig/oläslig egen profil aktiv används standardtemat för själva editorn
 	 * medan den redigerade profilen alltid visas i högerpanelens isolerade förhandsgranskning. */
-	set_custom_theme(&edit->custom_theme);
+	tui_set_custom_theme(&edit->custom_theme);
 	int editor_ui_theme = orig_theme;
 	if (orig_theme == THEME_CUSTOM && !custom_theme_is_ui_readable(&edit->custom_theme)) {
 		editor_ui_theme = THEME_DEFAULT;
 	}
-	apply_color_theme(editor_ui_theme);
+	tui_apply_color_theme(editor_ui_theme);
 	apply_preview_pairs(&temp);
 	curs_set(0);
 
@@ -920,13 +920,12 @@ int run_color_theme_editor(StationSettings *edit)
 		UiKeyBarContext kb_ctx;
 		memset(&kb_ctx, 0, sizeof(kb_ctx));
 		kb_ctx.view = KEYBAR_VIEW_THEME_EDITOR;
-		kb_ctx.ctrl_pressed = tui_is_ctrl_pressed();
 		tui_draw_keybar(&kb_ctx);
 
 		refresh();
 
 		wint_t wch = 0;
-		int input_res = tui_poll_get_wch_keybar(&kb_ctx, -1, -1, &wch);
+		int input_res = tui_poll_get_wch(-1, &wch);
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) continue;
@@ -979,33 +978,33 @@ int run_color_theme_editor(StationSettings *edit)
 
 		if (ch == KEY_F(10) || ch == 17) {
 			tui_request_quit();
-			set_custom_theme(&edit->custom_theme);
-			apply_color_theme(orig_theme);
+			tui_set_custom_theme(&edit->custom_theme);
+			tui_apply_color_theme(orig_theme);
 			curs_set(1);
 			return 0;
 		} else if (ch == KEY_F(9)) {
 			run_help_modal_topic(edit, 5);
-			apply_color_theme(editor_ui_theme);
+			tui_apply_color_theme(editor_ui_theme);
 			apply_preview_pairs(&temp);
 			if (tui_quit_requested()) {
-				set_custom_theme(&edit->custom_theme);
-				apply_color_theme(orig_theme);
+				tui_set_custom_theme(&edit->custom_theme);
+				tui_apply_color_theme(orig_theme);
 				curs_set(1);
 				return 0;
 			}
 			curs_set(0);
 			continue;
 		} else if (ch == 27) { /* Esc - avbryt */
-			set_custom_theme(&edit->custom_theme);
-			apply_color_theme(orig_theme);
+			tui_set_custom_theme(&edit->custom_theme);
+			tui_apply_color_theme(orig_theme);
 			curs_set(1);
 			return 0;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == KEY_F(2) || ch == KEY_F(12)) {
 			/* Spara profil och aktivera den */
 			edit->custom_theme = temp;
 			edit->theme = THEME_CUSTOM;
-			set_custom_theme(&edit->custom_theme);
-			apply_color_theme(THEME_CUSTOM);
+			tui_set_custom_theme(&edit->custom_theme);
+			tui_apply_color_theme(THEME_CUSTOM);
 			curs_set(1);
 			return 1;
 		} else if (ch == KEY_UP || ch == 'k' || ch == 'K') {

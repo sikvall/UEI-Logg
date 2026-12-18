@@ -1,6 +1,10 @@
 /**
  * @file net_sync.c
- * @brief Multi-op LAN-synk: P2P-mesh (UDP-discovery, TCP) och nod-API.
+ * @brief LAN-synkens bakgrundstråd, NetSyncNode-API och globala wrappers.
+ *
+ * Peer och UDP ligger i net_sync_peer.c, koordinator och STX i
+ * net_sync_coord.c, inkommande TCP-rader i net_sync_handlers.c och
+ * protokollkärnan i net_sync_proto.c.
  */
 
 #ifndef _GNU_SOURCE
@@ -8,6 +12,7 @@
 #endif
 
 #include "net_sync.h"
+#include "net_sync_internal.h"
 #include "db.h"
 #include "util.h"
 
@@ -36,136 +41,8 @@
 #define MSG_NOSIGNAL 0
 #endif
 
-#define PEER_IN_BUF_SZ        32768
-#define BEACON_INTERVAL_MS    30000LL
-#define PING_INTERVAL_MS      5000LL
-#define PEER_TIMEOUT_MS       12000LL
-#define CONNECT_RETRY_MS      4000LL
 
-/* SHA-256/HMAC och protokollkärnan (PROTO=1) ligger i net_sync_proto.c. */
-
-/* ========================================================================= */
-/* 3. P2P-mesh bakgrundstråd (UDP-discovery, TCP, anti-entropy, failover)    */
-/* ========================================================================= */
-
-typedef struct {
-	int   fd;
-	char  ip[64];
-	int   tcp_port;
-	int   outbound;
-	int   connecting;
-	int   handshake_done;
-	int   synced;
-	int   force_full_sync;
-	char  node_id[24];
-	int   prio;
-	char  app_version[32];
-	char  op_call[32];
-	char  band[16];
-	char  freq[32];
-	char  contest_id[64];
-	int64_t last_rx_ms;
-	int64_t last_ping_ms;
-	int64_t connected_ms;
-
-	char  in_buf[PEER_IN_BUF_SZ];
-	size_t in_len;
-
-	char  *out_buf;
-	size_t out_len;
-	size_t out_cap;
-
-	char  (*need_uuids)[36];
-	size_t need_cnt;
-	size_t need_cap;
-} PeerConn;
-
-typedef struct {
-	char  ip[64];
-	int   tcp_port;
-	char  node_id[24];
-	int64_t last_attempt_ms;
-} DialTarget;
-
-typedef struct {
-	char  node_id[24];
-	char  ip[64];
-	int   proto_ver;
-	char  app_ver[32];
-} IncompatPeer;
-
-struct NetSyncNode {
-	NetSyncStartParams cfg;
-	int udp_fd;
-	int udp_tx_fd;
-	int tcp_listen_fd;
-	int tcp_port_actual;
-	char bind_ip[64];
-	char bind_bcast[64];
-	int  has_specific_bind;
-	int wakeup_pipe[2];
-
-	pthread_t thread;
-	int       thread_started;
-	_Atomic int running;
-	_Atomic unsigned int gen;
-
-	pthread_mutex_t mu;
-	pthread_cond_t  serial_cv;
-
-	PeerConn peers[NET_SYNC_MAX_PEERS];
-	int      peer_count;
-
-	DialTarget dial_targets[NET_SYNC_MAX_PEERS];
-	int        dial_count;
-
-	IncompatPeer incompat[NET_SYNC_MAX_INCOMPAT];
-	int          incompat_count;
-	char         last_warning[256];
-	int64_t      last_beacon_warn_ms;
-
-	/* Lokal status (kan uppdateras från huvudtråden) */
-	char local_op[32];
-	char local_band[16];
-	char local_freq[32];
-	char local_contest[64];
-
-	/* Koordinator & löpnummer */
-	int  is_coordinator;
-	char coordinator_node[24];
-	int  logged_max_stx;
-	int  max_stx;
-	int  next_serial;
-	int  released_stx[16];
-	int  released_cnt;
-
-	/* Pågående synkron SERIAL_REQ från huvudtråden */
-	int  serial_req_seq;
-	int  serial_pending_id;
-	int  serial_grant_id;
-	int  serial_grant_val;
-	int  serial_req_failed;
-
-	/* Utgående broadcast-kö (från huvudtråd -> poll-tråd) */
-	char  **tx_lines;
-	size_t  tx_cnt;
-	size_t  tx_cap;
-
-	/* Inkommande händelsekö (från poll-tråd -> huvudtråd) */
-	NetSyncEvent *evt_q;
-	size_t        evt_head;
-	size_t        evt_cnt;
-	size_t        evt_cap;
-
-	/* Direktkö för SERIAL_REQ-rad till aktiv koordinator */
-	char serial_tx_line[192];
-	int  serial_tx_pending;
-
-	/* Begäran om forcerad fullsynk mot alla anslutna peers */
-	int  force_resync_pending;
-};
-
-static int64_t mono_now_ms(void)
+int64_t mono_now_ms(void)
 {
 	struct timespec ts;
 	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
@@ -183,49 +60,7 @@ static void wake_thread(NetSyncNode *node)
 	}
 }
 
-static void set_nonblock(int fd)
-{
-	int fl = fcntl(fd, F_GETFL, 0);
-	if (fl >= 0) (void)fcntl(fd, F_SETFL, fl | O_NONBLOCK);
-}
-
-static void peer_queue_bytes(PeerConn *p, const char *data, size_t len)
-{
-	if (!p || !data || len == 0) return;
-	if (p->out_len + len > p->out_cap) {
-		size_t ncap = (p->out_cap == 0) ? 4096 : p->out_cap * 2;
-		while (ncap < p->out_len + len) ncap *= 2;
-		if (ncap > 32 * 1024 * 1024) return; /* Skydd mot obegränsad kö */
-		char *nb = (char *)realloc(p->out_buf, ncap);
-		if (!nb) return;
-		p->out_buf = nb;
-		p->out_cap = ncap;
-	}
-	memcpy(p->out_buf + p->out_len, data, len);
-	p->out_len += len;
-}
-
-static void peer_queue_str(PeerConn *p, const char *s)
-{
-	if (s) peer_queue_bytes(p, s, strlen(s));
-}
-
-static void peer_close_cleanup(PeerConn *p)
-{
-	if (!p) return;
-	if (p->fd >= 0) {
-		close(p->fd);
-		p->fd = -1;
-	}
-	free(p->out_buf);
-	p->out_buf = NULL;
-	p->out_len = p->out_cap = 0;
-	free(p->need_uuids);
-	p->need_uuids = NULL;
-	p->need_cnt = p->need_cap = 0;
-}
-
-static void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev)
+void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev)
 {
 	if (node->evt_cnt >= node->evt_cap) {
 		size_t ncap = (node->evt_cap == 0) ? 64 : node->evt_cap * 2;
@@ -245,7 +80,7 @@ static void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev)
 	atomic_fetch_add(&node->gen, 1);
 }
 
-static void push_warning_locked(NetSyncNode *node, const char *msg)
+void push_warning_locked(NetSyncNode *node, const char *msg)
 {
 	if (!msg || !msg[0]) return;
 	copy_str(node->last_warning, sizeof(node->last_warning), msg);
@@ -256,1160 +91,10 @@ static void push_warning_locked(NetSyncNode *node, const char *msg)
 	push_event_locked(node, &ev);
 }
 
-static int is_incompat_locked(const NetSyncNode *node, const char *node_id, const char *ip)
-{
-	for (int i = 0; i < node->incompat_count; ++i) {
-		if (node_id && node_id[0] && strcmp(node->incompat[i].node_id, node_id) == 0) return 1;
-		if ((!node_id || !node_id[0]) && ip && ip[0] && strcmp(node->incompat[i].ip, ip) == 0) return 1;
-	}
-	return 0;
-}
 
-static void mark_incompat_locked(NetSyncNode *node, const char *node_id, const char *ip,
-				 int peer_proto, const char *peer_app)
-{
-	if (is_incompat_locked(node, node_id, ip)) return;
-	if (node->incompat_count < NET_SYNC_MAX_INCOMPAT) {
-		IncompatPeer *ic = &node->incompat[node->incompat_count++];
-		memset(ic, 0, sizeof(*ic));
-		copy_str(ic->node_id, sizeof(ic->node_id), node_id ? node_id : "");
-		copy_str(ic->ip, sizeof(ic->ip), ip ? ip : "");
-		ic->proto_ver = peer_proto;
-		copy_str(ic->app_ver, sizeof(ic->app_ver), peer_app ? peer_app : "");
-	}
-	char warn[256];
-	snprintf(warn, sizeof(warn),
-		 "Inkompatibel peer (%s): protokoll v%d (UEI-Logg %s), denna nod kör v%d — ansluter ej förrän omstart.",
-		 (ip && ip[0]) ? ip : (node_id ? node_id : "?"),
-		 peer_proto,
-		 (peer_app && peer_app[0]) ? peer_app : "okänd",
-		 NET_SYNC_PROTO_VERSION);
-	push_warning_locked(node, warn);
-}
-
-static int extract_stx_int(const char *stx)
-{
-	if (!stx || !stx[0]) return 0;
-	int best = 0;
-	const char *p = stx;
-	while (*p) {
-		if (isdigit((unsigned char)*p)) {
-			int v = atoi(p);
-			if (v > best) best = v;
-			while (isdigit((unsigned char)*p)) p++;
-		} else {
-			p++;
-		}
-	}
-	return best;
-}
-
-static int ro_db_max_stx(sqlite3 *ro_db)
-{
-	if (!ro_db) return 0;
-	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(ro_db,
-			       "SELECT stx FROM qsos WHERE COALESCE(sync_deleted, 0) = 0 AND stx != '';",
-			       -1, &stmt, NULL) != SQLITE_OK) {
-		return 0;
-	}
-	int max_nr = 0;
-	while (sqlite3_step(stmt) == SQLITE_ROW) {
-		const unsigned char *s = sqlite3_column_text(stmt, 0);
-		int v = extract_stx_int((const char *)s);
-		if (v > max_nr) max_nr = v;
-	}
-	sqlite3_finalize(stmt);
-	return max_nr;
-}
-
-static int ro_db_qso_count(sqlite3 *ro_db)
-{
-	if (!ro_db) return 0;
-	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(ro_db,
-			       "SELECT COUNT(*) FROM qsos WHERE COALESCE(sync_deleted, 0) = 0;",
-			       -1, &stmt, NULL) != SQLITE_OK) {
-		return 0;
-	}
-	int cnt = 0;
-	if (sqlite3_step(stmt) == SQLITE_ROW) cnt = sqlite3_column_int(stmt, 0);
-	sqlite3_finalize(stmt);
-	return cnt;
-}
-
-static void recompute_coordinator_locked(NetSyncNode *node, sqlite3 *ro_db)
-{
-	int was_coord = node->is_coordinator;
-	int best_prio = node->cfg.prio ? 1 : 0;
-	char best_node[24];
-	copy_str(best_node, sizeof(best_node), node->cfg.node_id);
-
-	for (int i = 0; i < node->peer_count; ++i) {
-		PeerConn *p = &node->peers[i];
-		if (!p->handshake_done || p->node_id[0] == '\0') continue;
-		int pp = p->prio ? 1 : 0;
-		if (pp > best_prio || (pp == best_prio && strcmp(p->node_id, best_node) < 0)) {
-			best_prio = pp;
-			copy_str(best_node, sizeof(best_node), p->node_id);
-		}
-	}
-
-	node->is_coordinator = (strcmp(best_node, node->cfg.node_id) == 0) ? 1 : 0;
-	copy_str(node->coordinator_node, sizeof(node->coordinator_node), best_node);
-
-	if (node->is_coordinator) {
-		if (!was_coord && ro_db) {
-			int db_max = ro_db_max_stx(ro_db);
-			if (db_max > node->max_stx) node->max_stx = db_max;
-		}
-		if (node->next_serial <= node->max_stx) {
-			node->next_serial = node->max_stx + 1;
-		}
-	}
-	atomic_fetch_add(&node->gen, 1);
-}
-
-static void send_hello_to_peer_locked(NetSyncNode *node, PeerConn *p, int is_ack, int ok, const char *err_code, int peer_proto, const char *peer_app)
-{
-	NetSyncHello h;
-	memset(&h, 0, sizeof(h));
-	h.ok = ok;
-	h.proto_version = NET_SYNC_PROTO_VERSION;
-	copy_str(h.app_version, sizeof(h.app_version), APP_VERSION);
-	copy_str(h.caps, sizeof(h.caps), NET_SYNC_CAPS_V1);
-	copy_str(h.node_id, sizeof(h.node_id), node->cfg.node_id);
-	h.prio = node->cfg.prio ? 1 : 0;
-	copy_str(h.call, sizeof(h.call), node->cfg.call);
-	copy_str(h.op_call, sizeof(h.op_call), node->local_op);
-	copy_str(h.log_name, sizeof(h.log_name), node->cfg.log_name);
-	copy_str(h.contest_id, sizeof(h.contest_id), node->local_contest);
-	copy_str(h.band, sizeof(h.band), node->local_band);
-	copy_str(h.freq, sizeof(h.freq), node->local_freq);
-	if (err_code && err_code[0]) copy_str(h.err_code, sizeof(h.err_code), err_code);
-	h.peer_proto = peer_proto;
-	if (peer_app && peer_app[0]) copy_str(h.peer_app, sizeof(h.peer_app), peer_app);
-
-	if (node->cfg.pin[0] != '\0') {
-		char payload[128];
-		snprintf(payload, sizeof(payload), "%s|%s", h.node_id, h.log_name);
-		net_sync_hmac_sha256_hex(node->cfg.pin, payload, h.auth_hex);
-	}
-
-	char line[1024];
-	int n = is_ack ? net_sync_format_hello_ack(&h, line, sizeof(line))
-		       : net_sync_format_hello(&h, line, sizeof(line));
-	if (n > 0) peer_queue_bytes(p, line, (size_t)n);
-}
-
-static void send_sync_inv_to_peer(PeerConn *p, sqlite3 *ro_db)
-{
-	if (!ro_db) {
-		peer_queue_str(p, "SYNC_INV_END\n");
-		return;
-	}
-	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(ro_db,
-			       "SELECT sync_uuid, COALESCE(sync_rev, 1) FROM qsos WHERE sync_uuid != '';",
-			       -1, &stmt, NULL) != SQLITE_OK) {
-		peer_queue_str(p, "SYNC_INV_END\n");
-		return;
-	}
-	char line[2048];
-	size_t off = 0;
-	int batch = 0;
-	while (sqlite3_step(stmt) == SQLITE_ROW) {
-		const unsigned char *u = sqlite3_column_text(stmt, 0);
-		int rev = sqlite3_column_int(stmt, 1);
-		if (!u || !u[0]) continue;
-		if (batch == 0) {
-			off = (size_t)snprintf(line, sizeof(line), "SYNC_INV\tITEMS=");
-		}
-		int n = snprintf(line + off, sizeof(line) - off, "%s%s:%d",
-				 (batch > 0) ? "," : "", (const char *)u, rev);
-		if (n < 0 || off + (size_t)n + 2 >= sizeof(line)) {
-			line[off++] = '\n';
-			line[off] = '\0';
-			peer_queue_bytes(p, line, off);
-			off = (size_t)snprintf(line, sizeof(line), "SYNC_INV\tITEMS=%s:%d",
-					       (const char *)u, rev);
-			batch = 1;
-		} else {
-			off += (size_t)n;
-			batch++;
-			if (batch >= 25) {
-				line[off++] = '\n';
-				line[off] = '\0';
-				peer_queue_bytes(p, line, off);
-				batch = 0;
-				off = 0;
-			}
-		}
-	}
-	if (batch > 0 && off > 0) {
-		line[off++] = '\n';
-		line[off] = '\0';
-		peer_queue_bytes(p, line, off);
-	}
-	sqlite3_finalize(stmt);
-	peer_queue_str(p, "SYNC_INV_END\n");
-}
-
-static int ro_db_get_rev(sqlite3 *ro_db, const char *uuid, int *rev_out)
-{
-	if (!ro_db || !uuid || !uuid[0]) return 0;
-	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(ro_db, "SELECT COALESCE(sync_rev, 1) FROM qsos WHERE sync_uuid = ? LIMIT 1;",
-			       -1, &stmt, NULL) != SQLITE_OK) return 0;
-	sqlite3_bind_text(stmt, 1, uuid, -1, SQLITE_TRANSIENT);
-	int found = 0;
-	if (sqlite3_step(stmt) == SQLITE_ROW) {
-		if (rev_out) *rev_out = sqlite3_column_int(stmt, 0);
-		found = 1;
-	}
-	sqlite3_finalize(stmt);
-	return found;
-}
-
-static int ro_db_load_qso_by_uuid(sqlite3 *ro_db, const char *uuid, QSO *out)
-{
-	if (!ro_db || !uuid || !uuid[0] || !out) return 0;
-	const char *sql =
-		"SELECT id, call, name, qso_date, time_utc, gridsquare, freq, band, mode, "
-		"rst_sent, rst_rcvd, qth, dxcc, comment, distance, handled, color, qrz_logid, "
-		"stx, srx, cqz, ituz, contest_id, operator, "
-		"sync_uuid, sync_rev, sync_deleted, sync_updated_ms, sync_origin "
-		"FROM qsos WHERE sync_uuid = ? LIMIT 1;";
-	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(ro_db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
-	sqlite3_bind_text(stmt, 1, uuid, -1, SQLITE_TRANSIENT);
-	int found = 0;
-	if (sqlite3_step(stmt) == SQLITE_ROW) {
-		memset(out, 0, sizeof(*out));
-		out->id = sqlite3_column_int64(stmt, 0);
-		const unsigned char *t;
-		#define RD_TXT(col, dst) do { t = sqlite3_column_text(stmt, (col)); copy_str((dst), sizeof(dst), t ? (const char *)t : ""); } while (0)
-		RD_TXT(1, out->call);
-		RD_TXT(2, out->name);
-		RD_TXT(3, out->date);
-		RD_TXT(4, out->time_utc);
-		RD_TXT(5, out->gridsquare);
-		RD_TXT(6, out->freq);
-		RD_TXT(7, out->band);
-		RD_TXT(8, out->mode);
-		RD_TXT(9, out->rst_sent);
-		RD_TXT(10, out->rst_rcvd);
-		RD_TXT(11, out->qth);
-		RD_TXT(12, out->dxcc);
-		RD_TXT(13, out->comment);
-		RD_TXT(14, out->distance);
-		out->handled = sqlite3_column_int(stmt, 15);
-		out->color = sqlite3_column_int(stmt, 16);
-		RD_TXT(17, out->qrz_logid);
-		RD_TXT(18, out->stx);
-		RD_TXT(19, out->srx);
-		RD_TXT(20, out->cqz);
-		RD_TXT(21, out->ituz);
-		RD_TXT(22, out->contest_id);
-		RD_TXT(23, out->operator_call);
-		RD_TXT(24, out->sync_uuid);
-		out->sync_rev = sqlite3_column_int(stmt, 25);
-		out->sync_deleted = sqlite3_column_int(stmt, 26);
-		out->sync_updated_ms = sqlite3_column_int64(stmt, 27);
-		RD_TXT(28, out->sync_origin);
-		#undef RD_TXT
-		found = 1;
-	}
-	sqlite3_finalize(stmt);
-	return found;
-}
-
-static void peer_add_need_uuid(PeerConn *p, const char *uuid)
-{
-	if (!p || !uuid || !uuid[0]) return;
-	if (p->need_cnt >= p->need_cap) {
-		size_t ncap = (p->need_cap == 0) ? 32 : p->need_cap * 2;
-		char (*nu)[36] = (char (*)[36])realloc(p->need_uuids, ncap * sizeof(*nu));
-		if (!nu) return;
-		p->need_uuids = nu;
-		p->need_cap = ncap;
-	}
-	copy_str(p->need_uuids[p->need_cnt++], 36, uuid);
-}
-
-static void peer_flush_sync_get(PeerConn *p)
-{
-	if (p->need_cnt == 0) {
-		p->synced = 1;
-		return;
-	}
-	char line[2048];
-	size_t off = 0;
-	int batch = 0;
-	for (size_t i = 0; i < p->need_cnt; ++i) {
-		if (batch == 0) {
-			off = (size_t)snprintf(line, sizeof(line), "SYNC_GET\tUUIDS=");
-		}
-		int n = snprintf(line + off, sizeof(line) - off, "%s%s",
-				 (batch > 0) ? "," : "", p->need_uuids[i]);
-		if (n < 0 || off + (size_t)n + 2 >= sizeof(line)) {
-			line[off++] = '\n';
-			line[off] = '\0';
-			peer_queue_bytes(p, line, off);
-			off = (size_t)snprintf(line, sizeof(line), "SYNC_GET\tUUIDS=%s", p->need_uuids[i]);
-			batch = 1;
-		} else {
-			off += (size_t)n;
-			batch++;
-			if (batch >= 20) {
-				line[off++] = '\n';
-				line[off] = '\0';
-				peer_queue_bytes(p, line, off);
-				batch = 0;
-				off = 0;
-			}
-		}
-	}
-	if (batch > 0 && off > 0) {
-		line[off++] = '\n';
-		line[off] = '\0';
-		peer_queue_bytes(p, line, off);
-	}
-	p->need_cnt = 0;
-}
-
-static void send_udp_packet(NetSyncNode *node, const char *payload, size_t len, const char *direct_ip)
-{
-	int tx_fd = (node->udp_tx_fd >= 0) ? node->udp_tx_fd : node->udp_fd;
-	if (tx_fd < 0 || node->cfg.udp_port <= 0) return;
-
-	if (direct_ip && direct_ip[0]) {
-		struct sockaddr_in dst;
-		memset(&dst, 0, sizeof(dst));
-		dst.sin_family = AF_INET;
-		dst.sin_port = htons((uint16_t)node->cfg.udp_port);
-		if (inet_pton(AF_INET, direct_ip, &dst.sin_addr) == 1) {
-			(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-				     (struct sockaddr *)&dst, sizeof(dst));
-		}
-		return;
-	}
-
-	if (node->cfg.loopback_only) {
-		struct sockaddr_in dst;
-		memset(&dst, 0, sizeof(dst));
-		dst.sin_family = AF_INET;
-		dst.sin_port = htons((uint16_t)node->cfg.udp_port);
-		(void)inet_pton(AF_INET, "127.255.255.255", &dst.sin_addr);
-		(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-			     (struct sockaddr *)&dst, sizeof(dst));
-		return;
-	}
-
-	if (node->has_specific_bind && node->bind_bcast[0] != '\0') {
-		struct sockaddr_in dst;
-		memset(&dst, 0, sizeof(dst));
-		dst.sin_family = AF_INET;
-		dst.sin_port = htons((uint16_t)node->cfg.udp_port);
-		if (inet_pton(AF_INET, node->bind_bcast, &dst.sin_addr) == 1) {
-			(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-				     (struct sockaddr *)&dst, sizeof(dst));
-		}
-		return;
-	}
-
-	/* 127.255.255.255 först (så lokala instanser på samma maskin kopplar över loopback),
-	 * därefter 255.255.255.255 + alla aktiva IPv4-gränssnitts broadcast */
-	struct sockaddr_in bcast;
-	memset(&bcast, 0, sizeof(bcast));
-	bcast.sin_family = AF_INET;
-	bcast.sin_port = htons((uint16_t)node->cfg.udp_port);
-	(void)inet_pton(AF_INET, "127.255.255.255", &bcast.sin_addr);
-	(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-		     (struct sockaddr *)&bcast, sizeof(bcast));
-	bcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-	(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-		     (struct sockaddr *)&bcast, sizeof(bcast));
-
-	struct ifaddrs *ifap = NULL;
-	if (getifaddrs(&ifap) == 0 && ifap != NULL) {
-		for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
-			if (!ifa->ifa_broadaddr) continue;
-			if (!(ifa->ifa_flags & IFF_UP) || !(ifa->ifa_flags & IFF_BROADCAST)) continue;
-			if (ifa->ifa_broadaddr->sa_family != AF_INET) continue;
-			struct sockaddr_in dst = *(struct sockaddr_in *)ifa->ifa_broadaddr;
-			dst.sin_port = htons((uint16_t)node->cfg.udp_port);
-			(void)sendto(tx_fd, payload, len, MSG_NOSIGNAL,
-				     (struct sockaddr *)&dst, sizeof(dst));
-		}
-		freeifaddrs(ifap);
-	}
-}
-
-static void send_beacon(NetSyncNode *node, sqlite3 *ro_db, const char *direct_ip)
-{
-	NetSyncBeacon b;
-	memset(&b, 0, sizeof(b));
-	b.proto_version = NET_SYNC_PROTO_VERSION;
-	copy_str(b.app_version, sizeof(b.app_version), APP_VERSION);
-	copy_str(b.node_id, sizeof(b.node_id), node->cfg.node_id);
-	b.prio = node->cfg.prio ? 1 : 0;
-	copy_str(b.call, sizeof(b.call), node->cfg.call);
-	copy_str(b.log_name, sizeof(b.log_name), node->cfg.log_name);
-	b.tcp_port = node->tcp_port_actual;
-	b.qso_count = ro_db_qso_count(ro_db);
-	b.auth_required = (node->cfg.pin[0] != '\0') ? 1 : 0;
-
-	char msg[512];
-	int n = net_sync_format_beacon(&b, msg, sizeof(msg));
-	if (n > 0) send_udp_packet(node, msg, (size_t)n, direct_ip);
-}
-
-static void send_discover(NetSyncNode *node)
-{
-	char msg[256];
-	int n = net_sync_format_discover(NET_SYNC_PROTO_VERSION, node->cfg.node_id,
-					 node->cfg.call, node->cfg.log_name, msg, sizeof(msg));
-	if (n > 0) send_udp_packet(node, msg, (size_t)n, NULL);
-}
-
-static int has_peer_node_locked(const NetSyncNode *node, const char *peer_node_id, int skip_idx)
-{
-	if (!peer_node_id || !peer_node_id[0]) return 0;
-	for (int i = 0; i < node->peer_count; ++i) {
-		if (i == skip_idx) continue;
-		if (strcmp(node->peers[i].node_id, peer_node_id) == 0) return 1;
-	}
-	return 0;
-}
-
-static int has_peer_endpoint_locked(const NetSyncNode *node, const char *ip, int port)
-{
-	for (int i = 0; i < node->peer_count; ++i) {
-		if (strcmp(node->peers[i].ip, ip) == 0 && node->peers[i].tcp_port == port) return 1;
-	}
-	return 0;
-}
-
-static int is_local_host_ip(const NetSyncNode *node, const char *ip)
-{
-	if (!ip || !ip[0]) return 0;
-	if (strncmp(ip, "127.", 4) == 0 || strcasecmp(ip, "localhost") == 0) return 1;
-	if (node && node->bind_ip[0] != '\0' &&
-	    strcmp(node->bind_ip, "0.0.0.0") != 0 &&
-	    strcmp(ip, node->bind_ip) == 0) {
-		return 1;
-	}
-	struct in_addr target;
-	if (inet_pton(AF_INET, ip, &target) != 1) return 0;
-
-	int match = 0;
-	struct ifaddrs *ifap = NULL;
-	if (getifaddrs(&ifap) == 0 && ifap != NULL) {
-		for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
-			if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
-			if (!(ifa->ifa_flags & IFF_UP)) continue;
-			struct sockaddr_in *sa = (struct sockaddr_in *)ifa->ifa_addr;
-			if (sa->sin_addr.s_addr == target.s_addr) {
-				match = 1;
-				break;
-			}
-		}
-		freeifaddrs(ifap);
-	}
-	return match;
-}
-
-static int is_own_listener_endpoint(const NetSyncNode *node, const char *ip, int tcp_port)
-{
-	if (!node || node->tcp_port_actual <= 0 || tcp_port != node->tcp_port_actual) return 0;
-	if (node->has_specific_bind && node->bind_ip[0] != '\0' && strcmp(node->bind_ip, "0.0.0.0") != 0) {
-		return (ip && strcmp(ip, node->bind_ip) == 0) ? 1 : 0;
-	}
-	return is_local_host_ip(node, ip);
-}
-
-static int peer_socket_is_dead(int fd)
-{
-	if (fd < 0) return 1;
-	char c = 0;
-	ssize_t r = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
-	if (r == 0) return 1;
-	if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return 1;
-	return 0;
-}
-
-static void retire_duplicate_peer_slot_locked(PeerConn *old)
-{
-	if (!old) return;
-	if (old->fd >= 0) {
-		close(old->fd);
-		old->fd = -1;
-	}
-	old->node_id[0] = '\0';
-	old->handshake_done = 0;
-	old->connecting = 0;
-	old->out_len = 0;
-	old->last_rx_ms = 0;
-}
-
-static void bind_dial_target_node_id_locked(NetSyncNode *node, const PeerConn *p, const char *peer_node_id)
-{
-	if (!node || !p || !peer_node_id || !peer_node_id[0] || !p->outbound) return;
-	for (int i = 0; i < node->dial_count; ++i) {
-		if (strcmp(node->dial_targets[i].ip, p->ip) == 0 &&
-		    node->dial_targets[i].tcp_port == p->tcp_port) {
-			copy_str(node->dial_targets[i].node_id, sizeof(node->dial_targets[i].node_id), peer_node_id);
-		}
-	}
-}
-
-/**
- * @brief Löser upp dubblettanslutningar mot samma peer_node_id deterministiskt och symmetriskt.
- * @return 0 om anslutning p_idx ska behållas, -1 om p_idx ska stängas till förmån för befintlig session.
- */
-static int resolve_duplicate_peer_locked(NetSyncNode *node, int p_idx, const char *peer_node_id)
-{
-	PeerConn *p = &node->peers[p_idx];
-	int64_t now = mono_now_ms();
-	int want_outbound = (strcmp(node->cfg.node_id, peer_node_id) < 0) ? 1 : 0;
-
-	for (int ei = 0; ei < node->peer_count; ++ei) {
-		if (ei == p_idx) continue;
-		PeerConn *old = &node->peers[ei];
-		if (strcmp(old->node_id, peer_node_id) != 0) continue;
-
-		if (!old->handshake_done) {
-			if (old->outbound == p->outbound || (now - old->connected_ms) > 1500 || peer_socket_is_dead(old->fd)) {
-				retire_duplicate_peer_slot_locked(old);
-			}
-			/* Låt pågående motsatt handskakning slutföras eller tima ut (NAT-säkert) */
-			continue;
-		}
-
-		int64_t age = now - old->last_rx_ms;
-		if (peer_socket_is_dead(old->fd) ||
-		    age > (PING_INTERVAL_MS + 1500) ||
-		    old->outbound == p->outbound) {
-			/* Gammal halvdöd socket eller omstartad peer i samma riktning: ersätt med ny */
-			retire_duplicate_peer_slot_locked(old);
-			continue;
-		}
-
-		/* Båda riktningarna är friska (Simultaneous Open): behåll kanonisk riktning på båda sidor */
-		if (p->outbound == want_outbound) {
-			retire_duplicate_peer_slot_locked(old);
-		} else {
-			return -1;
-		}
-	}
-	return 0;
-}
-
-static void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port, const char *known_node_id)
-{
-	if (node->peer_count >= NET_SYNC_MAX_PEERS) return;
-	if (known_node_id && strcmp(known_node_id, node->cfg.node_id) == 0) return;
-	if (is_own_listener_endpoint(node, ip, tcp_port)) return;
-	if (is_incompat_locked(node, known_node_id, ip)) return;
-	if (known_node_id && known_node_id[0] && has_peer_node_locked(node, known_node_id, -1)) return;
-	if (has_peer_endpoint_locked(node, ip, tcp_port)) return;
-
-	int fd = socket(AF_INET, SOCK_STREAM, 0);
-	if (fd < 0) return;
-	set_nonblock(fd);
-	int one = 1;
-	(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-	(void)setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
-
-	struct sockaddr_in addr;
-	memset(&addr, 0, sizeof(addr));
-	addr.sin_family = AF_INET;
-	addr.sin_port = htons((uint16_t)tcp_port);
-	if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1) {
-		struct addrinfo hints, *res = NULL;
-		memset(&hints, 0, sizeof(hints));
-		hints.ai_family = AF_INET;
-		hints.ai_socktype = SOCK_STREAM;
-		if (getaddrinfo(ip, NULL, &hints, &res) != 0 || !res) {
-			char w[256];
-			snprintf(w, sizeof(w), "LAN-synk: Kunde inte lösa upp värdnamnet '%s'.", ip);
-			push_warning_locked(node, w);
-			close(fd);
-			return;
-		}
-		addr.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
-		freeaddrinfo(res);
-	}
-
-	int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
-	if (rc < 0 && errno != EINPROGRESS) {
-		char w[256];
-		snprintf(w, sizeof(w), "LAN-synk: Anslutning till %s:%d misslyckades (%s).",
-			 ip, tcp_port, strerror(errno));
-		push_warning_locked(node, w);
-		close(fd);
-		return;
-	}
-
-	PeerConn *p = &node->peers[node->peer_count++];
-	memset(p, 0, sizeof(*p));
-	p->fd = fd;
-	copy_str(p->ip, sizeof(p->ip), ip);
-	p->tcp_port = tcp_port;
-	p->outbound = 1;
-	p->connecting = (rc < 0) ? 1 : 0;
-	if (known_node_id && known_node_id[0]) copy_str(p->node_id, sizeof(p->node_id), known_node_id);
-	p->connected_ms = mono_now_ms();
-	p->last_rx_ms = p->connected_ms;
-	p->last_ping_ms = p->connected_ms;
-
-	if (!p->connecting) {
-		send_hello_to_peer_locked(node, p, 0, 1, NULL, 0, NULL);
-	}
-}
-
-static void record_dial_target_locked(NetSyncNode *node, const char *ip, int tcp_port, const char *node_id)
-{
-	if (is_own_listener_endpoint(node, ip, tcp_port)) return;
-	for (int i = 0; i < node->dial_count; ++i) {
-		if ((node_id && node_id[0] && strcmp(node->dial_targets[i].node_id, node_id) == 0) ||
-		    (strcmp(node->dial_targets[i].ip, ip) == 0 && node->dial_targets[i].tcp_port == tcp_port)) {
-			/* Behåll 127.0.0.1 för lokala instanser när efterföljande LAN-broadcast kommer in */
-			if (!(!node->has_specific_bind &&
-			      strncmp(node->dial_targets[i].ip, "127.", 4) == 0 &&
-			      strncmp(ip, "127.", 4) != 0 &&
-			      is_local_host_ip(node, ip))) {
-				copy_str(node->dial_targets[i].ip, sizeof(node->dial_targets[i].ip), ip);
-			}
-			node->dial_targets[i].tcp_port = tcp_port;
-			if (node_id && node_id[0]) copy_str(node->dial_targets[i].node_id, sizeof(node->dial_targets[i].node_id), node_id);
-			return;
-		}
-	}
-	if (node->dial_count < NET_SYNC_MAX_PEERS) {
-		DialTarget *d = &node->dial_targets[node->dial_count++];
-		memset(d, 0, sizeof(*d));
-		copy_str(d->ip, sizeof(d->ip), ip);
-		d->tcp_port = tcp_port;
-		if (node_id && node_id[0]) copy_str(d->node_id, sizeof(d->node_id), node_id);
-	}
-}
-
-/* Hjälpare för bokning/återlämning av löpnummer på koordinatorn (under node->mu) */
-static void coord_remove_released_locked(NetSyncNode *node, int stx_nr)
-{
-	for (int i = 0; i < node->released_cnt; ) {
-		if (node->released_stx[i] == stx_nr || node->released_stx[i] <= node->logged_max_stx) {
-			node->released_stx[i] = node->released_stx[--node->released_cnt];
-		} else {
-			i++;
-		}
-	}
-}
-
-static int coord_alloc_serial_locked(NetSyncNode *node)
-{
-	/* Återanvänd lägsta återlämnade nummer först om något bokat nummer släpptes */
-	int best_idx = -1;
-	for (int i = 0; i < node->released_cnt; ) {
-		if (node->released_stx[i] <= node->logged_max_stx) {
-			node->released_stx[i] = node->released_stx[--node->released_cnt];
-			continue;
-		}
-		if (best_idx < 0 || node->released_stx[i] < node->released_stx[best_idx]) {
-			best_idx = i;
-		}
-		i++;
-	}
-	if (best_idx >= 0) {
-		int granted = node->released_stx[best_idx];
-		node->released_stx[best_idx] = node->released_stx[--node->released_cnt];
-		if (granted > node->max_stx) node->max_stx = granted;
-		return granted;
-	}
-	if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
-	int granted = node->next_serial++;
-	if (granted > node->max_stx) node->max_stx = granted;
-	return granted;
-}
-
-static int coord_next_display_serial_locked(const NetSyncNode *node)
-{
-	int next_nr = node->max_stx + 1;
-	if (node->next_serial > next_nr) next_nr = node->next_serial;
-	for (int i = 0; i < node->released_cnt; ++i) {
-		if (node->released_stx[i] > node->logged_max_stx && node->released_stx[i] < next_nr) {
-			next_nr = node->released_stx[i];
-		}
-	}
-	return next_nr;
-}
-
-static int coord_release_serial_locked(NetSyncNode *node, int stx_nr)
-{
-	if (stx_nr <= 0 || stx_nr <= node->logged_max_stx) return 0;
-	if (stx_nr == node->next_serial - 1) {
-		node->next_serial = stx_nr;
-		/* Rulla även tillbaka eventuella direkt underliggande släppta nummer */
-		int shrunk = 1;
-		while (shrunk && node->next_serial - 1 > node->logged_max_stx) {
-			shrunk = 0;
-			int cand = node->next_serial - 1;
-			for (int i = 0; i < node->released_cnt; ++i) {
-				if (node->released_stx[i] == cand) {
-					node->released_stx[i] = node->released_stx[--node->released_cnt];
-					node->next_serial = cand;
-					shrunk = 1;
-					break;
-				}
-			}
-		}
-		node->max_stx = node->next_serial - 1;
-		if (node->max_stx < node->logged_max_stx) node->max_stx = node->logged_max_stx;
-		return 1;
-	}
-	if (stx_nr < node->next_serial - 1) {
-		for (int i = 0; i < node->released_cnt; ++i) {
-			if (node->released_stx[i] == stx_nr) return 0;
-		}
-		if (node->released_cnt < 16) {
-			node->released_stx[node->released_cnt++] = stx_nr;
-			return 1;
-		}
-	}
-	return 0;
-}
-
-static void broadcast_serial_sync_locked(NetSyncNode *node, int next_nr)
-{
-	char msg[64];
-	int n = snprintf(msg, sizeof(msg), "SERIAL_SYNC\tNEXT=%d\n", next_nr);
-	if (n <= 0 || (size_t)n >= sizeof(msg)) return;
-	for (int oi = 0; oi < node->peer_count; ++oi) {
-		if (node->peers[oi].handshake_done) {
-			peer_queue_bytes(&node->peers[oi], msg, (size_t)n);
-		}
-	}
-	atomic_fetch_add(&node->gen, 1);
-}
-
-static void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sqlite3 *ro_db, int *drop_peer)
-{
-	PeerConn *p = &node->peers[p_idx];
-	p->last_rx_ms = mono_now_ms();
-
-	/* 1. Handshake: HELLO / HELLO_ACK */
-	if (strncmp(line, "HELLO\t", 6) == 0 || strncmp(line, "HELLO_ACK\t", 10) == 0) {
-		int is_ack = 0;
-		NetSyncHello h;
-		if (!net_sync_parse_hello(line, &is_ack, &h)) return;
-
-		if (is_ack) {
-			if (!h.ok) {
-				if (strcmp(h.err_code, "PROTO_MISMATCH") == 0) {
-					mark_incompat_locked(node, h.node_id, p->ip,
-							     h.peer_proto > 0 ? h.peer_proto : h.proto_version,
-							     h.peer_app[0] ? h.peer_app : h.app_version);
-				} else if (strcmp(h.err_code, "AUTH_FAIL") == 0) {
-					char w[256];
-					if (node->cfg.pin[0] == '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — peer kräver PIN, men din PIN är tom!",
-							 p->ip);
-					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — delad PIN stämmer inte!",
-							 p->ip);
-					}
-					push_warning_locked(node, w);
-				} else if (strcmp(h.err_code, "LOG_MISMATCH") == 0) {
-					char w[256];
-					if (h.log_name[0] != '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel loggnamn mot %s (din: '%s', peer: '%s')!",
-							 p->ip, node->cfg.log_name, h.log_name);
-					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel loggnamn mot %s (olika databasnamn)!",
-							 p->ip);
-					}
-					push_warning_locked(node, w);
-				}
-				*drop_peer = 1;
-				return;
-			}
-			if (h.proto_version != NET_SYNC_PROTO_VERSION) {
-				mark_incompat_locked(node, h.node_id, p->ip, h.proto_version, h.app_version);
-				*drop_peer = 1;
-				return;
-			}
-			if (node->cfg.pin[0] != '\0') {
-				char payload[128], expected[65];
-				snprintf(payload, sizeof(payload), "%s|%s", h.node_id, node->cfg.log_name);
-				net_sync_hmac_sha256_hex(node->cfg.pin, payload, expected);
-				if (strcmp(expected, h.auth_hex) != 0) {
-					char w[256];
-					if (h.auth_hex[0] == '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — du har PIN satt, men peer saknar PIN!",
-							 p->ip);
-					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — delad PIN stämmer inte!",
-							 p->ip);
-					}
-					push_warning_locked(node, w);
-					*drop_peer = 1;
-					return;
-				}
-			}
-			bind_dial_target_node_id_locked(node, p, h.node_id);
-			if (strcmp(h.node_id, node->cfg.node_id) == 0 ||
-			    resolve_duplicate_peer_locked(node, p_idx, h.node_id) != 0) {
-				*drop_peer = 1;
-				return;
-			}
-			copy_str(p->node_id, sizeof(p->node_id), h.node_id);
-			p->prio = h.prio;
-			copy_str(p->app_version, sizeof(p->app_version), h.app_version);
-			copy_str(p->op_call, sizeof(p->op_call), h.op_call);
-			copy_str(p->band, sizeof(p->band), h.band);
-			copy_str(p->freq, sizeof(p->freq), h.freq);
-			copy_str(p->contest_id, sizeof(p->contest_id), h.contest_id);
-			p->handshake_done = 1;
-			p->force_full_sync = 1; /* Forcerad fullsynk av alla QSO vid anslutning/återanslutning */
-			if (node->incompat_count == 0) node->last_warning[0] = '\0';
-			recompute_coordinator_locked(node, ro_db);
-			send_sync_inv_to_peer(p, ro_db);
-			if (node->local_contest[0] && h.contest_id[0] &&
-			    strcasecmp(node->local_contest, h.contest_id) != 0) {
-				char w[256];
-				snprintf(w, sizeof(w), "Varning: Peer %s kör annan tävling (%s vs %s).",
-					 p->ip, h.contest_id, node->local_contest);
-				push_warning_locked(node, w);
-			}
-			return;
-		}
-
-		/* Inkommande HELLO */
-		if (h.proto_version != NET_SYNC_PROTO_VERSION) {
-			send_hello_to_peer_locked(node, p, 1, 0, "PROTO_MISMATCH", NET_SYNC_PROTO_VERSION, APP_VERSION);
-			mark_incompat_locked(node, h.node_id, p->ip, h.proto_version, h.app_version);
-			*drop_peer = 1;
-			return;
-		}
-		if (strcmp(h.log_name, node->cfg.log_name) != 0) {
-			char w[256];
-			snprintf(w, sizeof(w),
-				 "LAN-synk: Fel loggnamn från %s (din: '%s', peer: '%s')!",
-				 p->ip, node->cfg.log_name, h.log_name);
-			push_warning_locked(node, w);
-			send_hello_to_peer_locked(node, p, 1, 0, "LOG_MISMATCH", 0, NULL);
-			*drop_peer = 1;
-			return;
-		}
-		if (node->cfg.pin[0] != '\0') {
-			char payload[128], expected[65];
-			snprintf(payload, sizeof(payload), "%s|%s", h.node_id, h.log_name);
-			net_sync_hmac_sha256_hex(node->cfg.pin, payload, expected);
-			if (strcmp(expected, h.auth_hex) != 0) {
-				char w[256];
-				if (h.auth_hex[0] == '\0') {
-					snprintf(w, sizeof(w),
-						 "LAN-synk: Fel PIN från %s — du har PIN satt, men peer saknar PIN!",
-						 p->ip);
-				} else {
-					snprintf(w, sizeof(w),
-						 "LAN-synk: Fel PIN från %s — delad PIN stämmer inte!",
-						 p->ip);
-				}
-				push_warning_locked(node, w);
-				send_hello_to_peer_locked(node, p, 1, 0, "AUTH_FAIL", 0, NULL);
-				*drop_peer = 1;
-				return;
-			}
-		} else if (h.auth_hex[0] != '\0') {
-			char w[256];
-			snprintf(w, sizeof(w),
-				 "LAN-synk: Fel PIN från %s — peer har PIN satt, men din PIN är tom!",
-				 p->ip);
-			push_warning_locked(node, w);
-			send_hello_to_peer_locked(node, p, 1, 0, "AUTH_FAIL", 0, NULL);
-			*drop_peer = 1;
-			return;
-		}
-		if (strcmp(h.node_id, node->cfg.node_id) == 0) {
-			for (int di = 0; di < node->dial_count; ++di) {
-				if (is_own_listener_endpoint(node, node->dial_targets[di].ip, node->dial_targets[di].tcp_port)) {
-					copy_str(node->dial_targets[di].node_id, sizeof(node->dial_targets[di].node_id), h.node_id);
-				}
-			}
-			*drop_peer = 1;
-			return;
-		}
-		if (resolve_duplicate_peer_locked(node, p_idx, h.node_id) != 0) {
-			*drop_peer = 1;
-			return;
-		}
-
-		copy_str(p->node_id, sizeof(p->node_id), h.node_id);
-		p->prio = h.prio;
-		copy_str(p->app_version, sizeof(p->app_version), h.app_version);
-		copy_str(p->op_call, sizeof(p->op_call), h.op_call);
-		copy_str(p->band, sizeof(p->band), h.band);
-		copy_str(p->freq, sizeof(p->freq), h.freq);
-		copy_str(p->contest_id, sizeof(p->contest_id), h.contest_id);
-		p->handshake_done = 1;
-		p->force_full_sync = 1; /* Forcerad fullsynk av alla QSO vid anslutning/återanslutning */
-		if (node->incompat_count == 0) node->last_warning[0] = '\0';
-
-		send_hello_to_peer_locked(node, p, 1, 1, NULL, 0, NULL);
-		recompute_coordinator_locked(node, ro_db);
-		send_sync_inv_to_peer(p, ro_db);
-		return;
-	}
-
-	if (!p->handshake_done) return;
-
-	/* 2. Keepalive: PING / PONG */
-	if (strncmp(line, "PING", 4) == 0) {
-		char resp[64];
-		const char *ts = strstr(line, "TS=");
-		snprintf(resp, sizeof(resp), "PONG\t%s\n", ts ? ts : "TS=0");
-		peer_queue_str(p, resp);
-		return;
-	}
-	if (strncmp(line, "PONG", 4) == 0) {
-		return;
-	}
-
-	/* 3. Anti-entropy: SYNC_INV / SYNC_INV_END / SYNC_GET / SYNC_DONE */
-	if (strncmp(line, "SYNC_INV\tITEMS=", 15) == 0) {
-		char buf[2048];
-		copy_str(buf, sizeof(buf), line + 15);
-		trim_newline(buf);
-		char *sp = NULL;
-		for (char *tok = strtok_r(buf, ",", &sp); tok != NULL; tok = strtok_r(NULL, ",", &sp)) {
-			char *colon = strchr(tok, ':');
-			if (!colon) continue;
-			*colon = '\0';
-			const char *uuid = tok;
-			int peer_rev = atoi(colon + 1);
-			if (p->force_full_sync) {
-				/* Forcerad fullsynk vid anslutning/återanslutning: begär samtliga QSO inkl. gamla */
-				peer_add_need_uuid(p, uuid);
-			} else {
-				int loc_rev = 0;
-				int exists = ro_db_get_rev(ro_db, uuid, &loc_rev);
-				if (!exists || peer_rev >= loc_rev) {
-					peer_add_need_uuid(p, uuid);
-				}
-			}
-		}
-		return;
-	}
-	if (strcmp(line, "SYNC_INV_END") == 0) {
-		p->force_full_sync = 0;
-		peer_flush_sync_get(p);
-		return;
-	}
-	if (strncmp(line, "SYNC_GET\tUUIDS=", 15) == 0) {
-		char buf[2048];
-		copy_str(buf, sizeof(buf), line + 15);
-		trim_newline(buf);
-		char *sp = NULL;
-		for (char *uuid = strtok_r(buf, ",", &sp); uuid != NULL; uuid = strtok_r(NULL, ",", &sp)) {
-			QSO q;
-			if (ro_db_load_qso_by_uuid(ro_db, uuid, &q)) {
-				if (!q.sync_deleted && q.operator_call[0] == '\0') {
-					const char *def_op = node->cfg.call[0] ? node->cfg.call : node->local_op;
-					if (def_op[0] != '\0') {
-						copy_upper_str(q.operator_call, sizeof(q.operator_call), def_op);
-					}
-				}
-				char msg[4096];
-				int n = q.sync_deleted
-					? net_sync_format_qso_delete(q.sync_uuid, q.sync_rev, q.sync_updated_ms, q.sync_origin, msg, sizeof(msg))
-					: net_sync_format_qso_upsert(&q, msg, sizeof(msg));
-				if (n > 0) peer_queue_bytes(p, msg, (size_t)n);
-			}
-		}
-		peer_queue_str(p, "SYNC_DONE\n");
-		return;
-	}
-	if (strcmp(line, "SYNC_DONE") == 0) {
-		p->synced = 1;
-		atomic_fetch_add(&node->gen, 1);
-		return;
-	}
-
-	/* 4. Realtidssynk: QSO_UPSERT / QSO_DELETE */
-	if (strncmp(line, "QSO_UPSERT\t", 11) == 0) {
-		NetSyncEvent ev;
-		memset(&ev, 0, sizeof(ev));
-		if (net_sync_parse_qso_upsert(line, &ev.qso)) {
-			ev.kind = NET_EVT_QSO_UPSERT;
-			int stx_v = extract_stx_int(ev.qso.stx);
-			if (stx_v > 0) {
-				if (stx_v > node->logged_max_stx) node->logged_max_stx = stx_v;
-				coord_remove_released_locked(node, stx_v);
-				if (stx_v > node->max_stx) {
-					node->max_stx = stx_v;
-					if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
-				}
-			}
-			push_event_locked(node, &ev);
-		}
-		return;
-	}
-	if (strncmp(line, "QSO_DELETE\t", 11) == 0) {
-		NetSyncEvent ev;
-		memset(&ev, 0, sizeof(ev));
-		if (net_sync_parse_qso_delete(line, ev.qso.sync_uuid, sizeof(ev.qso.sync_uuid),
-					      &ev.qso.sync_rev, &ev.qso.sync_updated_ms,
-					      ev.qso.sync_origin, sizeof(ev.qso.sync_origin))) {
-			ev.kind = NET_EVT_QSO_DELETE;
-			ev.qso.sync_deleted = 1;
-			push_event_locked(node, &ev);
-		}
-		return;
-	}
-
-	/* 5. Löpnummer-koordinator: SERIAL_REQ / SERIAL_GRANT / SERIAL_RELEASE / SERIAL_SYNC */
-	if (strncmp(line, "SERIAL_REQ\t", 11) == 0) {
-		int req_id = 0;
-		char band[16], uuid[36];
-		if (net_sync_parse_serial_req(line, &req_id, band, sizeof(band), uuid, sizeof(uuid))) {
-			int granted = coord_alloc_serial_locked(node);
-			char resp[64];
-			int n = net_sync_format_serial_grant(req_id, granted, resp, sizeof(resp));
-			if (n > 0) peer_queue_bytes(p, resp, (size_t)n);
-			/* Meddela alla övriga anslutna peers direkt att nästa lediga nummer uppdaterats */
-			int next_avail = coord_next_display_serial_locked(node);
-			char bcast[64];
-			int bn = snprintf(bcast, sizeof(bcast), "SERIAL_SYNC\tNEXT=%d\n", next_avail);
-			if (bn > 0 && (size_t)bn < sizeof(bcast)) {
-				for (int oi = 0; oi < node->peer_count; ++oi) {
-					if (oi != p_idx && node->peers[oi].handshake_done) {
-						peer_queue_bytes(&node->peers[oi], bcast, (size_t)bn);
-					}
-				}
-			}
-			atomic_fetch_add(&node->gen, 1);
-		}
-		return;
-	}
-	if (strncmp(line, "SERIAL_GRANT\t", 13) == 0) {
-		int req_id = 0, stx_nr = 0;
-		if (net_sync_parse_serial_grant(line, &req_id, &stx_nr)) {
-			if (stx_nr > node->max_stx) {
-				node->max_stx = stx_nr;
-				if (node->next_serial <= node->max_stx) node->next_serial = node->max_stx + 1;
-				atomic_fetch_add(&node->gen, 1);
-			}
-			if (req_id > 0 && req_id == node->serial_pending_id) {
-				node->serial_grant_id = req_id;
-				node->serial_grant_val = stx_nr;
-				pthread_cond_broadcast(&node->serial_cv);
-			}
-		}
-		return;
-	}
-	if (strncmp(line, "SERIAL_RELEASE\tSTX=", 19) == 0) {
-		int rel_stx = atoi(line + 19);
-		if (node->is_coordinator && coord_release_serial_locked(node, rel_stx)) {
-			broadcast_serial_sync_locked(node, coord_next_display_serial_locked(node));
-		}
-		return;
-	}
-	if (strncmp(line, "SERIAL_SYNC\tNEXT=", 17) == 0) {
-		int next_nr = atoi(line + 17);
-		if (next_nr >= 1) {
-			int min_next = node->logged_max_stx + 1;
-			if (next_nr < min_next) next_nr = min_next;
-			node->next_serial = next_nr;
-			node->max_stx = next_nr - 1;
-			atomic_fetch_add(&node->gen, 1);
-		}
-		return;
-	}
-
-	/* 6. Peer-statusuppdatering: PEER_STATUS */
-	if (strncmp(line, "PEER_STATUS\t", 12) == 0) {
-		char buf[512];
-		copy_str(buf, sizeof(buf), line + 12);
-		trim_newline(buf);
-		char *q = buf;
-		while (q && *q) {
-			char *tab = strchr(q, '\t');
-			if (tab) *tab = '\0';
-			char *eq = strchr(q, '=');
-			if (eq) {
-				*eq = '\0';
-				char val[128];
-				net_sync_unescape_val(eq + 1, val, sizeof(val));
-				if (strcmp(q, "OP") == 0) copy_upper_str(p->op_call, sizeof(p->op_call), val);
-				else if (strcmp(q, "BAND") == 0) copy_str(p->band, sizeof(p->band), val);
-				else if (strcmp(q, "FREQ") == 0) copy_str(p->freq, sizeof(p->freq), val);
-				else if (strcmp(q, "CONTEST") == 0) copy_str(p->contest_id, sizeof(p->contest_id), val);
-			}
-			q = tab ? (tab + 1) : NULL;
-		}
-		atomic_fetch_add(&node->gen, 1);
-		return;
-	}
-	/* Okända icke-kritiska meddelandetyper ignoreras tyst (PROTO=1 framåtkompatibilitet) */
-}
-
-static void remove_peer_locked(NetSyncNode *node, int idx, sqlite3 *ro_db)
-{
-	if (idx < 0 || idx >= node->peer_count) return;
-	char dropped_id[24];
-	copy_str(dropped_id, sizeof(dropped_id), node->peers[idx].node_id);
-	int was_coord_peer = (dropped_id[0] && strcmp(dropped_id, node->coordinator_node) == 0);
-	peer_close_cleanup(&node->peers[idx]);
-	if (idx < node->peer_count - 1) {
-		node->peers[idx] = node->peers[node->peer_count - 1];
-	}
-	node->peer_count--;
-	/* Tillåt omedelbart återanslutningsförsök mot tappad peer */
-	if (dropped_id[0]) {
-		for (int d = 0; d < node->dial_count; ++d) {
-			if (strcmp(node->dial_targets[d].node_id, dropped_id) == 0) {
-				node->dial_targets[d].last_attempt_ms = 0;
-			}
-		}
-	}
-	recompute_coordinator_locked(node, ro_db);
-	if (was_coord_peer && node->serial_pending_id > 0) {
-		/* Väcker ev. väntande SERIAL_REQ så den kan göra failover direkt */
-		node->serial_req_failed = 1;
-		pthread_cond_broadcast(&node->serial_cv);
-	}
-}
-
-static void parse_manual_peers_locked(NetSyncNode *node)
-{
-	if (node->cfg.peers[0] == '\0') return;
-	char buf[256];
-	copy_str(buf, sizeof(buf), node->cfg.peers);
-	char *sp = NULL;
-	for (char *tok = strtok_r(buf, ",; ", &sp); tok != NULL; tok = strtok_r(NULL, ",; ", &sp)) {
-		trim_str(tok);
-		if (!tok[0]) continue;
-		char host[64];
-		int port = (node->cfg.udp_port > 0 ? node->cfg.udp_port : NET_SYNC_DEFAULT_PORT) + 1;
-		char *colon = strrchr(tok, ':');
-		if (colon) {
-			*colon = '\0';
-			int p = atoi(colon + 1);
-			if (p > 0 && p <= 65535) port = p;
-		}
-		copy_str(host, sizeof(host), tok);
-		record_dial_target_locked(node, host, port, NULL);
-	}
-}
+/* ========================================================================= */
+/* 3. P2P-mesh bakgrundstråd (UDP-discovery, TCP, anti-entropy, failover)    */
+/* ========================================================================= */
 
 static void *net_sync_thread_fn(void *arg)
 {
@@ -1479,6 +164,20 @@ static void *net_sync_thread_fn(void *arg)
 				free(node->tx_lines[t]);
 			}
 			node->tx_cnt = 0;
+		}
+		if (node->cl_cnt > 0) {
+			for (size_t t = 0; t < node->cl_cnt; ++t) {
+				for (int i = 0; i < node->peer_count; ++i) {
+					PeerConn *cp = &node->peers[i];
+					if (!cp->handshake_done) continue;
+					if (!net_sync_caps_has(cp->caps, "cluster_share")) continue;
+					if (node->cl_tx[t].node_id[0] &&
+					    strcmp(node->cl_tx[t].node_id, cp->node_id) != 0) continue;
+					peer_queue_str(cp, node->cl_tx[t].line);
+				}
+				free(node->cl_tx[t].line);
+			}
+			node->cl_cnt = 0;
 		}
 		/* Skicka ev. väntande forcerad fullsynk till alla anslutna peers */
 		if (node->force_resync_pending) {
@@ -1806,6 +505,7 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 	copy_str(node->local_band, sizeof(node->local_band), node->cfg.band);
 	copy_str(node->local_freq, sizeof(node->local_freq), node->cfg.freq);
 	copy_str(node->local_contest, sizeof(node->local_contest), node->cfg.contest_id);
+	node->local_show_cluster = -1;
 
 	node->logged_max_stx = params->initial_max_stx;
 	node->max_stx = params->initial_max_stx;
@@ -1973,6 +673,8 @@ void net_sync_node_stop(NetSyncNode *node)
 	if (node->wakeup_pipe[1] >= 0) close(node->wakeup_pipe[1]);
 	for (size_t i = 0; i < node->tx_cnt; ++i) free(node->tx_lines[i]);
 	free(node->tx_lines);
+	for (size_t i = 0; i < node->cl_cnt; ++i) free(node->cl_tx[i].line);
+	free(node->cl_tx);
 	free(node->evt_q);
 	pthread_cond_destroy(&node->serial_cv);
 	pthread_mutex_destroy(&node->mu);
@@ -1997,6 +699,31 @@ static void queue_tx_line(NetSyncNode *node, const char *line)
 		node->tx_cap = ncap;
 	}
 	node->tx_lines[node->tx_cnt++] = dup;
+	pthread_mutex_unlock(&node->mu);
+	wake_thread(node);
+}
+
+static void queue_cluster_line(NetSyncNode *node, const char *target, const char *line)
+{
+	if (!node || !line || !line[0] || !atomic_load(&node->running)) return;
+	char *dup = strdup(line);
+	if (!dup) return;
+	pthread_mutex_lock(&node->mu);
+	if (node->cl_cnt >= node->cl_cap) {
+		size_t ncap = (node->cl_cap == 0) ? 32 : node->cl_cap * 2;
+		ClusterTx *nl = (ClusterTx *)realloc(node->cl_tx, ncap * sizeof(ClusterTx));
+		if (!nl) {
+			pthread_mutex_unlock(&node->mu);
+			free(dup);
+			return;
+		}
+		node->cl_tx = nl;
+		node->cl_cap = ncap;
+	}
+	ClusterTx *slot = &node->cl_tx[node->cl_cnt++];
+	memset(slot, 0, sizeof(*slot));
+	if (target && target[0]) copy_str(slot->node_id, sizeof(slot->node_id), target);
+	slot->line = dup;
 	pthread_mutex_unlock(&node->mu);
 	wake_thread(node);
 }
@@ -2081,6 +808,9 @@ void net_sync_node_update_local_status(NetSyncNode *node, const char *op_call,
 	(void)net_sync_append_kv(line, sizeof(line), &off, "BAND", node->local_band);
 	(void)net_sync_append_kv(line, sizeof(line), &off, "FREQ", node->local_freq);
 	(void)net_sync_append_kv(line, sizeof(line), &off, "CONTEST", node->local_contest);
+	if (node->local_show_cluster >= 0) {
+		(void)net_sync_append_kv_int(line, sizeof(line), &off, "SHOW_CL", node->local_show_cluster ? 1 : 0);
+	}
 	if (off + 2 <= sizeof(line)) { line[off++] = '\n'; line[off] = '\0'; }
 	pthread_mutex_unlock(&node->mu);
 
@@ -2336,11 +1066,6 @@ void net_sync_update_local_status(const char *op_call, const char *band,
 	if (g_net_node) net_sync_node_update_local_status(g_net_node, op_call, band, freq, contest_id);
 }
 
-void net_sync_note_stx(int stx_nr)
-{
-	if (g_net_node) net_sync_node_note_stx(g_net_node, stx_nr);
-}
-
 void net_sync_force_full_sync(void)
 {
 	if (g_net_node) net_sync_node_force_full_sync(g_net_node);
@@ -2375,4 +1100,111 @@ void net_sync_get_status(NetSyncStatus *out)
 unsigned int net_sync_get_generation(void)
 {
 	return g_net_node ? net_sync_node_get_generation(g_net_node) : 0;
+}
+
+void net_sync_set_show_cluster(int on)
+{
+	NetSyncNode *node = g_net_node;
+	if (!node || !atomic_load(&node->running)) return;
+	on = on ? 1 : 0;
+	pthread_mutex_lock(&node->mu);
+	if (node->local_show_cluster == on) {
+		pthread_mutex_unlock(&node->mu);
+		return;
+	}
+	node->local_show_cluster = on;
+	char line[512];
+	size_t off = (size_t)snprintf(line, sizeof(line), "PEER_STATUS");
+	(void)net_sync_append_kv(line, sizeof(line), &off, "OP", node->local_op);
+	(void)net_sync_append_kv(line, sizeof(line), &off, "BAND", node->local_band);
+	(void)net_sync_append_kv(line, sizeof(line), &off, "FREQ", node->local_freq);
+	(void)net_sync_append_kv(line, sizeof(line), &off, "CONTEST", node->local_contest);
+	(void)net_sync_append_kv_int(line, sizeof(line), &off, "SHOW_CL", on);
+	if (off + 2 <= sizeof(line)) { line[off++] = '\n'; line[off] = '\0'; }
+	pthread_mutex_unlock(&node->mu);
+	queue_tx_line(node, line);
+}
+
+int net_sync_coordinator_has_cluster_share(void)
+{
+	NetSyncNode *node = g_net_node;
+	if (!node || !atomic_load(&node->running)) return 0;
+	pthread_mutex_lock(&node->mu);
+	int yes = 0;
+	if (node->is_coordinator) {
+		yes = 1;
+	} else if (node->coordinator_node[0]) {
+		for (int i = 0; i < node->peer_count; ++i) {
+			PeerConn *p = &node->peers[i];
+			if (!p->handshake_done) continue;
+			if (strcmp(p->node_id, node->coordinator_node) != 0) continue;
+			yes = net_sync_caps_has(p->caps, "cluster_share");
+			break;
+		}
+	}
+	pthread_mutex_unlock(&node->mu);
+	return yes;
+}
+
+int net_sync_cluster_peers_want(void)
+{
+	NetSyncNode *node = g_net_node;
+	if (!node || !atomic_load(&node->running)) return 0;
+	pthread_mutex_lock(&node->mu);
+	int n = 0;
+	for (int i = 0; i < node->peer_count; ++i) {
+		PeerConn *p = &node->peers[i];
+		if (!p->handshake_done) continue;
+		if (!net_sync_caps_has(p->caps, "cluster_share")) continue;
+		if (p->show_cluster) n++;
+	}
+	pthread_mutex_unlock(&node->mu);
+	return n;
+}
+
+void net_sync_cluster_state(int up, const char *host, int port)
+{
+	char line[256];
+	if (net_sync_format_cluster_state(up, host, port, line, sizeof(line)) > 0) {
+		queue_cluster_line(g_net_node, NULL, line);
+	}
+}
+
+void net_sync_cluster_spot(const DxSpot *spot)
+{
+	char line[512];
+	if (net_sync_format_cluster_spot(spot, line, sizeof(line)) > 0) {
+		queue_cluster_line(g_net_node, NULL, line);
+	}
+}
+
+void net_sync_cluster_replay(const DxSpot *spots, int count, const char *only_node)
+{
+	char line[512];
+	if (snprintf(line, sizeof(line), "CLUSTER_RESET\n") > 0) {
+		queue_cluster_line(g_net_node, only_node, line);
+	}
+	if (!spots || count <= 0) return;
+	for (int i = 0; i < count; ++i) {
+		if (net_sync_format_cluster_spot(&spots[i], line, sizeof(line)) > 0) {
+			queue_cluster_line(g_net_node, only_node, line);
+		}
+	}
+}
+
+void net_sync_cluster_dx(double freq_khz, const char *call, const char *comment, const char *op)
+{
+	char line[512];
+	if (net_sync_format_cluster_dx(freq_khz, call, comment, op, line, sizeof(line)) > 0) {
+		queue_cluster_line(g_net_node, NULL, line);
+	}
+}
+
+void net_sync_cluster_dx_nak(const char *node_id, const char *err)
+{
+	char line[128];
+	if (!node_id || !node_id[0]) return;
+	if (net_sync_format_cluster_dx_nak(err, line, sizeof(line)) > 0) {
+		queue_cluster_line(g_net_node, node_id, line);
+	}
 }

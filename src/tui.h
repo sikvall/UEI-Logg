@@ -92,17 +92,6 @@ void tui_set_mouse_enabled(int enabled);
 int tui_poll_get_wch(int timeout_ms, wint_t *wch_out);
 
 /**
- * @brief Returnerar 1 om direktavläsning av nedtryckt Ctrl-tangent finns tillgänglig
- * (Linux-konsol TIOCLINUX, lokal X11 eller läsbar evdev-tangentbordsenhet), annars 0.
- */
-int tui_has_live_ctrl_detector(void);
-
-/**
- * @brief Returnerar 1 om någon Ctrl-tangent hålls nedtryckt just nu, annars 0.
- */
-int tui_is_ctrl_pressed(void);
-
-/**
  * @brief Begär global avslutning (Ctrl+Q / F10) inifrån valfri modal/vy.
  */
 void tui_request_quit(void);
@@ -147,7 +136,7 @@ void tui_reset_double_click(UiDoubleClickState *state);
  */
 int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms);
 
-#define TUI_MAIN_FKEY_ROWS 1
+#define TUI_MAIN_FKEY_ROWS 1 /* minsta bottenlist; inmatning kan ta en andra rad */
 #define UI_MAX_HIT_ROWS    128
 #define UI_MAX_FKEY_ITEMS  32
 #define UI_MAX_FKEY_HITS   32
@@ -228,13 +217,13 @@ int tui_hit_test_fkey_bar(int y, int x);
  * @brief Aktiverar ett av de definierade färgschemana i THEME_NAMES.
  * @param theme_idx Index för färgschemat (0..THEME_COUNT-1).
  */
-void apply_color_theme(int theme_idx);
+void tui_apply_color_theme(int theme_idx);
 
 /**
  * @brief Sätter den aktiva egna färgprofilen för temat THEME_CUSTOM.
  * @param ct Pekare till CustomTheme-struktur.
  */
-void set_custom_theme(const CustomTheme *ct);
+void tui_set_custom_theme(const CustomTheme *ct);
 
 /**
  * @brief Returnerar index för det färgschema som senast applicerades (0..THEME_COUNT-1).
@@ -277,10 +266,14 @@ void draw_smeter_widget(int y, int main_x, int main_w, const RigSnapshot *snap);
 /**
  * @brief Beräknar hur många rader i terminalen som är tillgängliga för loggtabellen.
  * @param st Stationsinställningar (eller NULL för standard).
+ * @param is_contest 1 i Contest Mode, annars 0.
  * @return Antal synliga rader.
  */
-int get_avail_log_rows(const StationSettings *st);
-int get_avail_log_rows_ex(const StationSettings *st, int is_contest);
+int get_avail_log_rows(const StationSettings *st, int is_contest);
+
+/**
+ * @brief Som get_avail_log_rows men för Display Mode (utan inmatningsruta).
+ */
 int get_avail_log_rows_display(const StationSettings *st, int is_contest);
 
 /**
@@ -300,12 +293,28 @@ typedef struct {
 	int count;
 } DisplayHighlightTracker;
 
+/**
+ * @brief Rensar highlight-listan.
+ */
 void display_highlight_clear(DisplayHighlightTracker *tr);
+
+/**
+ * @brief Tar bort utgångna highlight-poster.
+ */
 void display_highlight_prune(DisplayHighlightTracker *tr, int64_t now_ms);
+
+/**
+ * @brief Lägger till eller förlänger highlight för ett QSO.
+ * @param duration_ms Önskad highlight-tid i ms.
+ */
 void display_highlight_add(DisplayHighlightTracker *tr, const char *sync_uuid,
 			   int64_t qso_id, int64_t now_ms, int64_t duration_ms);
-int  display_highlight_is_active(const DisplayHighlightTracker *tr,
-				 const QSO *qso, int64_t now_ms);
+
+/**
+ * @brief Returnerar 1 om QSO:t fortfarande ska highlightas.
+ */
+int display_highlight_is_active(const DisplayHighlightTracker *tr,
+				const QSO *qso, int64_t now_ms);
 
 /**
  * @brief Struktur som beskriver den dynamiska kolumnlayouten för loggraderna baserat på fönsterbredd.
@@ -370,6 +379,13 @@ void tui_set_ring_hidden(const int64_t *ids, int count);
  * (t.ex. bandväljaren) behåller RING-märket i topplisten.
  */
 void tui_set_ring_mode(int on);
+
+/**
+ * @brief Nummer i loggens #-kolumn.
+ * Utan ringläge är det platsen i hela loggen (äldst = 1).
+ * I ringläge är #1 den äldsta raden som läget visar.
+ */
+int tui_qso_row_number(const QSOList *log_list, int actual_idx);
 
 /**
  * @brief Ritar en ncurses-ram med titel och anpassad färg beroende på fokus.
@@ -488,7 +504,7 @@ typedef enum {
  * @brief Vy-typ som styr antal rader och basknappar i bottenlisten.
  */
 typedef enum {
-	KEYBAR_VIEW_MAIN = 0,     /**< Huvudskärm (DX- eller Contest-läge, 1 rad) */
+	KEYBAR_VIEW_MAIN = 0,     /**< Huvudskärm (DX eller Contest, 1 rad eller 2 vid smal bredd) */
 	KEYBAR_VIEW_DISPLAY,      /**< Display Mode (skrivskyddad LAN-vy, 1 rad) */
 	KEYBAR_VIEW_SETTINGS,     /**< F12 Inställningar (1 rad) */
 	KEYBAR_VIEW_CABRILLO,     /**< Cabrillo 3.0-exportdialog (1 rad) */
@@ -503,7 +519,6 @@ typedef enum {
 typedef struct {
 	UiKeyBarView view;
 	FocusMode    focus_mode;
-	int          ctrl_pressed;        /**< 1 när Ctrl hålls nedtryckt (visar Ctrl-bundna knappar) */
 	int          active_field;        /**< Aktivt inmatningsfält (FLD_*) */
 	int          is_contest;          /**< 1 om Contest Mode är aktivt */
 	int          contest_sp;          /**< 1 om Contest är i S&P, 0 om RUN */
@@ -552,9 +567,28 @@ typedef struct {
 } UiKeyBarPlaced;
 
 /**
- * @brief Returnerar antal rader (1 eller 2) som bottenlisten reserverar för angiven vy.
+ * @brief Antal rader (1 eller 2) som bottenlisten behöver för ctx vid angiven bredd.
+ * Inmatningsläget lägger Ctrl-kommandon utan F-tangent på samma rad när de får plats,
+ * och på en andra rad när kolumnerna inte räcker för att visa dem. Övriga vyer är en rad.
  */
-int tui_keybar_rows_for_view(UiKeyBarView view);
+int tui_keybar_rows(const UiKeyBarContext *ctx, int cols);
+
+/**
+ * @brief Radantal för inmatningens bottenlist innan skärmen ritats.
+ * Efter första ritningen används det radantal som faktiskt ritades.
+ */
+int tui_reserved_main_keybar_rows(const StationSettings *st, int is_contest);
+
+/**
+ * @brief Returnerar cachat radantal för bottenlisten (1 eller 2).
+ * Innan första ritningen returneras TUI_MAIN_FKEY_ROWS.
+ */
+int tui_keybar_rows_cache(void);
+
+/**
+ * @brief Returnerar 1 om ringläget är aktivt, annars 0.
+ */
+int tui_get_ring_mode(void);
 
 /**
  * @brief Bygger listan av kontextkänsliga knappkandidater för aktuell vy och UI-kontext.
@@ -585,42 +619,12 @@ void tui_register_keybar_hits(int base_y, const UiKeyBarPlaced *placed, int plac
 void tui_draw_keybar(const UiKeyBarContext *ctx);
 
 /**
- * @brief Väntar på nästa tangent eller mushändelse i en modal vy och uppdaterar
- * automatiskt bottenlisten direkt när Ctrl trycks ned eller släpps.
- * @param kb_ctx Pekare till vyns aktuella UiKeyBarContext.
- * @param cur_y Markörrad att återställa efter omritning (< 0 om markören är dold).
- * @param cur_x Markörkolumn att återställa efter omritning (< 0 om markören är dold).
- * @param wch_out Pekare där avläst tecken/tangentkod lagras.
- * @return OK, KEY_CODE_YES eller ERR (t.ex. vid KEY_RESIZE/signal).
- */
-int tui_poll_get_wch_keybar(UiKeyBarContext *kb_ctx, int cur_y, int cur_x, wint_t *wch_out);
-
-/**
- * @brief Bakåtkompatibel omslagsfunktion för bottenlisten.
- */
-void draw_bottom_fkey_bar(int mode_type, FocusMode focus_mode, const char *search_filter, int show_cluster);
-
-/**
  * @brief Ritar rymdvädersrutan med mätvärden och färgkoder från hf.avitec.se.
  * @param top_y Övre radposition.
  * @param left_x Vänster kolumnposition.
  * @param width Total tillgänglig bredd.
  */
 void draw_space_weather_box(int top_y, int left_x, int width);
-
-/**
- * @brief Ritar DX-klusterfönstret som en vertikal ruta till vänster i systemet.
- * @param top_y Övre radposition.
- * @param left_x Vänster kolumnposition (vanligen 0).
- * @param h Total höjd för rutan.
- * @param w Total bredd för rutan (vanligen 14 för 12 teckens innerbredd).
- * @param current_band Aktuellt inställt amatörband i loggen.
- * @param band_filter_active 1 om endast spots på inställt band ska visas, 0 för alla band.
- */
-void draw_cluster_box(int top_y, int left_x, int h, int w,
-		      const char *current_band, int band_filter_active,
-		      const QSOList *log_list, int is_focused,
-		      int selected_pos, int *scroll_offset);
 
 /**
  * @brief Samlad vy-beskrivning för huvudskärmens utritning (draw_main_screen).
@@ -652,7 +656,6 @@ typedef struct {
 	int                    contest_invalid_mode;
 	int                    display_mode;
 	int                    ring_mode; /**< 1 när ringläget döljer redan hanterade rader */
-	int                    ctrl_pressed; /**< 1 när Ctrl hålls nedtryckt för dynamisk bottenlist */
 	const DisplayHighlightTracker *display_highlights;
 } MainScreenView;
 
@@ -738,14 +741,14 @@ char *get_qso_field_ptr(QSO *qso, int idx, size_t *max_len);
 void sync_cursor_to_field_end(QSO *qso, int active_field, int *cursor_pos);
 
 /**
- * @brief Returnerar förvald visningskolumn (0..4) för ett inmatningsfält.
+ * @brief Returnerar förvald visningskolumn (0..3) för ett inmatningsfält.
  * @param fld Fältindex.
  * @return Kolumnindex.
  */
 int field_default_col(int fld);
 
 /**
- * @brief Returnerar formulärrad (0..2) för ett inmatningsfält.
+ * @brief Returnerar formulärrad (0..3) för ett inmatningsfält.
  * @param fld Fältindex.
  * @return Radindex.
  */

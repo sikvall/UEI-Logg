@@ -129,6 +129,59 @@ unsigned int dxcluster_get_generation(void);
  */
 void dxcluster_signal_stop(void);
 
+/** @brief 1 om telnet-tråden är startad. */
+int dxcluster_is_running(void);
+
+/**
+ * @brief 1 om den här noden ska hålla telnet mot DX-klustret.
+ * display_mode släcker alltid. Utan LAN-synk gäller show_cluster.
+ * Med LAN-synk och en koordinator som annonserar cluster_share är det bara
+ * koordinatorn, och bara om någon vill se panelen. Saknar koordinatorn cap:en
+ * behåller varje nod med panelen på sin egen telnet.
+ */
+int dxcluster_should_own_telnet(int display_mode, int show_cluster, int net_running,
+				int is_coordinator, int coord_has_share, int peers_want);
+
+/** @brief Väntan innan första inloggning när LAN-synk just startat, i ms. */
+#define CLUSTER_SHARE_DISCOVERY_DELAY_MS 5000
+/** @brief Väntan när noden just blivit koordinator, i ms. */
+#define CLUSTER_HANDOFF_DELAY_MS 3000
+
+/**
+ * @brief 1 om en utgående spot är samma anrop, frekvens och spotter som föregående inom två sekunder.
+ */
+int dxcluster_lan_echo_is_dup(const char *call, double freq_khz, const char *spotter,
+			      const char *prev_call, double prev_freq, const char *prev_spotter,
+			      time_t prev_at, time_t now);
+
+/** @brief Lägger in en spot som kom via LAN. Skickas inte vidare. */
+void dxcluster_note_lan_spot(const char *call, double freq_khz, const char *spotter,
+			     const char *comment, const char *time_str, const char *band);
+
+/** @brief Tar nästa lokala spot som ska speglas på LAN. @return 1 om en spot fanns. */
+int dxcluster_pop_lan_spot(DxSpot *out);
+
+/** @brief Kopierar klustrets värd och port. */
+void dxcluster_get_endpoint(char *host, size_t host_sz, int *port);
+
+/** @brief Sätter LAN-länken från CLUSTER_STATE. UP=0 efter UP=1 markerar övertagande. */
+void dxcluster_set_lan_link(int up, const char *host, int port);
+
+/** @brief Visar att telnet släppts och en ny koordinator väntas. */
+void dxcluster_set_lan_handoff(void);
+
+/** @brief Tömmer LAN-status utan att markera övertagande. */
+void dxcluster_clear_lan_link(void);
+
+/** @brief 1 om senaste CLUSTER_STATE var UP=1. */
+int dxcluster_lan_is_up(void);
+
+/** @brief 1 om länken just föll och en ny koordinator väntas. */
+int dxcluster_lan_is_handoff(void);
+
+/** @brief Kopierar värden från senaste CLUSTER_STATE. */
+void dxcluster_get_lan_endpoint(char *host, size_t host_sz, int *port);
+
 #ifdef __cplusplus
 }
 #endif

@@ -598,7 +598,7 @@ static int qrz_query_call(const char *session_key, const char *call,
  * @param grid_sz Storlek på lokatorbuffert.
  * @return 1 vid träff, 0 vid ingen träff eller fel.
  */
-int qrz_lookup(const char *username, const char *password, const char *call_in,
+static int qrz_lookup(const char *username, const char *password, const char *call_in,
 	       char *name_out, size_t name_sz,
 	       char *qth_out, size_t qth_sz,
 	       char *grid_out, size_t grid_sz)
@@ -1249,18 +1249,6 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 	return ok;
 }
 
-/**
- * @brief Skickar ett QSO direkt till QRZ.COM Logbook via dess HTTPS API (ACTION=INSERT).
- */
-int qrz_logbook_insert(const char *api_key, const QSO *qso, const StationSettings *st,
-		       char *err_out, size_t err_sz)
-{
-	return qrz_logbook_insert_ex(api_key, qso, st, NULL, 0, err_out, err_sz);
-}
-
-/**
- * @brief Raderar ett eller flera QSO:n på QRZ.COM via ACTION=DELETE&LOGIDS=...
- */
 int qrz_delete_enabled_for_station(const StationSettings *st)
 {
 	if (!st) return 0;

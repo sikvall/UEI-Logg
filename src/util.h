@@ -9,6 +9,7 @@
 #include "qsolog.h"
 #include <curl/curl.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <wchar.h>
 
 #ifdef __cplusplus
@@ -117,6 +118,23 @@ void utf8_backspace_at(char *str, int *char_pos);
 void utf8_insert_char_at(char *str, size_t max_size, int *char_pos, const char *utf8_seq, size_t seq_len);
 
 /**
+ * @brief Överskriver UTF-8-tecknet vid given teckenposition (OVR-läge).
+ * Om markören står efter sista tecknet infogas i stället.
+ * @param str Strängen som redigeras.
+ * @param max_size Maximal bufferstorlek inklusive null.
+ * @param char_pos Pekare till markörposition i antal tecken (ökas med 1).
+ * @param u8 UTF-8-teckensekvens att skriva.
+ * @param u8_len Längd på sekvensen i bytes.
+ */
+void utf8_overwrite_char_at(char *str, size_t max_size, int *char_pos,
+			    const char *u8, size_t u8_len);
+
+/**
+ * @brief Returnerar aktuell UTC-epoktid i millisekunder (CLOCK_REALTIME).
+ */
+int64_t utc_epoch_ms(void);
+
+/**
  * @brief Kodar ett Unicode-tecken (wchar_t) till en null-terminerad UTF-8-sekvens.
  * @param wch Bredtecken att koda.
  * @param out Målbuffer (bör rymma minst 8 bytes).
@@ -180,13 +198,6 @@ const char *get_amateur_band_mhz(double f);
  * @return Namn på bandet eller beräknad våglängd i meter/cm/mm.
  */
 const char *guess_band_from_mhz(double f);
-
-/**
- * @brief Gissar amatörband utifrån en frekvenssträng i MHz eller kHz.
- * @param freq_str Frekvenssträngen.
- * @return Namn på bandet (t.ex. "20 m"), eller NULL om utanför amatörbanden.
- */
-const char *guess_band_from_freq(const char *freq_str);
 
 /**
  * @brief Identifierar amatörbandet för en frekvens och sparar resultatet i band_out.

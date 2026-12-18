@@ -29,7 +29,7 @@
 
 \title{
     \vspace{-1cm}
-    \LARGE\textbf{UEI-Logg v1.6.0}\\[0.3cm]
+    \LARGE\textbf{UEI-Logg v1.6.1}\\[0.3cm]
     \large Multi-op LAN-synk\\[0.15cm]
     \large Protokollversion 1
 }
@@ -46,9 +46,14 @@
 på samma lokala nät hittar varandra och håller loggböckerna lika. Upptäckten
 sker med korta UDP-meddelanden. Själva loggen, handskakningen, löpnumren och
 driftstatusen går över en beständig TCP-förbindelse per granne. Texten följer
-implementationen i version~1.6.0: varje meddelande, fält, tidsgräns och
-beslut som koden faktiskt tar finns med. Protokollversionen är fryst som
-\texttt{PROTO=1} och är medvetet frikopplad från programmets versionsnummer.
+implementationen i version~1.6.0 för basprotokollet: varje meddelande,
+fält, tidsgräns och beslut som den koden tar finns med.
+Protokollversionen är fryst som \texttt{PROTO=1} och är medvetet
+frikopplad från programmets versionsnummer.
+Avsnitt~\ref{sec:cluster} är det tillägg som 1.6.1 skickar, inom samma
+version. Binärer från 1.6.0 annonserar inte \texttt{cluster\_share}.
+En nod som inte annonserar det ignorerar tillägget och synkar loggen
+som förut.
 \end{abstract}
 
 \newpage
@@ -234,13 +239,24 @@ Inom \texttt{PROTO=1} gäller:
 \end{itemize}
 
 \texttt{APP} är programmets versionssträng, i den här utgåvan
-\texttt{1.6.0}. Den visas i statusrutan och i varningar. Den används
-inte som villkor för att koppla upp, så två 1.6-byggen med samma
-protokoll kan skilja sig i \texttt{APP} och ändå synka.
+\texttt{1.6.1}. Den visas i statusrutan och i varningar. Den används
+inte som villkor för att koppla upp, så två byggen med samma
+protokoll kan skilja sig i \texttt{APP} och ändå synka. De utskrivna
+sessionerna längre ned behåller \texttt{APP=1.6.0} som fryst spår
+av basprotokollet.
 
-\texttt{CAPS} annonseras som \texttt{peer\_status,serial\_coord}.
-Listan är informativ. Mottagaren kräver den inte för att förstå
-meddelandena; de hör till version~1 oavsett.
+\texttt{CAPS} är en kommaseparerad lista. Baslistan, den som 1.6.0
+alltid skickar, är \texttt{peer\_status} och \texttt{serial\_coord}
+åtskilda med kommatecken. Från 1.6.1 hängs
+\texttt{cluster\_share} på samma lista. Mottagaren jämför
+inte listan för att avgöra om sessionen får öppnas, och kräver den
+inte för att förstå basmeddelandena. Ett okänt namn ignoreras.
+Avsändaren använder listan för att låta bli att skicka ett tillägg
+som grannen ändå skulle slänga. Saknas \texttt{cluster\_share}
+(avsnitt~\ref{sec:cluster}) betyder det att grannen inte talar
+klustersynken, inte att handskakningen är fel. 1.6.0 sparar hela
+strängen och grenar inte på den, så en längre lista bryter inte
+mot en äldre nod.
 
 \section{Identiteter}
 \label{sec:id}
@@ -534,7 +550,8 @@ AUTH=<64 hex gemener>
 \end{verbatim}
 
 Tabbarna ovan är de riktiga fältgränserna. \texttt{AUTH} utelämnas
-helt när ingen PIN är satt.
+helt när ingen PIN är satt. Exemplet visar \texttt{CAPS}-listan som
+1.6.0 skickar. 1.6.1 lägger \texttt{cluster\_share} sist.
 
 \begin{tabularx}{\textwidth}{l X}
 \toprule
@@ -542,7 +559,7 @@ Fält & Betydelse \\
 \midrule
 \texttt{PROTO} & Måste vara 1. Annars \texttt{HELLO\_ACK} med \texttt{OK=0} och \texttt{ERR=PROTO\_MISMATCH}. \\
 \texttt{APP} & Avsändarens programversion. \\
-\texttt{CAPS} & \texttt{peer\_status,serial\_coord}. \\
+\texttt{CAPS} & Kommaseparerad lista. Basen är \texttt{peer\_status,serial\_coord}, som i exemplen. \texttt{cluster\_share} får läggas till. Sessionen avvisas inte för en längre eller kortare lista. \\
 \texttt{NODE} & Avsändarens nod-id. \\
 \texttt{PRIO} & 0 eller 1. Används när koordinatorn väljs. \\
 \texttt{CALL} & Stationssignal, versaler. \\
@@ -979,6 +996,12 @@ eftersom \texttt{PRIO} inte har något senare meddelande.
 \texttt{PEER\_STATUS} är också det som gör att en visningsskärm kan
 följa med när de loggande noderna går in i eller lämnar en tävling:
 skärmen läser grannarnas annonserade \texttt{CONTEST}.
+
+En nod som talar klustersynk kan lägga till \texttt{SHOW\_CL=0} eller
+\texttt{SHOW\_CL=1} på samma rad. Fältet beskrivs i
+avsnitt~\ref{sec:cluster}. En nod som inte känner igen nyckeln hoppar
+över den och uppdaterar ändå \texttt{OP}, \texttt{BAND}, \texttt{FREQ}
+och \texttt{CONTEST}.
 
 \section{PIN och HMAC-SHA256}
 \label{sec:pin}
@@ -1591,6 +1614,196 @@ C båda på prioritet 0 blir C koordinator, eftersom
 \texttt{89ab\ldots} är lägre än \texttt{fedc\ldots}. Nästa Enter på C
 delar ut numret lokalt. B skickar nästa \texttt{SERIAL\_REQ} till C.
 
+\section{Delat DX-kluster}
+\label{sec:cluster}
+
+DXSpider och de flesta andra kluster släpper in en session per
+anropssignal. På ett multi-op-LAN är \texttt{CALL} gemensam och
+\texttt{OP} skiljer operatörerna åt. Själva telnet-sessionen mot
+klustret är inte en del av det här protokollet. Råa rader, inloggning,
+\texttt{set/qra} och \texttt{set/dxcc} går aldrig över meshet. Det
+som tillkommer inom \texttt{PROTO=1} är en spegling av redan tolkade
+spots, och en begäran om att koordinatorn ska skicka ett
+\texttt{dx}-kommando på sin telnet.
+
+Avsnittet är normativt för tillägget. En nod som i \texttt{CAPS}
+bara annonserar de två basnamnen varken skickar eller tolkar verben
+nedan.
+
+\subsection{Varför versionen stannar på 1}
+
+Versionen höjs inte. En granne med annat \texttt{PROTO} än 1 får
+\texttt{ERR=PROTO\_MISMATCH} och läggs på blocklistan tills synken
+startas om. Då upphör också QSO-synken och löpnumren. Det är ett
+sämre fel än att en äldre nod inte visar spots.
+
+Utrymmet tillägget använder är redan kontraktet för version~1:
+
+\begin{itemize}
+    \item Ett okänt verb efter godkänd handskakning ignoreras.
+          Sessionen bryts inte. 1.6.0 gör just det: när
+          \texttt{handshake\_done} är satt och verbet inte känns igen
+          faller raden igenom utan att \texttt{drop\_peer} sätts.
+    \item Före handskakningen behandlas bara \texttt{HELLO} och
+          \texttt{HELLO\_ACK}. Allt annat ignoreras tills sessionen
+          är klar. \texttt{CLUSTER\_*} skickas därför först efter
+          \texttt{HELLO\_ACK} med \texttt{OK=1}.
+    \item En okänd nyckel på en känd rad ignoreras. \texttt{SHOW\_CL}
+          på \texttt{PEER\_STATUS} är ett sådant fält.
+    \item \texttt{CAPS} öppnar eller stänger ingen session.
+          1.6.0 jämför inte innehållet.
+\end{itemize}
+
+Klustersynken fungerar bara mellan noder som båda annonserar
+\texttt{cluster\_share}. Loggsynken fungerar mot båda sorterna i
+samma mesh. En version~2 skulle göra den blandningen omöjlig.
+
+Det en äldre nod inte låter sig befallas, och som ett versionslyft
+inte löser utan att kasta ut den ur meshet, är den egna
+telnet-inloggningen. Har den klusterpanelen på öppnar den DX-klustret
+med samma \texttt{CALL} och kastar ut koordinatorns session. Alla
+stationer som har panelen på och ska dela spots måste därför köra en
+build med cap:en. En ny nod som ser en granne utan
+\texttt{cluster\_share} varnar operatören.
+
+\subsection{Vem som håller telnet}
+
+Koordinatorn är samma nod som i avsnitt~\ref{sec:serial}: högst
+\texttt{PRIO}, vid lika prioritet lägst nod-id.
+
+\begin{itemize}
+    \item LAN-synken är av. Noden öppnar telnet själv när panelen är
+          på, som idag. Displayläge öppnar ingen telnet.
+    \item LAN-synken är på och den valda koordinatorn annonserar
+          \texttt{cluster\_share}. Bara koordinatorn öppnar telnet.
+          Övriga noder med samma cap visar spots från LAN och skickar
+          \texttt{CLUSTER\_DX} i stället för att logga in.
+    \item LAN-synken är på men koordinatorn saknar
+          \texttt{cluster\_share}. Varje nod behåller egen telnet.
+          En ny icke-koordinator får inte släcka sin inloggning bara
+          för att synken är igång, för då blir panelen tom: den äldre
+          koordinatorn skickar aldrig spots.
+\end{itemize}
+
+Koordinatorn loggar in med sin egen \texttt{CALL}, lokator, DXCC och
+sin egen \texttt{CLUSTER\_HOST} och port. Grannarnas klustervärd
+används inte. Sessionen hålls öppen när koordinatorn själv har panelen
+på, eller när minst en handskakad granne med \texttt{cluster\_share}
+har \texttt{SHOW\_CL=1}. Annars stängs telnet, så anropssignalen
+släpps på klustret. Saknas \texttt{SHOW\_CL} tolkas det som att
+grannen inte har bett om speglingen. En äldre granne skickar inte
+fältet.
+
+Byter koordinatorn och den nya noden har cap:en stänger den gamla
+telnet genast och skickar \texttt{CLUSTER\_STATE} med \texttt{UP=0}.
+Den nya väntar omkring tre sekunder innan den ringer klustret, så att
+den förra sessionen hinner dö. Väntan förhandlas inte. Vid uppstart
+med LAN-synk på väntar noden också ut discover-fönstret, omkring fem
+sekunder, innan den första inloggningen, så att en redan vald
+koordinator hinner synas. Ensam på LAN är noden koordinator och
+loggar in själv efter den väntan.
+
+\subsection{\texttt{CLUSTER\_STATE}}
+
+Koordinatorn, och bara den, skickar:
+
+\begin{verbatim}
+CLUSTER_STATE	UP=1	HOST=dxc.w3lpl.net	PORT=7373
+CLUSTER_STATE	UP=0
+\end{verbatim}
+
+\texttt{UP=1} betyder att telnet är inloggad. \texttt{HOST} och
+\texttt{PORT} är koordinatorns värd, till panelen, inte en order om
+att grannen ska koppla upp sig dit. \texttt{UP=0} skickas när
+sessionen faller eller när noden släpper rollen. Grannen behåller
+senaste spotlista tills ett \texttt{CLUSTER\_RESET} kommer.
+
+\subsection{\texttt{CLUSTER\_SPOT}}
+
+En redan tolkad spot. Fälten escapes.
+
+\begin{verbatim}
+CLUSTER_SPOT	CALL=OH2BU	FREQ=14025.1	SPOTTER=W3LPL
+COMM=CW CQ	TIME=2145Z	BAND=20 m
+\end{verbatim}
+
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Fält & Betydelse \\
+\midrule
+\texttt{CALL} & Spottad station, versaler, utan blanksteg. Tomt värde gör raden ogiltig. \\
+\texttt{FREQ} & Frekvens i kHz, decimalpunkt, till exempel \texttt{14025.1}. Noll eller negativt gör raden ogiltig. \\
+\texttt{SPOTTER} & Den som skickade spotten till klustret. \\
+\texttt{COMM} & Kommentar. Samma escaping som övriga värden. \\
+\texttt{TIME} & Klockslag från klustret, till exempel \texttt{2145Z}. \\
+\texttt{BAND} & Valfritt, till exempel \texttt{20 m}. Saknas fältet räknar mottagaren band ur frekvensen. \\
+\bottomrule
+\end{tabularx}
+
+Mottagaren upsertar på \texttt{CALL}. Samma anropssignal ersätter
+frekvens, spotter, kommentar, tid och band. Det finns ingen revision
+och inget UUID: listan är ett fönster, inte en logg. Bufferten rymmer
+256 poster. Blir den full kastas den äldsta. \texttt{received\_at}
+sätts till mottagarens klocka, så markeringen ``ny i tre minuter''
+räknas där spotten visas. Bara noden som håller telnet skickar
+\texttt{CLUSTER\_SPOT}. En spot som kom in den här vägen skickas
+inte vidare.
+
+\subsection{\texttt{CLUSTER\_RESET}}
+
+Raden är bara verbet:
+
+\begin{verbatim}
+CLUSTER_RESET
+\end{verbatim}
+
+Mottagaren tömmer sin spotlista. På just den grannens utkö lägger
+avsändaren direkt efteråt hela sin buffert som \texttt{CLUSTER\_SPOT},
+och först därefter nya live-spotar. Andra grannar berörs inte av
+återspelningen. \texttt{CLUSTER\_RESET} skickas när en granne med
+\texttt{cluster\_share} just blivit klar med handskakningen och
+telnet redan är uppe, och varje gång sessionen når inloggat läge.
+
+\subsection{\texttt{CLUSTER\_DX} och \texttt{CLUSTER\_DX\_NAK}}
+
+En nod som inte håller telnet ber koordinatorn skicka spotten:
+
+\begin{verbatim}
+CLUSTER_DX	FREQ=14025.1	CALL=OH2BU	COMM=CW CQ	OP=SM0ABC
+\end{verbatim}
+
+\texttt{FREQ}, \texttt{CALL} och \texttt{COMM} är det som blir
+\texttt{dx}-raden på telnet. \texttt{OP} är operatören som bad om
+den och är inte en del av klusterkommandot. Raden får gå till alla
+grannar. Bara den sittande koordinatorn utför den. De andra
+ignorerar den.
+
+Saknas telnet-session svarar koordinatorn till den som bad, inte
+till hela meshet:
+
+\begin{verbatim}
+CLUSTER_DX_NAK	ERR=OFFLINE
+\end{verbatim}
+
+Ogiltig frekvens eller tom anropssignal skickas inte ut på LAN.
+Den som håller telnet speglar en lyckad spot lokalt och skickar den
+som \texttt{CLUSTER\_SPOT}, så grannarna ser den utan att vänta på
+klustrets eko. Ekat av samma anrop, frekvens och spotter inom ett
+par sekunder skickas inte en gång till.
+
+Fri text till klustret proxas inte. Bara inloggningssekvensen hos
+koordinatorn och \texttt{dx}-spotar.
+
+\subsection{Vad som fortfarande går sönder i en blandad mesh}
+
+QSO, gravstenar, löpnummer och \texttt{PEER\_STATUS} fortsätter att
+fungera mot en 1.6.0-nod. \texttt{CLUSTER\_*} gör det inte, och den
+äldre noden slutar inte logga in på DX-klustret själv. Kör därför
+inte en äldre instans med panelen på och samma \texttt{CALL} på
+samma LAN om den delade sessionen ska ligga kvar. Version~2 skulle
+ta bort den äldre noden ur meshet helt, inklusive loggsynken, och
+är inte lösningen.
+
 \section{Det som lämnas utanför}
 \label{sec:utanfor}
 
@@ -1601,11 +1814,13 @@ Följande är medvetet inte en del av version~1:
           beaconen eller den manuella listan anger.
     \item Kryptering, certifikat och inloggning per operatör. PIN är
           en gemensam HMAC-nyckel för hela loggen.
-    \item Överföring av \texttt{station.conf}, teman, radioprofiler
-          eller klusterinställningar. Bara loggrader, gravstenar,
-          löpnummer och den korta driftstatusen går över.
+    \item Överföring av \texttt{station.conf}, teman eller radioprofiler.
+          Bara loggrader, gravstenar, löpnummer, den korta driftstatusen
+          och, mellan noder med \texttt{cluster\_share}, de tolkade
+          DX-spots som avsnitt~\ref{sec:cluster} räknar upp går över.
     \item Den tillfälliga markeringsflaggan i gränssnittet.
-    \item DX-kluster, CAT-trafik och QRZ.com. De har egna vägar.
+    \item Telnet mot ett DX-kluster, CAT-trafik och QRZ.com. De har
+          egna vägar. Protokollet bär inte råa klusterrader.
           En QRZ-bock som redan lagts in i QSO:t synkas som
           \texttt{HANDLED} och \texttt{QRZ}, men själva HTTPS-anropet
           till QRZ görs inte om av grannen bara för att raden anlände.
@@ -1622,6 +1837,9 @@ med \texttt{QSO\_UPSERT} och \texttt{QSO\_DELETE}, behåller gravstenar,
 jämför revision sedan tid sedan origin, och låter lägst nod-id bland
 dem med högst prioritet dela ut \texttt{STX}. Allt annat på UDP kan
 den ignorera. Allt okänt på TCP efter handskakningen kan den också
-ignorera, utan att stänga.
+ignorera, utan att stänga. Det inkluderar \texttt{CLUSTER\_*} från
+en nyare nod. Att tala klustersynken kräver \texttt{cluster\_share}
+i \texttt{CAPS} och verben i avsnitt~\ref{sec:cluster}, fortfarande
+med \texttt{PROTO=1}.
 
 \end{document}

@@ -10,11 +10,8 @@
 #include "net_sync.h"
 #include "util.h"
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ========================================================================= */
@@ -181,65 +178,6 @@ void net_sync_extract_log_stem(const char *db_path, char *out, size_t out_sz)
 		if (isspace((unsigned char)*p)) *p = '_';
 	}
 	if (out[0] == '\0') copy_str(out, out_sz, "qsolog");
-}
-
-int net_sync_resolve_bind_addr(const char *bind_spec, char *out_ip, size_t ip_sz,
-			       char *out_bcast, size_t bcast_sz)
-{
-	if (out_ip && ip_sz > 0) copy_str(out_ip, ip_sz, "0.0.0.0");
-	if (out_bcast && bcast_sz > 0) out_bcast[0] = '\0';
-	if (!bind_spec || bind_spec[0] == '\0') return 0;
-
-	char spec[64];
-	copy_str(spec, sizeof(spec), bind_spec);
-	trim_str(spec);
-	if (spec[0] == '\0' || strcmp(spec, "0.0.0.0") == 0 || strcmp(spec, "*") == 0) {
-		return 0;
-	}
-
-	struct in_addr addr_in;
-	int is_ip = (inet_pton(AF_INET, spec, &addr_in) == 1);
-
-	struct ifaddrs *ifap = NULL;
-	if (getifaddrs(&ifap) == 0 && ifap != NULL) {
-		for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
-			if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
-			if (!(ifa->ifa_flags & IFF_UP)) continue;
-			struct sockaddr_in *sin = (struct sockaddr_in *)ifa->ifa_addr;
-			char cur_ip[64] = "";
-			inet_ntop(AF_INET, &sin->sin_addr, cur_ip, sizeof(cur_ip));
-
-			int match = is_ip ? (sin->sin_addr.s_addr == addr_in.s_addr)
-					  : (strcmp(ifa->ifa_name, spec) == 0);
-			if (match) {
-				if (out_ip && ip_sz > 0) copy_str(out_ip, ip_sz, cur_ip);
-				if (out_bcast && bcast_sz > 0) {
-					if (ifa->ifa_flags & IFF_LOOPBACK) {
-						copy_str(out_bcast, bcast_sz, "127.255.255.255");
-					} else if ((ifa->ifa_flags & IFF_BROADCAST) && ifa->ifa_broadaddr &&
-						   ifa->ifa_broadaddr->sa_family == AF_INET) {
-						struct sockaddr_in *bsin = (struct sockaddr_in *)ifa->ifa_broadaddr;
-						inet_ntop(AF_INET, &bsin->sin_addr, out_bcast, (socklen_t)bcast_sz);
-					} else {
-						copy_str(out_bcast, bcast_sz, "255.255.255.255");
-					}
-				}
-				freeifaddrs(ifap);
-				return 1;
-			}
-		}
-		freeifaddrs(ifap);
-	}
-
-	if (is_ip) {
-		if (out_ip && ip_sz > 0) copy_str(out_ip, ip_sz, spec);
-		if (out_bcast && bcast_sz > 0) {
-			copy_str(out_bcast, bcast_sz,
-				 (ntohl(addr_in.s_addr) == INADDR_LOOPBACK) ? "127.255.255.255" : "255.255.255.255");
-		}
-		return 1;
-	}
-	return -1;
 }
 
 void net_sync_escape_val(const char *src, char *dst, size_t dst_sz)
@@ -724,4 +662,227 @@ int net_sync_parse_serial_grant(const char *line, int *req_id, int *stx_nr)
 		p = tab ? (tab + 1) : NULL;
 	}
 	return (got_id && got_stx && (!stx_nr || *stx_nr > 0)) ? 1 : 0;
+}
+
+int net_sync_caps_has(const char *caps, const char *name)
+{
+	if (!caps || !name || !name[0]) return 0;
+	size_t n = strlen(name);
+	const char *p = caps;
+	while ((p = strstr(p, name)) != NULL) {
+		int start_ok = (p == caps) || (p[-1] == ',');
+		char end = p[n];
+		int end_ok = (end == '\0' || end == ',');
+		if (start_ok && end_ok) return 1;
+		p += n;
+	}
+	return 0;
+}
+
+int net_sync_format_cluster_state(int up, const char *host, int port, char *out, size_t out_sz)
+{
+	if (!out || out_sz < 24) return -1;
+	size_t off = 0;
+	int n = snprintf(out, out_sz, "CLUSTER_STATE");
+	if (n < 0 || (size_t)n >= out_sz) return -1;
+	off = (size_t)n;
+	if (net_sync_append_kv_int(out, out_sz, &off, "UP", up ? 1 : 0) != 0) return -1;
+	if (up && host && host[0]) {
+		if (net_sync_append_kv(out, out_sz, &off, "HOST", host) != 0) return -1;
+		if (net_sync_append_kv_int(out, out_sz, &off, "PORT", port) != 0) return -1;
+	}
+	if (off + 2 > out_sz) return -1;
+	out[off++] = '\n';
+	out[off] = '\0';
+	return (int)off;
+}
+
+int net_sync_parse_cluster_state(const char *line, int *up, char *host, size_t host_sz, int *port)
+{
+	if (!line || strncmp(line, "CLUSTER_STATE\t", 14) != 0) return 0;
+	if (up) *up = 0;
+	if (host && host_sz > 0) host[0] = '\0';
+	if (port) *port = 0;
+	int got_up = 0;
+
+	char buf[256];
+	copy_str(buf, sizeof(buf), line + 14);
+	trim_newline(buf);
+	char *p = buf;
+	while (p && *p) {
+		char *tab = strchr(p, '\t');
+		if (tab) *tab = '\0';
+		char *eq = strchr(p, '=');
+		if (eq) {
+			*eq = '\0';
+			char val[128];
+			net_sync_unescape_val(eq + 1, val, sizeof(val));
+			if (strcmp(p, "UP") == 0) {
+				if (up) *up = atoi(val) ? 1 : 0;
+				got_up = 1;
+			} else if (strcmp(p, "HOST") == 0) {
+				if (host) copy_str(host, host_sz, val);
+			} else if (strcmp(p, "PORT") == 0) {
+				if (port) *port = atoi(val);
+			}
+		}
+		p = tab ? (tab + 1) : NULL;
+	}
+	return got_up;
+}
+
+int net_sync_format_cluster_spot(const DxSpot *spot, char *out, size_t out_sz)
+{
+	if (!spot || !out || out_sz < 32 || spot->call[0] == '\0' || spot->freq_khz <= 0.0) return -1;
+	char freq[32];
+	format_double_c(freq, sizeof(freq), spot->freq_khz, 1);
+	size_t off = 0;
+	int n = snprintf(out, out_sz, "CLUSTER_SPOT");
+	if (n < 0 || (size_t)n >= out_sz) return -1;
+	off = (size_t)n;
+	if (net_sync_append_kv(out, out_sz, &off, "CALL", spot->call) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "FREQ", freq) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "SPOTTER", spot->spotter) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "COMM", spot->comment) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "TIME", spot->time_str) != 0) return -1;
+	if (spot->band[0] && net_sync_append_kv(out, out_sz, &off, "BAND", spot->band) != 0) return -1;
+	if (off + 2 > out_sz) return -1;
+	out[off++] = '\n';
+	out[off] = '\0';
+	return (int)off;
+}
+
+int net_sync_parse_cluster_spot(const char *line, DxSpot *spot)
+{
+	if (!line || !spot || strncmp(line, "CLUSTER_SPOT\t", 13) != 0) return 0;
+	memset(spot, 0, sizeof(*spot));
+
+	char buf[512];
+	copy_str(buf, sizeof(buf), line + 13);
+	trim_newline(buf);
+	char *p = buf;
+	while (p && *p) {
+		char *tab = strchr(p, '\t');
+		if (tab) *tab = '\0';
+		char *eq = strchr(p, '=');
+		if (eq) {
+			*eq = '\0';
+			char val[128];
+			net_sync_unescape_val(eq + 1, val, sizeof(val));
+			if (strcmp(p, "CALL") == 0) copy_upper_str(spot->call, sizeof(spot->call), val);
+			else if (strcmp(p, "FREQ") == 0) spot->freq_khz = strtod(val, NULL);
+			else if (strcmp(p, "SPOTTER") == 0) copy_str(spot->spotter, sizeof(spot->spotter), val);
+			else if (strcmp(p, "COMM") == 0) copy_str(spot->comment, sizeof(spot->comment), val);
+			else if (strcmp(p, "TIME") == 0) copy_str(spot->time_str, sizeof(spot->time_str), val);
+			else if (strcmp(p, "BAND") == 0) copy_str(spot->band, sizeof(spot->band), val);
+		}
+		p = tab ? (tab + 1) : NULL;
+	}
+	if (spot->call[0] == '\0' || spot->freq_khz <= 0.0) return 0;
+	return 1;
+}
+
+int net_sync_parse_cluster_reset(const char *line)
+{
+	if (!line || strncmp(line, "CLUSTER_RESET", 13) != 0) return 0;
+	char end = line[13];
+	return (end == '\0' || end == '\n' || end == '\r' || end == '\t') ? 1 : 0;
+}
+
+int net_sync_format_cluster_dx(double freq_khz, const char *call, const char *comment,
+			       const char *op, char *out, size_t out_sz)
+{
+	if (!call || call[0] == '\0' || freq_khz <= 0.0 || !out || out_sz < 32) return -1;
+	char freq[32];
+	format_double_c(freq, sizeof(freq), freq_khz, 1);
+	size_t off = 0;
+	int n = snprintf(out, out_sz, "CLUSTER_DX");
+	if (n < 0 || (size_t)n >= out_sz) return -1;
+	off = (size_t)n;
+	if (net_sync_append_kv(out, out_sz, &off, "FREQ", freq) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "CALL", call) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "COMM", comment ? comment : "") != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "OP", op ? op : "") != 0) return -1;
+	if (off + 2 > out_sz) return -1;
+	out[off++] = '\n';
+	out[off] = '\0';
+	return (int)off;
+}
+
+int net_sync_parse_cluster_dx(const char *line, double *freq_khz, char *call, size_t call_sz,
+			      char *comment, size_t comment_sz, char *op, size_t op_sz)
+{
+	if (!line || strncmp(line, "CLUSTER_DX\t", 11) != 0) return 0;
+	if (freq_khz) *freq_khz = 0.0;
+	if (call && call_sz > 0) call[0] = '\0';
+	if (comment && comment_sz > 0) comment[0] = '\0';
+	if (op && op_sz > 0) op[0] = '\0';
+
+	char buf[512];
+	copy_str(buf, sizeof(buf), line + 11);
+	trim_newline(buf);
+	char *p = buf;
+	while (p && *p) {
+		char *tab = strchr(p, '\t');
+		if (tab) *tab = '\0';
+		char *eq = strchr(p, '=');
+		if (eq) {
+			*eq = '\0';
+			char val[128];
+			net_sync_unescape_val(eq + 1, val, sizeof(val));
+			if (strcmp(p, "FREQ") == 0) {
+				if (freq_khz) *freq_khz = strtod(val, NULL);
+			} else if (strcmp(p, "CALL") == 0) {
+				if (call) copy_upper_str(call, call_sz, val);
+			} else if (strcmp(p, "COMM") == 0) {
+				if (comment) copy_str(comment, comment_sz, val);
+			} else if (strcmp(p, "OP") == 0) {
+				if (op) copy_upper_str(op, op_sz, val);
+			}
+		}
+		p = tab ? (tab + 1) : NULL;
+	}
+	if (!call || call[0] == '\0' || !freq_khz || *freq_khz <= 0.0) return 0;
+	return 1;
+}
+
+int net_sync_format_cluster_dx_nak(const char *err, char *out, size_t out_sz)
+{
+	if (!out || out_sz < 24) return -1;
+	size_t off = 0;
+	int n = snprintf(out, out_sz, "CLUSTER_DX_NAK");
+	if (n < 0 || (size_t)n >= out_sz) return -1;
+	off = (size_t)n;
+	if (net_sync_append_kv(out, out_sz, &off, "ERR", (err && err[0]) ? err : "OFFLINE") != 0) return -1;
+	if (off + 2 > out_sz) return -1;
+	out[off++] = '\n';
+	out[off] = '\0';
+	return (int)off;
+}
+
+int net_sync_parse_cluster_dx_nak(const char *line, char *err, size_t err_sz)
+{
+	if (!line || strncmp(line, "CLUSTER_DX_NAK\t", 15) != 0) return 0;
+	if (err && err_sz > 0) err[0] = '\0';
+	char buf[128];
+	copy_str(buf, sizeof(buf), line + 15);
+	trim_newline(buf);
+	char *p = buf;
+	int got = 0;
+	while (p && *p) {
+		char *tab = strchr(p, '\t');
+		if (tab) *tab = '\0';
+		char *eq = strchr(p, '=');
+		if (eq) {
+			*eq = '\0';
+			char val[64];
+			net_sync_unescape_val(eq + 1, val, sizeof(val));
+			if (strcmp(p, "ERR") == 0) {
+				if (err) copy_str(err, err_sz, val);
+				got = 1;
+			}
+		}
+		p = tab ? (tab + 1) : NULL;
+	}
+	return got;
 }

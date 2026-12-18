@@ -744,7 +744,6 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 	int has_dialout = rig_cat_user_in_dialout();
 	uint64_t last_dbg_seq = 0;
 	uint64_t last_snap_seq = 0;
-	int last_rig_ctrl = -1;
 	int need_full_redraw = 1;
 
 	/* Slå på Hamlib TX/RX-spårning för live-debugrutan */
@@ -912,11 +911,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			UiKeyBarContext rig_kb;
 			memset(&rig_kb, 0, sizeof(rig_kb));
 			rig_kb.view             = KEYBAR_VIEW_RIG_SETTINGS;
-			rig_kb.ctrl_pressed     = tui_is_ctrl_pressed();
 			rig_kb.rig_active_field = active;
 			rig_kb.rig_debug_paused = debug_paused;
 			tui_draw_keybar(&rig_kb);
-			last_rig_ctrl = rig_kb.ctrl_pressed;
 
 			curs_set((get_rig_text_field_ptr(&edit->rig, active, NULL) != NULL) ? 1 : 0);
 			move(cur_y, cur_x);
@@ -971,20 +968,8 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			}
 		}
 		if (ch == ERR) {
-			/* Flimmerfri partiell uppdatering av Ctrl-rad och debugruta */
-			int cur_ctrl = tui_is_ctrl_pressed();
+			/* Flimmerfri partiell uppdatering av debugrutan */
 			int did_update = 0;
-			if (cur_ctrl != last_rig_ctrl) {
-				last_rig_ctrl = cur_ctrl;
-				UiKeyBarContext rig_kb;
-				memset(&rig_kb, 0, sizeof(rig_kb));
-				rig_kb.view             = KEYBAR_VIEW_RIG_SETTINGS;
-				rig_kb.ctrl_pressed     = cur_ctrl;
-				rig_kb.rig_active_field = active;
-				rig_kb.rig_debug_paused = debug_paused;
-				tui_draw_keybar(&rig_kb);
-				did_update = 1;
-			}
 			uint64_t cur_dbg = rig_cat_get_debug_seq();
 			rig_cat_get_snapshot(&snap);
 			if (!debug_paused && (cur_dbg != last_dbg_seq || snap.seq != last_snap_seq)) {

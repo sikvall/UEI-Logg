@@ -194,23 +194,28 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Ringläge (Ctrl+G):",
 			"  * Döljer rader som redan var hanterade när läget slogs på. Rader som var Ny",
 			"    och QSO som loggas därefter visas, även när de sedan markeras hanterade.",
-			"  * Ctrl+G igen visar hela loggen. Raderna ligger kvar och läget sparas inte.",
+			"  * Kolumnen # börjar på 1. Ctrl+G igen visar hela loggen och dess vanliga nummer.",
+			"    Inget raderas och läget sparas inte.",
 			"  * Sökningen gäller ovanpå ringläget. Byte av databas stänger läget.",
 			NULL
 		},
-		32
+		33
 	},
 	{
 		"[5] DX-Kluster",
 		"DX-Kluster (DXSpider / W3LPL)",
 		{
 			"Inbyggt DX-Kluster i vertikal sidopanel till vänster:",
-			"  * F1 el. Ctrl+D: Toggla visning av klusterrutan (öppnar/stänger anslutning).",
+			"  * F1 el. Ctrl+D: Toggla visning av klusterrutan.",
 			"  * Ctrl+K: Hoppa till klusterrutan eller tillbaka till formulär/logg.",
 			"  * Bredd: 12 teckens innerbredd som rymmer anropssignaler & frekvens i kHz.",
 			"  * Koppling: Telnet till dxc.w3lpl.net:7373 (fallback port 23) i bakgrunden.",
 			"  * Inloggning: Loggar automatiskt in med stationens anropssignal.",
 			"  * Lokator & DXCC: Sätter set/qra och set/dxcc automatiskt om ifyllt i F12.",
+			"  * Multi-op LAN: bara koordinatorn med cluster_share håller telnet.",
+			"    Övriga ser Via LAN. Ctrl+S går via koordinatorn.",
+			"  * Tom panel: Lyssnar..., Via LAN, Byter... eller Ej ansluten.",
+			"  * Display Mode öppnar aldrig telnet.",
 			"",
 			"Navigering och val:",
 			"  * Pilar Upp / Ned (även j/k, PgUp/PgDn, Home/End) bläddrar bland mottagna spots.",
@@ -228,11 +233,11 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Bandfiltrering och spottning:",
 			"  * Ctrl+B: Toggla filter mellan endast inställt amatörband eller alla band.",
 			"  * Signalerna sorteras alltid i frekvensordning med lägsta frekvensen överst.",
-			"  * Ctrl+S: Spotta aktuell inmatad signal och frekvens direkt till klustret.",
+			"  * Ctrl+S: Spotta aktuell signal. Utan egen telnet går spotten via koordinatorn.",
 			"  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
 			NULL
 		},
-		26
+		30
 	},
 	{
 		"[6] Inställningar",

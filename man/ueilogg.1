@@ -123,7 +123,9 @@ startas direkt med \fB\-d\fR / \fB\-\-display\fR.
 .B Ctrl+G
 Växla \fBringläge\fR. Läget döljer loggrader som redan var hanterade när det
 slogs på. Rader som var Ny och QSO som loggas därefter visas, även om de
-sedan markeras hanterade. Nästa \fBCtrl+G\fR visar hela loggen igen. Inget
+sedan markeras hanterade. Kolumnen # börjar då på 1 för de synliga
+raderna. Nästa \fBCtrl+G\fR visar hela loggen igen och numrerar mot
+hela loggen. Inget
 raderas och läget sparas inte. Sökning gäller ovanpå filtret. Byte av aktiv
 databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk
 läser hela loggen. Topplisten visar \fB[RING]\fR medan läget är på.
@@ -147,6 +149,7 @@ I klusterrutan: överför markerad anropssignal och frekvens till formuläret oc
 .TP
 .B Ctrl+S
 "Spotta" aktuell inmatad anropssignal och frekvens till DX-Klustret.
+Med Multi-op LAN loggar koordinatorn in på klustret och övriga noder skickar spotten via LAN.
 .TP
 .B Ctrl+T
 I inmatningsläge: skicka ATU Tune-kommando (\fBRIG_OP_TUNE\fR) till radion om CAT är aktiverat och anslutet. Om radion stöder kalibrerad signalstyrka (\fBRIG_LEVEL_STRENGTH\fR) visas även en dynamisk 2-raders S-meter (S0\(enS9 samt +10/+20/+40/+60 dB i rött, ofiltrerad realtidsstapel, peak-hold 2,0 s med valbar 3/6 dB/s återgång, brusgolvsmarkör som söker lägsta nivå senaste 30 s med skydd mot S0/TX/ATU samt sifferavläsning i dBm följt av S-enhet, t.ex. \-73 dBm S9, med 5x medelvärde på rad 1 och peak på rad 2) som under sändning (PTT) växlar automatiskt till TX-uteffekt i watt och dBm med 5x medelvärde och PEP peak-hold. Visningsläge via \fBF12\fR \(-> \fBS-meter\fR (\fBSHOW_SMETER\fR) och kalibrering via \fBF12\fR \(-> \fBRadiostyrning\fR (6 eller 3 dB/S samt S9-referens för HF \-73 dBm och VHF/UHF \-93 dBm). När flera \fBueilogg\fR-instanser startas på samma dator skyddas CAT-anslutningen (serieport eller samma \fBrigctld\fR/\fBflrig\fR-adress) med ett exklusivt kärnlås i \fI~/.ueilogg/locks/\fR: bara den första klienten öppnar radion medan övriga klienter visar \fB● CAT!\fR och automatiskt tar över så snart den aktiva klienten släpper CAT (via \fBF10\fR, \fBCtrl+V\fR Display Mode eller avstängning i \fBF12\fR).
@@ -199,13 +202,13 @@ Hoppa till början (Signal) eller slutet (Notering) i formuläret.
 Hoppa till första eller sista posten i loggen.
 .TP
 .B Musstyrning
-Kan slås av/på i \fBF12\fR (default på). Längst ned visas en enradig,
-kontextkänslig bottenlist som normalt visar \fBEnter\fR/\fBEsc\fR och
-\fBF1\fR\-\fBF12\fR (samt radverktyg i loggläget) och omedelbart växlar till att
-visa samtliga knappar bundna till \fBCtrl\fR så fort \fBCtrl\fR hålls nedtryckt
-(fungerar både i X11-terminaler och i icke-X Linux-konsolläge). Etiketter
-komprimeras och viktigaste knappar prioriteras automatiskt i smala terminaler,
-och samtliga visade knappar är klickbara med musen. Klick på
+Kan slås av/på i \fBF12\fR (default på). Längst ned visas en
+kontextkänslig bottenlist med \fBEnter\fR/\fBEsc\fR,
+\fBF1\fR\-\fBF12\fR och radverktygen i loggläget. I inmatningsläget
+visas även \fB^W\fR, \fB^G\fR, \fB^A\fR, \fB^P\fR och \fB^V\fR.
+Listen är en rad när kommandona får plats och två rader när
+terminalen är smalare. Etiketter komprimeras och viktigaste knappar
+prioriteras automatiskt, och samtliga visade knappar är klickbara med musen. Klick på
 fält, \fB● CAT\fR,
 \fB● LAN (N)\fR och \fBOP:\fR i statusraden; enkelklick på en DX-klusterspot väljer spot och QSY:ar radion;
 enkelklick på en loggrad markerar raden, dubbelklick laddar upp raden i
