@@ -22,6 +22,7 @@ void ring_mode_clear(void)
 	s_ring_on = 0;
 	tui_set_ring_hidden(NULL, 0);
 	tui_set_ring_mode(0);
+	tui_set_ring_full_log(0);
 }
 
 /**

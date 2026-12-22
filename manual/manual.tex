@@ -282,7 +282,8 @@ Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
     \item \textbf{Återgång till loggläget vid redigering:} När en loggrad öppnas för redigering med \texttt{Enter} laddas den upp i inmatningsformuläret. När ändringen sedan sparas med \texttt{Enter} återgår markören och fokus automatiskt direkt tillbaka till loggraderna, vilket gör snabba justeringar mycket smidiga.
     \item \textbf{Tydliga noteringar:} Om ett QSO har en sparad notering som inte ryms i tabellkolumnen, visas noteringen tydligt indragen på raden direkt under själva kontakten.
     \item \textbf{Statusmarkörer:} En grön bock (\texttt{✓}) eller ett rött kryss (\texttt{✗}) anger om kontakten är hanterad eller ny. En asterisk (\texttt{*}) intill radnumret anger att raden är manuellt markerad för flervalsåtgärd (export, direktloggning, statusändring eller radering).
-    \item \textbf{Ringläge (\texttt{Ctrl+G}):} Sessionsvy för en amatörradio-ring. När läget slås på döljs de rader som redan var hanterade. Rader som var Ny och varje QSO som loggas därefter visas, även om de genast markeras hanterade. \texttt{Ctrl+G} igen visar hela loggen. Raderna ligger kvar i databasen och läget sparas varken i \texttt{station.conf} eller i SQLite. Sökning gäller ovanpå filtret. Byte av aktiv databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk läser fortfarande hela loggen.
+    \item \textbf{Ringläge (\texttt{Ctrl+G}):} Sessionsvy för en amatörradio-ring. När läget slås på döljs de rader som redan var hanterade. Rader som var Ny och varje QSO som loggas därefter visas, även om de genast markeras hanterade. \texttt{Ctrl+G} igen visar hela loggen. Raderna ligger kvar i databasen och läget sparas varken i \texttt{station.conf} eller i SQLite. \texttt{F3}-sökning gäller bara ringens synliga rader. När \emph{Filtrera logg} är på och en signal skrivs in söks hela loggen, så tidigare QSO med stationen syns även om de doldes av ringläget. Medan det filtret är aktivt följer kolumnen \# hela loggen. Byte av aktiv databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk läser fortfarande hela loggen.
+    \item \textbf{Filtrera logg (\texttt{Ctrl+E}):} Växlar samma På/Av som \texttt{F12} $\rightarrow$ \emph{Filtrera logg} och sparar valet i \texttt{station.conf}. I DX-läge visas då bara loggrader som matchar signalen i formuläret. I ringläge gäller den sökningen hela loggen, inte bara ringens synliga rader. En aktiv sökning (\texttt{F3}) går före. I Contest-läge används filtret inte.
 \end{itemize}
 
 \subsection{Rymdvädersruta}
@@ -297,13 +298,13 @@ När terminalen har minst 25 rader och funktionen är aktiverad i inställningar
     \item \textbf{Norrsken (Aurora):} Polarskensaktivitet och förutsättningar för aurorareflektion på VHF.
 \end{itemize}
 
-\subsection{Kontextkänslig och Ctrl-styrd snabbvalstangentrad}
-Längst ned på skärmen visas en enradig, kontextkänslig funktionsknappslist:
+\subsection{Kontextkänslig snabbvalstangentrad}
+Längst ned på skärmen visas en kontextkänslig funktionsknappslist:
 \begin{itemize}
-    \item \textbf{Normalläge:} Visar primära åtgärder (\texttt{Enter}, \texttt{Esc}), funktionstangenter (\texttt{F1}--\texttt{F12}) samt kontextuella radverktyg (\texttt{Ins}, \texttt{c}, \texttt{r}, \texttt{w/s}).
-    \item \textbf{När \texttt{Ctrl} hålls nedtryckt:} Så fort du trycker ned \texttt{Ctrl} växlar bottenraden direkt till att visa alla tangenter som är bundna till \texttt{Ctrl} i aktuellt läge (\texttt{\^{}W}, \texttt{\^{}R}, \texttt{\^{}P}, \texttt{\^{}L}, \texttt{\^{}G}, \texttt{\^{}A}, \texttt{\^{}V}, \texttt{\^{}K}, \texttt{\^{}B}, \texttt{\^{}S}, \texttt{\^{}T}, \texttt{\^{}Pilar}, \texttt{\^{}D}, \texttt{\^{}F}, \texttt{\^{}O}, \texttt{\^{}Q}), och återgår direkt när \texttt{Ctrl} släpps. Detta fungerar både i grafiska X11-terminaler och i ren icke-X Linux-konsol (konsolläge).
+    \item Visar primära åtgärder (\texttt{Enter}, \texttt{Esc}), funktionstangenter (\texttt{F1}--\texttt{F12}) samt kontextuella radverktyg (\texttt{Ins}, \texttt{c}, \texttt{r}, \texttt{w/s}).
+    \item I inmatningsläget visas även \texttt{\^{}W}, \texttt{\^{}G}, \texttt{\^{}E} (DX-läge), \texttt{\^{}A}, \texttt{\^{}P} och \texttt{\^{}V}. Listen är en rad när kommandona får plats och två rader när terminalen är smalare. Logg, kluster, Display Mode och dialoger stannar på en rad.
 \end{itemize}
-Listen anpassas dynamiskt efter fokus, tävlingsläge, sökfilter, ringläge, CAT och klusterstatus (aktiva lägen markeras med \texttt{*}). Vid smalare terminalbredd komprimeras etiketterna stegvis och de viktigaste knapparna prioriteras så att kritiska val alltid finns kvar. Samtliga visade knappar (även i \texttt{Ctrl}-läget) är klickbara med musen.
+Listen anpassas dynamiskt efter fokus, tävlingsläge, sökfilter, ringläge, CAT och klusterstatus (aktiva lägen markeras med \texttt{*}). Vid smalare terminalbredd komprimeras etiketterna stegvis och de viktigaste knapparna prioriteras så att kritiska val alltid finns kvar. Samtliga visade knappar är klickbara med musen. Beteendet är detsamma på Wayland, Xorg, SSH och WSL.
 
 \section{Tangentbordsnavigering och Kortkommandon}
 \label{sec:keys}
@@ -331,7 +332,8 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{F2} & Inmatning & \textbf{Starta UTC-klockan igen} i formuläret (rullar även om inmatning påbörjats) \\
 \texttt{Enter} & Inmatning & \textbf{Spara QSO} till loggboken (loggning sker uteslutande med Enter; loggar även till QRZ.COM om Automatisk är valt) \\
 \texttt{Ctrl+L} & Allmänt & \textbf{Direktlogga mot QRZ.COM} (i formuläret eller vald/markerade loggrader) \\
-\texttt{F3} & Allmänt & Sök och filtrera loggrader \\
+\texttt{F3} / \texttt{Ctrl+F} & Allmänt & Sök och filtrera loggrader. I ringläge bara ringens synliga rader \\
+\texttt{Ctrl+E} & Allmänt & \textbf{Filtrera logg}: samma På/Av som \texttt{F12}. I ringläge söks hela loggen \\
 \texttt{F4} & Allmänt & Växla fokus mellan inmatningsrutan och loggradstabellen \\
 \texttt{F5} & Inmatning & Manuellt uppslag: QRZ.COM först (om aktiv), annars tidigare loggrader \\
 \texttt{F5} & Loggläge & Växla status mellan hanterad (✓) och ny (✗) \\
@@ -342,7 +344,7 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{Ctrl+A} & Allmänt & Utökad statistikskärm (5 flikar, \texttt{y}=År, \texttt{b}=Band, \texttt{r}=Nollställ, \texttt{e}=Exportera) \\
 \texttt{Ctrl+W} & Inmatning & Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan \\
 \texttt{Ctrl+V} & Allmänt & Växla skrivskyddat \textbf{Display Mode} (LAN-skärm med statistik, logg, 60\,s QSO-highlight och rymdväder) \\
-\texttt{Ctrl+G} & Allmänt & \textbf{Ringläge}: dölj QSO som redan var hanterade. Nya rader och rader som var Ny syns. \texttt{Ctrl+G} igen visar hela loggen \\
+\texttt{Ctrl+G} & Allmänt & \textbf{Ringläge}: dölj redan hanterade QSO. Signalfilter söker hela loggen \\
 \texttt{Enter} & Loggläge & Ladda markerat QSO till inmatningsfältet för redigering (spara med Enter återgår automatiskt till loggraderna) \\
 \texttt{w} / \texttt{s} & Loggläge & \textbf{Ändra radordning}: Flytta aktiv loggrad uppåt (\texttt{w}) respektive nedåt (\texttt{s}) \\
 \texttt{c} & Loggläge & \textbf{Cykla bakgrundsfärg}: Växla radfärg (Standard $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd) \\
@@ -411,7 +413,7 @@ Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare ve
 \textbf{Höger kolumn -- Gränssnitt \& Utseende:}
 \begin{itemize}
     \item \textbf{Färgschema (Drop-down) \& Egen färgprofil:} 16 inbyggda färgteman (bl.a.\ \emph{UEI-tema} default, \emph{Turbo Pascal}, \emph{MC Darkfar}, \emph{MC Matrix}, \emph{Ambra}, \emph{Arktisk Natt}, \emph{Field Day}, \emph{Mörkerläge}, \emph{Solarized Dark}, \emph{Dracula}, \emph{Militärradio} m.fl.) med realtidsförhandsgranskning samt knappen \emph{Egen färgprofil} som öppnar den inbyggda färgprofilseditorn.
-    \item \textbf{Auto RST 59/59, Filtrera logg, Statistikruta, Rymdväderruta, S-meter \& Musstyrning:} Reglage för inmatning, bandfiltrering, paneler och musstöd. \textbf{S-meter} (\texttt{SHOW\_SMETER}) cyklar mellan \emph{Av}, \emph{På för DX} (standard), \emph{På för Contest} och \emph{På för båda}; mätaren visas dock endast när CAT är ansluten och radion lämnar S-meterdata via Hamlib.
+    \item \textbf{Auto RST 59/59, Filtrera logg, Statistikruta, Rymdväderruta, S-meter \& Musstyrning:} Reglage för inmatning, bandfiltrering, paneler och musstöd. \textbf{Filtrera logg} (\texttt{FILTER\_LOG}) kan också växlas med \texttt{Ctrl+E}. I DX-läge visas då bara loggrader som matchar signalen i formuläret. I ringläge söker den filtreringen hela loggen. \textbf{S-meter} (\texttt{SHOW\_SMETER}) cyklar mellan \emph{Av}, \emph{På för DX} (standard), \emph{På för Contest} och \emph{På för båda}; mätaren visas dock endast när CAT är ansluten och radion lämnar S-meterdata via Hamlib.
 \end{itemize}
 
 \textbf{Höger kolumn -- Import, Export \& Logg:}

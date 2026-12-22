@@ -122,6 +122,7 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F1** / **Ctrl+D** | Visa/dölj DX-kluster |
 | **F2** | Starta om live UTC-klocka i formuläret |
 | **F3** / **Ctrl+F** | Sök och filtrera i loggen |
+| **Ctrl+E** | Växla **Filtrera logg** (samma På/Av som F12). I DX-läge visas bara rader som matchar signalen i formuläret |
 | **F4** / **Ctrl+O** | Växla mellan formulär och loggrader |
 | **F5** | QRZ-uppslag (i formulär) / Växla Ny `✗` och Hanterad `✓` (i logg) |
 | **F6** | Kompakt loggvy (visa/dölj noteringsrader) |

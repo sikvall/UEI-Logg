@@ -921,6 +921,9 @@ int main(int argc, char *argv[])
 		const char *active_filter = display_mode
 					    ? (search_filter[0] ? search_filter : NULL)
 					    : get_effective_log_filter(search_filter, &station, &current_qso, contest.enabled);
+		tui_set_ring_full_log(!display_mode &&
+				      log_call_filter_uses_full_log(search_filter, &station, &current_qso,
+								    contest.enabled));
 		if (focus_mode == FOCUS_CLUSTER && (display_mode || !station.show_cluster || COLS < 74)) {
 			focus_mode = FOCUS_INPUT;
 		}

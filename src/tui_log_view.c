@@ -15,6 +15,8 @@
 static int64_t *s_ring_hidden_ids;
 static int s_ring_hidden_n;
 static int s_ring_mode;
+/* 1 när auto-filter på inskriven signal ska söka hela loggen, även ringlägets dolda rader. */
+static int s_ring_full_log;
 
 /**
  * @brief Jämförare för bsearch/qsort på int64_t-array.
@@ -76,6 +78,23 @@ int tui_get_ring_mode(void)
 }
 
 /**
+ * @brief Styr om loggfiltret får se ringlägets dolda rader.
+ * På när DX-läget filtrerar på inskriven signal, så tidigare QSO syns även i ringläge.
+ */
+void tui_set_ring_full_log(int on)
+{
+	s_ring_full_log = on ? 1 : 0;
+}
+
+/**
+ * @brief Returnerar 1 om signalfiltret söker hela loggen trots ringläge.
+ */
+int tui_get_ring_full_log(void)
+{
+	return s_ring_full_log;
+}
+
+/**
  * @brief Nummer i loggens #-kolumn.
  * Utan ringläge är det platsen i hela loggen (äldst = 1).
  * I ringläge är #1 den äldsta raden som läget visar.
@@ -85,7 +104,7 @@ int tui_qso_row_number(const QSOList *log_list, int actual_idx)
 	if (actual_idx < 0) {
 		return 0;
 	}
-	if (!s_ring_mode || log_list == NULL || log_list->items == NULL) {
+	if (!s_ring_mode || s_ring_full_log || log_list == NULL || log_list->items == NULL) {
 		return actual_idx + 1;
 	}
 
@@ -279,7 +298,7 @@ int build_filtered_indices(const QSOList *log_list, const char *search_filter,
 
 	for (int i = (int)log_list->count - 1; i >= 0 && count < max_out; --i) {
 		const QSO *q = &log_list->items[i];
-		if (ring_id_is_hidden(q->id))
+		if (!s_ring_full_log && ring_id_is_hidden(q->id))
 			continue;
 		if (search_filter == NULL || search_filter[0] == '\0') {
 			indices_out[count++] = i;

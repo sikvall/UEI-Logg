@@ -62,6 +62,21 @@ const char *get_effective_log_filter(const char *search_filter,
 }
 
 /**
+ * @brief 1 när auto-filtret på inskriven signal ska söka hela loggen.
+ * F3-sökning och Contest-läge lämnar ringlägets urval orört.
+ */
+int log_call_filter_uses_full_log(const char *search_filter,
+				  const StationSettings *station,
+				  const QSO *qso,
+				  int contest_enabled)
+{
+	if (search_filter && search_filter[0] != '\0') return 0;
+	if (contest_enabled || !station || !station->filter_log) return 0;
+	if (!qso || qso->call[0] == '\0') return 0;
+	return 1;
+}
+
+/**
  * @brief Flyttar fokus från inmatningsrutan till QSO-listan om minst en loggrad finns synlig.
  * @return 1 om fokus flyttades till FOCUS_LOG, annars 0.
  */

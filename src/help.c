@@ -45,7 +45,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"F2           - Starta UTC-klockan igen i formuläret (även om inmatning börjat)",
 			"Enter        - Logga och spara pågående QSO (även till QRZ vid Automatisk)",
 			"Ctrl+L (^L)  - Logga direkt mot QRZ.COM (i formulär eller på loggrad)",
-			"F3 el. ^F    - Sök och filtrera rader i logglistan i realtid",
+			"F3 el. ^F    - Sök och filtrera rader (i ringläge bara ringens synliga rader)",
+			"Ctrl+E (^E)  - Toggla Filtrera logg (samma som F12). I ringläge söks hela loggen",
 			"F4 el. ^O    - Växla tangentbordsfokus mellan inmatningsfält och loggrader",
 			"F5           - Manuellt uppslag mot QRZ.COM (eller lokala källor)",
 			"F6           - Växla visning av noteringar i loggraderna (på/av)",
@@ -55,7 +56,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"Ctrl+W (^W)  - Växla mellan DX-läge och Contest-läge (i inmatningsrutan)",
 			"Ctrl+V (^V)  - Växla Display Mode (skrivskyddad LAN-skärm med 60 s QSO-highlight)",
 			"               Rutan I luften nere till höger visar peers OP och band.",
-			"Ctrl+G (^G)  - Ringläge: dölj QSO som redan var hanterade (nya och Ny syns)",
+			"Ctrl+G (^G)  - Ringläge: dölj redan hanterade QSO. Signalfilter söker hela loggen",
 			"F9           - Denna hjälpdialog (fungerar överallt i programmet)",
 			"F10 el. ^Q   - Avsluta UEI-Logg på ett säkert sätt (fungerar överallt)",
 			"Ctrl+K (^K)  - Hoppa till DX-Klusterrutan (eller tillbaka där man kom ifrån)",
@@ -73,13 +74,13 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  Piltangenter    - Flytta markör / stega vertikalt mellan fälten",
 			"  Home / End      - Hoppa till första (Signal) / sista (Notering) fältet",
 			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
-			"  Bottenlist      - Enradig kontextkänslig list: visar normalt Enter/Esc & F1-F12; håll",
-			"                    ned Ctrl (i både X11 och konsolläge) för att se alla Ctrl-knappar!",
+			"  Bottenlist      - Kontextkänslig list: Enter/Esc, F1-F12 och i inmatning även",
+			"                    ^W ^G ^E ^A ^P ^V (en eller två rader beroende på bredd).",
 			"  Musstyrning     - Klick på fält/bottenlistens knappar/CAT/LAN/OP, klick i kluster = QSY,",
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
-		36
+		37
 	},
 	{
 		"[2] Inmatning",
@@ -189,17 +190,26 @@ static const HelpTopic HELP_TOPICS[] = {
 			"",
 			"Sök och filtrering (F3 / Ctrl+F):",
 			"  * Filtrera rader på anropssignal, namn, QTH, frekvens, band eller mode.",
+			"  * I ringläge gäller F3 bara ringens synliga rader.",
 			"  * Tryck ESC för att återställa sökningen och visa hela loggboken igen.",
+			"",
+			"Filtrera logg efter signal (Ctrl+E):",
+			"  * Växlar samma På/Av som F12 -> Filtrera logg och sparar valet.",
+			"  * I DX-läge visas då bara rader som matchar signalen i formuläret.",
+			"  * I ringläge söker den filtreringen hela loggen, inte bara ringens rader.",
+			"  * F3 går före. I Contest-läge används filtret inte.",
 			"",
 			"Ringläge (Ctrl+G):",
 			"  * Döljer rader som redan var hanterade när läget slogs på. Rader som var Ny",
 			"    och QSO som loggas därefter visas, även när de sedan markeras hanterade.",
 			"  * Kolumnen # börjar på 1. Ctrl+G igen visar hela loggen och dess vanliga nummer.",
 			"    Inget raderas och läget sparas inte.",
-			"  * Sökningen gäller ovanpå ringläget. Byte av databas stänger läget.",
+			"  * F3-sökning gäller bara ringens synliga rader. Byte av databas stänger läget.",
+			"  * Filtrering på inskriven signal (F12 / Ctrl+E) söker hela loggen.",
+			"  * Medan signalfiltret är aktivt följer kolumnen # hela loggen.",
 			NULL
 		},
-		33
+		42
 	},
 	{
 		"[5] DX-Kluster",
@@ -288,7 +298,9 @@ static const HelpTopic HELP_TOPICS[] = {
 			"    (Av/Auto/Manuell) samt Direktlogg (Av/Automatisk/Manuell via Ctrl+L).",
 			"  * Färgscheman: 16 teman (UEI-tema default) + 19-zoners egen färgprofilseditor",
 			"    (ärver automatiskt valt färgschemas grundfärger, P väljer valfri basmall).",
-			"  * Reglage för Auto RST 59/59, bandfilter, statistik-, rymdvädersruta & mus.",
+			"  * Reglage för Auto RST 59/59, Filtrera logg (även Ctrl+E), bandfilter,",
+			"    statistik-, rymdvädersruta och mus. I ringläge söker Filtrera logg",
+			"    hela loggen, inte bara ringens synliga rader.",
 			"",
 			"Import, Export & Logg:",
 			"  * Imp. ADIF / Exp. ADIF: Importera eller exportera (alla, markerade eller nya).",
@@ -303,7 +315,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * dxcc update / stat / lookup <signal> : Hantera ~/.ueilogg/dxcc.txt.",
 			NULL
 		},
-		58
+		60
 	},
 	{
 		"[7] Rymdväder",

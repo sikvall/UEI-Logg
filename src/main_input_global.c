@@ -122,6 +122,15 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		(*ctx->log_scroll_offset) = 0;
 		return APP_INPUT_CONTINUE;
 	}
+	if ((*ctx->ch) == 5) {
+		/* Ctrl+E: växla automatisk loggfiltrering efter inmatad signal (samma som F12). */
+		(*ctx->band_selecting) = 0;
+		(*ctx->station).filter_log = !(*ctx->station).filter_log;
+		save_station_settings(CONFIG_FILE, &(*ctx->station));
+		snprintf((ctx->status_msg), ctx->status_sz, "Filtrera logg: %s",
+			 (*ctx->station).filter_log ? "PÅ" : "AV");
+		return APP_INPUT_CONTINUE;
+	}
 	if ((*ctx->display_mode)) {
 		/* Skrivskyddat visningsläge: endast bläddring, sökning, noter, statistik, hjälp, F12 & avslut */
 		if ((*ctx->ch) == 27) {

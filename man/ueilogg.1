@@ -1,5 +1,5 @@
 .\" Manpage för ueilogg(1)
-.TH UEILOGG 1 "2026-12-14" "UEI-Logg 1.6.0" "Användarmanual"
+.TH UEILOGG 1 "2026-12-22" "UEI-Logg 1.6.1" "Användarmanual"
 .SH NAME
 ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .SH SYNOPSIS
@@ -76,6 +76,16 @@ I loggläge: cykla bakgrundsfärg för aktuell rad
 .TP
 .BR F3 " / " Ctrl+F
 Sök och filtrera i logghistoriken på signal eller fritext.
+I ringläge gäller sökningen bara ringens synliga rader.
+.TP
+.B Ctrl+E
+Växla \fBFiltrera logg\fR på eller av. Samma inställning som
+\fBF12\fR \(-> \fBFiltrera logg\fR (\fBFILTER_LOG\fR). I DX-läge
+visas då bara loggrader som matchar signalen i formuläret.
+I ringläge söker filtret hela loggen, även QSO som ringläget
+annars döljer. En aktiv sökning (\fBF3\fR) går före.
+I Contest-läge används filtret inte. Valet sparas i
+\fIstation.conf\fR.
 .TP
 .BR F4 " / " Ctrl+O
 Växla fokus mellan inmatningsformulär och loggrader.
@@ -125,8 +135,11 @@ Växla \fBringläge\fR. Läget döljer loggrader som redan var hanterade när de
 slogs på. Rader som var Ny och QSO som loggas därefter visas, även om de
 sedan markeras hanterade. Kolumnen # börjar då på 1 för de synliga
 raderna. Nästa \fBCtrl+G\fR visar hela loggen igen och numrerar mot
-hela loggen. Inget
-raderas och läget sparas inte. Sökning gäller ovanpå filtret. Byte av aktiv
+hela loggen. Inget raderas och läget sparas inte.
+\fBF3\fR-sökning gäller bara ringens synliga rader. När
+\fBFiltrera logg\fR är på och en signal skrivs in söks hela loggen, så
+tidigare QSO syns även om ringläget dolde dem. Medan det filtret är
+aktivt följer kolumnen # hela loggen. Byte av aktiv
 databas stänger läget. Statistik, dubblettkontroll, export, QRZ och LAN-synk
 läser hela loggen. Topplisten visar \fB[RING]\fR medan läget är på.
 .TP
@@ -167,6 +180,7 @@ QRZ.COM, 16 färgteman och egen 19-zoners färgprofilseditor
 (inkl. statusrad och grön/gul/röd QSO-rad), import/export av ADIF, CSV och
 Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan. Fungerar
 från samtliga vyer i programmet.
+\fBFiltrera logg\fR (\fBFILTER_LOG\fR) kan också växlas med \fBCtrl+E\fR.
 Tomma \fBCQ-zon\fR- och \fBITU-zon\fR-fält fylls automatiskt i med statusnotis
 helt offline utifrån \fB@E:\fR-metadata i \fIdxcc.txt\fR (exakt från signal
 för enzonsländer, och förfinad med Maidenhead-lokator för flerzonsländer,
@@ -205,7 +219,7 @@ Hoppa till första eller sista posten i loggen.
 Kan slås av/på i \fBF12\fR (default på). Längst ned visas en
 kontextkänslig bottenlist med \fBEnter\fR/\fBEsc\fR,
 \fBF1\fR\-\fBF12\fR och radverktygen i loggläget. I inmatningsläget
-visas även \fB^W\fR, \fB^G\fR, \fB^A\fR, \fB^P\fR och \fB^V\fR.
+visas även \fB^W\fR, \fB^G\fR, \fB^E\fR, \fB^A\fR, \fB^P\fR och \fB^V\fR.
 Listen är en rad när kommandona får plats och två rader när
 terminalen är smalare. Etiketter komprimeras och viktigaste knappar
 prioriteras automatiskt, och samtliga visade knappar är klickbara med musen. Klick på
@@ -222,7 +236,8 @@ hemkatalog under \fI~/.ueilogg/\fR:
 Konfigurationsfil för station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb
 och e-post), tidszon, vald databas, QRZ-inställningar, CAT/Hamlib-parametrar
 (\fBRIG_*\fR), operatörssignal (\fBOPERATOR_CALL\fR), Multi-op LAN-synk
-(\fBNET_SYNC_*\fR) och färgtema. \fBCLUB\fR kapitaliseras automatiskt till versaler
+(\fBNET_SYNC_*\fR), \fBFiltrera logg\fR (\fBFILTER_LOG\fR) och färgtema.
+\fBCLUB\fR kapitaliseras automatiskt till versaler
 liksom signal, lokator och län. Sparas atomärt med rättighet \fB0600\fR och
 roterar automatiskt upp till 5 backuper (\fIstation.conf.1\fR\-\fI.5\fR) vid
 ändring. En inbyggd checksumma varnar om filen ändrats utanför programmet med

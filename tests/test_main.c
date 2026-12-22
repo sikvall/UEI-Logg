@@ -22,6 +22,7 @@
 #include "qrz.h"
 #include "dxcc.h"
 #include "tui.h"
+#include "main_loop.h"
 #include "space_weather.h"
 #include "theme_editor.h"
 #include "dxcluster.h"
@@ -435,6 +436,36 @@ static void run_navigation_tests(void)
 	int filter_ok = (f_cnt_40 == 10);
 	record_result(filter_ok, "build_filtered_indices filtrerar korrekt på delsträng ('40 m')", NULL);
 
+	/* Auto-filter på inmatad signal följer station.filter_log (F12 / Ctrl+E). */
+	{
+		StationSettings st;
+		QSO qso;
+		memset(&st, 0, sizeof(st));
+		memset(&qso, 0, sizeof(qso));
+		copy_str(qso.call, sizeof(qso.call), "SM5UEI");
+		st.filter_log = 1;
+		const char *on = get_effective_log_filter(NULL, &st, &qso, 0);
+		st.filter_log = 0;
+		const char *off = get_effective_log_filter(NULL, &st, &qso, 0);
+		st.filter_log = 1;
+		const char *search = get_effective_log_filter("40 m", &st, &qso, 0);
+		const char *contest = get_effective_log_filter(NULL, &st, &qso, 1);
+		int auto_ok = (on != NULL && strcmp(on, "SM5UEI") == 0 &&
+			       off == NULL &&
+			       search != NULL && strcmp(search, "40 m") == 0 &&
+			       contest == NULL);
+		record_result(auto_ok,
+			      "get_effective_log_filter följer filter_log, sökfält och Contest-läge",
+			      NULL);
+		int full_on = log_call_filter_uses_full_log(NULL, &st, &qso, 0);
+		int full_search = log_call_filter_uses_full_log("SM5", &st, &qso, 0);
+		st.filter_log = 0;
+		int full_off = log_call_filter_uses_full_log(NULL, &st, &qso, 0);
+		record_result(full_on && !full_search && !full_off,
+			      "log_call_filter_uses_full_log gäller bara auto-filter på inskriven signal",
+			      NULL);
+	}
+
 	/* Testa markörsynkronisering och fältpekare för samtliga inmatningsfält */
 	QSO nav_qso;
 	memset(&nav_qso, 0, sizeof(nav_qso));
@@ -467,6 +498,11 @@ static void run_navigation_tests(void)
 	int search_ok = (f_search == 1) && (indices[0] == 19);
 	int f_hidden_search = build_filtered_indices(&list, "SM0TEST", indices, (int)list.count);
 	int hidden_search_ok = (f_hidden_search == 0);
+	tui_set_ring_full_log(1);
+	int f_full = build_filtered_indices(&list, "SM0TEST", indices, (int)list.count);
+	int full_ok = (f_full == 1) && (indices[0] == 0);
+	int num_full = tui_qso_row_number(&list, 0);
+	tui_set_ring_full_log(0);
 	int num_old = tui_qso_row_number(&list, 15);
 	int num_new = tui_qso_row_number(&list, 19);
 	int num_mid = tui_qso_row_number(&list, 17);
@@ -476,11 +512,13 @@ static void run_navigation_tests(void)
 	int back_ok = (f_back == 20);
 	int num_back_old = tui_qso_row_number(&list, 15);
 	int num_back_new = tui_qso_row_number(&list, 19);
-	record_result(ring_ok && stay_ok && search_ok && hidden_search_ok && back_ok,
+	record_result(ring_ok && stay_ok && search_ok && hidden_search_ok && full_ok && back_ok,
 		      "build_filtered_indices döljer ringlägets frysta id och släpper dem när mängden töms", NULL);
 	record_result(num_old == 1 && num_mid == 3 && num_new == 5 &&
-		      num_back_old == 16 && num_back_new == 20,
+		      num_full == 1 && num_back_old == 16 && num_back_new == 20,
 		      "Ringlägets #-kolumn börjar på 1 och återgår till hela loggen när läget stängs", NULL);
+	record_result(full_ok && num_full == 1,
+		      "Signalfiltret i ringläge hittar tidigare QSO i hela loggen", NULL);
 
 	free(indices);
 	free(list.items);
@@ -8084,6 +8122,7 @@ static void run_keybar_tests(void)
 		ctx.qrz_log_enabled    = 1;
 		ctx.log_has_rows       = 1;
 		ctx.ring_mode          = 1;
+		ctx.filter_log         = 1;
 		ctx.search_active      = 1;
 		ctx.has_call_input     = 1;
 
@@ -8098,6 +8137,7 @@ static void run_keybar_tests(void)
 		int i_f12 = find_placed_key(placed, p, 0, "F12");
 		int i_cw  = find_placed_key(placed, p, 0, "^W");
 		int i_cg  = find_placed_key(placed, p, 0, "^G");
+		int i_ce  = find_placed_key(placed, p, 0, "^E");
 		int i_ca  = find_placed_key(placed, p, 0, "^A");
 		int i_cp  = find_placed_key(placed, p, 0, "^P");
 		int i_cv  = find_placed_key(placed, p, 0, "^V");
@@ -8110,11 +8150,12 @@ static void run_keybar_tests(void)
 			       i_f12 >= 0 && strcmp(placed[i_f12].label, "Inställn.") == 0 &&
 			       i_cw  >= 0 && strcmp(placed[i_cw].label, "Contest") == 0 &&
 			       i_cg  >= 0 && strcmp(placed[i_cg].label, "Ringläge*") == 0 &&
+			       i_ce  >= 0 && strcmp(placed[i_ce].label, "Filter*") == 0 &&
 			       i_ca  >= 0 && strcmp(placed[i_ca].label, "Statistik") == 0 &&
 			       i_cp  >= 0 && strcmp(placed[i_cp].label, "Operatör") == 0 &&
 			       i_cv  >= 0 && strcmp(placed[i_cv].label, "Visning") == 0);
 		record_result(ok_norm,
-			      "Bred DX-inmatning visar F-tangenter och ^W ^G ^A ^P ^V på en rad",
+			      "Bred DX-inmatning visar F-tangenter och ^W ^G ^E ^A ^P ^V på en rad",
 			      NULL);
 
 		/* Contest S&P + Band-fält + Kluster/CAT av */
@@ -8133,13 +8174,14 @@ static void run_keybar_tests(void)
 		int ct_ins = find_placed_key(placed, p, 0, "Ins");
 		int ct_f5  = find_placed_key(placed, p, 0, "F5");
 		int ct_cw  = find_placed_key(placed, p, 0, "^W");
+		int ct_ce  = find_placed_key(placed, p, -1, "^E");
 		int ct_cr  = find_placed_key(placed, p, -1, "^R");
 
 		int ok_ct = (rows == 1 &&
 			     ct_ent >= 0 && strcmp(placed[ct_ent].label, "Bandval") == 0 &&
 			     ct_ins >= 0 && strcmp(placed[ct_ins].label, "Läge:OVR") == 0 &&
 			     ct_cw  >= 0 && strcmp(placed[ct_cw].label, "DX-läge") == 0 &&
-			     ct_f5  < 0 && ct_cr < 0);
+			     ct_f5  < 0 && ct_cr < 0 && ct_ce < 0);
 		record_result(ok_ct,
 			      "Bred contest-inmatning visar Ins OVR, Bandval och ^W DX-läge på en rad",
 			      NULL);
@@ -8211,6 +8253,7 @@ static void run_keybar_tests(void)
 		ctx.log_has_rows       = 1;
 		ctx.has_call_input     = 1;
 		ctx.ring_mode          = 1;
+		ctx.filter_log         = 1;
 
 		int rows80 = tui_keybar_rows(&ctx, 80);
 		int rows60 = tui_keybar_rows(&ctx, 60);
@@ -8236,11 +8279,12 @@ static void run_keybar_tests(void)
 				 find_placed_key(p60, k60, 0, "F2")    < 0  &&
 				 find_placed_key(p60, k60, 1, "^W")    >= 0 &&
 				 find_placed_key(p60, k60, 1, "^G")    >= 0 &&
+				 find_placed_key(p60, k60, 1, "^E")    >= 0 &&
 				 find_placed_key(p60, k60, 1, "^A")    >= 0 &&
 				 find_placed_key(p60, k60, 1, "^P")    >= 0 &&
 				 find_placed_key(p60, k60, 1, "^V")    >= 0);
 		record_result(bounds_ok && crit_kept,
-			      "80/60 kol lägger ^W ^G ^A ^P ^V på rad 2 och behåller kritiska knappar på rad 1",
+			      "80/60 kol lägger ^W ^G ^E ^A ^P ^V på rad 2 och behåller kritiska knappar på rad 1",
 			      NULL);
 	}
 

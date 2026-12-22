@@ -8,12 +8,16 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Delat DX-kluster på Multi-op LAN**: DXSpider tillåter en inloggning per anropssignal. Med LAN-synken på håller koordinatorn telnet-sessionen. Övriga noder visar samma spots. En tom panel säger *Via LAN*, och *Byter...* medan koordinatorn byts. `Ctrl+S` går via koordinatorn. Saknar koordinatorn stödet behåller varje nod sin egen inloggning. Protokollet stannar på version 1. En nod från 1.6.0 ignorerar klusterraderna och synkar loggen som förut. Har den panelen på öppnar den fortfarande egen telnet.
 
 ### Förbättringar
+- **Filtrera logg (`Ctrl+E`)**: Växlar samma På/Av som `F12` → *Filtrera logg* och sparar valet. I DX-läge visas bara loggrader som matchar signalen i formuläret. `Ctrl+F` är redan sökning (`F3`).
+- **Ringläge och signalfilter**: När en signal skrivs in med *Filtrera logg* på söks hela loggen, även QSO som ringläget annars döljer. `F3`-sökning gäller fortfarande bara ringens synliga rader.
 - **Bottenlist utan nedtryckt `Ctrl`**: Inmatningsläget visar `^W`, `^G`, `^A`, `^P` och `^V` (Contest eller DX-läge, Ring, Statistik, Operatör, Visning) på samma rad som `Enter`/`Esc` och `F1`–`F12` när kolumnerna räcker, och på en andra rad när terminalen är smalare. Logghöjden följer radantalet. Logg, kluster, Display Mode och dialoger stannar på en rad. Etiketter komprimeras, lägst prioriterade knappar gallras i smala terminaler, och visade knappar är klickbara. Beteendet är detsamma på Wayland, Xorg, SSH och WSL.
 - **Ringläge (`Ctrl+G`)**: Kolumnen `#` börjar på 1 för de synliga raderna (äldsta synliga raden är #1), oavsett hur många QSO som finns i den bakomliggande loggen. Nästa `Ctrl+G` visar hela loggen och numrerar mot hela loggen igen. Samma nummer används i redigeringsmärket och statusraden.
 
 ### Tester
 - Nya tester för en eller två bottenrader (13/9/15 loggrader vid bred terminal och 24 rader, 12/8 vid 80 kolumner, Ctrl-kommandona på rad 2 vid 60 och 80 kolumner) samt ringlägets omnumrering.
-- Delat DX-kluster över LAN: CAPS-token, meddelanderundtur, vem som håller telnet, eko av egen spot och att en spot från LAN inte skickas vidare (totalt **274 tester**).
+- Delat DX-kluster över LAN: CAPS-token, meddelanderundtur, vem som håller telnet, eko av egen spot och att en spot från LAN inte skickas vidare.
+- `Ctrl+E` / `filter_log`: auto-filtret följer inställningen, sökfältet går före och Contest-läge lämnar loggen ofiltrerad. Bottenlisten visar `^E` i DX-inmatning.
+- Ringläge: signalfiltret hittar tidigare QSO i hela loggen, medan `F3` fortfarande bara ser ringens rader (totalt **277 tester**).
 
 ## [1.6.0] - 2026-12-16
 

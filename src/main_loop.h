@@ -106,6 +106,14 @@ const char *get_effective_log_filter(const char *search_filter,
 				    int contest_enabled);
 
 /**
+ * @brief 1 när auto-filtret på inskriven signal ska söka hela loggen.
+ */
+int log_call_filter_uses_full_log(const char *search_filter,
+				  const StationSettings *station,
+				  const QSO *qso,
+				  int contest_enabled);
+
+/**
  * @brief Normaliserar, sparar och skickar ev. CAT-QSY när användaren lämnar ett fält i Contest Mode.
  */
 void contest_commit_field_on_leave(QSO *qso, int leaving_field, int field_was_edited,
@@ -147,7 +155,7 @@ int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 AppInputAction main_input_mouse(AppLoopCtx *ctx);
 
 /**
- * @brief Globala funktionstangenter (Ctrl+V, Esc, F-tangenter, klusterkommandon, F12).
+ * @brief Globala funktionstangenter (Ctrl+V, Ctrl+E, Esc, F-tangenter, klusterkommandon, F12).
  */
 AppInputAction main_input_global(AppLoopCtx *ctx);
 

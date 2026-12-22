@@ -404,6 +404,7 @@ void tui_cleanup(void)
 {
 	tui_set_ring_hidden(NULL, 0); /* Frigör ringlägets dolda ID-lista (tui_log_view.c) */
 	tui_set_ring_mode(0);
+	tui_set_ring_full_log(0);
 	mousemask(0, NULL);
 	endwin();
 }

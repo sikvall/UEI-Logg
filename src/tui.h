@@ -381,9 +381,21 @@ void tui_set_ring_hidden(const int64_t *ids, int count);
 void tui_set_ring_mode(int on);
 
 /**
+ * @brief Låter loggfiltret söka hela loggen även när ringläget döljer rader.
+ * Används när DX-läget filtrerar på inskriven signal.
+ */
+void tui_set_ring_full_log(int on);
+
+/**
+ * @brief Returnerar 1 om signalfiltret söker hela loggen trots ringläge.
+ */
+int tui_get_ring_full_log(void);
+
+/**
  * @brief Nummer i loggens #-kolumn.
  * Utan ringläge är det platsen i hela loggen (äldst = 1).
  * I ringläge är #1 den äldsta raden som läget visar.
+ * När signalfiltret söker hela loggen används åter hela loggens nummer.
  */
 int tui_qso_row_number(const QSOList *log_list, int actual_idx);
 
@@ -524,6 +536,7 @@ typedef struct {
 	int          contest_sp;          /**< 1 om Contest är i S&P, 0 om RUN */
 	int          contest_ovr;         /**< 1 om Contest är i OVR, 0 om INS */
 	int          ring_mode;           /**< 1 om ringläge (^G) är aktivt */
+	int          filter_log;          /**< 1 om loggen filtreras efter inmatad signal (^E) */
 	int          search_active;       /**< 1 om ett sökfilter (F3) är aktivt */
 	int          editing_active;      /**< 1 om ett befintligt QSO redigeras i formuläret */
 	int          time_frozen;         /**< >0 om UTC-klockan är fryst i formuläret */

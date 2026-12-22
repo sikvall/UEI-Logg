@@ -38,6 +38,7 @@ int tui_reserved_main_keybar_rows(const StationSettings *st, int is_contest)
 	ctx.focus_mode         = FOCUS_INPUT;
 	ctx.is_contest         = is_contest ? 1 : 0;
 	ctx.show_notes         = (st == NULL || st->show_notes) ? 1 : 0;
+	ctx.filter_log         = (st != NULL && st->filter_log) ? 1 : 0;
 	ctx.show_cluster       = (st != NULL && st->show_cluster) ? 1 : 0;
 	ctx.qrz_lookup_enabled = (st != NULL && st->qrz_enabled != QRZ_MODE_OFF) ? 1 : 0;
 	ctx.cat_enabled        = (st != NULL && st->rig.enabled) ? 1 : 0;
@@ -110,6 +111,7 @@ void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView
 	ctx->contest_sp          = (cs != NULL && cs->work_mode == CONTEST_WORK_SP) ? 1 : 0;
 	ctx->contest_ovr         = (cs != NULL && cs->overwrite_mode) ? 1 : 0;
 	ctx->ring_mode           = view->ring_mode ? 1 : 0;
+	ctx->filter_log          = (st != NULL && st->filter_log) ? 1 : 0;
 	ctx->search_active       = (view->search_filter != NULL && view->search_filter[0] != '\0') ? 1 : 0;
 	ctx->editing_active      = (view->editing_index >= 0) ? 1 : 0;
 	ctx->time_frozen         = (view->time_frozen > 0) ? 1 : 0;
@@ -353,6 +355,11 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 	keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^G",
 		    ctx->ring_mode ? "Ringläge*" : "Ring",
 		    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+	if (!ctx->is_contest) {
+		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^E",
+			    ctx->filter_log ? "Filter*" : "Filter",
+			    ctx->filter_log ? "Filt*"   : "Filt", 5);
+	}
 	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^A", "Statistik", "Stat", 1);
 	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^P", "Operatör",  "OP",   16);
 	keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH,   "^V", "Visning",   "Vis",  22);
