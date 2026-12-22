@@ -76,7 +76,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  PgUp / PgDown   - Bläddra en hel sida i logglistan",
 			"  Bottenlist      - Kontextkänslig list: Enter/Esc, F1-F12 och i inmatning även",
 			"                    ^W ^G ^E ^A ^P ^V (en eller två rader beroende på bredd).",
-			"  Musstyrning     - Klick på fält/bottenlistens knappar/CAT/LAN/OP, klick i kluster = QSY,",
+			"  Musstyrning     - Klick på fält/bottenlistens knappar/CAT/CLU/LAN/OP, klick i kluster = QSY,",
 			"                    klick i logg = markera, dubbelklick = redigera, högerklick = ny/hant",
 			NULL
 		},
@@ -225,6 +225,8 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Multi-op LAN: bara koordinatorn med cluster_share håller telnet.",
 			"    Övriga ser Via LAN. Ctrl+S går via koordinatorn.",
 			"  * Tom panel: Lyssnar..., Via LAN, Byter... eller Ej ansluten.",
+			"  * Topplisten visar ● CLU: grön vid egen telnet, gul via LAN, grå när nere.",
+			"    Klick på ● CLU togglar klusterrutan, samma som F1.",
 			"  * Display Mode öppnar aldrig telnet.",
 			"",
 			"Navigering och val:",
@@ -247,7 +249,7 @@ static const HelpTopic HELP_TOPICS[] = {
 			"  * Återanslutning sker automatiskt vid nätverksavbrott eller timeout.",
 			NULL
 		},
-		30
+		32
 	},
 	{
 		"[6] Inställningar",

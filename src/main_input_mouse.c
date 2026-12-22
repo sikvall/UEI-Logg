@@ -133,6 +133,8 @@ AppInputAction main_input_mouse(AppLoopCtx *ctx)
 					tui_apply_color_theme((*ctx->station).theme);
 				}
 				return APP_INPUT_CONTINUE;
+			} else if (hit.kind == HIT_CLU_INDICATOR) {
+				(*ctx->ch) = KEY_F(1);
 			} else if (hit.kind == HIT_LAN_INDICATOR) {
 				run_net_sync_status_modal(&(*ctx->station));
 				return APP_INPUT_CONTINUE;

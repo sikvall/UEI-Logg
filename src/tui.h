@@ -64,7 +64,8 @@ enum {
 	CP_FLAG_NEW_RED,
 	CP_FLAG_HANDLED_RED,
 	CP_TOPBAR_CAT_ON,
-	CP_TOPBAR_CAT_OFF
+	CP_TOPBAR_CAT_OFF,
+	CP_TOPBAR_CLU_LAN  /**< Gul prick: klustret nås via LAN från en annan nod */
 };
 
 /**
@@ -157,6 +158,7 @@ typedef struct {
 typedef struct {
 	int       valid;
 	UiRect1D  cat_indicator;
+	UiRect1D  clu_indicator;
 	UiRect1D  lan_indicator;
 	UiRect1D  op_indicator;
 	UiRect1D  clock_badge;
@@ -174,6 +176,7 @@ typedef struct {
 typedef enum {
 	HIT_NONE = 0,
 	HIT_CAT_INDICATOR,
+	HIT_CLU_INDICATOR,
 	HIT_LAN_INDICATOR,
 	HIT_OP_INDICATOR,
 	HIT_CLOCK_BADGE,
@@ -461,6 +464,12 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
  */
 void draw_top_bar(const StationSettings *st);
 void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode);
+
+/**
+ * @brief Klusterlänk för ● CLU i topplisten.
+ * @return 2 om den här noden har egen telnet, 1 om spots kommer via LAN, annars 0.
+ */
+int tui_cluster_link_state(void);
 
 /**
  * @brief Ritar den lilla statistikrutan ovanför QSO-inmatningen (2 rader data i ram).

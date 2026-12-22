@@ -596,6 +596,10 @@ void apply_custom_theme_pairs(const CustomTheme *ct)
 	short cat_off_fg = (COLORS >= 256) ? 245 : ((c_topbar_bg == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE);
 	if (cat_off_fg == c_topbar_bg) cat_off_fg = c_topbar_fg;
 	init_pair(CP_TOPBAR_CAT_OFF,   cat_off_fg,      c_topbar_bg);
+	short clu_lan_fg = accent_yel;
+	if (clu_lan_fg == c_topbar_bg)
+		clu_lan_fg = (c_topbar_bg == COLOR_WHITE || c_topbar_bg >= 248) ? COLOR_BLACK : COLOR_WHITE;
+	init_pair(CP_TOPBAR_CLU_LAN,   clu_lan_fg,      c_topbar_bg);
 
 	bkgd(COLOR_PAIR(CP_MAIN_BG));
 }

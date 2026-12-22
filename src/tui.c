@@ -102,6 +102,8 @@ static void reset_main_hitboxes(void)
 {
 	memset(&g_main_hb, 0, sizeof(g_main_hb));
 	g_main_hb.cat_indicator.y = -1;
+	g_main_hb.clu_indicator.y = -1;
+	g_main_hb.lan_indicator.y = -1;
 	g_main_hb.clock_badge.y = -1;
 	g_main_hb.cluster_title.y = -1;
 	for (int i = 0; i < QSO_FIELD_COUNT; ++i) {
@@ -338,6 +340,10 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x)
 		res.kind = HIT_CAT_INDICATOR;
 		return res;
 	}
+	if (in_rect1d(&hb->clu_indicator, y, x)) {
+		res.kind = HIT_CLU_INDICATOR;
+		return res;
+	}
 	if (in_rect1d(&hb->lan_indicator, y, x)) {
 		res.kind = HIT_LAN_INDICATOR;
 		return res;
@@ -454,6 +460,19 @@ void draw_box_with_title(int y, int x, int h, int w, const char *title, int has_
 /* Modala dialoger (förlopp, radering, checksumma, operatör, LAN-synk) ligger i tui_modal.c. */
 
 /**
+ * @brief Klusterlänk för ● CLU i topplisten.
+ * @return 2 om den här noden har egen telnet, 1 om spots kommer via LAN, annars 0.
+ */
+int tui_cluster_link_state(void)
+{
+	if (dxcluster_is_connected())
+		return 2;
+	if (dxcluster_lan_is_up())
+		return 1;
+	return 0;
+}
+
+/**
  * @brief Ritar översta statuslisten med programnamn, egen anropssignal, QTH och UTC-klocka.
  * @param st Min stations inställningar.
  */
@@ -512,6 +531,29 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 			mvprintw(0, dsp_col, "[DISPLAY]");
 			attroff(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
 			after_ver_col = dsp_col + 9;
+		}
+	}
+
+	/* DX-klusterindikator i topplisten (döljs i Display Mode, klickbar) */
+	g_main_hb.clu_indicator.y = -1;
+	if (!display_mode) {
+		int clu_col = after_ver_col + 2;
+		int clu_w = 5; /* "● CLU" */
+		if (clu_col + clu_w + 1 < COLS) {
+			int clu_st = tui_cluster_link_state();
+			int clu_pair = (clu_st == 2) ? CP_TOPBAR_CAT_ON :
+				       (clu_st == 1) ? CP_TOPBAR_CLU_LAN : CP_TOPBAR_CAT_OFF;
+			int clu_on = (clu_st != 0);
+			attron(COLOR_PAIR(clu_pair) | (clu_on ? A_BOLD : A_DIM));
+			mvprintw(0, clu_col, "●");
+			attroff(COLOR_PAIR(clu_pair) | (clu_on ? A_BOLD : A_DIM));
+			attron(COLOR_PAIR(CP_TOPBAR));
+			mvprintw(0, clu_col + 1, " CLU");
+			attroff(COLOR_PAIR(CP_TOPBAR));
+			g_main_hb.clu_indicator.y = 0;
+			g_main_hb.clu_indicator.x1 = clu_col;
+			g_main_hb.clu_indicator.x2 = clu_col + clu_w - 1;
+			after_ver_col = clu_col + clu_w;
 		}
 	}
 

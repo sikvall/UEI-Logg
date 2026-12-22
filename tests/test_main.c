@@ -3625,6 +3625,19 @@ static void run_dxcluster_tests(void)
 			      "Spot från LAN upsertas på anrop och skickas inte vidare", NULL);
 		dxcluster_clear_spots();
 	}
+
+	/* 20. ● CLU: egen telnet, via LAN, eller nere */
+	{
+		dxcluster_clear_lan_link();
+		int off = (tui_cluster_link_state() == 0);
+		dxcluster_set_lan_link(1, "dxc.w3lpl.net", 7373);
+		int lan = (tui_cluster_link_state() == 1);
+		dxcluster_set_lan_handoff();
+		int hand = (tui_cluster_link_state() == 0);
+		dxcluster_clear_lan_link();
+		record_result(off && lan && hand && !dxcluster_is_connected(),
+			      "tui_cluster_link_state skiljer LAN-följning från nere och övertagande", NULL);
+	}
 }
 
 /* ========================================================================= */
@@ -4122,6 +4135,7 @@ static void run_mouse_hitbox_tests(void)
 		memset(&hb, 0, sizeof(hb));
 		hb.valid = 1;
 		hb.cat_indicator = (UiRect1D){ 0, 17, 21 };
+		hb.clu_indicator = (UiRect1D){ 0, 24, 28 };
 		hb.clock_badge   = (UiRect1D){ 5, 85, 95 };
 		hb.input_box     = (UiBoxRect){ 5, 10, 14, 99 };
 		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
@@ -4134,17 +4148,19 @@ static void run_mouse_hitbox_tests(void)
 		hb.fields[FLD_BAND] = (UiRect1D){ 8, 42, 57 };
 
 		UiHitResult h_cat  = tui_hit_test_main(&hb, 0, 18);
+		UiHitResult h_clu  = tui_hit_test_main(&hb, 0, 26);
 		UiHitResult h_clk  = tui_hit_test_main(&hb, 5, 90);
 		UiHitResult h_call = tui_hit_test_main(&hb, 6, 20);
 		UiHitResult h_band = tui_hit_test_main(&hb, 8, 48);
 		UiHitResult h_box  = tui_hit_test_main(&hb, 7, 80);
 
 		int ok = (h_cat.kind == HIT_CAT_INDICATOR) &&
+			(h_clu.kind == HIT_CLU_INDICATOR) &&
 			(h_clk.kind == HIT_CLOCK_BADGE) &&
 			(h_call.kind == HIT_INPUT_FIELD && h_call.index == FLD_CALL) &&
 			(h_band.kind == HIT_INPUT_FIELD && h_band.index == FLD_BAND) &&
 			(h_box.kind == HIT_INPUT_BOX);
-		record_result(ok, "tui_hit_test_main träffar CAT-indikator, klocka, inmatningsfält och inmatningsruta", NULL);
+		record_result(ok, "tui_hit_test_main träffar CAT- och CLU-indikator, klocka, inmatningsfält och inmatningsruta", NULL);
 	}
 
 	/* 3. Träfftestning för DX-klusterrutan (titel + 2-raders spots) */
@@ -4153,6 +4169,7 @@ static void run_mouse_hitbox_tests(void)
 		memset(&hb, 0, sizeof(hb));
 		hb.valid = 1;
 		hb.cat_indicator.y = -1;
+		hb.clu_indicator.y = -1;
 		hb.clock_badge.y = -1;
 		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
 		for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {
@@ -4185,6 +4202,7 @@ static void run_mouse_hitbox_tests(void)
 		memset(&hb, 0, sizeof(hb));
 		hb.valid = 1;
 		hb.cat_indicator.y = -1;
+		hb.clu_indicator.y = -1;
 		hb.clock_badge.y = -1;
 		for (int i = 0; i < QSO_FIELD_COUNT; ++i) hb.fields[i].y = -1;
 		for (int i = 0; i < UI_MAX_HIT_ROWS; ++i) {

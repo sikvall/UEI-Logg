@@ -728,7 +728,7 @@ void tui_apply_color_theme(int theme_idx)
 		init_pair(CP_FLAG_HANDLED_RED, COLOR_GREEN,  c_red_bg);
 	}
 
-	/* Färgpar för radio/CAT- & LAN-indikator i översta statusraden (kontrastanpassad för ljus/mörk topplist) */
+	/* Färgpar för radio/CAT-, CLU- & LAN-indikator i översta statusraden (kontrastanpassad för ljus/mörk topplist) */
 	short tb_fg = COLOR_WHITE, tb_bg = COLOR_BLUE;
 	pair_content(CP_TOPBAR, &tb_fg, &tb_bg);
 	int light_tb = (tb_bg == COLOR_WHITE || tb_bg >= 248 ||
@@ -742,6 +742,11 @@ void tui_apply_color_theme(int theme_idx)
 	}
 	init_pair(CP_TOPBAR_CAT_ON,  cat_on_fg,  tb_bg);
 	init_pair(CP_TOPBAR_CAT_OFF, cat_off_fg, tb_bg);
+	short clu_lan_fg = light_tb ? ((COLORS >= 256) ? 136 : COLOR_YELLOW)
+				    : ((COLORS >= 256) ? 226 : COLOR_YELLOW);
+	if (clu_lan_fg == tb_bg)
+		clu_lan_fg = light_tb ? COLOR_BLACK : COLOR_WHITE;
+	init_pair(CP_TOPBAR_CLU_LAN, clu_lan_fg, tb_bg);
 
 	bkgd(COLOR_PAIR(CP_MAIN_BG));
 }
