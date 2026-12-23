@@ -1,7 +1,7 @@
 # DXCC-prefixdatabas för UEI-Logg
-# Uppdaterad: 2026-12-16 21:14:34 UTC
+# Uppdaterad: 2026-12-23 23:05:11 UTC
 # Källa: Country Files (AD1C) - https://www.country-files.com/cty/cty.csv
-# Entiteter: 346 | Prefix: 4848 | Undantag: 4087 | Totalt antal regler: 8935
+# Entiteter: 346 | Prefix: 4850 | Undantag: 4084 | Totalt antal regler: 8934
 #
 # Format:
 #   PREFIX;DXCC-land
@@ -3404,6 +3404,7 @@ UE1O;Europeiska Ryssland
 UE1P;Europeiska Ryssland
 UE1Y;Europeiska Ryssland
 UE1Z;Europeiska Ryssland
+UE27;Europeiska Ryssland
 UE4H;Europeiska Ryssland
 UE4I;Europeiska Ryssland
 UE4W;Europeiska Ryssland
@@ -4767,6 +4768,7 @@ DA;Tyskland
 DB;Tyskland
 DC;Tyskland
 DD;Tyskland
+DE;Tyskland
 DF;Tyskland
 DG;Tyskland
 DH;Tyskland
@@ -5230,7 +5232,6 @@ W;USA
 =4UNR;Österrike
 =4Y1A;Österrike
 =8J1RL;Sydshetlandsöarna
-=9M4CHQ;Östmalaysia
 =9M4CKR;Östmalaysia
 =9M4GKS;Östmalaysia
 =AC1WV;Hawaii
@@ -5599,6 +5600,7 @@ W;USA
 =E51MWA;North Cook Islands
 =E51PT;North Cook Islands
 =E51WL;North Cook Islands
+=EA1RCI/P;Spanien
 =EA2EZ/P;Spanien
 =EA3JAQ/9;Ceuta & Melilla
 =EA4GHH/9;Ceuta & Melilla
@@ -5607,9 +5609,9 @@ W;USA
 =EA5CC/P;Spanien
 =EA5IKT/P;Spanien
 =EA5IYX/P;Balearerna
-=EA6SX/2;Spanien
-=EA6SX/5;Spanien
-=EA6XQ/P;Balearerna
+=EA6SA/P;Spanien
+=EA6SX/8;Kanarieöarna
+=EA8RM/P;Kanarieöarna
 =EA9HU;Spanien
 =EC5AHA/P;Spanien
 =FO5QS;Marquesas Islands
@@ -5626,9 +5628,11 @@ W;USA
 =G5RRR;Skottland
 =G6ICR;Isle of Man
 =G8ERJ;USA
-=GB0GDS;Skottland
+=GB0DXQSL;Skottland
+=GB0WWA;Isle of Man
 =GB1DAA;Skottland
 =GB1RBL;Skottland
+=GB1WWA;Guernsey
 =GB2ELH;Skottland
 =GB2IMD;Wales
 =GB2JCM;Skottland
@@ -5639,8 +5643,11 @@ W;USA
 =GB4LER;Skottland
 =GB4SDD;Wales
 =GB4SPD;Nordirland
+=GB4WWA;Skottland
 =GB5NCL;Nordirland
-=GB5SJ;Wales
+=GB6WWA;Wales
+=GB8WWA;Nordirland
+=GB9WWA;Jersey
 =GM0AVR;Skottland
 =GM0EKM;Skottland
 =GM0GFL;Skottland
@@ -5651,7 +5658,6 @@ W;USA
 =GM1ZNR;Skottland
 =GM3WHT;Skottland
 =GM3ZET;Skottland
-=GM4AFF/P;Skottland
 =GM4IPK;Skottland
 =GM4JPI;Skottland
 =GM4LBE;Skottland
@@ -5660,7 +5666,6 @@ W;USA
 =GM4SLV;Skottland
 =GM4WXQ;Skottland
 =GM4ZHL;Skottland
-=GM5E;Skottland
 =GM6RQW;Skottland
 =GM6YQA;Skottland
 =GM7AFE;Skottland
@@ -5703,9 +5708,10 @@ W;USA
 =IQ0QP;Sardinien
 =IQ0SS;Sardinien
 =IR0A;Sardinien
+=IR0AWW;Sardinien
 =IR0IDP;Sardinien
 =IR0RIVA;Sardinien
-=IT9AAK/0;Italien
+=IR0WWA;Sardinien
 =IT9CLY/4;Italien
 =IT9ELM/0;Italien
 =IW0HBY/9;Sicilien
@@ -5713,7 +5719,6 @@ W;USA
 =JD1BPS/1;Japan
 =JG8NQJ/JD1;Minami Torishima
 =JW5MUA;Björnön
-=K1D;Puerto Rico
 =K1LH;Alaska
 =K1PT;Puerto Rico
 =K2GT;Hawaii
@@ -5725,11 +5730,11 @@ W;USA
 =K4XV;Hawaii
 =K6KO;Hawaii
 =K6MGD;Hawaii
-=K7D;Puerto Rico
 =K7ZAP;Alaska
 =K7ZVZ;Alaska
 =K9CS/KH8S;Swains Island
 =K9LX;Hawaii
+=K9MEW;Hawaii
 =K9RH;Alaska
 =K9VV;US Virgin Islands
 =KA0RGT;Hawaii
@@ -5738,7 +5743,6 @@ W;USA
 =KB0MMR;Guam
 =KB0VKF;Hawaii
 =KB1OHI;Alaska
-=KB1RHJ;Puerto Rico
 =KB1RUQ;Puerto Rico
 =KB2YLE;Puerto Rico
 =KB6EGA;Hawaii
@@ -5763,11 +5767,11 @@ W;USA
 =KE0JTC;Hawaii
 =KE2BBI;Hawaii
 =KE6FZD;Hawaii
+=KE7ELS;Hawaii
 =KE7IIJ;Alaska
 =KE7PA;Alaska
 =KE7SWC;Hawaii
 =KE8WEQ;Alaska
-=KF3BJ;Puerto Rico
 =KF4DUN;Hawaii
 =KF7MMO;Alaska
 =KF7ROC;Alaska
@@ -6663,7 +6667,6 @@ W;USA
 =KL4R;USA
 =KL4RA;USA
 =KL4RKH;USA
-=KL4RL;USA
 =KL4RY;USA
 =KL4SN;USA
 =KL4T;USA
@@ -6723,6 +6726,7 @@ W;USA
 =KL7AU;USA
 =KL7AW;USA
 =KL7AX;USA
+=KL7AZ;USA
 =KL7BB;USA
 =KL7BCD;USA
 =KL7BD;USA
@@ -7117,6 +7121,7 @@ W;USA
 =KM6FSE;Hawaii
 =KM7BNX;Hawaii
 =KM7FTJ;Hawaii
+=KM7INS;Hawaii
 =KN4ICW;Alaska
 =KN6PHX;Alaska
 =KO4BJA;Alaska
@@ -7184,6 +7189,7 @@ W;USA
 =KP4BBN;USA
 =KP4BEC;USA
 =KP4BEP;USA
+=KP4BJ;USA
 =KP4BLS;USA
 =KP4BM;USA
 =KP4BPR;USA
@@ -7353,6 +7359,7 @@ W;USA
 =LU1ALF/D;Argentina
 =LU1AM/D;Argentina
 =LU1ANG/D;Argentina
+=LU1ANG/F;Argentina
 =LU1APS/H;Argentina
 =LU1DHL/D;Argentina
 =LU1DLF/D;Argentina
@@ -7368,8 +7375,6 @@ W;USA
 =LU1EVW/D;Argentina
 =LU1HIP/H;Argentina
 =LU1HIP/Y;Argentina
-=LU1HLN/H;Argentina
-=LU1HT/H;Argentina
 =LU1MAW/D;Argentina
 =LU1UG/U;Argentina
 =LU1VNH/V;Argentina
@@ -7378,12 +7383,12 @@ W;USA
 =LU1XAV/XA;Argentina
 =LU1ZA;Sydorkneyöarna
 =LU2AOG/D;Argentina
-=LU2DGI/D;Argentina
 =LU2DT/D;Argentina
 =LU2EUX/D;Argentina
 =LU2FEL/F;Argentina
 =LU2HDT/H;Argentina
 =LU2WA/W;Argentina
+=LU3BMS/D;Argentina
 =LU3DAR/D;Argentina
 =LU3DVN/X;Argentina
 =LU3DXG/D;Argentina
@@ -7400,8 +7405,6 @@ W;USA
 =LU4DPL/H;Argentina
 =LU4DQ/D;Argentina
 =LU4FRN/V;Argentina
-=LU4HDE/H;Argentina
-=LU4HFB/H;Argentina
 =LU4HK/H;Argentina
 =LU4HNE/H;Argentina
 =LU4JFM/L;Argentina
@@ -7425,10 +7428,9 @@ W;USA
 =LU7DYL/S;Argentina
 =LU7DZV/D;Argentina
 =LU7EYX/D;Argentina
-=LU7HBM/H;Argentina
+=LU7KDR/O;Argentina
 =LU7VRC/V;Argentina
 =LU7YG/Y;Argentina
-=LU7YKR/V;Argentina
 =LU8DAL/D;Argentina
 =LU8DZE/D;Argentina
 =LU8EMD/D;Argentina
@@ -7439,6 +7441,7 @@ W;USA
 =LU8SAM/S;Argentina
 =LU8VLW/V;Argentina
 =LU9CNS/D;Argentina
+=LU9CNS/F;Argentina
 =LU9IMM/L;Argentina
 =LU9WT/W;Argentina
 =LW2HAR/H;Argentina
@@ -7450,11 +7453,11 @@ W;USA
 =LW5ECI/D;Argentina
 =LW6DGI/D;Argentina
 =LW6DNF/D;Argentina
+=M0KTC;Skottland
 =M0KWG;Wales
 =M3I;Skottland
 =M7HPC;Skottland
 =M7KOD;Wales
-=M8CYE;Wales
 =M8ENA;Wales
 =M8FBB;Wales
 =M8IYV;Skottland
@@ -7466,7 +7469,6 @@ W;USA
 =M8YPH;Skottland
 =M9LPZ;Wales
 =M9MWZ;Wales
-=M9SAE;Wales
 =M9SAW;Wales
 =M9SMC;Nordirland
 =M9SNW;Skottland
@@ -7506,13 +7508,13 @@ W;USA
 =N1GU;Guam
 =N1IDR;Alaska
 =N2HNQ;Hawaii
+=N2JVO;US Virgin Islands
 =N2LTE;Puerto Rico
 =N4IJB;Alaska
 =N4ZSU;Hawaii
 =N5MRJ;Hawaii
 =N5UC;Alaska
 =N6AZU;Hawaii
-=N6VHF;Hawaii
 =N7BPT;Puerto Rico
 =N7CGC;Alaska
 =N7DKL;Alaska
@@ -7553,6 +7555,7 @@ W;USA
 =NH2NO;USA
 =NH2R;USA
 =NH2S;USA
+=NH2U;USA
 =NH2W;USA
 =NH6AC;USA
 =NH6AD;USA
@@ -7984,7 +7987,6 @@ W;USA
 =NP4CC;USA
 =NP4CK;USA
 =NP4CV;USA
-=NP4DM;USA
 =NP4DQ;USA
 =NP4EA;USA
 =NP4EM;USA
@@ -8022,22 +8024,14 @@ W;USA
 =NP4Z/2;USA
 =NP4ZC;USA
 =NP4ZI;USA
-=PA1EDL/J;Nederländerna
-=PA25ASP/J;Nederländerna
-=PA3EFR/J;Nederländerna
-=PA45NZG/J;Nederländerna
-=PA4AGO/J;Nederländerna
-=PA6RCG/J;Nederländerna
-=PA95KALI/J;Nederländerna
-=PD1BHZ/J;Nederländerna
-=PI4S/J;Nederländerna
-=PI9TP/J;Nederländerna
+=R027NY;Europeiska Ryssland
 =R036DX;Europeiska Ryssland
-=R036Z;Europeiska Ryssland
+=R036Z;Asiatiska Ryssland
 =R0KA/9;Asiatiska Ryssland
 =R0XAJ/1;Europeiska Ryssland
 =R1AT;Europeiska Ryssland
 =R1CAA;Europeiska Ryssland
+=R2ET/9;Asiatiska Ryssland
 =R2MWO;Kaliningrad
 =R330BF;Kaliningrad
 =R330G;Europeiska Ryssland
@@ -8070,31 +8064,29 @@ W;USA
 =R4PJ/P;Europeiska Ryssland
 =R4RB;Europeiska Ryssland
 =R4RM;Europeiska Ryssland
-=R4WAN/P;Europeiska Ryssland
-=R7HJ/0;Asiatiska Ryssland
-=R80SAA;Europeiska Ryssland
 =R85TOO;Europeiska Ryssland
 =R85ZKP;Europeiska Ryssland
 =R8QBH/1;Europeiska Ryssland
 =R8XF/P;Europeiska Ryssland
+=R900BL;Europeiska Ryssland
 =R9CS/P;Asiatiska Ryssland
 =R9GM/6;Europeiska Ryssland
+=R9JAY/0;Asiatiska Ryssland
 =R9JQ/6;Europeiska Ryssland
-=R9LY/P;Asiatiska Ryssland
 =R9MA;Asiatiska Ryssland
 =R9OAR/1;Europeiska Ryssland
-=RA/EU1FY;Kaliningrad
 =RA0LQ/MM;Asiatiska Ryssland
 =RA0QK/8;Asiatiska Ryssland
 =RA3X/1;Europeiska Ryssland
 =RA4HL;Europeiska Ryssland
 =RA4NCC;Europeiska Ryssland
 =RA8AL/9;Asiatiska Ryssland
-=RA9FRD/3;Europeiska Ryssland
+=RA90KI;Europeiska Ryssland
 =RA9J;Asiatiska Ryssland
 =RA9JM;Asiatiska Ryssland
 =RC4HT;Europeiska Ryssland
 =RC4I;Europeiska Ryssland
+=RD9M/3;Europeiska Ryssland
 =RI0SP;Europeiska Ryssland
 =RI1ANC;Sydshetlandsöarna
 =RI1ANI;Sydshetlandsöarna
@@ -8108,12 +8100,12 @@ W;USA
 =RN4HFJ;Europeiska Ryssland
 =RN4HIF;Europeiska Ryssland
 =RT4Q;Europeiska Ryssland
+=RT85ZK;Europeiska Ryssland
 =RT9J;Asiatiska Ryssland
 =RU1AC;Europeiska Ryssland
 =RU4HD;Europeiska Ryssland
 =RU4HP;Europeiska Ryssland
 =RU4I;Europeiska Ryssland
-=RU9MV/0;Asiatiska Ryssland
 =RV3DSA/0;Asiatiska Ryssland
 =RV7B/9;Asiatiska Ryssland
 =RW4HM;Europeiska Ryssland
@@ -8124,16 +8116,15 @@ W;USA
 =RW9AV;Asiatiska Ryssland
 =RW9C;Asiatiska Ryssland
 =RX9CC;Asiatiska Ryssland
+=RY0AAN/P;Asiatiska Ryssland
 =RZ4PXP;Europeiska Ryssland
 =SV0XAZ;Kreta
 =SV2RSG/A;Athos
 =TA3AC/1;Europeiska Turkiet
 =TA6CQ/1;Europeiska Turkiet
 =TA7H/1;Europeiska Turkiet
-=TC29ATA;Europeiska Turkiet
-=TC29TC;Europeiska Turkiet
 =TO1A;French Guiana
-=TO1O;St. Martin
+=TO2FY;French Guiana
 =TO4A;Martinique
 =TO5A;Martinique
 =TO5M;St. Martin
@@ -8158,13 +8149,17 @@ W;USA
 =UA4PRU;Europeiska Ryssland
 =UA4Q;Europeiska Ryssland
 =UA4RX/1;Europeiska Ryssland
+=UA9JKB/6;Europeiska Ryssland
 =UA9JNT;Asiatiska Ryssland
 =UA9JTJ/4;Asiatiska Ryssland
 =UA9MW;Asiatiska Ryssland
+=UA9XL/1;Europeiska Ryssland
 =UA9XL/P;Europeiska Ryssland
 =UC4I;Europeiska Ryssland
 =UD6AOP/0;Asiatiska Ryssland
 =UE0DX;Europeiska Ryssland
+=UE27X;Asiatiska Ryssland
+=UE27Z;Asiatiska Ryssland
 =UG4I;Europeiska Ryssland
 =UG4P;Europeiska Ryssland
 =UI4I;Europeiska Ryssland
@@ -8177,16 +8172,15 @@ W;USA
 =VE2IM;Kanada
 =VE2PID/3;Kanada
 =VE2TKH;Kanada
-=VE2ZL;Kanada
 =VE3RIA/9;Kanada
 =VE6FXL/1;Kanada
-=VER20261130;Kanada
+=VER20261221;Kanada
 =VK0EK;Heard Island
 =VK0MQ;Macquarie Island
 =VK0TBC;Sydshetlandsöarna
-=VK2BYF/P;Australien
 =VK6NX/3;Australien
 =VK6TX;Australien
+=VK9/OE3GEA;Cocos (Keeling) Islands
 =VK9AFP;Christmas Island
 =VK9BSA;Cocos (Keeling) Islands
 =VK9DEE;Cocos (Keeling) Islands
@@ -8195,9 +8189,9 @@ W;USA
 =VP6A;Ducie Island
 =VY0ERC;Kanada
 =VY0PW;Kanada
+=W0MUD;Alaska
 =W3ALF;Alaska
 =W4ASC;Puerto Rico
-=W4MIC;Guam
 =W5MFH;Alaska
 =WA1EXZ;Alaska
 =WB4JTT;Hawaii
@@ -8205,6 +8199,7 @@ W;USA
 =WB7N;Hawaii
 =WB7TSO;Hawaii
 =WD4DUO;Alaska
+=WF1A;Hawaii
 =WH0AAM;USA
 =WH0AAR;USA
 =WH0AAZ;USA
@@ -8221,6 +8216,7 @@ W;USA
 =WH2ACV;USA
 =WH2AJF;USA
 =WH2ALN;USA
+=WH2AT;USA
 =WH2B;USA
 =WH2C;USA
 =WH2G;USA
@@ -8378,6 +8374,7 @@ W;USA
 =WH6EEG;USA
 =WH6EEL;USA
 =WH6EEN;USA
+=WH6EEZ;USA
 =WH6EFI;USA
 =WH6EFX;USA
 =WH6EFY;USA
@@ -8486,6 +8483,7 @@ W;USA
 =WH6GEA;USA
 =WH6GEZ;USA
 =WH6GG;USA
+=WH6GHE;USA
 =WH6GHG;USA
 =WH6GHN;USA
 =WH6GHO;USA
@@ -8514,6 +8512,7 @@ W;USA
 =WH6HA;USA
 =WH6HCA;USA
 =WH6HDF;USA
+=WH6HDU;USA
 =WH6HDX;USA
 =WH6HQ;USA
 =WH6IF;USA

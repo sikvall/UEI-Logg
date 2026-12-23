@@ -2,7 +2,7 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
-## [1.6.1] - 2026-12-18
+## [1.6.1] - 2026-12-24
 
 ### Nyheter
 - **Delat DX-kluster på Multi-op LAN**: DXSpider tillåter en inloggning per anropssignal. Med LAN-synken på håller koordinatorn telnet-sessionen. Övriga noder visar samma spots. En tom panel säger *Via LAN*, och *Byter...* medan koordinatorn byts. `Ctrl+S` går via koordinatorn. Saknar koordinatorn stödet behåller varje nod sin egen inloggning. Protokollet stannar på version 1. En nod från 1.6.0 ignorerar klusterraderna och synkar loggen som förut. Har den panelen på öppnar den fortfarande egen telnet.

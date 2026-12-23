@@ -24,7 +24,7 @@
 /** Byggdatum (ISO YYYY-MM-DD; kan även sättas till __DATE__ vid behov) */
 #define APP_BUILD_DATE   __DATE__
 
-/** Sammansatt namn och version (t.ex. "UEI-Logg v1.6.0") */
+/** Sammansatt namn och version (t.ex. "UEI-Logg v1.6.1") */
 #define APP_TITLE_STRING APP_NAME " v" APP_VERSION
 
 #endif /* VERSION_H */
