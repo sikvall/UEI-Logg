@@ -2,6 +2,11 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.7.0] - 2026-12-24
+
+### Ändrat
+- Höjt versionsnummer till `1.7.0`.
+
 ## [1.6.2] - 2026-12-24
 
 ### Buggfixar

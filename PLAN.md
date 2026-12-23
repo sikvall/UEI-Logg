@@ -25,61 +25,398 @@ Vi följer Linux-kernelns coding style i detta projekt. Tab för
 indrag, rader ska helst vara < 100 tecken, braces enligt standard
 och så vidare.
 
+## 1.3 Bughunt
+Efter varje pass ska vi gå igenom koden som är skriven och göra en
+bughunt på den. Hittade buggar måste inte åtgärdas direkt men läggs
+is tället in i avsnitt 2 i denna fil för senare åtgärder.
+
 
 # 2. Buggar som ska åtgärdas
 
 ## 2.2 Prio 1 - Viktiga att de löses inom kort
 
-- [ ] **QRZ-status och hanterad-flagga lämnar inte noden på flera vägar.** Enskild uppladdning via `log_qso_to_qrz` (`src/main.c`) läser tillbaka raden och broadcastar. Det gör inte Ctrl+L på markerade rader (`src/main.c`, samma fil, grenen med `m_cnt > 0`), inte ADIF-export som sätter `handled = 1` (`export_qsos_adif` i `src/settings_exchange.c`) och inte backfill av `qrz_logid` vid import när inga nya rader tillkom. SQLite-revisionen höjs, minnets `sync_rev` ligger kvar. F8 räknar sedan tombstonens revision från minnet (`sync_rev + 1`) innan `db_delete_qso` höjer databasens värde. Grannen kan avslå raderingen. En annan nod med autoläge av ser raden som ohanterad och laddar upp den till QRZ en gång till.
-
-- [ ] **Tömning, import och dubblettrensning raderar på riktigt i stället för att lämna gravstenar.** `clear_log_book` anropar `db_clear_all_qsos`, som gör `DELETE FROM qsos` och inte skickar `QSO_DELETE`. `import_qsos_from_memory` ersätter hela tabellen via `db_replace_all_qsos` när minst en rad är ny, och broadcastar inte de nya raderna. `db_deduplicate_qsos` körs vid varje `db_open` och hårdraderar dubbletter. Gravstenarna försvinner ur inventeringen. Grannen, som fortfarande har raden, blir tillfrågad vid nästa `SYNC_INV` och QSO:t kommer tillbaka.
-
-- [ ] **En redigering som pågår kan skriva över en nyare synkad revision.** Inkommande LAN-rad laddar om logglistan men rör inte formuläret (`src/main.c`, kommentaren vid matchning på `edit_uuid`). `db_update_qso` sätter revisionen till formulärets `sync_rev + 1`, inte till max av databas och formulär. Har grannen hunnit till en högre revision blir den lokala sparningen lägre, broadcasten underkänns, och nästa inventering skriver tillbaka grannens version. Den lokala ändringen försvinner.
-
-- [ ] **Första mötet mellan två UUID för samma QSO tappar den nyare texten.**
-  I `db_upsert_synced_qso` (`src/db.c`), när samma anrop, datum, tid, band och trafiksätt redan finns under ett annat UUID och det inkommande UUID:t är lägre, uppdateras bara UUID, revision och tidsstämpel. Fälten lämnas. Revision och tid höjs till max, så den inkommande posten kan sedan inte vinna `incoming_beats_local`. `changed` sätts inte, minnet behåller det gamla UUID:t, och en senare lokal redigering kan skriva tillbaka det.
-
-- [ ] **Backfill av UUID syns inte i den redan inlästa loggen.**
-  `main` läser in alla QSO innan `net_sync_start`. Backfillen, `db_backfill_sync_uuids`, körs först där och skriver deterministiska UUID i SQLite. Minnesraderna har fortfarande tomt `sync_uuid`. `sync_broadcast_qso_from_db` och redigeringsbroadcasten i `try_save_current_qso` (`src/logg.c`) avbryter då. `db_update_qso` mintar ett nytt slump-UUID när fältet är tomt och skriver över backfillen. Grannen som redan sett det deterministiska UUID:t får en andra kopia.
-
-- [ ] **Tävlingsläget loggar inte mot QRZ, varken automatiskt eller med Ctrl+L i formuläret.**
-  Enter i contest-grenen (`src/main.c`) anropar `try_save_current_qso` och gör sedan `continue`. Den når aldrig `log_qso_to_qrz`, som DX-läget anropar när `qrz_log_enabled == QRZ_LOG_AUTO`. Samma `continue` ligger sist i contest-grenen, så Ctrl+L i inmatningsrutan slukas också. Ctrl+L från logglistan fungerar. Tävlings-QSO blir kvar som ohanterade.
-
-- [ ] **Ett tävlingsnummer kan delas ut två gånger när koordinatorn inte svarar, och ett ledigt hål kan sänka räknaren.**
-  Timeout i `net_sync_request_serial` (500 ms) lämnar det lokalt gissade numret i `contest_reserved_nr` (`src/main.c`). Sparningen begär ett nytt nummer bara när `contest_reserved_nr <= 0`, så gissningen loggas. Avbryts anropet skickas `SERIAL_RELEASE` för samma nummer, även om koordinatorn aldrig bokade det. `SERIAL_SYNC` sätter mottagarens `next_serial` till `NEXT` och `max_stx` till `NEXT - 1` (`src/net_sync.c`). `NEXT` är lägsta återlämnade hål, inte högsta utdelade nummer. Efter ett koordinatorbyte utgår den nya koordinatorn från det sänkta `max_stx` och från loggade nummer, och kan ge ut ett nummer som redan är bokat men inte loggat. `SERIAL_REQ` delar dessutom ut ett nummer utan att titta på `is_coordinator`, så en nod som just slutat vara koordinator kan både ge ut numret och sända ett sänkande `SERIAL_SYNC`.
-
 ## 2.3 Prio 2 - Viktiga men kan vänta
-
-- [ ] **Redigering nollställer hanterad-flaggan och QRZ-anropet saknar befintligt LOGID.**
-  `try_save_current_qso` sätter `handled = 0` på varje ändring (`src/logg.c`). I DX-läge med QRZ auto följer en `ACTION=INSERT&OPTION=REPLACE` (`qrz_logbook_insert_ex`). `qrz_build_adif_record` tar inte med `qrz_logid`. QRZ matchar då anrop, datum, tid, band och trafiksätt. Ändras något av dem blir det en andra post, och det gamla LOGID skrivs över lokalt. I tävlingsläge sker ingen ny uppladdning, men `handled = 0` synkas, så en senare synk av ohanterade laddar upp samma QSO igen.
-
-- [ ] **QRZ-radering av fler än 50 QSO kan lämna ett halvfärdigt resultat.**
-  `qrz_logbook_delete` (`src/qrz.c`) skickar 50 LOGID i taget. Misslyckas en senare omgång returnerar funktionen 0 efter att de tidigare redan raderats hos QRZ. F8 avbryter då den lokala raderingen och säger att inget raderades. De QSO som försvunnit på QRZ ligger kvar i loggen.
-
-- [ ] **Bokat tävlingsnummer släpps inte om Sänt-fältet ändras, och reservbokningen vid Enter följs inte upp.**
-  Vid lyckat sparande i contest-läget nollställs `contest_reserved_nr` utan `net_sync_release_serial` och utan att jämföras med det nummer `contest_parse_sent` faktiskt skrev. Avviker fältet från bokningen ligger numret kvar hos koordinatorn och återanvänds inte. Reservvägen, när inget nummer var bokat, begär ett centralt nummer men sparar det inte i `contest_reserved_nr`. Misslyckas sparningen finns numret varken i loggen eller i en bokning som kan släppas.
-
-- [ ] **LAN-dialogen gör om automatisk TCP-port till en fast port.**
-  `tcp_port == 0` betyder följ UDP-porten. `run_net_sync_settings_modal` (`src/settings.c`) visar då `udp_port + 1`. Enter sparar det visade talet så fort det är större än 0. Nästa byte av UDP-porten lämnar TCP kvar på det gamla värdet.
 
 ## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
 
-- [ ] **Det sjuttonde återlämnade tävlingsnumret försvinner.**
-  `coord_release_serial_locked` (`src/net_sync.c`) rymmer 16 hål i `released_stx`. Ett äldre hål utöver det returneras utan att läggas i listan och utan att räknaren backas. Numret hoppas över.
-
-- [ ] **UDP-port 65535 godtas inte.**
-  Dialogen och inläsningen av `NET_SYNC_PORT` kräver `port < 65535` (`src/settings.c`, `src/settings_store.c`). TCP-porten bredvid använder `<= 65535`. 65535 är en giltig port och faller tyst tillbaka till standardporten.
-
-- [ ] **Temaeditorn förhandsvisar fel funktionspekare vid snabbval.**
-  Redan noterad under 3.2: `src/theme_editor.c` anropar `apply_custom_theme_pairs` i stället för `apply_preview_pairs` vid mallsnabbval `1`–`8`.
 
 # 3. Planer för nya funktioner
 
-## 3.1 Uppladdning till andra loggböcker
-- [ ] Direktuppladdning eller smidig export mot t.ex. 
-    - [ ] Club Log, 
-    - [ ] eQSL och 
-    - [ ] LoTW (via `tqsl`) 
+## 3.1 Flerspråkig implementation
+Vi ska göra applikationen flerspråkig så att den även kan köras på
+andra språk. Språk som ska stödjas i 1.7.0 är:
+
+- [ ] Svenska som är det språk vi har i dag
+- [ ] Engelska som är ett nytt språk vi ska lägga till
+
+### 3.1.1 Nuläge
+
+Hela användarytan är hårdkodad svenska. Det finns ingen språkmodul, ingen
+`gettext`/`libintl` och inget språkfält i `station.conf`. `setlocale(LC_ALL, "")`
+sätts i `src/main.c` och `src/dxcc_tool.c` bara för UTF-8 och teckenbredd.
+`LC_NUMERIC` låses till `C` så flyttal alltid använder punkt.
+
+Ungefär tusen citerade strängar i `src/` är svenska eller blandat svenska.
+Tyngdpunkterna är:
+
+- `src/help.c`: nio F9-flikar, cirka 360 hjälprader, handräknad `line_count`
+  per flik (37/41/22/42/32/60/26/62/42). Testerna kontrollerar inte hjälpen.
+  `src/help.h` är inaktuell (anger 6 flikar / index 0..7).
+- `src/tui_keybar.c`: varje knapp har full och kort etikett. Layouten väljer
+  1 eller 2 rader efter `utf8_display_width`. Testerna kräver bland annat
+  `Contest`, `Statistik`, `Operatör`, `Visning` och `DX-läge`.
+- Formulär, logg och statistik i `src/tui.c`, `src/tui_form.c`,
+  `src/tui_log_view.c`, `src/tui_contest.c`, `src/stats_view.c`:
+  etiketter som `Namn`, `Lokator`, `Frekvens`, `Notering`/`Not`. Kolonläget
+  räknas från etikettens visningsbredd. `Frekvens` är 8 tecken, `Frequency` 9.
+- F12 och dialoger i `src/settings*.c`, `src/rig_settings.c`, `src/file_dialog.c`,
+  `src/theme_editor.c`, `src/tui_theme.c`: `STATION_FIELD_COUNT` är 38.
+  Tester låser både det talet och namnen i `THEME_NAMES[]`. Högerkolumnens
+  grupp *Utseende & Gränssnitt* har 8 fält.
+- Statusrader, bakgrundstjänster och bekräftelser i `src/main.c`,
+  `src/main_input_*.c`, `src/qrz.c`, `src/dxcluster.c`, `src/net_sync*.c`,
+  `src/rig_cat*.c`, `src/rig_form.c`, `src/space_weather.c`, `src/ring_mode.c`,
+  `src/logg*.c`, `src/contest.c`.
+- CLI: `ueilogg --help` i `src/main.c` skrivs innan `station.conf` läses.
+  `dxcc help` i `src/dxcc_tool.c` är svenska.
+- DXCC: `PREFIX;LAND` i `dxcc.txt` lagrar svenska namn (`Sverige`).
+  `@E:`-raderna har både engelskt (`name_en`) och svenskt (`name_sv`) namn
+  (346 `@E:`-poster mot 343 unika landsnamn). `lookup_dxcc()` returnerar
+  det lagrade namnet, som skrivs till `QSO.dxcc` och ADIF `COUNTRY`.
+  Contest jämför landsnamn och känner redan igen `Sweden`/`Sverige`.
+- Paketering och dokumentation: `packaging/ueilogg.desktop`, `README.md`,
+  `manual/manual.tex` (`babel` svenska), `manual/protocol.tex`, `man/ueilogg.1`,
+  `man/dxcc.1` och `packaging/install.sh` är svenska.
+- Källkommentarer och doxygen är svenska. Det ska de förbli.
+
+Ham-termer som redan är internationella lämnas: `RST`, `QTH`, `DXCC`, `QRB`,
+`QUJ`, `CAT`, `CLU`, `LAN`, `OP`, bandnamn (`20 m`) och ADIF/Cabrillo-nycklar.
+
+### 3.1.2 Mål och avgränsning för 1.7.0
+
+1.7.0 ska kunna köras på svenska och engelska. Svenska är standardspråk, så
+en befintlig `station.conf` utan språknyckel ger samma yta som i dag.
+
+Ingår i 1.7.0:
+
+- All text som operatören ser i `ueilogg`: formulär, logg, kluster, Display Mode,
+  statistik, rymdväder, F12, dialoger, bottenlist, statusrad, bekräftelser och F9.
+- `ueilogg --help` / `--version`-fel och `dxcc help` samt `dxcc`-utskrifter.
+- DXCC-landets visningsnamn följer valt språk. Lagrat och exporterat namn ändras inte.
+- Lokaliserad `packaging/ueilogg.desktop` (`Comment` / `Comment[sv]`,
+  `GenericName` / `GenericName[sv]`).
+- Tester för språkval, katalogkompletthet, formatsträngsparitet, bottenlist på
+  båda språken och oförändrad DXCC-lagring.
+- Svensk dokumentation uppdateras med språkvalet. Engelsk användarmanual,
+  engelska mansidor och engelsk README tas fram i samma utgåva om tiden räcker;
+  annars ligger de som sista fas i 3.1 och får inte blockera den engelska TUI:n.
+
+Ingår inte i 1.7.0:
+
+- Fler språk än svenska och engelska. Katalogen ska ändå tåla ett tredje språk
+  utan ny arkitektur.
+- Översättning av källkommentarer, doxygen, `PLAN.md`, `CHANGELOG.md` och
+  LAN-protokollet (`PROTO=1`, verb, `CAPS`).
+- Översättning av `.contest`-nyckelord (`RST`, `NR`, `GRID`, `DUPE`, `SCORE`).
+  Kommentarerna i mallfilerna kan få en engelsk kopia senare.
+- `gettext`, `.po`-filer och nytt bibliotek. Projektet ska fortsätta bygga med
+  ncursesw, sqlite, curl och valfri Hamlib.
+- Att följa `LANG`/`LC_MESSAGES` automatiskt. Många svenska stationer kör
+  engelsk systemlocale; då skulle ytan byta språk utan att operatören bett om det.
+* Webscraping och all access mot externa siter som qrz.com ska INTE
+  översättas då det kommer leda till fel.
+* Inga nycklar till API eller liknande ska översättas då det kommer
+  leda till fel.
+
+### 3.1.3 Arkitektur: X-makrokatalog i stället för gettext
+
+Bygg en liten modul `src/i18n.h`, `src/i18n.c` och en strängdefinition i
+`src/i18n_strings.def`.
+
+- **En enda sanningskälla (X-makro):** Alla UI-, status- och CLI-strängar
+  definieras i `src/i18n_strings.def` med svenska och engelska sida vid sida:
+  ```c
+  I18N_MSG(MSG_KB_STATS,       "Statistik", "Stats")
+  I18N_MSG(MSG_KB_STATS_SHORT, "Stat",      "Stat")
+  ```
+  `src/i18n.h` genererar `enum MsgId { ..., MSG_COUNT }` ur `.def`-filen, och
+  `src/i18n.c` genererar tabellen `static const char *const i18n_table[I18N_LANG_COUNT][MSG_COUNT]`.
+  Det eliminerar tre synkroniserade listor, förhindrar indexglidning, gör
+  översättningsgranskning trivial och låter ett tredje språk läggas till som en
+  extra kolumn i makrot.
+- `enum I18nLang { I18N_SV = 0, I18N_EN = 1, I18N_LANG_COUNT }`.
+- **Trådsäkert språkval:** Aktuellt språk lagras i en `_Atomic int` (`<stdatomic.h>`,
+  standard C11). Eftersom `i18n()` bara läser en atomär indexvariabel och
+  returnerar pekare till statiska strängliteraler är anropet helt fritt från
+  datarace och heap-allokeringar.
+- API:
+  - `void i18n_set_lang(I18nLang lang);`
+  - `I18nLang i18n_lang(void);`
+  - `const char *i18n(MsgId id);` — ogiltigt id, `NULL` eller tom engelsk post
+    faller tillbaka till svenska (aldrig `NULL`).
+  - `const char *i18n_get(I18nLang lang, MsgId id);` — läser specifikt språk
+    (används av enhetstester för kompletthet och formatparitet).
+  - `int i18n_parse_lang(const char *s, I18nLang *out);` — godtar `sv`, `en`,
+    `swedish`, `english`, skiftlägesokänsligt.
+  - `const char *i18n_lang_code(I18nLang lang);` — ger `"sv"` eller `"en"`.
+- Anropsställena använder `i18n(MSG_...)`. Ingen `_()`-makro som döljer id:t.
+- **Formatsträngar:** Formaterade meningar byggs med `snprintf` och `i18n(MSG_...)`.
+  Eftersom GCC:s `-Wformat` inte kontrollerar icke-literala formatsträngar
+  måste enhetstestet parsa varje `printf`-specifierare (`%d`, `%u`, `%zu`,
+  `%.3f`, `%s`, `%-15s`, `%%` osv.) i både svenska och engelska för varje
+  `MsgId` och kräva exakt samma antal, ordning och typ. Där ordföljden skiljer
+  sig skrivs två hela formatsträngar, aldrig hopplockade fragment.
+- **F9-hjälpen ligger utanför `i18n_strings.def`:** De ~360 hjälpraderna hålls
+  i `src/help.c` som egna per-språk-tabeller (se 3.1.8) så att inte varje
+  textjustering i hjälpen tvingar omkompilering av hela projektet.
+- Plural behövs sällan. Där det behövs (`1 QSO` / `2 QSO`) räcker samma form
+  på båda språken, eller två id.
+- `src/i18n.c` läggs i `Makefile` `SRCS` och i `DXCC_OBJS`, eftersom `dxcc`
+  också ska tala valt språk.
+- Byte av språk i F12 anropar `i18n_set_lang` direkt, så nästa omritning visar
+  det nya språket utan omstart.
+
+Varför inte gettext: TUI:n behöver korta och långa etiketter, samma korta ord
+kan betyda olika saker i olika vyer, testerna ska kunna byta språk utan
+installerade locale-filer och projektet ska inte ta in ett nytt biblioteksberoende.
+
+### 3.1.4 Språkval, persistens och startordning
+
+- Ny nyckel `LANGUAGE=sv` eller `LANGUAGE=en` i `station.conf`.
+- Saknad eller ogiltig nyckel betyder `I18N_SV`. `load_station_settings` sätter
+  default innan filen läses, samma mönster som `FILTER_LOG`.
+- Nytt fält i `StationSettings`: `I18nLang language` (typsäkert enum i stället
+  för rå textsträng; `settings_store.c` använder `i18n_parse_lang()` vid läsning
+  och `i18n_lang_code()` vid sparning).
+- Nytt F12-fält `SET_FLD_LANGUAGE` i gruppen *Utseende & Gränssnitt*.
+  `STATION_FIELD_COUNT` går från 38 till 39. Högerkolumnen får ett fält till.
+  Tester som låser 38 och kolumnindelningen uppdateras i samma steg.
+  Etikett: `Språk` / `Language`. Värdet visas alltid som endonym
+  (`Svenska` / `English`), oberoende av aktivt språk, så operatören alltid
+  hittar tillbaka.
+- CLI: `--lang sv|en` (och `--lang=sv|en`) på `ueilogg` och `dxcc`. Flaggan
+  gäller den körningen och skriver inte över `station.conf`.
+- Startordning i `src/main.c`:
+  1. Läs `--lang` ur `argv` (spara värdet, skriv inte hjälp eller fel ännu).
+  2. `setlocale`.
+  3. Läs `station.conf`.
+  4. `i18n_set_lang`: `--lang` om satt, annars `st.language`, annars `I18N_SV`.
+  5. Därefter `--help`, `--version`, felutskrifter och TUI.
+- `dxcc` läser `~/.ueilogg/station.conf` om den finns, med samma fallback till
+  svenska. `dxcc --lang` vinner över filen.
+- `LANGUAGE` ingår i checksumman för `station.conf` som övriga nycklar.
+
+### 3.1.5 Vad som översätts och vad som lämnas
+
+Översätts:
+
+- Etiketter, rubriker, knappar, status, fel, bekräftelser, tomlägen
+  (`Via LAN`, `Byter...`, `Lyssnar...`, `Ej ansluten`).
+- F9-fliknamn, titlar och hjälprader.
+- Rymdvädrets **visningsetiketter** (`Solfackla` → `Solar flare` / `Flare`,
+  `Solvind` → `Solar wind` / `Wind`, `Norrsken` → `Aurora`).
+- Temanamnen via en ny hjälpfunktion `theme_display_name(int idx)` (`UEI-tema`
+  → `UEI theme`, `Egen profil` → `Custom profile`). Index och `THEME=` i
+  `station.conf` ändras inte, och befintliga `THEME_NAMES[]` kan behållas som
+  kanonisk/svensk tabell tills 3.2 ersätter dem med `.theme`-filer.
+- `Ja`/`Nej`, `På`/`Av`, `Manuell`, `Automatisk` i F12.
+- Kolumnrubriker i logg, statistik (inkl. Markdown-export), LAN-modal och
+  CSV-exportens rubrikrad. ADIF- och Cabrillo-fältnamn lämnas.
+
+Lämnas oförändrat:
+
+- Anropssignaler, lokatorer, frekvenser, band, mode, RST.
+- HTML-skrapningsnycklar i `src/space_weather.c` (`"Solfackla"`, `"Solvind"`,
+  `"Norrsken"`, `"Bandval just nu"` mot `hf.avitec.se`) — dessa är externa
+  protokollsträngar, inte UI-text.
+- Protokoll på LAN, DX-kluster och QRZ.
+- `station.conf`-nycklar (`CALL`, `FILTER_LOG`, `LANGUAGE`).
+- Lagrade QSO-fält, inklusive `dxcc`.
+- Funktionsnamn, loggfiler och ren CAT-hexdump; CAT-dialogens knappar och
+  status översätts.
+
+### 3.1.6 Layout, teckenbredd och bottenlist
+
+All mätning går redan via `utf8_display_width`. Översättningen får inte införa
+`strlen` för layout.
+
+- Formuläret: `draw_field_aligned` placerar etiketten efter visningsbredd.
+  Kontrollera 80 och 60 kolumner när `Frequency`, `Locator`, `Comment` och
+  `Notes` ersätter de svenska etiketterna. `Notering`/`Not` blir
+  `Comment`/`Note` med samma breddvillkor (`main_w >= 88`).
+- F12 och LAN-modalen använder fasta kolumnbredder (`%-15s` i nätverksmodalen).
+  Engelska etiketter som `Manual peers:` måste rymmas, annars breddas kolumnen
+  efter det längsta av de två språken.
+- Statistikrutan: `Stationer`/`Stat.` och `Lokatorer`/`Lok.` får engelska
+  motsvarigheter med samma breddtröskel (`width >= 75`).
+- Bottenlisten behåller full och kort etikett per språk. Engelska korta
+  etiketter ska vara högst lika breda som dagens svenska korta etiketter,
+  så 80- och 60-kolumnersfallen fortfarande ger två rader i inmatning och
+  en rad i logg, kluster, Display Mode och dialoger.
+- Befintliga keybar-tester körs först på svenska (oförändrade förväntningar)
+  och därefter på engelska med egna förväntade etiketter (`Stats`, `Operator`,
+  `Display`, `DX mode`).
+- Hjälptext i F9 får radbrytas som i dag. Engelska rader ska hållas inom
+  samma ungefärliga längd så modalen inte kräver ny scroll-logik.
+
+### 3.1.7 DXCC-namn: visa på valt språk, lagra som i dag
+
+`lookup_dxcc()` ska fortsätta returnera det namn som står i `PREFIX;LAND`
+(svenska). Det namnet sparas i loggen och exporteras som ADIF `COUNTRY`.
+Annars blandas `Sverige` och `Sweden` i samma databas, och contestjämförelsen
+är bara aliasad för just det paret.
+
+Visningen lokaliseras med en ren, nollkopierande hjälpfunktion i `src/dxcc.h`:
+`const char *dxcc_display_name(const char *stored)`:
+
+- Om `stored == NULL` eller `stored[0] == '\0'`: returnera `""`.
+- Svenska (`I18N_SV`): slå upp om `stored` matchar `name_en` (t.ex. från
+  importerad ADIF) och returnera då `name_sv`, annars returnera `stored`.
+- Engelska (`I18N_EN`): slå upp entitet via `name_sv` och returnera `name_en`.
+  Saknas träff returneras `stored`.
+- Pekaren pekar direkt på statisk/laddad entitet i DXCC-tabellen eller på
+  `stored`, så anropsställena slipper extra buffertar.
+
+Använd `dxcc_display_name()` i formulärets DXCC-fält, loggkolumnen,
+klusterspots, statistikvyn och `dxcc lookup`/`dxcc stat`. Zongissning och
+contestpoäng fortsätter på lagrat namn. Testerna för `lookup_dxcc` behåller
+`Sverige`/`Sweden` som i dag; nya tester kontrollerar att alla landsnamn i
+`dxcc.txt` får korrekt engelsk motsvarighet via `@E:`.
+
+### 3.1.8 F9-hjälpen
+
+`HELP_TOPICS` är i dag en statisk tabell med svenska strängar och handskriven
+`line_count`. Gör om den så att varje flik har en svensk och en engelsk
+`NULL`-terminerad radarray direkt i `src/help.c` (utan att belasta `enum MsgId`):
+
+- `line_count` beräknas vid behov ur den `NULL`-terminerade arrayen (ingen
+  handräknad siffra som kan driva iväg).
+- Fliknamnen (`[1] Tangenter` / `[1] Keys`) läses via `i18n(MSG_...)` eller ur
+  flikelementets `title_sv`/`title_en`.
+- Byt språk medan hjälpen är stängd; nästa F9 öppnar på aktivt språk.
+- `src/help.h` rättas i samma pass: uppdatera doxygen från 6 flikar / index
+  0..7 till de faktiska 9 flikarna (0..8).
+- Enhetstest kontrollerar att alla 9 flikar har både svensk och engelsk text,
+  icke-tomma rader och samma antal flikar.
+- När F9-texten ändras ska `man/ueilogg.1` och `manual/manual.tex` följa
+  med, enligt 1.1.
+
+### 3.1.9 Genomförande i faser (vertikala skivor)
+
+I stället för en stor separat inventeringsfas med oanvända `MSG_*`-id:n
+migreras kodbasen i vertikala skivor: varje fas flyttar sina strängar till
+`src/i18n_strings.def` med **både svenska och engelska på en gång**. Varje fas
+ska bygga rent och lämna `make check` grön innan nästa fas börjar. Svenska är
+default, så ofärdiga faser får inte ändra den svenska ytan.
+
+- [ ] **Fas 1 – Modul och grundtester.** Lägg till `src/i18n.h`, `src/i18n.c`
+  och `src/i18n_strings.def` med X-makro, `_Atomic` språkval, fallback och
+  `i18n_parse_lang`. Tester i `tests/test_main.c`: default svenska, `en` väljer
+  engelska, okänd kod avvisas, saknad/tom engelsk post ger svenska, kompletthet
+  (inga tomma strängar) och **formatsträngsparitet** (exakt samma `%`-typer i
+  `sv` och `en` för varje `MsgId`). Lägg till `src/i18n.c` i `Makefile` `SRCS`
+  och `DXCC_OBJS`.
+
+- [ ] **Fas 2 – Persistens, CLI och F12-språkväljare.** `LANGUAGE` i
+  `settings_store.c`, `I18nLang language` i `StationSettings`, `--lang` på
+  `ueilogg` och `dxcc`, startordning enligt 3.1.4 samt `SET_FLD_LANGUAGE` i F12
+  (`STATION_FIELD_COUNT` 38 → 39, uppdatera kolumn-/hitboxtester). Då kan
+  språkbyte testas live direkt i programmet under alla efterföljande faser.
+  Test: saknad nyckel ger svenska, `LANGUAGE=en` ger engelska, `--lang sv`
+  vinner över filen, ogiltigt värde ger svenska.
+
+- [ ] **Fas 3 – CLI och DXCC.** Översätt `ueilogg --help` / `--version` och
+  `src/dxcc_tool.c`. Inför `dxcc_display_name()` i `src/dxcc.{h,c}` med tester
+  mot `dxcc.txt`. `dxcc lookup SM5UEI` visar `Sweden` på engelska och `Sverige`
+  på svenska medan `lookup_dxcc()` är oförändrad.
+
+- [ ] **Fas 4 – Huvud-TUI.** Migrera `src/tui.c`, `src/tui_form.c`,
+  `src/tui_log_view.c`, `src/tui_contest.c`, `src/tui_display.c`,
+  `src/tui_modal.c`, `src/tui_meter.c`, `src/tui_keybar.c` och `src/ring_mode.c`.
+  Lägg till keybar-tester för engelska och kontrollera 80×24 samt 60 kolumner
+  på båda språken.
+
+- [ ] **Fas 5 – F12, statistik, filer och teman.** Migrera `src/settings.c`,
+  `src/settings_ui.c`, `src/settings_contest_ui.c`, `src/settings_net_ui.c`,
+  `src/settings_exchange.c`, `src/rig_settings.c`, `src/stats_view.c`,
+  `src/file_dialog.c`, `src/theme_editor.c` och `src/tui_theme.c` (via
+  `theme_display_name()`, med oförändrade temaindex).
+
+- [ ] **Fas 6a – Huvudloop, inmatning, logg och contest.** Migrera `src/main.c`,
+  `src/main_input_*.c`, `src/logg.c`, `src/logg_adif.c`, `src/logg_lookup.c`
+  och `src/contest.c` (statusrad, bekräftelser, import/export, CSV-rubriker och
+  contestmeddelanden).
+
+- [ ] **Fas 6b – Trådade bakgrundstjänster.** Migrera `src/qrz.c`,
+  `src/dxcluster.c`, `src/net_sync*.c`, `src/rig_cat*.c`, `src/rig_form.c` och
+  `src/space_weather.c` (bara visningsetiketter, aldrig HTML-skrapningsnycklarna).
+  *Regel för trådar:* långlivade statusfält i bakgrundstjänster (`rig_cat`,
+  `dxcluster`, `net_sync`) lagrar tillståndskod/`MsgId` och formateras i
+  huvudtråden vid ritning så att även befintlig status byter språk direkt.
+  Kortlivade synkrona felbuffertar (`qrz.c`) kan anropa `i18n()` direkt
+  (trådsäkert via `_Atomic`).
+
+- [ ] **Fas 7 – F9-hjälpen.** Tvåspråkiga `NULL`-terminerade fliktabeller i
+  `src/help.c`, beräknad radräkning, rättad `src/help.h` och enhetstest för
+  samtliga 9 flikar.
+
+- [ ] **Fas 8 – Svensk dokumentation och paketering.** Uppdatera
+  `packaging/ueilogg.desktop` med engelska grundfält + `[sv]`-fält. Uppdatera
+  `README.md`, `manual/manual.tex`, `man/ueilogg.1`, `man/dxcc.1` och F9 med
+  `LANGUAGE`, `--lang` och F12-fältet. Kort 1.7.0-post i `CHANGELOG.md`.
+  Protokollmanualen nämner inte programspråk; `APP` är fortfarande versionssträngen.
+
+- [ ] **Fas 9 – Genomgång och bughunt.** `make check`, kontroll att inga
+  oanvända `MSG_*`-id:n finns kvar i `src/i18n_strings.def` och att inga
+  hårdkodade svenska UI-strängar smitit förbi. Manuell körning på svenska och
+  engelska i 80 och 60 kolumner, F12-byte utan omstart, saknad `LANGUAGE`,
+  `--lang en`, DXCC-visning mot lagrat `Sverige`, oförändrad ADIF-export och
+  fungerande rymdvädershämtning. Bughunt enligt 1.3. Bocka av svenska och
+  engelska i 3.1 när allt är testat.
+
+- [ ] **Fas 10 – Engelsk användardokumentation.** `README.en.md`,
+  `manual/manual.en.tex` och engelsk mansida enligt Unix-konvention
+  (`$(MANDIR)/man1/ueilogg.1` för engelska och `$(MANDIR)/sv/man1/ueilogg.1`
+  för svenska, eller tvärtom tills engelska blir standard i paketen — välj
+  layout och dokumentera i `Makefile` och `README`). Protokollmanualen kan
+  förbli svensk i 1.7.0. Denna fas ligger sist så att den inte blockerar en
+  färdigtestad 1.7.0-TUI.
+
+### 3.1.10 Risker
+
+- **Layout.** Engelska etiketter är ibland längre. Mät med
+  `utf8_display_width`, inte med ögonmått i en bred terminal.
+- **Formatsträngar utan `-Wformat`.** `snprintf(..., i18n(MSG_...), ...)`
+  kontrolleras inte av kompilatorn. Formatparitetstestet måste därför jämföra
+  både antal, ordning och konverteringstyp (`%d`/`%zu`/`%s` osv.) för varje
+  `MsgId`, och nya anrop granskas extra noga i bughunt.
+- **HTML-skrapning i rymdvädret.** Om `"Solfackla"`/`"Solvind"`/`"Norrsken"`
+  råkar bytas ut i `extract_card_value()` slutar `hf.avitec.se`-hämtningen
+  fungera på engelska.
+- **Tester som läser etiketter.** Keybar-testerna, `THEME_NAMES[]` och
+  `STATION_FIELD_COUNT == 38` går sönder om de inte körs på svenska eller
+  uppdateras medvetet.
+- **DXCC i loggen.** Om `lookup_dxcc` börjar returnera engelska namn
+  ändras både nya QSO och contest. Visning och lagring ska vara skilda.
+- **Kvarhängande status efter språkbyte.** Om en bakgrundstråd formaterar en
+  långlivad statussträng i förväg blir den kvar på gamla språket efter byte i
+  F12. Lagra kod/`MsgId` för bestående status och formatera vid ritning.
+- **Ofullständig engelska.** Fallback till svenska är praktisk under arbetet,
+  men 1.7.0 är inte klar förrän kompletthetstestet kräver icke-tom engelska
+  för varje `MsgId`.
+- **F12-storlek.** Ett fält till kan flytta kolumner. Mus-hitboxarna i
+  `settings_ui.c` följer `STATION_FIELD_COUNT` och måste räknas om.
+
+### 3.1.11 Klart när
+
+- [ ] `LANGUAGE` saknas: ytan är svenska, samma som 1.6.1.
+- [ ] `LANGUAGE=en` eller `--lang en`: TUI, F9, status, F12, statistik och CLI är engelska.
+- [ ] F12 byter språk utan omstart (inkl. aktiv CAT/kluster/LAN-status) och sparar nyckeln.
+- [ ] Bottenlisten får plats på 80 och 60 kolumner på båda språken.
+- [ ] Logg och ADIF behåller lagrade DXCC-namn; engelsk visning säger `Sweden`.
+- [ ] Rymdvädret hämtar fortsatt från `hf.avitec.se` och visar engelska etiketter i engelskt läge.
+- [ ] `make check` är grön, inklusive språk-, kompletthets-, formatparitets- och hjälptester.
+- [ ] `packaging/ueilogg.desktop`, svensk README, manual, mansida och F9 beskriver språkvalet.
 
 ## 3.2 Teman – bryt ut till fristående TUI-modul och portabelt temaspråk
 
