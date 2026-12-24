@@ -124,23 +124,6 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st);
 void assign_adif_field(QSO *qso, const char *tag, const char *val);
 
 /**
- * @brief Söker bakåt i loggboken efter en tidigare kontakt med samma anropssignal för att hämta namn, QTH och lokator.
- * @param log_list Logglistan att söka i.
- * @param call_in Anropssignal att söka efter.
- * @param name_out Buffer för namn.
- * @param name_sz Storlek på namnbuffer.
- * @param qth_out Buffer för QTH.
- * @param qth_sz Storlek på QTH-buffer.
- * @param grid_out Buffer för lokator.
- * @param grid_sz Storlek på lokatorbuffer.
- * @return 1 om information hittades i loggen, annars 0.
- */
-int find_call_in_log(const QSOList *log_list, const char *call_in,
-		     char *name_out, size_t name_sz,
-		     char *qth_out, size_t qth_sz,
-		     char *grid_out, size_t grid_sz);
-
-/**
  * @brief Returnerar 1 om anropssignalen redan finns registrerad i loggboken, annars 0.
  */
 int is_call_in_log(const QSOList *log_list, const char *call_in);

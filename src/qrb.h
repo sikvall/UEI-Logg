@@ -50,15 +50,6 @@ double calculate_distance_km(double lat1, double lon1, double lat2, double lon2)
 double calculate_bearing_deg(double lat1, double lon1, double lat2, double lon2);
 
 /**
- * @brief Slår upp koordinater för en ort (QTH) via OpenStreetMap Nominatim API.
- * @param qth Ortnamn (t.ex. "Linköping").
- * @param lat_out Utdatapekare för latitud.
- * @param lon_out Utdatapekare för longitud.
- * @return 1 om koordinater hittades, annars 0.
- */
-int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out);
-
-/**
  * @brief Rensar cachen för en specifik ort (eller hela QTH-cachen om qth är NULL).
  * @param qth Ortnamn att ta bort ur cachen, eller NULL för att tömma hela cachen.
  */

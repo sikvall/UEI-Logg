@@ -13,7 +13,7 @@
 /**
  * @brief Returnerar 1 om S-metern/TX-effektmätaren ska visas för aktuellt läge.
  */
-int tui_smeter_is_visible(const StationSettings *st, int is_contest)
+static int tui_smeter_is_visible(const StationSettings *st, int is_contest)
 {
 	if (!st || !st->rig.enabled) return 0;
 	int mode = st->show_smeter;

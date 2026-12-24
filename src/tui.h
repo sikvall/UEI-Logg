@@ -234,11 +234,6 @@ void tui_set_custom_theme(const CustomTheme *ct);
 int tui_active_theme(void);
 
 /**
- * @brief Returnerar 1 om S-metern/TX-mätaren ska visas (CAT aktiv + inställning tillåter), annars 0.
- */
-int tui_smeter_is_visible(const StationSettings *st, int is_contest);
-
-/**
  * @brief Returnerar antal extra rader (0 eller 2) som S-metern tar i inmatningsrutan.
  */
 int tui_smeter_extra_rows(const StationSettings *st, int is_contest);
@@ -390,11 +385,6 @@ void tui_set_ring_mode(int on);
 void tui_set_ring_full_log(int on);
 
 /**
- * @brief Returnerar 1 om signalfiltret söker hela loggen trots ringläge.
- */
-int tui_get_ring_full_log(void);
-
-/**
  * @brief Nummer i loggens #-kolumn.
  * Utan ringläge är det platsen i hela loggen (äldst = 1).
  * I ringläge är #1 den äldsta raden som läget visar.
@@ -472,16 +462,6 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 int tui_cluster_link_state(void);
 
 /**
- * @brief Ritar den lilla statistikrutan ovanför QSO-inmatningen (2 rader data i ram).
- * Visar QSO, Stationer, DXCC, Lokatorer, Bandland och Rate (senaste 60 min).
- * @param top_y Översta raden för rutan.
- * @param left_x Vänster startkolumn.
- * @param width Rutans bredd.
- * @param log_list Pekare till logglistan.
- */
-void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list);
-
-/**
  * @brief Ritar ett högerjusterat inmatningsfält med etikett, värde och aktiv markör.
  * @param row Rad i fönstret.
  * @param colon_col Kolumn för kolonet efter fältetiketten.
@@ -542,7 +522,6 @@ typedef struct {
 	FocusMode    focus_mode;
 	int          active_field;        /**< Aktivt inmatningsfält (FLD_*) */
 	int          is_contest;          /**< 1 om Contest Mode är aktivt */
-	int          contest_sp;          /**< 1 om Contest är i S&P, 0 om RUN */
 	int          contest_ovr;         /**< 1 om Contest är i OVR, 0 om INS */
 	int          ring_mode;           /**< 1 om ringläge (^G) är aktivt */
 	int          filter_log;          /**< 1 om loggen filtreras efter inmatad signal (^E) */
@@ -552,11 +531,9 @@ typedef struct {
 	int          has_call_input;      /**< 1 om Signal-fältet har text */
 	int          show_notes;          /**< 1 om noteringar visas i loggen (F6) */
 	int          show_cluster;        /**< 1 om DX-klustret är påslaget */
-	int          cluster_band_filter; /**< 1 om DX-klustret filtrerar på aktuellt band (^B) */
 	int          cat_enabled;         /**< 1 om CAT är påslaget i konfigurationen */
 	int          cat_connected;       /**< 1 om CAT är aktivt ansluten till radion */
 	int          qrz_lookup_enabled;  /**< 1 om QRZ-uppslag är Auto eller Manuell */
-	int          qrz_log_enabled;     /**< 1 om QRZ-direktlogg är Auto eller Manuell */
 	int          has_marked_rows;     /**< 1 om minst en loggrad är markerad med INS */
 	int          has_unhandled_rows;  /**< 1 om minst en loggrad är ohanterad (Ny ✗) */
 	int          log_has_rows;        /**< 1 om logglistan har minst ett QSO */

@@ -204,7 +204,6 @@ typedef struct {
 	int  cl_up;
 	char cl_host[64];
 	int  cl_port;
-	char cl_op[32];
 	char cl_err[32];
 	char peer_node[24];
 } NetSyncEvent;
@@ -249,9 +248,6 @@ void net_sync_extract_log_stem(const char *db_path, char *out, size_t out_sz);
 int net_sync_resolve_bind_addr(const char *bind_spec, char *out_ip, size_t ip_sz,
 			       char *out_bcast, size_t bcast_sz);
 
-/** @brief Escapar \t, \n, \r och \\ i en fältsträng för TCP-protokollet. */
-void net_sync_escape_val(const char *src, char *dst, size_t dst_sz);
-
 /** @brief Avkodar escape-sekvenser (\t, \n, \r, \\) tillbaka till UTF-8. */
 void net_sync_unescape_val(const char *src, char *dst, size_t dst_sz);
 
@@ -259,8 +255,6 @@ void net_sync_unescape_val(const char *src, char *dst, size_t dst_sz);
 int net_sync_append_kv(char *buf, size_t buf_sz, size_t *off, const char *key, const char *val);
 /** @brief Lägger till \tNYCKEL=<heltal> i en protokollrad. @return 0 eller -1. */
 int net_sync_append_kv_int(char *buf, size_t buf_sz, size_t *off, const char *key, int val);
-/** @brief Lägger till \tNYCKEL=<64-bitars heltal> i en protokollrad. @return 0 eller -1. */
-int net_sync_append_kv_i64(char *buf, size_t buf_sz, size_t *off, const char *key, int64_t val);
 
 /** @brief Beräknar HMAC-SHA256 (64 lowercase hex-tecken) för PIN-autentisering. */
 void net_sync_hmac_sha256_hex(const char *key, const char *msg, char out_hex[65]);

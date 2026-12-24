@@ -180,7 +180,7 @@ void net_sync_extract_log_stem(const char *db_path, char *out, size_t out_sz)
 	if (out[0] == '\0') copy_str(out, out_sz, "qsolog");
 }
 
-void net_sync_escape_val(const char *src, char *dst, size_t dst_sz)
+static void net_sync_escape_val(const char *src, char *dst, size_t dst_sz)
 {
 	if (!dst || dst_sz == 0) return;
 	size_t o = 0;
@@ -235,7 +235,7 @@ int net_sync_append_kv_int(char *buf, size_t buf_sz, size_t *off, const char *ke
 	return 0;
 }
 
-int net_sync_append_kv_i64(char *buf, size_t buf_sz, size_t *off, const char *key, int64_t val)
+static int net_sync_append_kv_i64(char *buf, size_t buf_sz, size_t *off, const char *key, int64_t val)
 {
 	int n = snprintf(buf + *off, buf_sz - *off, "\t%s=%lld", key, (long long)val);
 	if (n < 0 || (size_t)n >= buf_sz - *off) return -1;

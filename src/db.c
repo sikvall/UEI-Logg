@@ -24,6 +24,8 @@ static sqlite3 *s_db = NULL;
 static char s_db_path[PATH_MAX] = "";
 static int64_t s_last_data_version = -1;
 
+static int db_deduplicate_qsos(void);
+
 static int64_t db_read_data_version(void)
 {
 	if (s_db == NULL) return -1;
@@ -1513,7 +1515,7 @@ int db_backfill_sync_uuids(const char *node_id)
 	return updated;
 }
 
-int db_deduplicate_qsos(void)
+static int db_deduplicate_qsos(void)
 {
 	if (s_db == NULL) return -1;
 

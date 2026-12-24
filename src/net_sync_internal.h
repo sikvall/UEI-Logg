@@ -193,7 +193,6 @@ struct NetSyncNode {
 
 int64_t mono_now_ms(void);
 void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev);
-void net_sync_format_warning(const NetSyncWarnRecord *rec, char *out, size_t out_sz);
 void set_warning_rec_locked(NetSyncNode *node, const NetSyncWarnRecord *rec, int push_evt);
 void clear_warning_locked(NetSyncNode *node);
 
@@ -205,7 +204,6 @@ void set_nonblock(int fd);
 void peer_queue_bytes(PeerConn *p, const char *data, size_t len);
 void peer_queue_str(PeerConn *p, const char *s);
 void peer_close_cleanup(PeerConn *p);
-int is_incompat_locked(const NetSyncNode *node, const char *node_id, const char *ip);
 void mark_incompat_locked(NetSyncNode *node, const char *node_id, const char *ip,
 				 int peer_proto, const char *peer_app);
 void send_hello_to_peer_locked(NetSyncNode *node, PeerConn *p, int is_ack, int ok, const char *err_code, int peer_proto, const char *peer_app);

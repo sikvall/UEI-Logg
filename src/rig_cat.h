@@ -128,7 +128,6 @@ typedef struct {
 	char         band[16];         /* Härlett band (t.ex. "20 m") */
 	char         raw_mode[16];     /* Hamlib-mode ("USB", "LSB", "CW", "PKTUSB", ...) */
 	char         log_mode[16];     /* Mappat logg-mode ("SSB", "CW", "DATA", ...) */
-	int          passband_hz;      /* Filterbredd i Hz */
 	int          smeter_supported; /* 1 om ansluten radio stöder och har lämnat S-meterdata */
 	int          smeter_valid;     /* 1 om aktuellt S-värde är giltigt */
 	int          smeter_db_per_s;  /* Aktivt dB per S-steg (3 eller 6) */

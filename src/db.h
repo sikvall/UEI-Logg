@@ -231,13 +231,6 @@ int db_poll_external_change(void);
 int db_backfill_sync_uuids(const char *node_id);
 
 /**
- * @brief Rensar eventuella exakta dubbletter på (call, qso_date, time_utc, band, mode) bland aktiva QSO:n
- * och återställer kronologisk ordning (sort_order = 0) om dubbletter togs bort.
- * @return Antal borttagna dubbletter, eller -1 vid fel.
- */
-int db_deduplicate_qsos(void);
-
-/**
  * @brief Infogar eller uppdaterar ett synkat QSO (inkl. tombstones) med deterministisk konfliktupplösning:
  * högsta sync_rev vinner, tie-break på högst sync_updated_ms, sedan lägst sync_origin.
  * @param q Inkommande QSO-post (måste ha giltigt sync_uuid).

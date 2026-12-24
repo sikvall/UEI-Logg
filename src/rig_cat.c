@@ -651,7 +651,6 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.band[0] = '\0';
 			g_rig_snap.raw_mode[0] = '\0';
 			g_rig_snap.log_mode[0] = '\0';
-			g_rig_snap.passband_hz = 0;
 			g_rig_snap.smeter_supported = 0;
 			g_rig_snap.smeter_valid = 0;
 			g_rig_snap.smeter_db_per_s = norm_db_per_s(local_cfg.smeter_db_per_s);
@@ -1024,7 +1023,6 @@ static void *rig_cat_thread_fn(void *arg)
 								       local_cfg.sync_mode,
 								       g_rig_snap.log_mode,
 								       sizeof(g_rig_snap.log_mode));
-					g_rig_snap.passband_hz = (int)width;
 				}
 				if (changed) {
 					last_khz = khz;
@@ -1452,7 +1450,6 @@ void rig_cat_stop(void)
 		g_rig_snap.band[0] = '\0';
 		g_rig_snap.raw_mode[0] = '\0';
 		g_rig_snap.log_mode[0] = '\0';
-		g_rig_snap.passband_hz = 0;
 		g_rig_snap.smeter_supported = 0;
 		g_rig_snap.smeter_valid = 0;
 		g_rig_snap.smeter_db = RIG_SMETER_MIN_DB;

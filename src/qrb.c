@@ -266,6 +266,8 @@ void invalidate_qth_cache(const char *qth)
 	pthread_mutex_unlock(&g_qth_mutex);
 }
 
+static int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out);
+
 static void *qrb_geo_worker_fn(void *arg)
 {
 	(void)arg;
@@ -383,7 +385,7 @@ void qrb_cleanup(void)
  * @param lon_out Pekare till målvariabel för longitud.
  * @return 1 om koordinater hittades, annars 0.
  */
-int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
+static int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 {
 	if (qth == NULL || qth[0] == '\0') return 0;
 	while (*qth == ' ' || *qth == '\t') qth++;

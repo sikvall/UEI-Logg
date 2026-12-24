@@ -1857,7 +1857,7 @@ static void run_swedish_chars_tests(void)
 		}
 	}
 
-	/* 10. Inmatning och markörförflyttning (utf8_insert_char_at & utf8_insert_byte_at) med åäö */
+	/* 10. Inmatning och markörförflyttning (utf8_insert_char_at) med åäö */
 	{
 		char not_buf[64] = "";
 		int cursor = 0;
@@ -1874,17 +1874,15 @@ static void run_swedish_chars_tests(void)
 		utf8_insert_char_at(not_buf, sizeof(not_buf), &cursor, "\xc3\xb6", 2);
 		int c3_ok = (cursor == 3) && (strcmp(not_buf, "åäö") == 0);
 
-		/* Testa även byte-vis inmatning för "Ö" (\xc3 följt av \x96) */
-		utf8_insert_byte_at(not_buf, sizeof(not_buf), &cursor, '\xc3');
-		int lead_ok = (cursor == 4);
-		utf8_insert_byte_at(not_buf, sizeof(not_buf), &cursor, '\x96');
-		int cont_ok = (cursor == 4) && (strcmp(not_buf, "åäöÖ") == 0);
+		/* Mata in "Ö" (2 bytes) */
+		utf8_insert_char_at(not_buf, sizeof(not_buf), &cursor, "\xc3\x96", 2);
+		int c4_ok = (cursor == 4) && (strcmp(not_buf, "åäöÖ") == 0);
 
 		/* Backspace ska radera "Ö" och minska cursor till 3 */
 		utf8_backspace_at(not_buf, &cursor);
 		int bs_ok = (cursor == 3) && (strcmp(not_buf, "åäö") == 0);
 
-		int ok = c1_ok && c2_ok && c3_ok && lead_ok && cont_ok && bs_ok;
+		int ok = c1_ok && c2_ok && c3_ok && c4_ok && bs_ok;
 		record_result(ok, "UTF-8 inmatning av åäö ökar markörposition med exakt 1 steg per tecken (inte 2 bytes)", NULL);
 	}
 
@@ -4914,15 +4912,15 @@ static void run_contest_mode_tests(void)
 		int not_dupe_cw = !contest_is_dupe(&r, &list, "SM7ABC", "80 m", "CW", 0);
 		int not_dupe_p = !contest_is_dupe(&r, &list, "SM7ABC/P", "80 m", "SSB", 0);
 		int band_ok = contest_band_allowed(&r, "80 m") && !contest_band_allowed(&r, "20 m");
-		int nr_ok = (contest_compute_next_nr(&list) == 6);
+		int nr_ok = (contest_compute_next_nr_for_rule(NULL, &list) == 6);
 		/* Manuellt högre löpnummer (050) -> nästa blir 51; manuellt lägre (012) -> nästa blir 13 */
 		QSO q_up = q1, q_dn = q1;
 		copy_str(q_up.stx, sizeof(q_up.stx), "050");
 		qso_list_push(&list, &q_up);
-		int nr_up_ok = (contest_compute_next_nr(&list) == 51);
+		int nr_up_ok = (contest_compute_next_nr_for_rule(NULL, &list) == 51);
 		copy_str(q_dn.stx, sizeof(q_dn.stx), "012");
 		qso_list_push(&list, &q_dn);
-		int nr_dn_ok = (contest_compute_next_nr(&list) == 13);
+		int nr_dn_ok = (contest_compute_next_nr_for_rule(NULL, &list) == 13);
 		list.count = 1; /* Återställ listan för övriga kontroller nedan */
 		nr_ok = nr_ok && nr_up_ok && nr_dn_ok;
 
@@ -8145,7 +8143,6 @@ static void run_keybar_tests(void)
 		ctx.cat_enabled        = 1;
 		ctx.cat_connected      = 1;
 		ctx.qrz_lookup_enabled = 1;
-		ctx.qrz_log_enabled    = 1;
 		ctx.log_has_rows       = 1;
 		ctx.ring_mode          = 1;
 		ctx.filter_log         = 1;
@@ -8186,7 +8183,6 @@ static void run_keybar_tests(void)
 
 		/* Contest S&P + Band-fält + Kluster/CAT av */
 		ctx.is_contest    = 1;
-		ctx.contest_sp    = 1;
 		ctx.contest_ovr   = 1;
 		ctx.active_field  = FLD_BAND;
 		ctx.show_cluster  = 0;
@@ -8222,7 +8218,6 @@ static void run_keybar_tests(void)
 		memset(&ctx, 0, sizeof(ctx));
 		ctx.view            = KEYBAR_VIEW_MAIN;
 		ctx.focus_mode      = FOCUS_LOG;
-		ctx.qrz_log_enabled = 1;
 		ctx.has_marked_rows = 1;
 		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
 		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
@@ -8233,7 +8228,6 @@ static void run_keybar_tests(void)
 		memset(&ctx, 0, sizeof(ctx));
 		ctx.view                = KEYBAR_VIEW_MAIN;
 		ctx.focus_mode          = FOCUS_CLUSTER;
-		ctx.cluster_band_filter = 1;
 		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
 		p = tui_layout_keybar(items, n, 1, 130, placed, UI_MAX_FKEY_ITEMS);
 		int cl_ok = (find_placed_key(placed, p, 0, "Enter") >= 0 &&
@@ -8275,7 +8269,6 @@ static void run_keybar_tests(void)
 		ctx.cat_enabled        = 1;
 		ctx.cat_connected      = 1;
 		ctx.qrz_lookup_enabled = 1;
-		ctx.qrz_log_enabled    = 1;
 		ctx.log_has_rows       = 1;
 		ctx.has_call_input     = 1;
 		ctx.ring_mode          = 1;
@@ -8324,7 +8317,6 @@ static void run_keybar_tests(void)
 		ctx.view            = KEYBAR_VIEW_MAIN;
 		ctx.focus_mode      = FOCUS_LOG;
 		ctx.has_marked_rows = 1;
-		ctx.qrz_log_enabled = 1;
 
 		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
 		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
@@ -8802,7 +8794,6 @@ static void run_i18n_tests(void)
 		ctx.cat_enabled        = 1;
 		ctx.cat_connected      = 1;
 		ctx.qrz_lookup_enabled = 1;
-		ctx.qrz_log_enabled    = 1;
 		ctx.log_has_rows       = 1;
 		ctx.ring_mode          = 1;
 		ctx.filter_log         = 1;

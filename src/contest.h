@@ -163,23 +163,14 @@ int  contest_state_load_from_db(ContestState *cs, const QSOList *list);
  */
 int  contest_state_save_to_db(const ContestState *cs);
 
-/** @brief Returnerar effektiv egen signal (tävlingens override om satt, annars stationens). */
-const char *contest_effective_call(const ContestState *cs, const StationSettings *st);
 /** @brief Returnerar effektiv egen Maidenhead-lokator (tävlingens override om satt, annars stationens). */
 const char *contest_effective_grid(const ContestState *cs, const StationSettings *st);
-/** @brief Returnerar effektivt eget QTH (tävlingens override om satt, annars stationens). */
-const char *contest_effective_qth(const ContestState *cs, const StationSettings *st);
-/** @brief Returnerar effektivt eget utbyte (tävlingens override om satt, annars regelfilens MY_EXCH). */
-const char *contest_effective_exch(const ContestState *cs);
 
-/** @brief Returnerar standard-RST för ett givet trafiksätt ("599" för CW/RTTY/DATA, annars "59"). */
-const char *contest_default_rst_for_mode(const char *mode);
 /** @brief Kontrollerar om angivet band är tillåtet enligt tävlingsregeln (1 = tillåtet, 0 = otillåtet). */
 int  contest_band_allowed(const ContestRule *rule, const char *band);
 /** @brief Kontrollerar om angivet trafiksätt är tillåtet enligt tävlingsregeln (1 = tillåtet, 0 = otillåtet). */
 int  contest_mode_allowed(const ContestRule *rule, const char *mode);
 /** @brief Beräknar nästa löpnummer som max(befintligt sändnummer) + 1 (minst 1). */
-int  contest_compute_next_nr(const QSOList *list);
 int  contest_compute_next_nr_for_rule(const ContestRule *rule, const QSOList *list);
 
 /**

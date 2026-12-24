@@ -171,40 +171,6 @@ is tället in i avsnitt 2 i denna fil för senare åtgärder.
   - `src/main_input_mouse.c:72-82`: redundant fallthrough i Display Mode `HIT_FKEY` (kontrollerar `mev.bstate`/`HIT_FKEY` två gånger).
   - `src/util.c:309, 535, 550` & `src/qrb.c:407-408, 466-467`: saknar negativa-index-/NULL-kontroller (`utf8_overwrite_char_at`, `format_date_yyyy_mm_dd`, `format_time_hh_mm`, `geocode_qth_osm`).
 
-## 2.5 Oanvänd kod och städning (kan tas bort eller göras `static`)
-
-- [ ] **Helt oanvända funktioner, konstanter och döda grenar (kan tas bort)**
-  - `tui_get_ring_full_log()` (`src/tui.h:395`, `src/tui_log_view.c:92-95`) — 0 anrop i hela kodbasen och testerna.
-  - `ZONE_SRC_NONE` (`src/dxcc.h:20`) — oanvänd enum-konstant.
-  - `src/qrb.c:534-536` — onåbar copy-paste-kontroll i `compute_qrb_quj_str()` inne i `else`-grenen till samma villkor (`dist_km < 0.05`).
-  - `src/settings.c:83, 795, 811` — döda grenar för `SET_FLD_DB_NAME` (är en åtgärdsrad, `is_settings_text_field()` är alltid 0).
-  - `src/file_dialog.c:611-612` — onåbar `else if (is_save_mode)` på `KEY_UP` (hanteras redan med `continue;` på rad 553–556).
-  - Backupfiler i arbetskatalogen (ignorerade av git): `PLAN.md~`, `CHANGELOG.md~`.
-
-- [ ] **Oanvända / write-only struct-fält (kan tas bort)**
-  - `UiKeyBarContext.contest_sp`, `.cluster_band_filter`, `.qrz_log_enabled` (`src/tui.h:545, 555, 559`; skrivs i `src/tui_keybar.c:112, 122, 126`, läses aldrig).
-  - `IncompatPeer.proto_ver`, `.app_ver` (`src/net_sync_internal.h:77-78`; skrivs i `src/net_sync_peer.c:90-91`, läses aldrig).
-  - `NetSyncEvent.cl_op` (`src/net_sync.h:207`; skrivs i `src/net_sync_handlers.c:518`, läses aldrig).
-  - `RigSnapshot.passband_hz` (`src/rig_cat.h:131`; skrivs i `src/rig_cat.c:654, 1027, 1455`, läses aldrig).
-  - `QrzAsyncState.res_id` (`src/qrz.c:55`; skrivs i `src/qrz.c:735`, läses aldrig).
-
-- [ ] **Äldre funktioner som bara anropas från enhetstester (överspelade i appen)**
-  - `utf8_insert_byte_at()` (`src/util.h:159`, `src/util.c:419`) — ersatt av `utf8_insert_char_at()`.
-  - `contest_compute_next_nr()` (`src/contest.h:182`, `src/contest.c:558`) — ersatt av `contest_compute_next_nr_for_rule()`.
-
-- [ ] **Icke-`static` funktioner som bara används internt i sin egen `.c`-fil (kan göras `static` och tas bort ur headers)**
-  - `net_sync_format_warning()` (`src/net_sync_internal.h:198`, `src/net_sync.c:83`)
-  - `is_incompat_locked()` (`src/net_sync_internal.h:210`, `src/net_sync_peer.c:74`)
-  - `db_deduplicate_qsos()` (`src/db.h:238`, `src/db.c:1516`)
-  - `find_call_in_log()` (`src/logg.h:138`, `src/logg_lookup.c:34`)
-  - `geocode_qth_osm()` (`src/qrb.h:59`, `src/qrb.c:386`)
-  - `get_amateur_band_mhz()` (`src/util.h:193`, `src/util_freq.c:183`)
-  - `contest_effective_call()`, `contest_effective_qth()`, `contest_effective_exch()`, `contest_default_rst_for_mode()` (`src/contest.h:167-176`, `src/contest.c`)
-  - `draw_stats_box()`, `draw_top_bar_ex()` (`src/tui.h:466, 482`, `src/tui.c`)
-  - `tui_smeter_is_visible()` (`src/tui.h:239`, `src/tui_meter.c:16`)
-  - `net_sync_append_kv_i64()`, `net_sync_escape_val()` (`src/net_sync.h:253, 263`, `src/net_sync_proto.c`)
-  - `net_sync_node_broadcast_delete()`, `net_sync_node_force_full_sync()`, `net_sync_node_get_generation()`, `net_sync_node_note_stx()`, `net_sync_node_signal_stop()` (`src/net_sync.h`, `src/net_sync.c` — om de inte behövs som publikt test-/biblioteks-API).
-
 
 # 3. Planer för nya funktioner
 

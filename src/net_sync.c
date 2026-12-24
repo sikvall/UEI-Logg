@@ -80,7 +80,7 @@ void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev)
 	atomic_fetch_add(&node->gen, 1);
 }
 
-void net_sync_format_warning(const NetSyncWarnRecord *rec, char *out, size_t out_sz)
+static void net_sync_format_warning(const NetSyncWarnRecord *rec, char *out, size_t out_sz)
 {
 	if (!out || out_sz == 0) return;
 	out[0] = '\0';

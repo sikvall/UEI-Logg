@@ -665,7 +665,7 @@ void draw_top_bar(const StationSettings *st)
  * @param width Rutans bredd.
  * @param log_list Pekare till logglistan.
  */
-void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list)
+static void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list)
 {
 	draw_box_with_title(top_y, left_x, 4, width, i18n(MSG_STATS_BOX_TITLE), 0);
 

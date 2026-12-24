@@ -31,7 +31,7 @@
  * @param grid_sz Storlek på lokatorbuffer.
  * @return 1 om minst ett fält hittades, annars 0.
  */
-int find_call_in_log(const QSOList *log_list, const char *call_in,
+static int find_call_in_log(const QSOList *log_list, const char *call_in,
 		     char *name_out, size_t name_sz,
 		     char *qth_out, size_t qth_sz,
 		     char *grid_out, size_t grid_sz)

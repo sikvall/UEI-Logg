@@ -145,7 +145,7 @@ void contest_state_init(ContestState *cs)
 /**
  * @brief Returnerar standard-RST utifrån trafiksätt ("599" för CW/RTTY/DIGI, annars "59").
  */
-const char *contest_default_rst_for_mode(const char *mode)
+static const char *contest_default_rst_for_mode(const char *mode)
 {
 	if (!mode || mode[0] == '\0') return "59";
 	if (strcasecmp(mode, "CW") == 0 || strcasecmp(mode, "RTTY") == 0 ||
@@ -440,7 +440,7 @@ int contest_state_save_to_db(const ContestState *cs)
 	return rc;
 }
 
-const char *contest_effective_call(const ContestState *cs, const StationSettings *st)
+static const char *contest_effective_call(const ContestState *cs, const StationSettings *st)
 {
 	if (cs && cs->my_call[0] != '\0') return cs->my_call;
 	if (st && st->call[0] != '\0') return st->call;
@@ -454,14 +454,14 @@ const char *contest_effective_grid(const ContestState *cs, const StationSettings
 	return "";
 }
 
-const char *contest_effective_qth(const ContestState *cs, const StationSettings *st)
+static const char *contest_effective_qth(const ContestState *cs, const StationSettings *st)
 {
 	if (cs && cs->my_qth[0] != '\0') return cs->my_qth;
 	if (st && st->qth[0] != '\0') return st->qth;
 	return "";
 }
 
-const char *contest_effective_exch(const ContestState *cs)
+static const char *contest_effective_exch(const ContestState *cs)
 {
 	if (cs && cs->my_exch[0] != '\0') return cs->my_exch;
 	if (cs && cs->rule.my_exch[0] != '\0') return cs->rule.my_exch;

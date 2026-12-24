@@ -71,7 +71,7 @@ void peer_close_cleanup(PeerConn *p)
 	p->need_cnt = p->need_cap = 0;
 }
 
-int is_incompat_locked(const NetSyncNode *node, const char *node_id, const char *ip)
+static int is_incompat_locked(const NetSyncNode *node, const char *node_id, const char *ip)
 {
 	for (int i = 0; i < node->incompat_count; ++i) {
 		if (node_id && node_id[0] && strcmp(node->incompat[i].node_id, node_id) == 0) return 1;

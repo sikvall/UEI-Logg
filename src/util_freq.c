@@ -180,7 +180,7 @@ double parse_and_normalize_freq(const char *in, char *norm_out, size_t out_sz)
  * @param f Frekvens i MHz.
  * @return Pekare till konstant bandnamn, eller NULL om utanför amatörbanden.
  */
-const char *get_amateur_band_mhz(double f)
+static const char *get_amateur_band_mhz(double f)
 {
 	if (f <= 0.0) return NULL;
 

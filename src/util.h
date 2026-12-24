@@ -150,15 +150,6 @@ size_t utf8_encode_wchar(wchar_t wch, char *out, size_t out_sz);
 void xml_unescape_str(char *str);
 
 /**
- * @brief Infogar en byte/ett ASCII-tecken vid angiven markörposition i en UTF-8-sträng (insert).
- * @param str Strängen som redigeras.
- * @param max_size Maximal bufferstorlek inklusive null.
- * @param char_pos Pekare till markörposition (ökas med 1 för startbytes, ej för fortsättningsbytes).
- * @param ch Tecknet som ska infogas.
- */
-void utf8_insert_byte_at(char *str, size_t max_size, int *char_pos, char ch);
-
-/**
  * @brief Skiftlägesokänslig sökning (case-insensitive substring check) för UTF-8-strängar.
  * @param haystack Strängen att söka i.
  * @param needle Delsträngen att söka efter.
@@ -184,13 +175,6 @@ double parse_and_normalize_freq(const char *freq_str, char *norm_out, size_t out
  * @return Frekvensen som flyttal i MHz, eller 0.0 vid ogiltig inmatning.
  */
 double parse_and_normalize_freq_adif(const char *in, char *norm_out, size_t out_sz);
-
-/**
- * @brief Kontrollerar om en frekvens i MHz tillhör ett officiellt amatörradioband.
- * @param f Frekvens i MHz.
- * @return Konstant namn på bandet (t.ex. "20 m"), eller NULL om utanför amatörbanden.
- */
-const char *get_amateur_band_mhz(double f);
 
 /**
  * @brief Gissar amatörband eller beräknar våglängd (t.ex. "38 m", "11 m") utifrån ett flyttal i MHz.
