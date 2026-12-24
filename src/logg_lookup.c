@@ -83,17 +83,20 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			       char *last_lookup_call, size_t last_lookup_sz,
 			       char *status_msg, size_t status_sz)
 {
-	if (qso->call[0] == '\0') return;
+	if (qso == NULL || qso->call[0] == '\0') return;
 
 	/* 1. Sök i tidigare loggade rader */
 	char log_name[64] = "", log_qth[64] = "", log_grid[16] = "";
-	if (find_call_in_log(log_list, qso->call, log_name, sizeof(log_name),
+	if (log_list != NULL &&
+	    find_call_in_log(log_list, qso->call, log_name, sizeof(log_name),
 			     log_qth, sizeof(log_qth), log_grid, sizeof(log_grid))) {
 		if (strcmp(log_name, "-SK-") == 0) {
 			copy_str(qso->name, sizeof(qso->name), "-SK-");
 			qso->qth[0] = '\0';
 			copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-			copy_str(status_msg, status_sz, i18n(MSG_LKUP_LOG_SK));
+			if (status_msg && status_sz > 0) {
+				copy_str(status_msg, status_sz, i18n(MSG_LKUP_LOG_SK));
+			}
 			if (qso->dxcc[0] == '\0') {
 				lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 			}
@@ -105,15 +108,19 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 		if (qso->dxcc[0] == '\0') {
 			lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		}
-		snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_NAME_QTH),
-			 log_name, (log_name[0] && log_qth[0]) ? ", " : "", log_qth);
+		if (status_msg && status_sz > 0) {
+			snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_NAME_QTH),
+				 log_name, (log_name[0] && log_qth[0]) ? ", " : "", log_qth);
+		}
 		return;
 	}
 
 	/* 2. Slå upp i QRZ.COM om Auto är aktiverat */
-	if (st->qrz_enabled == QRZ_MODE_AUTO && st->qrz_username[0] != '\0') {
-		if (strcasecmp(qso->call, last_lookup_call) == 0) return;
-		copy_str(last_lookup_call, last_lookup_sz, qso->call);
+	if (st != NULL && st->qrz_enabled == QRZ_MODE_AUTO && st->qrz_username[0] != '\0') {
+		if (last_lookup_call != NULL && strcasecmp(qso->call, last_lookup_call) == 0) return;
+		if (last_lookup_call != NULL && last_lookup_sz > 0) {
+			copy_str(last_lookup_call, last_lookup_sz, qso->call);
+		}
 
 		int qrz_cached = 0;
 		char q_name[64] = "", q_qth[64] = "", q_grid[16] = "";
@@ -123,26 +130,35 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 				qso->qth[0] = '\0';
 				qso->gridsquare[0] = '\0';
 				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-				copy_str(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SK));
+				if (status_msg && status_sz > 0) {
+					copy_str(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SK));
+				}
 				return;
 			}
 			if (q_name[0] != '\0' && qso->name[0] == '\0') copy_str(qso->name, sizeof(qso->name), q_name);
 			if (q_qth[0] != '\0' && qso->qth[0] == '\0')  copy_str(qso->qth, sizeof(qso->qth), q_qth);
 			if (q_grid[0] != '\0' && qso->gridsquare[0] == '\0') copy_str(qso->gridsquare, sizeof(qso->gridsquare), q_grid);
-			if (q_grid[0] != '\0') {
-				snprintf(status_msg, status_sz, "QRZ: %s, %s (%s)", q_name, q_qth, q_grid);
-			} else {
-				snprintf(status_msg, status_sz, "QRZ: %s, %s", q_name, q_qth);
+			if (status_msg && status_sz > 0) {
+				const char *sep = (q_name[0] && q_qth[0]) ? ", " : "";
+				if (q_grid[0] != '\0') {
+					snprintf(status_msg, status_sz, "QRZ: %s%s%s (%s)", q_name, sep, q_qth, q_grid);
+				} else {
+					snprintf(status_msg, status_sz, "QRZ: %s%s%s", q_name, sep, q_qth);
+				}
 			}
 			return;
 		}
 		if (qrz_cached) {
-			snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_NO_MATCH), qso->call);
+			if (status_msg && status_sz > 0) {
+				snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_NO_MATCH), qso->call);
+			}
 			return;
 		}
 
 		start_qrz_background_lookup(st->qrz_username, st->qrz_password, qso->call);
-		snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SEARCHING), qso->call);
+		if (status_msg && status_sz > 0) {
+			snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SEARCHING), qso->call);
+		}
 	}
 
 	if (qso->dxcc[0] == '\0') {

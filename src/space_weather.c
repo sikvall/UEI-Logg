@@ -381,7 +381,6 @@ static int fetch_space_weather_online(SpaceWeatherData *out)
 	curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 12L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
-	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, sw_xferinfo_cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
@@ -431,12 +430,12 @@ static void *space_weather_worker_thread(void *arg)
 					if (rc != 0) break;
 				}
 			} else {
-				pthread_mutex_unlock(&g_sw_mutex);
 				for (int i = 0; i < 30 && !g_sw_trigger && atomic_load(&g_sw_running); ++i) {
+					pthread_mutex_unlock(&g_sw_mutex);
 					struct timespec slp = { 1, 0 };
 					nanosleep(&slp, NULL);
+					pthread_mutex_lock(&g_sw_mutex);
 				}
-				pthread_mutex_lock(&g_sw_mutex);
 			}
 		}
 		g_sw_trigger = 0;

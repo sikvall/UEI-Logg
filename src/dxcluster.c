@@ -90,7 +90,11 @@ static int send_all_nonblock(int sock, const void *buf, size_t len)
 			continue;
 		}
 		if (n < 0 && errno == EINTR) continue;
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
 		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+#else
+		if (n < 0 && errno == EAGAIN) {
+#endif
 			if (++attempts > 25) return -1; /* ~5 s skrivtimeout */
 			struct pollfd wpfd = { .fd = sock, .events = POLLOUT, .revents = 0 };
 			int pr = poll(&wpfd, 1, 200);

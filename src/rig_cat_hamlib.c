@@ -279,5 +279,5 @@ void rig_cat_lookup_model_name(int model_id, char *out_buf, size_t out_sz)
 		}
 		free(list);
 	}
-	snprintf(out_buf, out_sz, "Modell #%d", model_id);
+	snprintf(out_buf, out_sz, i18n(MSG_RIG_MODEL_FALLBACK), model_id);
 }

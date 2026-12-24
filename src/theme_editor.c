@@ -866,13 +866,16 @@ int run_color_theme_editor(StationSettings *edit)
 			int color_idx = get_slot_val(&temp, i);
 			const char *c_name = palette_color_name(color_idx);
 			const char *s_name = slot_display_name(i);
-			char row_buf[128], row_clip[128];
+			char row_buf[160], row_clip[160];
 			vis_rows++;
 
 			if (is_sel) {
+				char lbl_clip[64], val_clip[64];
 				int lbl_w = (list_w >= 46) ? 23 : 19;
-				snprintf(row_buf, sizeof(row_buf), " > %-*.*s [ < %-13.13s > ]",
-					 lbl_w, lbl_w, s_name, c_name);
+				utf8_pad_or_clip(lbl_clip, sizeof(lbl_clip), s_name, lbl_w, 0);
+				utf8_pad_or_clip(val_clip, sizeof(val_clip), c_name, 13, 0);
+				snprintf(row_buf, sizeof(row_buf), " > %s [ < %s > ]",
+					 lbl_clip, val_clip);
 				utf8_pad_or_clip(row_clip, sizeof(row_clip), row_buf, list_w, 0);
 				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 				mvprintw(r, 2, "%s", row_clip);

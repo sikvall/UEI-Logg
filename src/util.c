@@ -316,6 +316,7 @@ void utf8_overwrite_char_at(char *str, size_t max_size, int *char_pos,
 			    const char *u8, size_t u8_len)
 {
 	if (!str || !char_pos || !u8 || u8_len == 0 || max_size < 2) return;
+	if (*char_pos < 0) *char_pos = 0;
 	int cur_w = utf8_display_width(str);
 	if (*char_pos >= cur_w) {
 		utf8_insert_char_at(str, max_size, char_pos, u8, u8_len);
@@ -510,6 +511,7 @@ void normalize_time_adif(const char *in, char *out, size_t out_sz)
  */
 void format_date_yyyy_mm_dd(const char *raw, char *out, size_t out_sz)
 {
+	if (out == NULL || out_sz == 0) return;
 	char digits[16];
 	normalize_date_adif(raw, digits, sizeof(digits));
 	if (strlen(digits) == 8) {
@@ -527,6 +529,7 @@ void format_date_yyyy_mm_dd(const char *raw, char *out, size_t out_sz)
  */
 void format_time_hh_mm(const char *raw, char *out, size_t out_sz)
 {
+	if (out == NULL || out_sz == 0) return;
 	char digits[16];
 	normalize_time_adif(raw, digits, sizeof(digits));
 	if (strlen(digits) >= 4) {

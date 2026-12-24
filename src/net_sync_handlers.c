@@ -396,6 +396,7 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 
 	/* 5. Löpnummer-koordinator: SERIAL_REQ / SERIAL_GRANT / SERIAL_RELEASE / SERIAL_SYNC */
 	if (strncmp(line, "SERIAL_REQ\t", 11) == 0) {
+		if (!node->is_coordinator) return;
 		int req_id = 0;
 		char band[16], uuid[36];
 		if (net_sync_parse_serial_req(line, &req_id, band, sizeof(band), uuid, sizeof(uuid))) {
@@ -491,6 +492,7 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 	}
 	if (strncmp(line, "CLUSTER_SPOT\t", 13) == 0) {
 		if (node->is_coordinator) return;
+		if (node->coordinator_node[0] && strcmp(p->node_id, node->coordinator_node) != 0) return;
 		NetSyncEvent ev;
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_SPOT;

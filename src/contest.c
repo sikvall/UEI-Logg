@@ -1751,14 +1751,23 @@ void contest_compute_stats(const ContestState *cs, const StationSettings *st,
 		/* Multiplikatorer */
 		{
 			char mk[96];
-			if ((rule->mult_rule == CONTEST_MULT_DXCC_BAND ||
-			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->dxcc[0]) {
-				snprintf(mk, sizeof(mk), "D:%s:%s", bk, q->dxcc);
-				keyset_add(&mult_set, mk);
+			if (rule->mult_rule == CONTEST_MULT_DXCC_BAND ||
+			    rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) {
+				char d_buf[64];
+				const char *dx = q->dxcc;
+				if (!dx[0] && q->call[0]) {
+					d_buf[0] = '\0';
+					lookup_dxcc(q->call, d_buf, sizeof(d_buf));
+					dx = d_buf;
+				}
+				if (dx[0]) {
+					snprintf(mk, sizeof(mk), "D:%s:%s", bk, dx);
+					keyset_add(&mult_set, mk);
+				}
 			}
-			if ((rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
-			     rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) && q->cqz[0]) {
-				int qz = atoi(q->cqz);
+			if (rule->mult_rule == CONTEST_MULT_CQZ_BAND ||
+			    rule->mult_rule == CONTEST_MULT_DXCC_CQZ_BAND) {
+				int qz = resolve_qso_cqz(q);
 				if (qz >= 1 && qz <= 40) {
 					snprintf(mk, sizeof(mk), "Z:%s:%d", bk, qz);
 					keyset_add(&mult_set, mk);

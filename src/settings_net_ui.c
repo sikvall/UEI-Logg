@@ -130,6 +130,11 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 		int rc = tui_poll_get_wch(200, &wch);
 		if (rc == ERR) continue;
 		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_MOUSE) {
+			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
 		if (wch == 27) return 0;
 		if ((rc == KEY_CODE_YES && wch == KEY_F(10)) || wch == 17) {
 			tui_request_quit();

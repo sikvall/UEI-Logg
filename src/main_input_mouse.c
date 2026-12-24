@@ -71,6 +71,7 @@ AppInputAction main_input_mouse(AppLoopCtx *ctx)
 			if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_DOUBLE_CLICKED | BUTTON1_PRESSED)) {
 				if (hit.kind == HIT_FKEY && hit.index != ERR) {
 					(*ctx->ch) = hit.index;
+					return APP_INPUT_NEXT;
 				} else if (hit.kind == HIT_LAN_INDICATOR) {
 					run_net_sync_status_modal(&(*ctx->station));
 					return APP_INPUT_CONTINUE;

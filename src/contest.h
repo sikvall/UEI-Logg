@@ -152,7 +152,7 @@ int  contest_list_rule_files(char names[][128], int max_names);
  * @brief Laddar sparat tävlingstillstånd från aktiv SQLite-databas (contest_meta).
  * @param cs   Målstruktur för tävlingstillstånd.
  * @param list Befintlig QSO-lista som används för att beräkna nästa löpnummer (next_nr).
- * @return 0 vid framgång, -1 om databasen inte är öppen.
+ * @return 1 om Contest Mode är aktivt i databasen, annars 0.
  */
 int  contest_state_load_from_db(ContestState *cs, const QSOList *list);
 

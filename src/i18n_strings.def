@@ -1623,3 +1623,43 @@ I18N_MSG(MSG_DB_ERR_SCHEMA,          "Fel vid initiering av databasschema: %s\n"
 				     "Error initializing database schema: %s\n")
 I18N_MSG(MSG_DB_ERR_UNKNOWN,         "okänt fel",
 				     "unknown error")
+I18N_MSG(MSG_DB_ERR_PREPARE_LOAD,    "Fel vid prepare i db_load_all_qsos: %s\n",
+				     "Prepare error in db_load_all_qsos: %s\n")
+I18N_MSG(MSG_DB_ERR_PREPARE_INSERT,  "Fel vid prepare i db_insert_qso: %s\n",
+				     "Prepare error in db_insert_qso: %s\n")
+I18N_MSG(MSG_DB_ERR_INSERT,          "Fel vid insert i db_insert_qso: %s\n",
+				     "Insert error in db_insert_qso: %s\n")
+I18N_MSG(MSG_DB_ERR_PREPARE_UPDATE,  "Fel vid prepare i db_update_qso: %s\n",
+				     "Prepare error in db_update_qso: %s\n")
+
+/* CAT-modellnamn & felsökningslogg (src/rig_cat_hamlib.c, src/rig_cat.c) */
+I18N_MSG(MSG_RIG_MODEL_FALLBACK,     "Modell #%d",
+				     "Model #%d")
+I18N_MSG(MSG_RIG_DBG_ATU_STARTED,    "ATU Tune startad (%s%s)",
+				     "ATU Tune started (%s%s)")
+I18N_MSG(MSG_RIG_DBG_AFTER_RETRY,    ", efter omförsök",
+				     ", after retry")
+I18N_MSG(MSG_RIG_DBG_ATU_ERR,        "ATU Tune (RIG_OP_TUNE) fel: %s",
+				     "ATU Tune (RIG_OP_TUNE) error: %s")
+I18N_MSG(MSG_RIG_DBG_CLOSED_PREV,    "Stängde tidigare radioanslutning",
+				     "Closed previous radio connection")
+I18N_MSG(MSG_RIG_DBG_PORT_LOST,      "USB/serieport (%s) bortkopplad – stänger och väntar på återanslutning...",
+				     "USB/serial port (%s) disconnected – closing and waiting to reconnect...")
+I18N_MSG(MSG_RIG_DBG_WAIT_PORT,      "Väntar på USB/serieport (%s)...",
+				     "Waiting for USB/serial port (%s)...")
+I18N_MSG(MSG_RIG_DBG_CONNECTED,      "Ansluten till %s (%s)",
+				     "Connected to %s (%s)")
+I18N_MSG(MSG_RIG_DBG_SET_FREQ_ERR,   "rig_set_freq fel: %s",
+				     "rig_set_freq error: %s")
+I18N_MSG(MSG_RIG_DBG_SET_MODE_ERR,   "rig_set_mode(%s) fel: %s",
+				     "rig_set_mode(%s) error: %s")
+I18N_MSG(MSG_RIG_DBG_LOST_CONTACT,   "Tappade kontakt med radion (%s) – återansluter...",
+				     "Lost contact with radio (%s) – reconnecting...")
+
+/* Exportfilnamn (src/stats_view.c, src/settings_exchange.c) */
+I18N_MSG(MSG_ST_EXP_DEF_YEAR,        "ueilogg_statistik_%s.md",
+				     "ueilogg_stats_%s.md")
+I18N_MSG(MSG_ST_EXP_DEF_DATE,        "ueilogg_statistik_%04d-%02d-%02d.md",
+				     "ueilogg_stats_%04d-%02d-%02d.md")
+I18N_MSG(MSG_EXP_NEW_SUFFIX,         "_nya",
+				     "_new")

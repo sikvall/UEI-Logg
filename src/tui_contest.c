@@ -36,12 +36,13 @@ static void draw_contest_stats_box(int top_y, int left_x, int width,
 	mvhline(top_y + 2, left_x + 1, ' ', width - 2);
 	attroff(COLOR_PAIR(CP_MAIN_BG));
 
-	char line1[160];
+	char line1[160], line1_clip[160];
 	snprintf(line1, sizeof(line1), i18n(MSG_CONTEST_STATS_LINE1),
 		 stats.total_qsos, stats.total_mults, stats.total_score,
 		 stats.rate_10m, stats.rate_60m);
+	utf8_pad_or_clip(line1_clip, sizeof(line1_clip), line1, (width > 18) ? (width - 18) : 1, 0);
 	attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
-	mvprintw(top_y + 1, left_x + 2, "%.*s", width - 18, line1);
+	mvprintw(top_y + 1, left_x + 2, "%s", line1_clip);
 	attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
 
 	const char *wm_tag = (cs->work_mode == CONTEST_WORK_SP) ? "[S&P]" : "[RUN]";
@@ -130,13 +131,21 @@ static void draw_contest_slot(int row, int x, const char *label, const char *val
 	}
 
 	char buf[128];
-	utf8_pad_or_clip(buf, sizeof(buf), txt, width, 0);
+	int scroll_off = 0;
+	if (is_active && width > 1 && cursor_pos >= width) {
+		scroll_off = cursor_pos - width + 1;
+	}
+	const char *view_txt = txt;
+	if (scroll_off > 0) {
+		view_txt = txt + utf8_char_to_byte(txt, scroll_off);
+	}
+	utf8_pad_or_clip(buf, sizeof(buf), view_txt, width, 0);
 	attron(COLOR_PAIR(pair) | attr);
 	mvprintw(row, fx, "%s", buf);
 	attroff(COLOR_PAIR(pair) | attr);
 
 	if (is_active && cur_y && cur_x) {
-		int cpos = cursor_pos;
+		int cpos = cursor_pos - scroll_off;
 		if (cpos < 0) cpos = 0;
 		if (cpos >= width) cpos = width - 1;
 		*cur_y = row;

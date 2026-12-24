@@ -247,7 +247,11 @@ int rig_cat_try_lock_name(const char *lock_name, const char *port_label,
 
 	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
 		int e = errno;
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
 		if (e == EWOULDBLOCK || e == EAGAIN) {
+#else
+		if (e == EAGAIN) {
+#endif
 			char buf[128];
 			ssize_t n = pread(fd, buf, sizeof(buf) - 1, 0);
 			if (n > 0) {

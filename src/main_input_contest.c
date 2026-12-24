@@ -357,6 +357,9 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			char *fp = get_qso_field_ptr(&(*ctx->current_qso), (*ctx->active_field), NULL);
 			if (fp) {
 				fp[0] = '\0';
+				if ((*ctx->active_field) == FLD_CALL) {
+					(*ctx->current_qso).dxcc[0] = '\0';
+				}
 				(*ctx->field_cursor_pos) = 0;
 				(*ctx->field_fresh) = 0;
 			}
@@ -409,10 +412,13 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 				resolve_band_from_freq((*ctx->current_qso).freq, (*ctx->current_qso).band, sizeof((*ctx->current_qso).band));
 				copy_str((*ctx->station).last_freq, sizeof((*ctx->station).last_freq), (*ctx->current_qso).freq);
 				copy_str((*ctx->station).last_band, sizeof((*ctx->station).last_band), (*ctx->current_qso).band);
+				(ctx->status_msg)[0] = '\0';
 				rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), FLD_FREQ, -1, 1,
 						    (ctx->status_msg), ctx->status_sz);
-				snprintf((ctx->status_msg), ctx->status_sz, "QSY -> %s MHz (%s)",
-					 (*ctx->current_qso).freq, (*ctx->current_qso).band);
+				if ((ctx->status_msg)[0] == '\0') {
+					snprintf((ctx->status_msg), ctx->status_sz, "QSY -> %s MHz (%s)",
+						 (*ctx->current_qso).freq, (*ctx->current_qso).band);
+				}
 			}
 			(*ctx->current_qso).call[0] = '\0';
 			(*ctx->current_qso).dxcc[0] = '\0';
@@ -463,6 +469,7 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			}
 			int central_nr = net_sync_request_serial((*ctx->current_qso).band, (*ctx->current_qso).sync_uuid, 500);
 			if (central_nr > 0) {
+				(*ctx->contest_reserved_nr) = central_nr;
 				contest_format_sent(&(*ctx->contest), &(*ctx->station), (*ctx->current_qso).mode, central_nr,
 						    (ctx->contest_sent), ctx->sent_sz, NULL);
 			}

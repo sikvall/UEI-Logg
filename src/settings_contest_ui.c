@@ -165,10 +165,14 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 
 		attron(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
 		if (load_err[0]) {
-			mvprintw(ty + 4, lx + 3, i18n(MSG_CTSET_RULE_ERR), dw - 22, load_err);
+			char err_clip[160];
+			utf8_pad_or_clip(err_clip, sizeof(err_clip), load_err, (dw > 22) ? (dw - 22) : 1, 0);
+			mvprintw(ty + 4, lx + 3, i18n(MSG_CTSET_RULE_ERR), (int)strlen(err_clip), err_clip);
 		} else {
+			char name_clip[160];
+			utf8_pad_or_clip(name_clip, sizeof(name_clip), sel_rule.name, (dw > 32) ? (dw - 32) : 1, 0);
 			mvprintw(ty + 4, lx + 3, i18n(MSG_CTSET_RULE_INFO),
-				 dw - 32, sel_rule.name, sel_rule.sent_tpl, sel_rule.rcvd_tpl);
+				 (int)strlen(name_clip), name_clip, sel_rule.sent_tpl, sel_rule.rcvd_tpl);
 		}
 		attroff(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
 
@@ -184,8 +188,10 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 					 i18n(MSG_CTSET_HINT_DX), active == CS_DX, 0, &cy, &cx);
 
 		if (modal_note[0]) {
+			char note_clip[160];
+			utf8_pad_or_clip(note_clip, sizeof(note_clip), modal_note, (dw > 6) ? (dw - 6) : 1, 0);
 			attron(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
-			mvprintw(ty + dh - 4, lx + 3, "%.*s", dw - 6, modal_note);
+			mvprintw(ty + dh - 4, lx + 3, "%s", note_clip);
 			attroff(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
 		}
 		attron(COLOR_PAIR(CP_LABEL));
@@ -571,7 +577,14 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 			}
 		}
 
-		if (ch == 27) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			return;
+		} else if (ch == KEY_F(9)) {
+			run_help_modal_topic(edit, 8);
+			if (tui_quit_requested()) return;
+			continue;
+		} else if (ch == 27) {
 			copy_str(status_msg, status_sz, i18n(MSG_CAB_CANCELLED));
 			return;
 		} else if (ch == KEY_F(12) || (active == CAB_EXPORT_BTN && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' '))) {

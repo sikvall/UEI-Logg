@@ -185,12 +185,15 @@ static void net_sync_escape_val(const char *src, char *dst, size_t dst_sz)
 	if (!dst || dst_sz == 0) return;
 	size_t o = 0;
 	if (src) {
-		for (const char *p = src; *p && o + 2 < dst_sz; ++p) {
-			if (*p == '\\') { dst[o++] = '\\'; dst[o++] = '\\'; }
-			else if (*p == '\t') { dst[o++] = '\\'; dst[o++] = 't'; }
-			else if (*p == '\n') { dst[o++] = '\\'; dst[o++] = 'n'; }
-			else if (*p == '\r') { dst[o++] = '\\'; dst[o++] = 'r'; }
-			else { dst[o++] = *p; }
+		for (const char *p = src; *p; ++p) {
+			if (*p == '\\' || *p == '\t' || *p == '\n' || *p == '\r') {
+				if (o + 2 >= dst_sz) break;
+				dst[o++] = '\\';
+				dst[o++] = (*p == '\\') ? '\\' : (*p == '\t') ? 't' : (*p == '\n') ? 'n' : 'r';
+			} else {
+				if (o + 1 >= dst_sz) break;
+				dst[o++] = *p;
+			}
 		}
 	}
 	dst[o] = '\0';
@@ -770,7 +773,7 @@ int net_sync_parse_cluster_spot(const char *line, DxSpot *spot)
 			char val[128];
 			net_sync_unescape_val(eq + 1, val, sizeof(val));
 			if (strcmp(p, "CALL") == 0) copy_upper_str(spot->call, sizeof(spot->call), val);
-			else if (strcmp(p, "FREQ") == 0) spot->freq_khz = strtod(val, NULL);
+			else if (strcmp(p, "FREQ") == 0) spot->freq_khz = parse_double_c(val, NULL);
 			else if (strcmp(p, "SPOTTER") == 0) copy_str(spot->spotter, sizeof(spot->spotter), val);
 			else if (strcmp(p, "COMM") == 0) copy_str(spot->comment, sizeof(spot->comment), val);
 			else if (strcmp(p, "TIME") == 0) copy_str(spot->time_str, sizeof(spot->time_str), val);
@@ -812,9 +815,9 @@ int net_sync_format_cluster_dx(double freq_khz, const char *call, const char *co
 int net_sync_parse_cluster_dx(const char *line, double *freq_khz, char *call, size_t call_sz,
 			      char *comment, size_t comment_sz, char *op, size_t op_sz)
 {
-	if (!line || strncmp(line, "CLUSTER_DX\t", 11) != 0) return 0;
-	if (freq_khz) *freq_khz = 0.0;
-	if (call && call_sz > 0) call[0] = '\0';
+	if (!line || !freq_khz || !call || call_sz == 0 || strncmp(line, "CLUSTER_DX\t", 11) != 0) return 0;
+	*freq_khz = 0.0;
+	call[0] = '\0';
 	if (comment && comment_sz > 0) comment[0] = '\0';
 	if (op && op_sz > 0) op[0] = '\0';
 
@@ -831,7 +834,7 @@ int net_sync_parse_cluster_dx(const char *line, double *freq_khz, char *call, si
 			char val[128];
 			net_sync_unescape_val(eq + 1, val, sizeof(val));
 			if (strcmp(p, "FREQ") == 0) {
-				if (freq_khz) *freq_khz = strtod(val, NULL);
+				if (freq_khz) *freq_khz = parse_double_c(val, NULL);
 			} else if (strcmp(p, "CALL") == 0) {
 				if (call) copy_upper_str(call, call_sz, val);
 			} else if (strcmp(p, "COMM") == 0) {

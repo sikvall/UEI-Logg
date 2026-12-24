@@ -533,8 +533,8 @@ static int qrz_query_call(const char *session_key, const char *call,
 	/* Kontrollera om QRZ anger att signalen är Silent Key (t.ex. /SK2025 eller Silent Key) */
 	char raw_call[64] = "";
 	extract_xml_tag(resp.data, "call", raw_call, sizeof(raw_call));
-	if (strstr(raw_call, "/SK") != NULL || strcasestr(raw_call, "/sk") != NULL ||
-	    utf8_contains_ci(resp.data, "Silent Key") || utf8_contains_ci(resp.data, "Silent key") ||
+	if (strcasestr(raw_call, "/sk") != NULL ||
+	    utf8_contains_ci(resp.data, "Silent Key") ||
 	    utf8_contains_ci(resp.data, "<fname>SK</fname>")) {
 		if (name_out && name_sz > 0) copy_str(name_out, name_sz, "-SK-");
 		if (qth_out && qth_sz > 0) qth_out[0] = '\0';

@@ -733,12 +733,14 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 								if (logid_buf[0] != '\0') {
 									db_set_qrz_logid((*ctx->log_list).items[mi].id, logid_buf);
 								}
+								sync_broadcast_qso_from_db(&(*ctx->log_list).items[mi]);
 							}
 							ok_cnt++;
 						} else {
 							(*ctx->log_list).items[mi].handled = 0;
 							if (db_is_open() && (*ctx->log_list).items[mi].id > 0) {
 								db_set_handled((*ctx->log_list).items[mi].id, 0);
+								sync_broadcast_qso_from_db(&(*ctx->log_list).items[mi]);
 							}
 							if (last_err[0] == '\0' && err_buf[0] != '\0') {
 								copy_str(last_err, sizeof(last_err), err_buf);

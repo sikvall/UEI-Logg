@@ -501,7 +501,7 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 		int ch = (input_res == ERR) ? ERR :
 			 ((input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2);
 		if (ch == ERR) {
-			draw_top_bar(st);
+			draw_top_bar_ex(st, 0, tui_get_ring_mode());
 			refresh();
 			continue;
 		}

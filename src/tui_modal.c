@@ -408,6 +408,11 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
 		if (rc == KEY_CODE_YES && wch == KEY_MOUSE) {
 			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
+		if (rc == KEY_CODE_YES && wch == KEY_MOUSE) {
+			MEVENT mev;
 			if (getmouse(&mev) == OK && (mev.bstate & (BUTTON1_PRESSED | BUTTON1_CLICKED))) {
 				if (list_rows > 0 && mev.y >= list_y && mev.y < list_y + list_rows &&
 				    mev.x >= left_x + 2 && mev.x < left_x + win_w - 2) {
@@ -601,7 +606,9 @@ void run_net_sync_status_modal(const StationSettings *st)
 				const char *rest = nst.last_warning + line1_end;
 				while (*rest == ' ') rest++;
 				if (*rest && y + 2 < top_y + win_h - 2) {
-					mvprintw(y + 2, left_x + 2, "%.*s", wmax, rest);
+					char rest_clip[256];
+					utf8_pad_or_clip(rest_clip, sizeof(rest_clip), rest, wmax, 0);
+					mvprintw(y + 2, left_x + 2, "%s", rest_clip);
 				}
 			}
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
@@ -618,6 +625,11 @@ void run_net_sync_status_modal(const StationSettings *st)
 		int rc = tui_poll_get_wch(300, &wch);
 		if (rc == ERR) continue;
 		if (rc == KEY_CODE_YES && wch == KEY_RESIZE) continue;
+		if (rc == KEY_CODE_YES && wch == KEY_MOUSE) {
+			MEVENT mev;
+			(void)getmouse(&mev);
+			continue;
+		}
 		if (wch == 's' || wch == 'S') {
 			net_sync_force_full_sync();
 			continue;

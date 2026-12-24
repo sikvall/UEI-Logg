@@ -618,7 +618,7 @@ int main(int argc, char *argv[])
 		/* Kontrollera om bakgrundssökningen i QRZ.COM har blivit klar */
 		char prev_qrb[32];
 		copy_str(prev_qrb, sizeof(prev_qrb), current_qrb);
-		char prev_status_qrz[128];
+		char prev_status_qrz[sizeof(status_msg)];
 		copy_str(prev_status_qrz, sizeof(prev_status_qrz), status_msg);
 		poll_qrz_background_result(&current_qso, &log_list, &station,
 					   active_field, &field_cursor_pos,
@@ -1207,22 +1207,24 @@ int main(int argc, char *argv[])
 
 	}
 
-	/* Spara eventuella radioinställningar vid avslut (utan nätverksuppslag) */
-	if (active_field == FLD_FREQ && current_qso.freq[0] != '\0') {
-		char nf[32];
-		if (parse_and_normalize_freq(current_qso.freq, nf, sizeof(nf)) > 0.0) {
-			copy_str(current_qso.freq, sizeof(current_qso.freq), nf);
+	/* Spara eventuella radioinställningar vid avslut (ej om ett historiskt QSO redigeras) */
+	if (editing_index < 0) {
+		if (active_field == FLD_FREQ && current_qso.freq[0] != '\0') {
+			char nf[32];
+			if (parse_and_normalize_freq(current_qso.freq, nf, sizeof(nf)) > 0.0) {
+				copy_str(current_qso.freq, sizeof(current_qso.freq), nf);
+			}
+			char nb[16] = "";
+			resolve_band_from_freq(current_qso.freq, nb, sizeof(nb));
+			if (nb[0] != '\0') {
+				copy_str(current_qso.band, sizeof(current_qso.band), nb);
+			}
+		} else if (active_field == FLD_MODE && current_qso.mode[0] != '\0') {
+			trim_str(current_qso.mode);
+			to_upper_str(current_qso.mode);
 		}
-		char nb[16] = "";
-		resolve_band_from_freq(current_qso.freq, nb, sizeof(nb));
-		if (nb[0] != '\0') {
-			copy_str(current_qso.band, sizeof(current_qso.band), nb);
-		}
-	} else if (active_field == FLD_MODE && current_qso.mode[0] != '\0') {
-		trim_str(current_qso.mode);
-		to_upper_str(current_qso.mode);
+		persist_qso_radio_settings(&current_qso, &station);
 	}
-	persist_qso_radio_settings(&current_qso, &station);
 
 	/* Rensa resurser och stäng alla bakgrundstrådar parallellt */
 	free(focus_log_idx_buf);

@@ -105,6 +105,7 @@ static void reset_main_hitboxes(void)
 	g_main_hb.cat_indicator.y = -1;
 	g_main_hb.clu_indicator.y = -1;
 	g_main_hb.lan_indicator.y = -1;
+	g_main_hb.op_indicator.y = -1;
 	g_main_hb.clock_badge.y = -1;
 	g_main_hb.cluster_title.y = -1;
 	for (int i = 0; i < QSO_FIELD_COUNT; ++i) {

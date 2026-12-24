@@ -350,7 +350,7 @@ int db_load_all_qsos(QSOList *list)
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL);
 	if (rc != SQLITE_OK) {
-		fprintf(stderr, "Fel vid prepare i db_load_all_qsos: %s\n", sqlite3_errmsg(s_db));
+		fprintf(stderr, i18n(MSG_DB_ERR_PREPARE_LOAD), sqlite3_errmsg(s_db));
 		return -1;
 	}
 
@@ -485,7 +485,7 @@ int db_insert_qso(QSO *qso)
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, INSERT_SQL, -1, &stmt, NULL);
 	if (rc != SQLITE_OK) {
-		fprintf(stderr, "Fel vid prepare i db_insert_qso: %s\n", sqlite3_errmsg(s_db));
+		fprintf(stderr, i18n(MSG_DB_ERR_PREPARE_INSERT), sqlite3_errmsg(s_db));
 		return -1;
 	}
 
@@ -493,7 +493,7 @@ int db_insert_qso(QSO *qso)
 
 	rc = sqlite3_step(stmt);
 	if (rc != SQLITE_DONE) {
-		fprintf(stderr, "Fel vid insert i db_insert_qso: %s\n", sqlite3_errmsg(s_db));
+		fprintf(stderr, i18n(MSG_DB_ERR_INSERT), sqlite3_errmsg(s_db));
 		sqlite3_finalize(stmt);
 		return -1;
 	}
@@ -528,9 +528,7 @@ int db_update_qso(const QSO *qso)
 	}
 	tmp.sync_rev = (tmp.sync_rev > 0) ? (tmp.sync_rev + 1) : 2;
 	tmp.sync_updated_ms = db_now_epoch_ms();
-	if (tmp.sync_origin[0] == '\0') {
-		(void)db_get_or_create_node_id(tmp.sync_origin, sizeof(tmp.sync_origin));
-	}
+	(void)db_get_or_create_node_id(tmp.sync_origin, sizeof(tmp.sync_origin));
 
 	const char *sql =
 		"UPDATE qsos SET call=?, name=?, qso_date=?, time_utc=?, gridsquare=?, "
@@ -542,7 +540,7 @@ int db_update_qso(const QSO *qso)
 	sqlite3_stmt *stmt = NULL;
 	int rc = sqlite3_prepare_v2(s_db, sql, -1, &stmt, NULL);
 	if (rc != SQLITE_OK) {
-		fprintf(stderr, "Fel vid prepare i db_update_qso: %s\n", sqlite3_errmsg(s_db));
+		fprintf(stderr, i18n(MSG_DB_ERR_PREPARE_UPDATE), sqlite3_errmsg(s_db));
 		return -1;
 	}
 
@@ -832,6 +830,9 @@ int db_batch_insert(QSO *qsos, size_t count)
 		}
 		if (qsos[i].sync_rev < 1) qsos[i].sync_rev = 1;
 		if (qsos[i].sync_updated_ms <= 0) qsos[i].sync_updated_ms = db_now_epoch_ms();
+		if (qsos[i].sync_origin[0] == '\0') {
+			(void)db_get_or_create_node_id(qsos[i].sync_origin, sizeof(qsos[i].sync_origin));
+		}
 		sqlite3_reset(stmt);
 		bind_qso_params(stmt, &qsos[i]);
 		if (sqlite3_step(stmt) != SQLITE_DONE) {
@@ -893,6 +894,9 @@ int db_replace_all_qsos(QSO *qsos, size_t count)
 				db_generate_uuid_hex(qsos[i].sync_uuid, sizeof(qsos[i].sync_uuid));
 			}
 			if (qsos[i].sync_rev < 1) qsos[i].sync_rev = 1;
+			if (qsos[i].sync_origin[0] == '\0') {
+				(void)db_get_or_create_node_id(qsos[i].sync_origin, sizeof(qsos[i].sync_origin));
+			}
 			if (qsos[i].sync_updated_ms <= 0) qsos[i].sync_updated_ms = db_now_epoch_ms();
 			sqlite3_reset(stmt);
 			bind_qso_params(stmt, &qsos[i]);
@@ -1644,24 +1648,41 @@ int db_upsert_synced_qso(const QSO *q, int *changed_out)
 					sqlite3_finalize(dstmt);
 
 					/* Konvergera båda noderna till lexikografiskt lägst sync_uuid så de framöver matchar direkt */
+					int inc_wins = incoming_beats_local(q->sync_rev > 0 ? q->sync_rev : 1,
+									    q->sync_updated_ms, q->sync_origin,
+									    loc_rev, loc_ms, loc_orig);
 					if (loc_uuid[0] == '\0' || strcmp(q->sync_uuid, loc_uuid) < 0) {
 						QSO merged = *q;
 						if (merged.sync_rev < loc_rev) merged.sync_rev = loc_rev;
 						if (merged.sync_updated_ms < loc_ms) merged.sync_updated_ms = loc_ms;
-						const char *usql =
-							"UPDATE qsos SET sync_uuid = ?, sync_rev = ?, sync_updated_ms = ? WHERE id = ?;";
-						sqlite3_stmt *ustmt = NULL;
-						if (sqlite3_prepare_v2(s_db, usql, -1, &ustmt, NULL) == SQLITE_OK) {
-							sqlite3_bind_text(ustmt, 1, merged.sync_uuid, -1, SQLITE_TRANSIENT);
-							sqlite3_bind_int(ustmt, 2, merged.sync_rev);
-							sqlite3_bind_int64(ustmt, 3, merged.sync_updated_ms);
-							sqlite3_bind_int64(ustmt, 4, dup_id);
-							(void)sqlite3_step(ustmt);
-							sqlite3_finalize(ustmt);
+						if (inc_wins) {
+							const char *usql =
+								"UPDATE qsos SET call=?, name=?, qso_date=?, time_utc=?, gridsquare=?, "
+								"freq=?, band=?, mode=?, rst_sent=?, rst_rcvd=?, qth=?, dxcc=?, comment=?, "
+								"distance=?, handled=?, color=?, qrz_logid=?, stx=?, srx=?, cqz=?, ituz=?, "
+								"contest_id=?, operator=?, sync_uuid=?, sync_rev=?, sync_deleted=?, "
+								"sync_updated_ms=?, sync_origin=? WHERE id=?;";
+							sqlite3_stmt *ustmt = NULL;
+							if (sqlite3_prepare_v2(s_db, usql, -1, &ustmt, NULL) == SQLITE_OK) {
+								bind_qso_params(ustmt, &merged);
+								sqlite3_bind_int64(ustmt, 29, dup_id);
+								if (sqlite3_step(ustmt) == SQLITE_DONE && changed_out) *changed_out = 1;
+								sqlite3_finalize(ustmt);
+							}
+						} else {
+							const char *usql =
+								"UPDATE qsos SET sync_uuid = ?, sync_rev = ?, sync_updated_ms = ? WHERE id = ?;";
+							sqlite3_stmt *ustmt = NULL;
+							if (sqlite3_prepare_v2(s_db, usql, -1, &ustmt, NULL) == SQLITE_OK) {
+								sqlite3_bind_text(ustmt, 1, merged.sync_uuid, -1, SQLITE_TRANSIENT);
+								sqlite3_bind_int(ustmt, 2, merged.sync_rev);
+								sqlite3_bind_int64(ustmt, 3, merged.sync_updated_ms);
+								sqlite3_bind_int64(ustmt, 4, dup_id);
+								(void)sqlite3_step(ustmt);
+								sqlite3_finalize(ustmt);
+							}
 						}
-					} else if (incoming_beats_local(q->sync_rev > 0 ? q->sync_rev : 1,
-									q->sync_updated_ms, q->sync_origin,
-									loc_rev, loc_ms, loc_orig)) {
+					} else if (inc_wins) {
 						/* Lokal UUID är lägre men inkommande revision är nyare: uppdatera fält med bibehållen lokal UUID */
 						QSO merged = *q;
 						copy_str(merged.sync_uuid, sizeof(merged.sync_uuid), loc_uuid);
@@ -1732,12 +1753,17 @@ int db_get_max_stx_number(void)
 		if (!s) continue;
 		const char *p = (const char *)s;
 		while (*p) {
-			if (isdigit((unsigned char)*p)) {
-				int v = atoi(p);
-				if (v > max_nr) max_nr = v;
-				while (isdigit((unsigned char)*p)) p++;
-			} else {
+			while (*p && isspace((unsigned char)*p)) p++;
+			if (!*p) break;
+			const char *tok = p;
+			int all_digits = 1;
+			while (*p && !isspace((unsigned char)*p)) {
+				if (!isdigit((unsigned char)*p)) all_digits = 0;
 				p++;
+			}
+			if (all_digits && p > tok) {
+				int v = atoi(tok);
+				if (v > max_nr) max_nr = v;
 			}
 		}
 	}

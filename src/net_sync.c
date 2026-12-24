@@ -321,9 +321,10 @@ static void *net_sync_thread_fn(void *arg)
 		if (idx_udp >= 0 && (pfds[idx_udp].revents & POLLIN)) {
 			char ubuf[513];
 			struct sockaddr_in from;
-			socklen_t flen = sizeof(from);
+			socklen_t flen;
 			ssize_t r;
-			while ((r = recvfrom(node->udp_fd, ubuf, sizeof(ubuf) - 1, MSG_DONTWAIT,
+			while ((flen = sizeof(from),
+				r = recvfrom(node->udp_fd, ubuf, sizeof(ubuf) - 1, MSG_DONTWAIT,
 					     (struct sockaddr *)&from, &flen)) > 0) {
 				ubuf[r] = '\0';
 				char ip_str[64] = "";
@@ -409,9 +410,10 @@ static void *net_sync_thread_fn(void *arg)
 		/* 3. Inkommande TCP accept() */
 		if (idx_tcp >= 0 && (pfds[idx_tcp].revents & POLLIN)) {
 			struct sockaddr_in cli;
-			socklen_t clen = sizeof(cli);
+			socklen_t clen;
 			int cfd;
-			while ((cfd = accept(node->tcp_listen_fd, (struct sockaddr *)&cli, &clen)) >= 0) {
+			while ((clen = sizeof(cli),
+				cfd = accept(node->tcp_listen_fd, (struct sockaddr *)&cli, &clen)) >= 0) {
 				set_nonblock(cfd);
 				int one = 1;
 				(void)setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
@@ -445,10 +447,10 @@ static void *net_sync_thread_fn(void *arg)
 			PeerConn *p = &node->peers[i];
 			int drop = 0;
 
-			if (p->fd < 0 || (rev & (POLLERR | POLLHUP | POLLNVAL))) {
+			if (p->fd < 0 || (rev & POLLNVAL)) {
 				drop = 1;
 			}
-			if (!drop && p->connecting && (rev & POLLOUT)) {
+			if (!drop && p->connecting && (rev & (POLLOUT | POLLERR | POLLHUP))) {
 				int so_err = 0;
 				socklen_t sl = sizeof(so_err);
 				if (getsockopt(p->fd, SOL_SOCKET, SO_ERROR, &so_err, &sl) != 0 || so_err != 0) {
@@ -493,11 +495,18 @@ static void *net_sync_thread_fn(void *arg)
 						break;
 					} else {
 						if (errno == EINTR) continue;
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
 						if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+#else
+						if (errno == EAGAIN) break;
+#endif
 						drop = 1;
 						break;
 					}
 				}
+			}
+			if (!drop && (rev & (POLLERR | POLLHUP))) {
+				drop = 1;
 			}
 			if (!drop && p->out_len > 0 && (rev & POLLOUT)) {
 				ssize_t n = send(p->fd, p->out_buf, p->out_len, MSG_DONTWAIT | MSG_NOSIGNAL);
@@ -616,7 +625,20 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 	}
 
 	pthread_mutex_init(&node->mu, NULL);
-	pthread_cond_init(&node->serial_cv, NULL);
+	{
+		pthread_condattr_t cattr;
+		if (pthread_condattr_init(&cattr) == 0) {
+			if (pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC) == 0 &&
+			    pthread_cond_init(&node->serial_cv, &cattr) == 0) {
+				node->serial_cv_monotonic = 1;
+			} else {
+				pthread_cond_init(&node->serial_cv, NULL);
+			}
+			pthread_condattr_destroy(&cattr);
+		} else {
+			pthread_cond_init(&node->serial_cv, NULL);
+		}
+	}
 	atomic_store(&node->gen, 1);
 
 	if (pipe(node->wakeup_pipe) != 0) {
@@ -822,7 +844,14 @@ void net_sync_node_broadcast_upsert(NetSyncNode *node, const QSO *qso)
 	if (stx_v > 0) net_sync_node_note_stx(node, stx_v);
 	QSO tmp = *qso;
 	if (!tmp.sync_deleted && tmp.operator_call[0] == '\0') {
-		const char *def_op = node->cfg.call[0] ? node->cfg.call : node->local_op;
+		char def_op[32] = "";
+		if (node->cfg.call[0] != '\0') {
+			copy_str(def_op, sizeof(def_op), node->cfg.call);
+		} else {
+			pthread_mutex_lock(&node->mu);
+			copy_str(def_op, sizeof(def_op), node->local_op);
+			pthread_mutex_unlock(&node->mu);
+		}
 		if (def_op[0] != '\0') {
 			copy_upper_str(tmp.operator_call, sizeof(tmp.operator_call), def_op);
 		}
@@ -947,7 +976,7 @@ int net_sync_node_request_serial(NetSyncNode *node, const char *band,
 		wake_thread(node);
 
 		struct timespec ts;
-		clock_gettime(CLOCK_REALTIME, &ts);
+		clock_gettime(node->serial_cv_monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, &ts);
 		ts.tv_sec += timeout_ms / 1000;
 		ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
 		if (ts.tv_nsec >= 1000000000L) {

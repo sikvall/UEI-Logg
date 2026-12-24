@@ -514,16 +514,16 @@ static int rig_trigger_atu_tune(RIG *rig, const char *reason, int settle_ms)
 		}
 		trc = g_hl.rig_vfo_op(rig, RIG_VFO_CURR, RIG_OP_TUNE);
 		if (trc == RIG_OK) {
-			debug_log(RIG_DIR_INFO, "ATU Tune startad (%s%s)",
+			debug_log(RIG_DIR_INFO, i18n(MSG_RIG_DBG_ATU_STARTED),
 				  reason ? reason : "RIG_OP_TUNE",
-				  (attempt > 0) ? ", efter omförsök" : "");
+				  (attempt > 0) ? i18n(MSG_RIG_DBG_AFTER_RETRY) : "");
 			return RIG_OK;
 		}
 		if (trc == -RIG_ENIMPL || trc == -RIG_ENAVAIL || trc == -RIG_EIO) {
 			break;
 		}
 	}
-	debug_log(RIG_DIR_ERROR, "ATU Tune (RIG_OP_TUNE) fel: %s",
+	debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_ATU_ERR),
 		  g_hl.rigerror ? g_hl.rigerror(trc) : "fel");
 	return trc;
 }
@@ -611,7 +611,7 @@ static void *rig_cat_thread_fn(void *arg)
 				g_hl.rig_close(rig);
 				g_hl.rig_cleanup(rig);
 				rig = NULL;
-				debug_log(RIG_DIR_INFO, "Stängde tidigare radioanslutning");
+				debug_log(RIG_DIR_INFO, "%s", i18n(MSG_RIG_DBG_CLOSED_PREV));
 			}
 			consec_errors = 0;
 			last_khz = -1;
@@ -687,7 +687,7 @@ static void *rig_cat_thread_fn(void *arg)
 			struct stat st_cur;
 			if (stat(active_port, &st_cur) != 0 ||
 			    (have_active_rdev && st_cur.st_rdev != active_rdev)) {
-				debug_log(RIG_DIR_ERROR, "USB/serieport (%s) bortkopplad – stänger och väntar på återanslutning...",
+				debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_PORT_LOST),
 					  active_port);
 				g_hl.rig_close(rig);
 				g_hl.rig_cleanup(rig);
@@ -776,7 +776,7 @@ static void *rig_cat_thread_fn(void *arg)
 				logged_locked = 0;
 				logged_lock_pid = -1;
 				if (!logged_port_missing) {
-					debug_log(RIG_DIR_ERROR, "Väntar på USB/serieport (%s)...",
+					debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_WAIT_PORT),
 						  local_cfg.port);
 					logged_port_missing = 1;
 				}
@@ -858,7 +858,7 @@ static void *rig_cat_thread_fn(void *arg)
 										    NULL);
 						}
 					}
-					debug_log(RIG_DIR_INFO, "Ansluten till %s (%s)", cached_model_name,
+					debug_log(RIG_DIR_INFO, i18n(MSG_RIG_DBG_CONNECTED), cached_model_name,
 						  active_port[0] ? active_port : "dummy");
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.state = RIG_CONN_CONNECTED;
@@ -926,7 +926,7 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.seq++;
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
-					debug_log(RIG_DIR_ERROR, "rig_set_freq fel: %s",
+					debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_SET_FREQ_ERR),
 						  g_hl.rigerror ? g_hl.rigerror(rc) : "fel");
 				}
 			}
@@ -957,7 +957,7 @@ static void *rig_cat_thread_fn(void *arg)
 							pthread_mutex_unlock(&g_rig_mutex);
 						}
 					} else {
-						debug_log(RIG_DIR_ERROR, "rig_set_mode(%s) fel: %s",
+						debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_SET_MODE_ERR),
 							  cmd_mode, g_hl.rigerror ? g_hl.rigerror(mrc) : "fel");
 					}
 				}
@@ -1041,7 +1041,7 @@ static void *rig_cat_thread_fn(void *arg)
 					consec_errors++;
 				}
 				if (consec_errors >= 3) {
-					debug_log(RIG_DIR_ERROR, "Tappade kontakt med radion (%s) – återansluter...",
+					debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_LOST_CONTACT),
 						  g_hl.rigerror ? g_hl.rigerror(frc) : "timeout");
 					g_hl.rig_close(rig);
 					g_hl.rig_cleanup(rig);

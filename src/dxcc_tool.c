@@ -1324,7 +1324,8 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 					slash_rule_hit = 1;
 					break;
 				}
-			} else if (klen > 0 && strncasecmp(lookup_call, rules.items[i].key, klen) == 0) {
+			} else if (klen > 0 && strncasecmp(lookup_call, rules.items[i].key, klen) == 0 &&
+				   (lookup_call[klen] == '\0' || lookup_call[klen] == '/')) {
 				slash_rule_hit = 1;
 				break;
 			}
@@ -1338,18 +1339,43 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 			copy_str(p2, sizeof(p2), sl + 1);
 			char *sl2 = strchr(p2, '/');
 			if (sl2) *sl2 = '\0';
+			int is_digit_suffix = (isdigit((unsigned char)p2[0]) && p2[1] == '\0');
 			int is_mod = (strcasecmp(p2, "P") == 0 || strcasecmp(p2, "M") == 0 ||
 				      strcasecmp(p2, "MM") == 0 || strcasecmp(p2, "AM") == 0 ||
 				      strcasecmp(p2, "QRP") == 0 || strcasecmp(p2, "LH") == 0 ||
 				      strcasecmp(p2, "A") == 0 || strcasecmp(p2, "B") == 0 ||
 				      strcasecmp(p2, "R") == 0 || strcasecmp(p2, "T") == 0 ||
-				      strcasecmp(p2, "J") == 0 ||
-				      (isdigit((unsigned char)p2[0]) && p2[1] == '\0'));
-			if (is_mod) {
+				      strcasecmp(p2, "J") == 0);
+			if (is_digit_suffix && l1 > 0) {
+				/* Ensiffrigt distriktssuffix (t.ex. OH2ABC/0 -> OH0 Åland) */
+				char ovr[32] = "";
+				size_t dpos = 0;
+				while (dpos < l1 && !isdigit((unsigned char)p1[dpos])) dpos++;
+				if (dpos > 0 && dpos < l1 && dpos + 2 < sizeof(ovr)) {
+					memcpy(ovr, p1, dpos);
+					ovr[dpos] = p2[0];
+					ovr[dpos + 1] = '\0';
+					copy_str(lookup_cand, sizeof(lookup_cand), ovr);
+				} else {
+					copy_str(lookup_cand, sizeof(lookup_cand), p1);
+				}
+			} else if (is_mod) {
 				copy_str(lookup_cand, sizeof(lookup_cand), p1);
 			} else {
-				copy_str(lookup_cand, sizeof(lookup_cand),
-					 (strlen(p1) <= strlen(p2) && strlen(p1) >= 1) ? p1 : p2);
+				size_t len1 = strlen(p1);
+				size_t len2 = strlen(p2);
+				if (len1 == 0) {
+					copy_str(lookup_cand, sizeof(lookup_cand), p2);
+				} else if (len1 < len2) {
+					copy_str(lookup_cand, sizeof(lookup_cand), p1);
+				} else if (len2 < len1) {
+					copy_str(lookup_cand, sizeof(lookup_cand), p2);
+				} else {
+					int p1_dig = isdigit((unsigned char)p1[len1 - 1]);
+					int p2_dig = isdigit((unsigned char)p2[len2 - 1]);
+					copy_str(lookup_cand, sizeof(lookup_cand),
+						 (p2_dig && !p1_dig) ? p2 : p1);
+				}
 			}
 		}
 	}

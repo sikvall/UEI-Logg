@@ -396,9 +396,23 @@ static void run_model_picker_modal(RigConfig *cfg)
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
 		mvprintw(by + 1, bx + 2, i18n(MSG_RIG_PICK_SEARCH_FMT), fcnt);
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
-		mvprintw(by + 1, bx + 22, " %-24s ", query);
-		attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+		int qx = bx + 22;
+		int qfield_w = (bx + box_w - 2) - qx;
+		if (qfield_w > 26) qfield_w = 26;
+		int qinner_w = (qfield_w > 2) ? (qfield_w - 2) : 0;
+		if (qinner_w > 0) {
+			char qclip[64];
+			int qdisp = utf8_display_width(query);
+			const char *qview = query;
+			if (qdisp > qinner_w) {
+				size_t off = utf8_char_to_byte(query, qdisp - qinner_w);
+				qview = query + off;
+			}
+			utf8_pad_or_clip(qclip, sizeof(qclip), qview, qinner_w, 0);
+			attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+			mvprintw(by + 1, qx, " %s ", qclip);
+			attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
+		}
 
 		for (int i = 0; i < vis; ++i) {
 			int idx = scroll + i;
@@ -416,7 +430,11 @@ static void run_model_picker_modal(RigConfig *cfg)
 			attroff(COLOR_PAIR(pair) | attr);
 		}
 
-		move(by + 1, bx + 23 + utf8_display_width(query));
+		if (qinner_w > 0) {
+			int qdisp = utf8_display_width(query);
+			int qcur = (qdisp > qinner_w) ? qinner_w : qdisp;
+			move(by + 1, qx + 1 + qcur);
+		}
 		refresh();
 
 		wint_t wch = 0;
@@ -467,7 +485,10 @@ static void run_model_picker_modal(RigConfig *cfg)
 			}
 		}
 
-		if (ch == 27) {
+		if (ch == KEY_F(10) || ch == 17) {
+			tui_request_quit();
+			break;
+		} else if (ch == 27) {
 			break;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 			if (fcnt > 0 && sel >= 0 && sel < fcnt) {
@@ -608,8 +629,10 @@ static void run_port_scanner_modal(RigConfig *cfg)
 		}
 		refresh();
 
-		int ch = getch();
-		if (ch == ERR) continue;
+		wint_t wch = 0;
+		int input_res = tui_poll_get_wch(250, &wch);
+		if (input_res == ERR) continue;
+		int ch = (input_res == KEY_CODE_YES || wch < 256) ? (int)wch : -2;
 		if (ch == KEY_MOUSE) {
 			MEVENT mev;
 			if (getmouse(&mev) == OK) {
@@ -1059,6 +1082,12 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 					apply_and_save_rig_settings(edit);
 				}
 				if (active == 3) cursor_pos = utf8_display_width(edit->rig.port);
+			}
+			if (tui_quit_requested()) {
+				rig_cat_set_trace_enabled(0);
+				timeout(250);
+				curs_set(1);
+				return 1;
 			}
 			need_full_redraw = 1;
 			continue;

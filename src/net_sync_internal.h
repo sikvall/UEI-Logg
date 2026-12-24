@@ -128,6 +128,7 @@ struct NetSyncNode {
 
 	pthread_mutex_t mu;
 	pthread_cond_t  serial_cv;
+	int             serial_cv_monotonic;
 
 	PeerConn peers[NET_SYNC_MAX_PEERS];
 	int      peer_count;

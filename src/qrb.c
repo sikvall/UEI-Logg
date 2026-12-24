@@ -387,7 +387,7 @@ void qrb_cleanup(void)
  */
 static int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 {
-	if (qth == NULL || qth[0] == '\0') return 0;
+	if (qth == NULL || qth[0] == '\0' || lat_out == NULL || lon_out == NULL) return 0;
 	while (*qth == ' ' || *qth == '\t') qth++;
 	if (qth[0] == '\0') return 0;
 
@@ -666,8 +666,12 @@ void format_quj_display(const StationSettings *my_st, const QSO *qso, char *out,
 	int have_my_pos = 0;
 	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
 		have_my_pos = 1;
-	} else if (my_st->qth[0] != '\0' && lookup_qth_cache(my_st->qth, &my_lat, &my_lon) == 1) {
-		have_my_pos = 1;
+	} else if (my_st->qth[0] != '\0') {
+		pthread_mutex_lock(&g_qth_mutex);
+		if (lookup_qth_cache(my_st->qth, &my_lat, &my_lon) == 1) {
+			have_my_pos = 1;
+		}
+		pthread_mutex_unlock(&g_qth_mutex);
 	}
 	if (!have_my_pos) return;
 
@@ -675,8 +679,12 @@ void format_quj_display(const StationSettings *my_st, const QSO *qso, char *out,
 	int have_tg_pos = 0;
 	if (locator_to_latlon(qso->gridsquare, &tg_lat, &tg_lon)) {
 		have_tg_pos = 1;
-	} else if (qso->qth[0] != '\0' && lookup_qth_cache(qso->qth, &tg_lat, &tg_lon) == 1) {
-		have_tg_pos = 1;
+	} else if (qso->qth[0] != '\0') {
+		pthread_mutex_lock(&g_qth_mutex);
+		if (lookup_qth_cache(qso->qth, &tg_lat, &tg_lon) == 1) {
+			have_tg_pos = 1;
+		}
+		pthread_mutex_unlock(&g_qth_mutex);
 	}
 	if (!have_tg_pos) return;
 

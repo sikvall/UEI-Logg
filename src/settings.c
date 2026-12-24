@@ -569,7 +569,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					snprintf(status_msg, status_sz, i18n(MSG_SET_ADIF_IMPORTED), added, get_path_basename(chosen_path));
 					restore_editing_index_after_import(log_list, qso, editing_index, had_edit, &orig_edited);
 					if (selected_log_pos && log_list && log_list->count > 0) {
-						*selected_log_pos = (int)log_list->count - 1;
+						*selected_log_pos = 0;
 					}
 				}
 			} else {
@@ -587,6 +587,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			continue;
 		} else if (active == SET_FLD_EXPORT_CABRILLO && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			run_cabrillo_export_modal(&edit, log_list, status_msg, status_sz);
+			if (tui_quit_requested()) return;
 			tui_apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_QRZ_SYNC_UP && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -628,7 +629,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					snprintf(status_msg, status_sz, i18n(MSG_SET_QRZ_SYNCED_FROM), added);
 					restore_editing_index_after_import(log_list, qso, editing_index, had_edit, &orig_edited);
 					if (selected_log_pos && log_list && log_list->count > 0) {
-						*selected_log_pos = (int)log_list->count - 1;
+						*selected_log_pos = 0;
 					}
 				}
 			}
@@ -764,6 +765,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					       log_list, selected_log_pos, log_scroll_offset,
 					       auto_cq, auto_itu, zone_notice,
 					       status_msg, status_sz);
+			(void)tui_consume_settings_request();
 			return;
 		} else if (ch == '\t' || ch == KEY_DOWN) {
 			active = (active + 1) % STATION_FIELD_COUNT;

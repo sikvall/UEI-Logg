@@ -498,26 +498,44 @@ void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port
 	(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 	(void)setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
 
+	char host_copy[64];
+	char id_copy[24];
+	copy_str(host_copy, sizeof(host_copy), ip);
+	copy_str(id_copy, sizeof(id_copy), known_node_id ? known_node_id : "");
+
 	struct sockaddr_in addr;
 	memset(&addr, 0, sizeof(addr));
 	addr.sin_family = AF_INET;
 	addr.sin_port = htons((uint16_t)tcp_port);
-	if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1) {
+	if (inet_pton(AF_INET, host_copy, &addr.sin_addr) != 1) {
 		struct addrinfo hints, *res = NULL;
 		memset(&hints, 0, sizeof(hints));
 		hints.ai_family = AF_INET;
 		hints.ai_socktype = SOCK_STREAM;
-		if (getaddrinfo(ip, NULL, &hints, &res) != 0 || !res) {
+		/* Släpp node->mu under blockerande DNS-uppslag så TUI/synktråd inte fryser */
+		pthread_mutex_unlock(&node->mu);
+		int gai_rc = getaddrinfo(host_copy, NULL, &hints, &res);
+		pthread_mutex_lock(&node->mu);
+		if (gai_rc != 0 || !res) {
+			if (res) freeaddrinfo(res);
 			NetSyncWarnRecord wr;
 			memset(&wr, 0, sizeof(wr));
 			wr.kind = NET_WARN_RESOLVE_HOST;
-			copy_str(wr.s1, sizeof(wr.s1), ip);
+			copy_str(wr.s1, sizeof(wr.s1), host_copy);
 			set_warning_rec_locked(node, &wr, 1);
 			close(fd);
 			return;
 		}
 		addr.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
 		freeaddrinfo(res);
+		/* Kontrollera tillståndet igen efter omlåsning */
+		if (node->peer_count >= NET_SYNC_MAX_PEERS ||
+		    is_incompat_locked(node, id_copy, host_copy) ||
+		    (id_copy[0] && has_peer_node_locked(node, id_copy, -1)) ||
+		    has_peer_endpoint_locked(node, host_copy, tcp_port)) {
+			close(fd);
+			return;
+		}
 	}
 
 	int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
@@ -525,7 +543,7 @@ void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port
 		NetSyncWarnRecord wr;
 		memset(&wr, 0, sizeof(wr));
 		wr.kind = NET_WARN_CONNECT_FAIL;
-		copy_str(wr.s1, sizeof(wr.s1), ip);
+		copy_str(wr.s1, sizeof(wr.s1), host_copy);
 		wr.i1 = tcp_port;
 		copy_str(wr.s2, sizeof(wr.s2), strerror(errno));
 		set_warning_rec_locked(node, &wr, 1);
@@ -536,11 +554,11 @@ void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port
 	PeerConn *p = &node->peers[node->peer_count++];
 	memset(p, 0, sizeof(*p));
 	p->fd = fd;
-	copy_str(p->ip, sizeof(p->ip), ip);
+	copy_str(p->ip, sizeof(p->ip), host_copy);
 	p->tcp_port = tcp_port;
 	p->outbound = 1;
 	p->connecting = (rc < 0) ? 1 : 0;
-	if (known_node_id && known_node_id[0]) copy_str(p->node_id, sizeof(p->node_id), known_node_id);
+	if (id_copy[0]) copy_str(p->node_id, sizeof(p->node_id), id_copy);
 	p->connected_ms = mono_now_ms();
 	p->last_rx_ms = p->connected_ms;
 	p->last_ping_ms = p->connected_ms;

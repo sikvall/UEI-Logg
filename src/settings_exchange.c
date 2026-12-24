@@ -728,7 +728,7 @@ void build_default_export_filename_with_ext(char *out, size_t out_sz,
 	char dt_buf[32];
 	strftime(dt_buf, sizeof(dt_buf), "%y%m%d_%H%M%S", &exp_tm);
 
-	snprintf(out, out_sz, "%s_%s%s.%s", clean_call, dt_buf, only_new ? "_nya" : "", ext);
+	snprintf(out, out_sz, "%s_%s%s.%s", clean_call, dt_buf, only_new ? i18n(MSG_EXP_NEW_SUFFIX) : "", ext);
 }
 
 /**

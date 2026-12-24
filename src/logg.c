@@ -562,14 +562,16 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		invalidate_log_stats_cache();
 		int ok = 0;
 		if (db_is_open()) {
+			if (qso->sync_uuid[0] == '\0') {
+				db_generate_uuid_hex(qso->sync_uuid, sizeof(qso->sync_uuid));
+				log_list->items[idx] = *qso;
+			}
 			ok = (db_update_qso(qso) == 0);
-			if (ok) {
-				if (prev.sync_uuid[0] != '\0') {
-					QSO fresh;
-					if (db_find_qso_by_uuid(prev.sync_uuid, &fresh) == 1) {
-						log_list->items[idx] = fresh;
-						net_sync_broadcast_upsert(&fresh);
-					}
+			if (ok && qso->sync_uuid[0] != '\0') {
+				QSO fresh;
+				if (db_find_qso_by_uuid(qso->sync_uuid, &fresh) == 1) {
+					log_list->items[idx] = fresh;
+					net_sync_broadcast_upsert(&fresh);
 				}
 			}
 		} else {

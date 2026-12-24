@@ -72,7 +72,7 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 					 i18n(MSG_IN_CLU_QSO_IN_PROGRESS));
 				return APP_INPUT_CONTINUE;
 			}
-			if (cspot_cnt > 0 && (*ctx->selected_cluster_pos) < cspot_cnt) {
+			if (cspot_cnt > 0 && (*ctx->selected_cluster_pos) >= 0 && (*ctx->selected_cluster_pos) < cspot_cnt) {
 				DxSpot *chosen = &cspots[(*ctx->selected_cluster_pos)];
 
 				/* Rensa ev. tidigare överförd spots fält så nästa spot visas helt rent */

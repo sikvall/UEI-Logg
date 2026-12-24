@@ -764,15 +764,11 @@ int export_statistics_report(const char *filename,
 		tm_u.tm_year + 1900, tm_u.tm_mon + 1, tm_u.tm_mday,
 		tm_u.tm_hour, tm_u.tm_min);
 	if (station && station->call[0] != '\0') {
-		fprintf(fp, "- **Station**: %s%s%s\n",
+		fprintf(fp, "- **Station**: %s%s%s%s\n",
 			station->call,
 			station->gridsquare[0] ? " (" : "",
-			station->gridsquare[0] ? station->gridsquare : "");
-		if (station->gridsquare[0]) {
-			/* avsluta parentes */
-			fseek(fp, -1, SEEK_CUR);
-			fprintf(fp, ")\n");
-		}
+			station->gridsquare[0] ? station->gridsquare : "",
+			station->gridsquare[0] ? ")" : "");
 	}
 	if (station && station->db_name[0] != '\0') {
 		fprintf(fp, i18n(MSG_ST_MD_DB), station->db_name);
@@ -1496,6 +1492,10 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		} else if (ch == KEY_F(9)) {
 			run_help_modal(station);
 			if (tui_quit_requested()) break;
+			if (tui_consume_settings_request()) {
+				tui_request_settings();
+				break;
+			}
 			curs_set(0);
 			timeout(-1);
 			continue;
@@ -1552,12 +1552,12 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		} else if (ch == 'e' || ch == 'E') {
 			char def_name[64];
 			if (cur_yr) {
-				snprintf(def_name, sizeof(def_name), "ueilogg_statistik_%s.md", cur_yr);
+				snprintf(def_name, sizeof(def_name), i18n(MSG_ST_EXP_DEF_YEAR), cur_yr);
 			} else {
 				time_t now_t = time(NULL);
 				struct tm tm_u;
 				gmtime_r(&now_t, &tm_u);
-				snprintf(def_name, sizeof(def_name), "ueilogg_statistik_%04d-%02d-%02d.md",
+				snprintf(def_name, sizeof(def_name), i18n(MSG_ST_EXP_DEF_DATE),
 					 tm_u.tm_year + 1900, tm_u.tm_mon + 1, tm_u.tm_mday);
 			}
 			char out_path[PATH_MAX] = "";
@@ -1571,6 +1571,10 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 				}
 			}
 			if (tui_quit_requested()) break;
+			if (tui_consume_settings_request()) {
+				tui_request_settings();
+				break;
+			}
 			curs_set(0);
 			timeout(-1);
 		} else if (ch == KEY_UP) {

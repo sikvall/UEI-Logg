@@ -12,6 +12,12 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - Hela gränssnittet (huvud-TUI, bottenlist, F12, statistikvy/Markdown, CSV-rubrik, dialoger, statusrader, logg, contest, CLI, trådade bakgrundstjänster för QRZ/CAT/LAN-synk samt alla 9 flikar i onlinehjälpen `F9`) stöder nu svenska och engelska.
   - Svensk och engelsk dokumentation: `README.md`, `README.en.md`, användarmanualer (`manual/UEI-Logg-manual-sv.pdf` & `manual/UEI-Logg-manual-en.pdf`), mansidor enligt Unix-konvention (`man1/` engelska, `sv/man1/` svenska), lokaliserad `packaging/ueilogg.desktop` samt tvåspråkig onlinehjälp (`F9`).
 
+### Buggfixar
+- **Bughunt och stabilitetsfixar (Prio 1–3)**:
+  - **Trådsäkerhet & LAN-synk**: Åtgärdat datarace i `format_quj_display()`, tömning av `POLLIN` före `POLLHUP`, koordinatorcheck på `SERIAL_REQ` och `CLUSTER_SPOT`, icke-blockerande DNS-uppslag utanför `node->mu`, `CLOCK_MONOTONIC` för STX-väntan, LAN-broadcast vid batch-QRZ (`Ctrl+L`) och äldre QSO, samt dubblettuppdatering och STX-parsning i SQLite.
+  - **Gränssnitt, modaler & inmatning**: `tui_poll_get_wch()` i portskannern, `F9`/`F10`/`Ctrl+Q` i Cabrillo- och radiomodaler, UTF-8-säker klippning i temaeditorn/contest/modaler, bevarat `[RING]` vid bandval, Display Mode-synk vid `Ctrl+V`, horisontell scroll i contestfält samt åtgärdade kvarvarande oöversatta strängar (CAT-debug, modellnamn, databasfel, exportfilnamn) och `dxcc lookup`-paritet på portabelsignaler.
+  - **Kodstädning**: Rensat oanvända funktioner, write-only-fält, döda kodgrenar och `-Wlogical-op`-varningar.
+
 ## [1.6.2] - 2026-12-24
 
 ### Buggfixar

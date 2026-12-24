@@ -61,6 +61,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		/* Ctrl+V (^V): Växla skrivskyddat Display Mode (visningsläge för LAN-skärm) */
 		(*ctx->band_selecting) = 0;
 		(*ctx->display_mode) = !(*ctx->display_mode);
+		db_set_display_node_mode(*ctx->display_mode);
 		if ((*ctx->display_mode)) {
 			if ((*ctx->contest_reserved_nr) > 0) {
 				net_sync_release_serial((*ctx->contest_reserved_nr));
@@ -71,6 +72,12 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			}
 			if ((*ctx->station).rig.enabled) {
 				rig_cat_stop();
+			}
+			if ((*ctx->station).net_sync.enabled) {
+				net_sync_stop();
+				StationSettings ns_st = (*ctx->station);
+				ns_st.net_sync.prio = 0;
+				net_sync_start(&ns_st, db_get_path(), "", "", "", db_get_max_stx_number());
 			}
 			net_sync_update_local_status("", "", "", "");
 			(*ctx->focus_mode) = FOCUS_INPUT;
@@ -88,6 +95,13 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			/* Telnet startas av sync_cluster_session när den här noden ska äga sessionen. */
 			if ((*ctx->station).rig.enabled && rig_cat_has_hamlib() && !rig_cat_is_connected()) {
 				rig_cat_start(&(*ctx->station).rig);
+			}
+			if ((*ctx->station).net_sync.enabled) {
+				net_sync_stop();
+				net_sync_start(&(*ctx->station), db_get_path(),
+					       (*ctx->contest).enabled ? (*ctx->contest).rule.id : "",
+					       (*ctx->current_qso).band, (*ctx->current_qso).freq,
+					       db_get_max_stx_number());
 			}
 			net_sync_update_local_status(station_effective_operator(&(*ctx->station)),
 						     (*ctx->current_qso).band, (*ctx->current_qso).freq,
@@ -122,7 +136,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		(*ctx->log_scroll_offset) = 0;
 		return APP_INPUT_CONTINUE;
 	}
-	if ((*ctx->ch) == 5) {
+	if ((*ctx->ch) == 5 && !(*ctx->display_mode)) {
 		/* Ctrl+E: växla automatisk loggfiltrering efter inmatad signal (samma som F12). */
 		(*ctx->band_selecting) = 0;
 		(*ctx->station).filter_log = !(*ctx->station).filter_log;
