@@ -555,11 +555,6 @@ int contest_compute_next_nr_for_rule(const ContestRule *rule, const QSOList *lis
 	return 1;
 }
 
-int contest_compute_next_nr(const QSOList *list)
-{
-	return contest_compute_next_nr_for_rule(NULL, list);
-}
-
 /**
  * @brief Förifyller fältet "Sänt" enligt regelfilens SENT-mall och beräknar markörposition efter NR.
  */

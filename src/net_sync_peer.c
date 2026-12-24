@@ -89,8 +89,6 @@ void mark_incompat_locked(NetSyncNode *node, const char *node_id, const char *ip
 		memset(ic, 0, sizeof(*ic));
 		copy_str(ic->node_id, sizeof(ic->node_id), node_id ? node_id : "");
 		copy_str(ic->ip, sizeof(ic->ip), ip ? ip : "");
-		ic->proto_ver = peer_proto;
-		copy_str(ic->app_ver, sizeof(ic->app_ver), peer_app ? peer_app : "");
 	}
 	NetSyncWarnRecord wr;
 	memset(&wr, 0, sizeof(wr));

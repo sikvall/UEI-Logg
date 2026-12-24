@@ -515,7 +515,7 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		copy_str(ev.peer_node, sizeof(ev.peer_node), p->node_id);
 		if (!net_sync_parse_cluster_dx(line, &ev.spot.freq_khz, ev.spot.call, sizeof(ev.spot.call),
 					       ev.spot.comment, sizeof(ev.spot.comment),
-					       ev.cl_op, sizeof(ev.cl_op))) return;
+					       NULL, 0)) return;
 		push_event_locked(node, &ev);
 		return;
 	}

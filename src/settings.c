@@ -100,7 +100,6 @@ static int settings_field_cursor_end(const StationSettings *edit, int active)
 	case SET_FLD_QRZ_USER: return utf8_display_width(edit->qrz_username);
 	case SET_FLD_QRZ_PASS: return utf8_display_width(edit->qrz_password);
 	case SET_FLD_QRZ_API:  return utf8_display_width(edit->qrz_api_key);
-	case SET_FLD_DB_NAME:  return utf8_display_width(edit->db_name);
 	default: return 0;
 	}
 }
@@ -799,8 +798,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				    (active == SET_FLD_CLUB) ? edit.club :
 				    (active == SET_FLD_EMAIL) ? edit.email :
 				    (active == SET_FLD_QRZ_USER) ? edit.qrz_username :
-				    (active == SET_FLD_QRZ_PASS) ? edit.qrz_password :
-				    (active == SET_FLD_QRZ_API) ? edit.qrz_api_key : edit.db_name;
+				    (active == SET_FLD_QRZ_PASS) ? edit.qrz_password : edit.qrz_api_key;
 			size_t max_len = (active == SET_FLD_CALL) ? sizeof(edit.call) :
 					 (active == SET_FLD_NAME) ? sizeof(edit.name) :
 					 (active == SET_FLD_QTH) ? sizeof(edit.qth) :
@@ -813,8 +811,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					 (active == SET_FLD_COUNTY) ? sizeof(edit.county) :
 					 (active == SET_FLD_CLUB) ? sizeof(edit.club) :
 					 (active == SET_FLD_EMAIL) ? sizeof(edit.email) :
-					 (active == SET_FLD_QRZ_API) ? sizeof(edit.qrz_api_key) :
-					 (active == SET_FLD_DB_NAME) ? sizeof(edit.db_name) : 33;
+					 (active == SET_FLD_QRZ_API) ? sizeof(edit.qrz_api_key) : 33;
 
 			int text_modified = 0;
 			if (ch == KEY_LEFT) {

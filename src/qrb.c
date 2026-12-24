@@ -516,11 +516,7 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 		if (dist_km < 0.05) {
 			copy_str(quj_out, quj_sz, "-");
 		} else {
-			if (calculate_distance_km(my_lat, my_lon, tg_lat, tg_lon) < 0.05) {
-		return;
-	}
-
-	double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
+			double b = calculate_bearing_deg(my_lat, my_lon, tg_lat, tg_lon);
 			long deg = ((long)(b + 0.5)) % 360;
 			if (deg < 0) deg += 360;
 			snprintf(quj_out, quj_sz, "%ld°", deg);

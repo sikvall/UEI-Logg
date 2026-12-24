@@ -410,27 +410,6 @@ void xml_unescape_str(char *str)
 }
 
 /**
- * @brief Infogar en byte/ett ASCII-tecken vid angiven markörposition i en UTF-8-sträng.
- * @param str Strängen som redigeras.
- * @param max_size Maximal storlek på strängens buffer i bytes.
- * @param char_pos Pekare till markörens aktuella teckenposition (ökas med 1 för startbyte).
- * @param ch Tecknet som ska infogas.
- */
-void utf8_insert_byte_at(char *str, size_t max_size, int *char_pos, char ch)
-{
-	if (str == NULL || char_pos == NULL) return;
-	if (*char_pos < 0) *char_pos = 0;
-	size_t cur_len = strlen(str);
-	if (cur_len + 1 >= max_size) return;
-	size_t byte_idx = utf8_char_to_byte(str, *char_pos);
-	memmove(str + byte_idx + 1, str + byte_idx, cur_len - byte_idx + 1);
-	str[byte_idx] = ch;
-	if (((unsigned char)ch & 0xC0) != 0x80) {
-		(*char_pos)++;
-	}
-}
-
-/**
  * @brief Skiftlägesokänslig sökning (case-insensitive substring check) för UTF-8-strängar.
  * @param haystack Strängen att söka i.
  * @param needle Delsträngen att söka efter.

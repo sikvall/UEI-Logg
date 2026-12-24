@@ -76,8 +76,6 @@ typedef struct {
 typedef struct {
 	char  node_id[24];
 	char  ip[64];
-	int   proto_ver;
-	char  app_ver[32];
 } IncompatPeer;
 
 typedef enum {

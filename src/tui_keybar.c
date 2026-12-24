@@ -109,7 +109,6 @@ void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView
 	ctx->focus_mode          = view->focus_mode;
 	ctx->active_field        = view->active_field;
 	ctx->is_contest          = (cs != NULL && cs->enabled) ? 1 : 0;
-	ctx->contest_sp          = (cs != NULL && cs->work_mode == CONTEST_WORK_SP) ? 1 : 0;
 	ctx->contest_ovr         = (cs != NULL && cs->overwrite_mode) ? 1 : 0;
 	ctx->ring_mode           = view->ring_mode ? 1 : 0;
 	ctx->filter_log          = (st != NULL && st->filter_log) ? 1 : 0;
@@ -119,11 +118,9 @@ void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView
 	ctx->has_call_input      = (qso != NULL && qso->call[0] != '\0') ? 1 : 0;
 	ctx->show_notes          = (st == NULL || st->show_notes) ? 1 : 0;
 	ctx->show_cluster        = (!view->display_mode && st != NULL && st->show_cluster) ? 1 : 0;
-	ctx->cluster_band_filter = (st != NULL && st->cluster_band_filter) ? 1 : 0;
 	ctx->cat_enabled         = (st != NULL && st->rig.enabled) ? 1 : 0;
 	ctx->cat_connected       = (ctx->cat_enabled && rig_cat_is_connected()) ? 1 : 0;
 	ctx->qrz_lookup_enabled  = (st != NULL && st->qrz_enabled != QRZ_MODE_OFF) ? 1 : 0;
-	ctx->qrz_log_enabled     = (st != NULL && st->qrz_log_enabled != QRZ_LOG_OFF) ? 1 : 0;
 	ctx->log_has_rows        = (view->log_list != NULL && view->log_list->count > 0) ? 1 : 0;
 
 	if (view->focus_mode == FOCUS_LOG && view->log_list != NULL) {

@@ -50,7 +50,6 @@ typedef struct {
 	char req_call[32];
 
 	int  has_result;
-	int  res_id;
 	int  res_found;
 	char res_call[32];
 	char res_name[64];
@@ -735,7 +734,6 @@ static void *qrz_worker_thread(void *raw_arg)
 
 		pthread_mutex_lock(&g_qrz_mutex);
 		if (!atomic_load(&g_qrz_abort) && g_qrz_async.req_id == job.req_id) {
-			g_qrz_async.res_id = job.req_id;
 			g_qrz_async.res_found = hit;
 			g_qrz_async.res_force_overwrite = job.force_overwrite;
 			copy_str(g_qrz_async.res_call, sizeof(g_qrz_async.res_call), job.call);

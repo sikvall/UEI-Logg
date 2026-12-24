@@ -588,8 +588,6 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 			if (ch == KEY_UP) {
 				if (selected_pos > 0) {
 					selected_pos--;
-				} else if (is_save_mode) {
-					focus_area = 0;
 				}
 			} else if (ch == KEY_DOWN) {
 				if (selected_pos + 1 < (int)count) {

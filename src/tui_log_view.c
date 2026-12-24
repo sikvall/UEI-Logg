@@ -87,14 +87,6 @@ void tui_set_ring_full_log(int on)
 }
 
 /**
- * @brief Returnerar 1 om signalfiltret söker hela loggen trots ringläge.
- */
-int tui_get_ring_full_log(void)
-{
-	return s_ring_full_log;
-}
-
-/**
  * @brief Nummer i loggens #-kolumn.
  * Utan ringläge är det platsen i hela loggen (äldst = 1).
  * I ringläge är #1 den äldsta raden som läget visar.
