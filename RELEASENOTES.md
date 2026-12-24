@@ -1,37 +1,39 @@
-# UEI-Logg 1.6.1 – Release Notes
+# UEI-Logg 1.7.0 – Release Notes
+
+*Also available in English: [RELEASENOTES.en.md](RELEASENOTES.en.md)*
 
 **Utgivningsdatum:** 2026-12-24
-**Version:** `1.6.1`
+**Version:** `1.7.0`
 
-UEI-Logg 1.6.1 är en uppdatering av 1.6.0. Multi-op LAN delar nu **DX-klustret** via koordinatorn, bottenlisten visar **Ctrl-kommandona utan att `Ctrl` hålls nere**, **`Ctrl+E`** växlar loggfiltret, ringläget numrerar de synliga raderna från 1 och topplisten visar klusterläget med **`● CLU`**.
+UEI-Logg 1.7.0 introducerar **fullt flerspråkigt stöd (svenska och engelska)** i hela programmet, hjälpen och dokumentationen, tillsammans med en omfattande **bughunt (Prio 1–3)** för trådsäkerhet, LAN-synk, UTF-8/i18n och gränssnittsstabilitet samt förbättrad klusteruppstart på Multi-op LAN.
 
 ---
 
-## Höjdpunkter i 1.6.1
+## Höjdpunkter i 1.7.0
 
-### Delat DX-kluster på Multi-op LAN
-- **En telnet-session per anropssignal**: DXSpider tillåter en inloggning per signal. Med LAN-synken på håller koordinatorn telnet mot klustret när den annonserar `cluster_share`. Övriga noder visar samma spots.
-- **Tom panel och spotting**: En tom panel säger *Via LAN*, och *Byter...* medan koordinatorn byts. `Ctrl+S` går via koordinatorn. Saknar koordinatorn stödet behåller varje nod sin egen inloggning.
-- **Protokollversion 1 oförändrad**: En nod från 1.6.0 ignorerar klusterraderna och synkar loggen som förut. Har den panelen på och samma anropssignal kan den fortfarande kasta ut den delade sessionen. Protokollmanualen (`manual/protocol.pdf`) beskriver tillägget.
+### Flerspråkigt stöd (svenska och engelska)
+- **Trådsäker språkmodul (`i18n`)**: Central X-makrokatalog med verifierad formatsträngsparitet och fallback till svenska.
+- **Direktbyte utan omstart**: Byt språk under **`F12` → Utseende & Gränssnitt → Språk** (sparas som `LANGUAGE=sv|en` i `station.conf`, svenska är standard) eller tillfälligt per körning med `--lang sv` / `--lang en` på både `ueilogg` och `dxcc`.
+- **Lokaliserade DXCC-landnamn**: Visningsnamn för DXCC-länder följer valt språk medan lagrade QSO-poster och ADIF-exporter alltid behåller oförändrade värden.
+- **Komplett täckning**: Huvud-TUI, bottenlist (80 och 60 kolumner), `F12`-inställningar, statistikvy/Markdown-rapport, CSV-rubrik, dialoger, statusrader, logg, Contest Mode, CLI, trådade bakgrundstjänster (QRZ/CAT/LAN-synk/rymdväder) samt samtliga 9 flikar i onlinehjälpen (`F9`).
+- **Tvåspråkig dokumentation**: `README.md` & `README.en.md`, användarmanualer (`UEI-Logg-manual-sv.pdf` & `UEI-Logg-manual-en.pdf`), mansidor enligt Unix-konvention (`man1/` engelska, `sv/man1/` svenska) samt lokaliserad skrivbordsgenväg (`ueilogg.desktop`).
 
-### Bottenlist, loggfilter och ringläge
-- **Bottenlist utan nedtryckt `Ctrl`**: Inmatningsläget visar `^W`, `^G`, `^E`, `^A`, `^P` och `^V` (Contest eller DX-läge, Ring, Filter, Statistik, Operatör, Visning) på samma rad som `Enter`/`Esc` och `F1`–`F12` när kolumnerna räcker, och på en andra rad när terminalen är smalare. `^E` visas i DX-inmatning. Logghöjden följer radantalet. Logg, kluster, Display Mode och dialoger stannar på en rad. Beteendet är detsamma på Wayland, Xorg, SSH och WSL. Etiketter komprimeras, lägst prioriterade knappar gallras i smala terminaler, och visade knappar är klickbara.
-- **Filtrera logg (`Ctrl+E`)**: Växlar samma På/Av som `F12` → *Filtrera logg* och sparar valet. I DX-läge visas bara loggrader som matchar signalen i formuläret. `Ctrl+F` är redan sökning (`F3`). Contest-läge lämnar loggen ofiltrerad.
-- **Ringläge (`Ctrl+G`)**: Kolumnen `#` börjar på 1 för de synliga raderna (äldsta synliga raden är #1). Nästa `Ctrl+G` visar hela loggen och numrerar mot hela loggen igen. Samma nummer används i redigeringsmärket och statusraden. När en signal skrivs in med *Filtrera logg* på söks hela loggen, även QSO som ringläget annars döljer. Medan det filtret är aktivt följer `#` hela loggen. `F3`-sökning gäller fortfarande bara ringens synliga rader.
-
-### Klusterindikator
-- **`● CLU` i topplisten**: Visar klustrets läge bredvid `● CAT` och `● LAN`. Grön prick betyder egen telnet, gul att spots kommer via LAN från en annan nod och grå att klustret inte är anslutet. Klick togglar klusterrutan.
+### Stabilitet, trådsäkerhet & buggfixar (Prio 1–3)
+- **Multi-op LAN & DX-kluster**: Klustret väntar ut LAN-upptäckten (8 s) innan första telnet-inloggningen och noder skickar sin klusterstatus direkt efter handskakning så att klustret inte fastnar i *Byter...*. Åtgärdat tömning av `POLLIN` före `POLLHUP`, koordinatorcheck på `SERIAL_REQ`/`CLUSTER_SPOT`, icke-blockerande DNS-uppslag utanför `node->mu`, `CLOCK_MONOTONIC` för STX-väntan, LAN-broadcast vid batch-QRZ (`Ctrl+L`) och äldre QSO, samt dubblettuppdatering och STX-parsning i SQLite.
+- **Trådsäkerhet & gränssnitt**: Åtgärdat datarace i `format_quj_display()`, `tui_poll_get_wch()` i portskannern, `F9`/`F10`/`Ctrl+Q` i Cabrillo- och radiomodaler, UTF-8-säker klippning i temaeditorn/contest/modaler, bevarat `[RING]` vid bandval, Display Mode-synk vid `Ctrl+V`, horisontell scroll i contestfält samt åtgärdat kvarvarande oöversatta strängar och `dxcc lookup`-paritet på portabelsignaler.
+- **Kodstädning**: Rensat oanvända funktioner, write-only-fält, döda kodgrenar och `-Wlogical-op`-varningar.
 
 ### Tester
-- **278 automatiserade tester** (`make check`), inklusive bottenlistens en eller två rader, delat DX-kluster, `Ctrl+E`, ringlägets omnumrering och signalfilter samt `● CLU`.
+- **296 automatiserade tester** (`make check`), inklusive komplett testning av `i18n`-katalog, formatsträngsparitet, `LANGUAGE`-persistering, `--lang`-flagga, lokaliserade DXCC-namn, tvåspråkig bottenlist och `F9`-hjälp samt klustrets uppstartsfördröjning på LAN.
 
 ---
 
 ## Uppgraderingsnoteringar
 
 - **Databas**: Befintliga SQLite-databaser i `~/.ueilogg/` uppgraderas automatiskt vid start. Ta gärna en backup via `F12` → *Backup DB* innan uppgradering.
-- **Multi-op LAN**: Protokollversion 1 gäller fortfarande. Loggsynk fungerar tillsammans med noder från 1.6.0. Delat DX-kluster kräver 1.6.1 på koordinatorn och på de noder som ska följa spots via LAN. En 1.6.0-nod med klusterpanelen på kan fortfarande öppna egen telnet med samma anropssignal.
-- **Bottenlist**: Ctrl-kommandona syns direkt i inmatningsläget, på en eller två rader beroende på terminalbredd.
+- **Konfiguration (`station.conf`)**: Svenska fortsätter vara standard om `LANGUAGE` saknas. Inställningen sparas automatiskt när språk ändras i `F12`.
+- **Multi-op LAN**: Protokollversion 1 gäller fortfarande. Loggsynk fungerar tillsammans med noder från 1.6.x, och delat DX-kluster fungerar med 1.6.1+.
+- **Mansidor**: Enligt Unix-konvention installeras engelska mansidor i `man1/` och svenska i `sv/man1/` (visas automatiskt på svenska när `LANG=sv_SE.UTF-8`).
 - **CAT-radiostyrning**: Kräver Hamlib 4 (`libhamlib4` / `libhamlib4t64`) vid körning; laddas mjukt via `dlopen` så programmet fungerar även utan Hamlib.
 
 ---
@@ -40,11 +42,11 @@ UEI-Logg 1.6.1 är en uppdatering av 1.6.0. Multi-op LAN delar nu **DX-klustret*
 
 | Fil / Paket | Plattform | Innehåll |
 |---|---|---|
-| `ueilogg_1.6.1_amd64.deb` | Debian / Ubuntu / Mint | Färdigt `.deb`-paket med binärer, mansidor, `.desktop`, `contests/`, `dxcc.txt` och dokumentation |
-| `ueilogg-1.6.1-linux-x86_64.tar.gz` | Alla Linux (x86_64) | Portabel binärdistribution med `install.sh`, binärer (`ueilogg`, `dxcc`), mansidor, `.desktop`, `contests/`, `dxcc.txt` och manualer |
-| `ueilogg-1.6.1.tar.gz` | Alla Linux / BSD (källkod) | Komplett källkod, `./configure`, `Makefile`, `install_dependencies.sh` samt paketeringsrecept för Debian, RPM, Arch och Alpine |
-| `release-1.6.1.tar.gz` | Samlad release | Alla binärer, paket, källkod, manualer (`manual.pdf`, `protocol.pdf`), mansidor och `SHA256SUMS` |
-| `manual.pdf` / `protocol.pdf` | Alla | Användarmanual samt protokollbeskrivning för Multi-op LAN |
+| `ueilogg_1.7.0_amd64.deb` | Debian / Ubuntu / Mint | Färdigt `.deb`-paket med binärer, mansidor (en + sv), `.desktop`, `contests/`, `dxcc.txt` och dokumentation |
+| `ueilogg-1.7.0-linux-x86_64.tar.gz` | Alla Linux (x86_64) | Portabel binärdistribution med `install.sh`, binärer (`ueilogg`, `dxcc`), mansidor (en + sv), `.desktop`, `contests/`, `dxcc.txt` och manualer |
+| `ueilogg-1.7.0.tar.gz` | Alla Linux / BSD (källkod) | Komplett källkod, `./configure`, `Makefile`, `install_dependencies.sh` samt paketeringsrecept för Debian, RPM, Arch och Alpine |
+| `release-1.7.0.tar.gz` | Samlad release | Alla binärer, paket, källkod, manualer (`UEI-Logg-manual-sv.pdf`, `UEI-Logg-manual-en.pdf`, `protocol.pdf`), mansidor och `SHA256SUMS` |
+| `UEI-Logg-manual-sv.pdf` / `UEI-Logg-manual-en.pdf` / `protocol.pdf` | Alla | Svensk och engelsk användarmanual samt protokollbeskrivning för Multi-op LAN |
 | `SHA256SUMS` | Alla | SHA-256-kontrollsummor för verifiering av alla releasefiler |
 
 ---
@@ -53,21 +55,21 @@ UEI-Logg 1.6.1 är en uppdatering av 1.6.0. Multi-op LAN delar nu **DX-klustret*
 
 ### Debian / Ubuntu / Linux Mint
 ```bash
-sudo apt install ./ueilogg_1.6.1_amd64.deb
+sudo apt install ./ueilogg_1.7.0_amd64.deb
 ```
 
 ### Portabel binärdistribution (valfri x86_64 Linux)
 ```bash
-tar -xzf ueilogg-1.6.1-linux-x86_64.tar.gz
-cd ueilogg-1.6.1-linux-x86_64
+tar -xzf ueilogg-1.7.0-linux-x86_64.tar.gz
+cd ueilogg-1.7.0-linux-x86_64
 sudo ./install.sh
 ```
 *(Installera utan root för egen användare: `./install.sh --prefix="$HOME/.local"`.)*
 
 ### Bygg från källkod (alla arkitekturer/distributioner)
 ```bash
-tar -xzf ueilogg-1.6.1.tar.gz
-cd ueilogg-1.6.1
+tar -xzf ueilogg-1.7.0.tar.gz
+cd ueilogg-1.7.0
 ./install_dependencies.sh
 ./configure
 make

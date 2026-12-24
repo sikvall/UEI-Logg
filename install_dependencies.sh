@@ -33,7 +33,7 @@
 #        OpenSSL (libssl/libcrypto), zlib, brotli samt eventuella -static-paket
 #        för ./configure --enable-partial-static eller --enable-static.
 #   5. Användarmanual i PDF (valfritt med --latex; detekteras automatiskt av ./configure):
-#        pdflatex på manual/manual.tex kräver stöd för svenska (babel/swedish),
+#        pdflatex på manual/UEI-Logg-manual-{sv,en}.tex kräver stöd för svenska (babel/swedish),
 #        UTF-8/T1-typsnitt, amsmath, amssymb, pifont (zapfding), geometry,
 #        parskip, booktabs, tabularx, enumitem, microtype, xcolor,
 #        newpxtext/newpxmath (texlive-fonts-extra) och hyperref.
@@ -94,7 +94,7 @@ print_usage() {
     echo ""
     echo "Alternativ:"
     echo "  -y, --yes          Installera automatiskt utan interaktiva frågor"
-    echo "  --latex            Installera även TeX Live / LaTeX för manual/manual.pdf"
+    echo "  --latex            Installera även TeX Live / LaTeX för PDF-manualerna"
     echo "  --static           Installera även extra dev-/statiska paket (OpenSSL/zlib/brotli)"
     echo "                     för --enable-partial-static / --enable-static"
     echo "  --all              Installera allt inkl. --latex och --static"
@@ -191,7 +191,7 @@ fi
 # ------------------------------------------------------------------------------
 if [ "$CHECK_ONLY" -eq 0 ] && [ "$INSTALL_LATEX" -eq 0 ] && [ "$AUTO_YES" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && [ -t 0 ]; then
     echo ""
-    read -r -p "Vill du även installera LaTeX/TeX Live för att bygga PDF-manualen (manual/manual.pdf)? [j/N]: " answer
+    read -r -p "Vill du även installera LaTeX/TeX Live för att bygga PDF-manualerna? [j/N]: " answer
     case "$answer" in
         [jJyY]*)
             INSTALL_LATEX=1
@@ -284,15 +284,15 @@ install_debian_ubuntu() {
         done
     fi
 
-    # Valfria LaTeX-paket för PDF-manualen (manual/manual.tex):
+    # Valfria LaTeX-paket för PDF-manualerna (manual/UEI-Logg-manual-{sv,en}.tex):
     #   texlive-latex-base        -> pdflatex, geometry, hyperref, tabularx, standard-LaTeX
     #   texlive-latex-recommended -> parskip, booktabs, microtype, xcolor
     #   texlive-latex-extra       -> enumitem, fontaxes, xstring m.fl.
     #   texlive-lang-european     -> [swedish]{babel} (svensk avstavning & rubriker)
     #   texlive-fonts-recommended -> zapfding/pifont, grundläggande PostScript-typsnitt
-    #   texlive-fonts-extra       -> newpxtext & newpxmath (används i manual/manual.tex)
+    #   texlive-fonts-extra       -> newpxtext & newpxmath (används i PDF-manualerna)
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         PACKAGES+=(
             "texlive-latex-base"
             "texlive-latex-recommended"
@@ -381,9 +381,9 @@ install_fedora_rhel() {
         fi
     fi
 
-    # Valfria LaTeX-paket för manual/manual.tex
+    # Valfria LaTeX-paket för PDF-manualerna
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         local LATEX_CANDIDATES=(
             "texlive-scheme-basic"
             "texlive-latex"
@@ -452,7 +452,7 @@ install_arch() {
     # LaTeX i Arch Linux delades upp 2023 (gamla "texlive-core" ersattes av
     # "texlive-basic" + modulära paket som speglar TeX Live-samlingarna):
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         PACKAGES+=(
             "texlive-basic"
             "texlive-latex"
@@ -523,9 +523,9 @@ install_opensuse() {
         fi
     fi
 
-    # Valfria LaTeX-paket för manual/manual.tex
+    # Valfria LaTeX-paket för PDF-manualerna
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         local LATEX_CANDIDATES=(
             "texlive-latex"
             "texlive-latex-bin"
@@ -600,7 +600,7 @@ install_alpine() {
     fi
 
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         PACKAGES+=(
             "texlive"
             "texmf-dist-latexrecommended"
@@ -638,7 +638,7 @@ install_void() {
     fi
 
     if [ "$INSTALL_LATEX" -eq 1 ]; then
-        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för manual/manual.pdf..."
+        echo -e "${BLUE}[INFO]${RESET} Lägger till TeX Live / LaTeX-paket för PDF-manualerna..."
         PACKAGES+=(
             "texlive-bin"
             "texlive-latexrecommended"
@@ -799,7 +799,7 @@ verify_dependencies() {
         echo -e "  ${YELLOW}[VARNING]${RESET} Skript:  ${SCRIPT_DIR}/configure saknas eller saknar kör-rättighet"
     fi
 
-    # Kontrollera pdflatex och nödvändiga LaTeX-paket för manual/manual.tex
+    # Kontrollera pdflatex och nödvändiga LaTeX-paket för PDF-manualerna
     if [ "$INSTALL_LATEX" -eq 1 ] || command -v pdflatex >/dev/null 2>&1; then
         if command -v pdflatex >/dev/null 2>&1; then
             echo -e "  ${GREEN}[OK]${RESET} Verktyg: pdflatex ($(command -v pdflatex))"
@@ -811,9 +811,9 @@ verify_dependencies() {
                     fi
                 done
                 if [ "${#MISSING_TEX[@]}" -eq 0 ]; then
-                    echo -e "  ${GREEN}[OK]${RESET} LaTeX:   Alla paket för manual/manual.tex finns (inkl. swedish & newpx)"
+                    echo -e "  ${GREEN}[OK]${RESET} LaTeX:   Alla paket för PDF-manualerna finns (inkl. swedish & newpx)"
                 else
-                    echo -e "  ${YELLOW}[VARNING]${RESET} LaTeX:   Saknade paket för manual/manual.tex: ${MISSING_TEX[*]}"
+                    echo -e "  ${YELLOW}[VARNING]${RESET} LaTeX:   Saknade paket för PDF-manualerna: ${MISSING_TEX[*]}"
                 fi
             fi
         else

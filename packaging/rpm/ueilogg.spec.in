@@ -42,6 +42,8 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} \
 %license %{_docdir}/%{name}/copyright
 %doc %{_docdir}/%{name}/README.md
 %doc %{_docdir}/%{name}/README.en.md
+%doc %{_docdir}/%{name}/RELEASENOTES.md
+%doc %{_docdir}/%{name}/RELEASENOTES.en.md
 %doc %{_docdir}/%{name}/CHANGELOG.md
 %{_bindir}/ueilogg
 %{_bindir}/dxcc

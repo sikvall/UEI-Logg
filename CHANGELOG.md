@@ -18,6 +18,9 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - **Gränssnitt, modaler & inmatning**: `tui_poll_get_wch()` i portskannern, `F9`/`F10`/`Ctrl+Q` i Cabrillo- och radiomodaler, UTF-8-säker klippning i temaeditorn/contest/modaler, bevarat `[RING]` vid bandval, Display Mode-synk vid `Ctrl+V`, horisontell scroll i contestfält samt åtgärdade kvarvarande oöversatta strängar (CAT-debug, modellnamn, databasfel, exportfilnamn) och `dxcc lookup`-paritet på portabelsignaler.
   - **Kodstädning**: Rensat oanvända funktioner, write-only-fält, döda kodgrenar och `-Wlogical-op`-varningar.
 
+### Tester
+- Nya automatiserade tester för `i18n`-katalog, formatsträngsparitet, `LANGUAGE`-persistering, `--lang`, lokaliserade DXCC-namn, tvåspråkig bottenlist och `F9`-hjälp (totalt **296 tester**).
+
 ## [1.6.2] - 2026-12-24
 
 ### Buggfixar

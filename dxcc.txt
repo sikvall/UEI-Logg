@@ -1,5 +1,5 @@
 # DXCC-prefixdatabas för UEI-Logg
-# Uppdaterad: 2026-12-23 23:05:11 UTC
+# Uppdaterad: 2026-12-24 11:13:00 UTC
 # Källa: Country Files (AD1C) - https://www.country-files.com/cty/cty.csv
 # Entiteter: 346 | Prefix: 4850 | Undantag: 4084 | Totalt antal regler: 8934
 #

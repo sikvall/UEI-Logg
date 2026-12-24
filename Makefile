@@ -262,6 +262,7 @@ install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -m 644 README.en.md "$(DOCDIR)/README.en.md"
 	install -m 644 CHANGELOG.md "$(DOCDIR)/CHANGELOG.md"
 	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(DOCDIR)/RELEASENOTES.md"; fi
+	@if [ -f RELEASENOTES.en.md ]; then install -m 644 RELEASENOTES.en.md "$(DOCDIR)/RELEASENOTES.en.md"; fi
 	@if [ -f "$(MANUAL_PDF)" ]; then install -m 644 "$(MANUAL_PDF)" "$(DOCDIR)/UEI-Logg-manual-sv.pdf"; fi
 	@if [ -f "$(MANUAL_EN_PDF)" ]; then install -m 644 "$(MANUAL_EN_PDF)" "$(DOCDIR)/UEI-Logg-manual-en.pdf"; fi
 	@if [ -f "$(PROTOCOL_PDF)" ]; then install -m 644 "$(PROTOCOL_PDF)" "$(DOCDIR)/protocol.pdf"; fi
@@ -312,6 +313,7 @@ dist: packaging/install.sh
 	mkdir -p $(DIST_ROOT) dist
 	cp -a $(DIST_FILES) $(DIST_ROOT)/
 	@if [ -f RELEASENOTES.md ]; then cp -a RELEASENOTES.md $(DIST_ROOT)/; fi
+	@if [ -f RELEASENOTES.en.md ]; then cp -a RELEASENOTES.en.md $(DIST_ROOT)/; fi
 	@if [ -f dxcc.txt ]; then cp -a dxcc.txt $(DIST_ROOT)/; fi
 	cp -a src tests packaging man contests $(DIST_ROOT)/
 	rm -f $(DIST_ROOT)/src/*.o $(DIST_ROOT)/tests/*.o
@@ -403,7 +405,7 @@ package pkg:
 # ------------------------------------------------------------------------------
 #  PDF:erna kopieras om de finns, och byggs om pdflatex finns.
 #  Protokollet har ett eget steg efteråt, så en ensam protocol.pdf
-#  följer med även när manual.pdf saknas.
+#  följer med även när UEI-Logg-manual-{sv,en}.pdf saknas.
 
 release: all check packaging/install.sh
 	$(require_version)
@@ -449,6 +451,7 @@ release: all check packaging/install.sh
 	fi
 	install -m 644 README.md README.en.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
 	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(RELEASE_DIR)/doc/RELEASENOTES.md"; fi
+	@if [ -f RELEASENOTES.en.md ]; then install -m 644 RELEASENOTES.en.md "$(RELEASE_DIR)/doc/RELEASENOTES.en.md"; fi
 	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"; fi
 	@if [ -d contests ]; then \
 		install -d "$(RELEASE_DIR)/share/contests" && \

@@ -197,7 +197,7 @@ Länkningslägen:
 
 Valfria funktioner och bibliotekssökvägar:
   --enable-manual, --with-manual
-                            kräv pdflatex + LaTeX-paket och bygg manual/manual.pdf
+                            kräv pdflatex + LaTeX-paket och bygg PDF-manualerna
   --disable-manual, --without-manual
                             hoppa över PDF-manualen även om pdflatex finns
   --enable-hamlib, --with-hamlib
@@ -757,7 +757,7 @@ fi
 msg_res "${PKG_CONFIG:-no}"
 
 # ------------------------------------------------------------------------------
-# Kontrollera pdflatex och nödvändiga LaTeX-paket för manual/manual.tex
+# Kontrollera pdflatex och nödvändiga LaTeX-paket för manual/UEI-Logg-manual-{sv,en}.tex
 # ------------------------------------------------------------------------------
 msg_check "for pdflatex"
 if [ -z "${PDFLATEX:-}" ]; then
@@ -771,7 +771,7 @@ msg_res "${PDFLATEX:-no}"
 
 MISSING_LATEX_PKGS=""
 if [ "$enable_manual" != "no" ] && [ -n "$PDFLATEX" ]; then
-    msg_check "for required LaTeX packages (manual/manual.tex)"
+    msg_check "for required LaTeX packages (manual/UEI-Logg-manual-*.tex)"
     if find_prog kpsewhich >/dev/null 2>&1; then
         for _tex_file in babel.sty swedish.ldf amsmath.sty amssymb.sty pifont.sty geometry.sty parskip.sty booktabs.sty tabularx.sty enumitem.sty microtype.sty xcolor.sty newpxtext.sty newpxmath.sty hyperref.sty; do
             if ! kpsewhich "$_tex_file" >/dev/null 2>&1; then
@@ -801,7 +801,7 @@ else
         build_manual=1
     else
         if [ -n "$PDFLATEX" ] && [ -n "$MISSING_LATEX_PKGS" ]; then
-            add_warning "pdflatex finns, men LaTeX-paket saknas för manual/manual.tex ($MISSING_LATEX_PKGS). Hoppar över PDF-manualen (kör ./install_dependencies.sh --latex)."
+            add_warning "pdflatex finns, men LaTeX-paket saknas för PDF-manualerna ($MISSING_LATEX_PKGS). Hoppar över PDF-manualerna (kör ./install_dependencies.sh --latex)."
         fi
         build_manual=0
     fi

@@ -40,7 +40,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static` (varnar om Hamlib är aktiverat eftersom `glibc` `-static` begränsar `dlopen()`).
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datarootdir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-sanitize[=LIST]`, `--enable-lto`, `--enable-hardening`, `--enable-native`, `--enable-strip`/`--disable-strip`, `--enable-strict-versions`, `--enable-color`/`--disable-color`, `--enable-manual`/`--disable-manual` (`--with-manual`/`--without-manual`), `--enable-hamlib`/`--disable-hamlib` (`--with-hamlib[=DIR]`/`--without-hamlib`), `--with-ncurses=DIR`, `--with-curl=DIR`, `--with-sqlite=DIR`, `--with-pkg-config=PATH` samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `MAKE`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/UEI-Logg-manual-sv.pdf`), `protocol` (`manual/protocol.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **267 enhets- och regressionstester**, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil med temaarv/läsbarhetsskydd, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, exklusivt CAT-lås/failover och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, enradig kontext- och `Ctrl`-styrd knapplist med prioritetsgallring, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng, operatörssignal, Multi-op LAN-synk inkl. flera instanser på samma maskin, Display Mode och ringläge).
+  - **Automatiserad testsvit (`bin/testing`)**: **296 enhets- och regressionstester**, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil med temaarv/läsbarhetsskydd, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning och LAN-uppstart, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, exklusivt CAT-lås/failover och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, enradig/tvåradig bottenlist med prioritetsgallring, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng, operatörssignal, Multi-op LAN-synk inkl. flera instanser på samma maskin, Display Mode, ringläge samt komplett flerspråkigt stöd `i18n` och tvåspråkig `F9`-hjälp).
 
 ---
 
@@ -84,10 +84,11 @@ UEI-Logg/
 │   ├── space_weather.c / space_weather.h # Bakgrundshämtning och parsning av rymdväder från hf.avitec.se
 │   ├── file_dialog.c / file_dialog.h # Interaktiv modal filbläddrare i ncurses för ADIF/CSV/databasval
 │   ├── theme_editor.c / theme_editor.h # Interaktiv färgprofilseditor (F12 -> Egen färgprofil) med realtidsförhandsgranskning
-│   ├── help.c / help.h       # Inbyggd flikbaserad hjälpdialog (F9) inkl. kontextuell öppning per vy
+│   ├── help.c / help.h       # Inbyggd tvåspråkig flikbaserad hjälpdialog (F9, 9 flikar) inkl. kontextuell öppning per vy
+│   ├── i18n.c / i18n.h / i18n_strings.def # Trådsäker språkmodul (sv/en) med X-makrokatalog och formatsträngsparitet
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (278 tester -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (296 tester -> bin/testing)
 ├── contests/                 # Standardregelfiler (.contest) för AM-testen, CQ WW, NAC, SAC, SSA Portabeltest & TEMPLATE
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)
@@ -95,14 +96,19 @@ UEI-Logg/
 │   ├── arch/PKGBUILD.in      # Mall för Arch Linux-paket (make archpkg)
 │   ├── alpine/APKBUILD.in    # Mall för Alpine Linux-paket (make apk)
 │   ├── install.sh            # Portabelt installations- och avinstallationsskript för release/tarball (--system/--user)
-│   └── ueilogg.desktop       # Skrivbordsgenväg (.desktop) för Linux-skrivbordsmiljöer
+│   └── ueilogg.desktop       # Lokaliserad skrivbordsgenväg (.desktop) för Linux-skrivbordsmiljöer
 ├── man/
-│   ├── ueilogg.1             # Manualsida i sektion 1 för ueilogg
-│   └── dxcc.1                # Manualsida i sektion 1 för dxcc
+│   ├── ueilogg.1             # Svensk manualsida i sektion 1 för ueilogg (installeras i sv/man1/)
+│   ├── dxcc.1                # Svensk manualsida i sektion 1 för dxcc (installeras i sv/man1/)
+│   └── en/
+│       ├── ueilogg.1         # Engelsk manualsida i sektion 1 för ueilogg (installeras i man1/)
+│       └── dxcc.1            # Engelsk manualsida i sektion 1 för dxcc (installeras i man1/)
 ├── manual/
-│   ├── UEI-Logg-manual-sv.tex # Källkod i LaTeX för användarmanualen
+│   ├── UEI-Logg-manual-sv.tex # Källkod i LaTeX för svensk användarmanual
+│   ├── UEI-Logg-manual-en.tex # Källkod i LaTeX för engelsk användarmanual
 │   ├── protocol.tex          # Protokollbeskrivning för Multi-op LAN, version 1
-│   ├── UEI-Logg-manual-sv.pdf # Genererad PDF-manual (make manual)
+│   ├── UEI-Logg-manual-sv.pdf # Genererad svensk PDF-manual (make manual)
+│   ├── UEI-Logg-manual-en.pdf # Genererad engelsk PDF-manual (make manual)
 │   └── protocol.pdf          # Genererad protokoll-PDF (make protocol)
 └── bin/                      # Byggda binärer (genereras vid make: bin/ueilogg, bin/dxcc, bin/testing)
 ```
@@ -111,13 +117,13 @@ UEI-Logg/
 
 Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
-1. **[README.md](README.md)** – Översiktlig användar- och utvecklardokumentation: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor, `dxcc`-verktyget och kortkommandon.
+1. **[README.md](README.md) & [README.en.md](README.en.md)** – Översiktlig användar- och utvecklardokumentation på svenska och engelska: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor (`--lang`, `-l`, `-d`), `dxcc`-verktyget och kortkommandon.
 2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.7.0`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
-4. **Användarmanual i LaTeX/PDF ([manual/UEI-Logg-manual-sv.tex](manual/UEI-Logg-manual-sv.tex) → `manual/UEI-Logg-manual-sv.pdf`)** – Komplett användarmanual (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN, Display Mode och ringläge). Byggs med `make manual` när `pdflatex` finns installerat.
+4. **Användarmanualer i LaTeX/PDF ([manual/UEI-Logg-manual-sv.tex](manual/UEI-Logg-manual-sv.tex) & [manual/UEI-Logg-manual-en.tex](manual/UEI-Logg-manual-en.tex) → `manual/UEI-Logg-manual-{sv,en}.pdf`)** – Kompletta användarmanualer på svenska och engelska (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN, Display Mode och ringläge). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Protokollbeskrivning ([manual/protocol.tex](manual/protocol.tex) → `manual/protocol.pdf`)** – Multi-op LAN, protokollversion 1: UDP mot TCP, kodning, synk, koordinator och exempel på tråden. Byggs med `make protocol`.
-6. **Linux-manualsidor ([man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras i `$(MANDIR)/man1` via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
-7. **Inbyggd onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*). Fliken Inställningar pekar på `manual/protocol.tex`.
+6. **Linux-manualsidor ([man/en/ueilogg.1](man/en/ueilogg.1), [man/en/dxcc.1](man/en/dxcc.1), [man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras enligt Unix-konvention i `$(MANDIR)/man1` (engelska) och `$(MANDIR)/sv/man1` (svenska) via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
+7. **Inbyggd tvåspråkig onlinehjälp (`F9` i [src/help.c](src/help.c))** – Flikbaserad hjälpdialog på svenska och engelska (9 flikar) direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*). Fliken Inställningar pekar på `manual/protocol.tex`.
 
 ---
 

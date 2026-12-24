@@ -228,10 +228,13 @@ SRC_MAN_SV_DXCC="$(find_src man/sv/man1/dxcc.1 share/man/sv/man1/dxcc.1 man/dxcc
 SRC_DESKTOP="$(find_src share/ueilogg.desktop share/applications/ueilogg.desktop packaging/ueilogg.desktop || true)"
 SRC_README="$(find_src doc/README.md share/doc/ueilogg/README.md README.md || true)"
 SRC_README_EN="$(find_src doc/README.en.md share/doc/ueilogg/README.en.md README.en.md || true)"
+SRC_RELEASENOTES="$(find_src doc/RELEASENOTES.md share/doc/ueilogg/RELEASENOTES.md RELEASENOTES.md || true)"
+SRC_RELEASENOTES_EN="$(find_src doc/RELEASENOTES.en.md share/doc/ueilogg/RELEASENOTES.en.md RELEASENOTES.en.md || true)"
 SRC_CHANGELOG="$(find_src doc/CHANGELOG.md share/doc/ueilogg/CHANGELOG.md CHANGELOG.md || true)"
 SRC_LICENSE="$(find_src doc/LICENSE share/doc/ueilogg/copyright LICENSE || true)"
 SRC_MANUAL_PDF="$(find_src manual/UEI-Logg-manual-sv.pdf share/doc/ueilogg/UEI-Logg-manual-sv.pdf || true)"
 SRC_MANUAL_EN_PDF="$(find_src manual/UEI-Logg-manual-en.pdf share/doc/ueilogg/UEI-Logg-manual-en.pdf || true)"
+SRC_PROTOCOL_PDF="$(find_src manual/protocol.pdf share/doc/ueilogg/protocol.pdf || true)"
 
 echo "=== Installerar UEI-Logg ($OS_NAME / $ARCH_NAME) ==="
 echo "  Läge:         $MODE"
@@ -283,6 +286,12 @@ fi
 if [ -n "$SRC_README_EN" ]; then
 	run_cmd install -m 644 "$SRC_README_EN" "$T_DOCDIR/README.en.md"
 fi
+if [ -n "$SRC_RELEASENOTES" ]; then
+	run_cmd install -m 644 "$SRC_RELEASENOTES" "$T_DOCDIR/RELEASENOTES.md"
+fi
+if [ -n "$SRC_RELEASENOTES_EN" ]; then
+	run_cmd install -m 644 "$SRC_RELEASENOTES_EN" "$T_DOCDIR/RELEASENOTES.en.md"
+fi
 if [ -n "$SRC_CHANGELOG" ]; then
 	run_cmd install -m 644 "$SRC_CHANGELOG" "$T_DOCDIR/CHANGELOG.md"
 fi
@@ -294,6 +303,9 @@ if [ -n "$SRC_MANUAL_PDF" ]; then
 fi
 if [ -n "$SRC_MANUAL_EN_PDF" ]; then
 	run_cmd install -m 644 "$SRC_MANUAL_EN_PDF" "$T_DOCDIR/UEI-Logg-manual-en.pdf"
+fi
+if [ -n "$SRC_PROTOCOL_PDF" ]; then
+	run_cmd install -m 644 "$SRC_PROTOCOL_PDF" "$T_DOCDIR/protocol.pdf"
 fi
 
 # Uppdatera systemdatabaser om tillämpligt
