@@ -93,7 +93,7 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			copy_str(qso->name, sizeof(qso->name), "-SK-");
 			qso->qth[0] = '\0';
 			copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-			copy_str(status_msg, status_sz, "Från logg: SILENT KEY (-SK-)");
+			copy_str(status_msg, status_sz, i18n(MSG_LKUP_LOG_SK));
 			if (qso->dxcc[0] == '\0') {
 				lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 			}
@@ -105,7 +105,7 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 		if (qso->dxcc[0] == '\0') {
 			lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		}
-		snprintf(status_msg, status_sz, "Från logg: %s%s%s",
+		snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_NAME_QTH),
 			 log_name, (log_name[0] && log_qth[0]) ? ", " : "", log_qth);
 		return;
 	}
@@ -123,7 +123,7 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 				qso->qth[0] = '\0';
 				qso->gridsquare[0] = '\0';
 				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
-				copy_str(status_msg, status_sz, "QRZ: SILENT KEY (-SK-)");
+				copy_str(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SK));
 				return;
 			}
 			if (q_name[0] != '\0' && qso->name[0] == '\0') copy_str(qso->name, sizeof(qso->name), q_name);
@@ -137,12 +137,12 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 			return;
 		}
 		if (qrz_cached) {
-			snprintf(status_msg, status_sz, "QRZ.COM: Ingen träff för %s", qso->call);
+			snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_NO_MATCH), qso->call);
 			return;
 		}
 
 		start_qrz_background_lookup(st->qrz_username, st->qrz_password, qso->call);
-		snprintf(status_msg, status_sz, "QRZ: Slår upp %s...", qso->call);
+		snprintf(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SEARCHING), qso->call);
 	}
 
 	if (qso->dxcc[0] == '\0') {
@@ -178,7 +178,7 @@ int lookup_call_from_log(QSO *qso, const QSOList *log_list,
 		if (current_quj && quj_sz > 0) copy_str(current_quj, quj_sz, "-");
 		if (active_field == FLD_NAME && cursor_pos) *cursor_pos = 0;
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "Från logg: SILENT KEY (-SK-)");
+			copy_str(status_msg, status_sz, i18n(MSG_LKUP_LOG_SK));
 		}
 		return 1;
 	}
@@ -216,16 +216,16 @@ int lookup_call_from_log(QSO *qso, const QSOList *log_list,
 	if (status_msg && status_sz > 0) {
 		if (log_name[0] != '\0' || log_qth[0] != '\0') {
 			if (log_grid[0] != '\0') {
-				snprintf(status_msg, status_sz, "Från logg: %s%s%s (%s)",
+				snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_NAME_QTH_GRID),
 					 log_name, (log_name[0] && log_qth[0]) ? ", " : "",
 					 log_qth, log_grid);
 			} else {
-				snprintf(status_msg, status_sz, "Från logg: %s%s%s",
+				snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_NAME_QTH),
 					 log_name, (log_name[0] && log_qth[0]) ? ", " : "",
 					 log_qth);
 			}
 		} else {
-			snprintf(status_msg, status_sz, "Från logg: %s", log_grid);
+			snprintf(status_msg, status_sz, i18n(MSG_LKUP_LOG_GRID_ONLY), log_grid);
 		}
 	}
 	return 1;
@@ -240,7 +240,7 @@ int manual_lookup_call_details(QSO *qso, const QSOList *log_list,
 {
 	if (qso == NULL || qso->call[0] == '\0') {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "Ange en anropssignal först.");
+			copy_str(status_msg, status_sz, i18n(MSG_LKUP_NEED_CALL));
 		}
 		return 0;
 	}
@@ -252,7 +252,7 @@ int manual_lookup_call_details(QSO *qso, const QSOList *log_list,
 			(st->qrz_password[0] != '\0');
 	if (qrz_ready) {
 		if (status_msg && status_sz > 0) {
-			snprintf(status_msg, status_sz, "Söker %s i QRZ.COM...", qso->call);
+			snprintf(status_msg, status_sz, i18n(MSG_LKUP_MANUAL_QRZ), qso->call);
 		}
 		start_qrz_background_lookup_ex(st->qrz_username, st->qrz_password, qso->call, 1);
 		return 1;
@@ -269,11 +269,11 @@ int manual_lookup_call_details(QSO *qso, const QSOList *log_list,
 		if (st != NULL && st->qrz_enabled != QRZ_MODE_OFF &&
 		    (st->qrz_username[0] == '\0' || st->qrz_password[0] == '\0')) {
 			snprintf(status_msg, status_sz,
-				 "Ingen träff i loggen för %s (QRZ.COM saknar inloggning i F12).",
+				 i18n(MSG_LKUP_NO_MATCH_QRZ_CFG),
 				 qso->call);
 		} else {
 			snprintf(status_msg, status_sz,
-				 "Ingen träff i loggen för %s.", qso->call);
+				 i18n(MSG_LKUP_NO_MATCH), qso->call);
 		}
 	}
 	return 0;

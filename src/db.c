@@ -4,6 +4,7 @@
  */
 
 #include "db.h"
+#include "i18n.h"
 #include "logg.h"
 #include "net_sync.h"
 #include "util.h"
@@ -101,7 +102,7 @@ int db_open(const char *path)
 
 	int rc = sqlite3_open(path, &s_db);
 	if (rc != SQLITE_OK) {
-		fprintf(stderr, "Kunde inte öppna SQLite3-databasen '%s': %s\n",
+		fprintf(stderr, i18n(MSG_DB_ERR_OPEN),
 			path, sqlite3_errmsg(s_db));
 		if (s_db != NULL) {
 			sqlite3_close(s_db);
@@ -115,8 +116,8 @@ int db_open(const char *path)
 	char *errmsg = NULL;
 	rc = sqlite3_exec(s_db, SCHEMA_SQL, NULL, NULL, &errmsg);
 	if (rc != SQLITE_OK) {
-		fprintf(stderr, "Fel vid initiering av databasschema: %s\n",
-			errmsg ? errmsg : "okänt fel");
+		fprintf(stderr, i18n(MSG_DB_ERR_SCHEMA),
+			errmsg ? errmsg : i18n(MSG_DB_ERR_UNKNOWN));
 		sqlite3_free(errmsg);
 		sqlite3_close(s_db);
 		s_db = NULL;

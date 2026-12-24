@@ -17,7 +17,8 @@ manual/*.aux
 manual/*.log
 manual/*.out
 manual/*.toc
-manual/manual.pdf
+manual/UEI-Logg-manual-sv.pdf
+manual/UEI-Logg-manual-en.pdf
 manual/protocol.pdf
 build/
 dist/

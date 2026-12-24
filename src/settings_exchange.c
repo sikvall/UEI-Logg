@@ -4,6 +4,7 @@
  */
 
 #include "settings.h"
+#include "i18n.h"
 #include "db.h"
 #include "dxcc.h"
 #include "logg.h"
@@ -323,7 +324,7 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 			int percent = (content_len > 0) ? (int)(((size_t)(p - content) * 100) / content_len) : 0;
 			if (percent > 100) percent = 100;
 			char stat_str[64];
-			snprintf(stat_str, sizeof(stat_str), "Processat: %d rader (%d%%)", lines_processed, percent);
+			snprintf(stat_str, sizeof(stat_str), i18n(MSG_EXCH_PROCESSED_PCT), lines_processed, percent);
 			draw_progress_modal(progress_title, stat_str);
 		}
 
@@ -407,7 +408,7 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 			line_scan++;
 		}
 		char stat_str[64];
-		snprintf(stat_str, sizeof(stat_str), "Processat: %d rader (100%%)", lines_processed);
+		snprintf(stat_str, sizeof(stat_str), i18n(MSG_EXCH_PROCESSED_100), lines_processed);
 		draw_progress_modal(progress_title, stat_str);
 	}
 
@@ -467,7 +468,7 @@ int import_qsos_from_adif(const char *filename, QSOList *list, const StationSett
 	content[read_bytes] = '\0';
 	fclose(fp);
 
-	int res = import_qsos_from_memory(content, read_bytes, list, st, 0, "ADIF-import");
+	int res = import_qsos_from_memory(content, read_bytes, list, st, 0, i18n(MSG_EXCH_ADIF_IMPORT_TITLE));
 	free(content);
 	return res;
 }
@@ -587,7 +588,7 @@ int export_qsos_csv(const char *filename, QSOList *list, const StationSettings *
 	fputs("\xEF\xBB\xBF", fp);
 
 	/* Första raden: Fältnamnen i samma ordning som de visas i loggraderna */
-	fputs("#,Datum,Tid,Signal,Frekvens,Band,Mode,RST,Namn,QTH,QRB,QUJ,Lokator,DXCC,Notering,Operatör\r\n", fp);
+	fputs(i18n(MSG_EXCH_CSV_HEADER), fp);
 
 	int count = 0;
 	for (size_t i = 0; i < list->count; ++i) {
@@ -1028,14 +1029,14 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 {
 	if (st == NULL || st->qrz_api_key[0] == '\0') {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "QRZ API-nyckel saknas i inställningar.");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_QRZ_NO_KEY));
 		}
 		return -1;
 	}
 
 	if (log_list == NULL || log_list->count == 0) {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "Loggen är tom.");
+			copy_str(status_msg, status_sz, i18n(MSG_EXCH_LOG_EMPTY));
 		}
 		return 0;
 	}
@@ -1049,7 +1050,7 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 
 	if (unhandled_count == 0) {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "Inga ohanterade QSO att synka mot QRZ.COM.");
+			copy_str(status_msg, status_sz, i18n(MSG_EXCH_QRZ_NO_UNHANDLED));
 		}
 		return 0;
 	}
@@ -1062,7 +1063,7 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 	size_t synced_n = 0;
 	if (synced_idx == NULL) {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz, "Fel: kunde inte allokera minne för QRZ-synk.");
+			copy_str(status_msg, status_sz, i18n(MSG_EXCH_QRZ_ALLOC_ERR));
 		}
 		return -1;
 	}
@@ -1072,9 +1073,9 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 		step++;
 
 		char stat_str[128];
-		snprintf(stat_str, sizeof(stat_str), "Skickar %d/%d (%s)...",
+		snprintf(stat_str, sizeof(stat_str), i18n(MSG_EXCH_QRZ_SENDING),
 			 step, unhandled_count, log_list->items[i].call);
-		draw_progress_modal("QRZ.COM Synk", stat_str);
+		draw_progress_modal(i18n(MSG_SET_QRZ_SYNC_TITLE), stat_str);
 
 		char err_buf[192] = "";
 		char logid_buf[32] = "";
@@ -1121,13 +1122,13 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 
 	if (status_msg && status_sz > 0) {
 		if (fail_cnt == 0) {
-			snprintf(status_msg, status_sz, "Synkade %d QSO till QRZ.COM (✓)!", ok_cnt);
+			snprintf(status_msg, status_sz, i18n(MSG_EXCH_QRZ_SYNCED_OK), ok_cnt);
 		} else if (ok_cnt > 0) {
-			snprintf(status_msg, status_sz, "Synkade %d QSO till QRZ.COM, %d misslyckades: %s",
-				 ok_cnt, fail_cnt, last_err[0] ? last_err : "Fel");
+			snprintf(status_msg, status_sz, i18n(MSG_EXCH_QRZ_SYNCED_PART),
+				 ok_cnt, fail_cnt, last_err[0] ? last_err : i18n(MSG_EXCH_ERR_WORD));
 		} else {
-			snprintf(status_msg, status_sz, "QRZ-synk misslyckades: %s",
-				 last_err[0] ? last_err : "Okänt fel");
+			snprintf(status_msg, status_sz, i18n(MSG_SET_QRZ_FAIL),
+				 last_err[0] ? last_err : i18n(MSG_SET_UNKNOWN_ERR));
 		}
 	}
 

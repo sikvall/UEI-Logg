@@ -93,7 +93,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 						     (*ctx->current_qso).band, (*ctx->current_qso).freq,
 						     (*ctx->contest).enabled ? (*ctx->contest).rule.id : "");
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 "Åter i normalt loggläge (Ctrl+V för visningsläge).");
+				 i18n(MSG_IN_BACK_NORMAL_MODE));
 		}
 		return APP_INPUT_CONTINUE;
 	}
@@ -103,18 +103,18 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if (ring_mode_is_on()) {
 			ring_mode_clear();
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 "Ringläge av: hela loggen visas.");
+				 i18n(MSG_IN_RING_OFF));
 		} else {
 			int n = ring_mode_arm(&(*ctx->log_list));
 			if (n < 0) {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Fel: kunde inte slå på ringläget.");
+					 i18n(MSG_IN_RING_ERR));
 			} else if (n == 0) {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Ringläge på: inga tidigare hanterade QSO att dölja. Ctrl+G visar hela loggen.");
+					 i18n(MSG_IN_RING_ON_NONE));
 			} else {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Ringläge på: %d tidigare hanterade QSO dolda. Ctrl+G visar hela loggen.",
+					 i18n(MSG_IN_RING_ON_HIDDEN),
 					 n);
 			}
 		}
@@ -127,8 +127,8 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		(*ctx->band_selecting) = 0;
 		(*ctx->station).filter_log = !(*ctx->station).filter_log;
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		snprintf((ctx->status_msg), ctx->status_sz, "Filtrera logg: %s",
-			 (*ctx->station).filter_log ? "PÅ" : "AV");
+		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_FILTER_LOG_STATE),
+			 (*ctx->station).filter_log ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
 		return APP_INPUT_CONTINUE;
 	}
 	if ((*ctx->display_mode)) {
@@ -213,7 +213,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if ((*ctx->focus_mode) == FOCUS_CLUSTER) {
 			(*ctx->focus_mode) = (*ctx->prev_focus_mode);
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 ((*ctx->focus_mode) == FOCUS_LOG) ? "Tillbaka till loggraderna." : "Tillbaka till inmatningsfälten.");
+				 ((*ctx->focus_mode) == FOCUS_LOG) ? i18n(MSG_IN_BACK_TO_LOG) : i18n(MSG_IN_BACK_TO_FORM));
 			return APP_INPUT_CONTINUE;
 		}
 		/* ESC: Återställ sökning om aktiv, annars lämna loggläge eller rensa formulär */
@@ -222,15 +222,15 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			(*ctx->selected_log_pos) = 0;
 			(*ctx->log_scroll_offset) = 0;
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 ring_mode_is_on() ? "Sökning återställd."
-					   : "Sökning återställd – hela loggen visas.");
+				 ring_mode_is_on() ? i18n(MSG_IN_SEARCH_RESET)
+					   : i18n(MSG_IN_SEARCH_RESET_FULL));
 			return APP_INPUT_CONTINUE;
 		}
 		if ((*ctx->focus_mode) == FOCUS_LOG) {
 			(*ctx->focus_mode) = FOCUS_INPUT;
 			(*ctx->field_cursor_pos) = 0;
 			(*ctx->field_fresh) = 1;
-			copy_str((ctx->status_msg), ctx->status_sz, "Åter i inmatningsfälten.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_IN_FORM));
 			return APP_INPUT_CONTINUE;
 		}
 		(*ctx->focus_mode) = FOCUS_INPUT;
@@ -245,7 +245,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		}
 		(*ctx->field_fresh) = 1;
 		(*ctx->preferred_col) = 0;
-		copy_str((ctx->status_msg), ctx->status_sz, "Formulär rensat – UTC-klockan tickar igen.");
+		copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_FORM_CLEARED));
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(3) || (*ctx->ch) == 6) {
 		/* F3 eller Ctrl+F: Sök i logglistan */
@@ -259,11 +259,11 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 				int *tmp = malloc((size_t)max_f * sizeof(int));
 				int hits = tmp ? build_filtered_indices(&(*ctx->log_list), (ctx->search_filter), tmp, max_f) : 0;
 				free(tmp);
-				snprintf((ctx->status_msg), ctx->status_sz, "Sökning '%s': %d träffar. (Esc återställer)", (ctx->search_filter), hits);
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SEARCH_HITS), (ctx->search_filter), hits);
 			} else {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 ring_mode_is_on() ? "Sökning återställd."
-						   : "Sökning återställd – hela loggen visas.");
+					 ring_mode_is_on() ? i18n(MSG_IN_SEARCH_RESET)
+						   : i18n(MSG_IN_SEARCH_RESET_FULL));
 			}
 		}
 		return APP_INPUT_CONTINUE;
@@ -273,7 +273,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if ((*ctx->focus_mode) == FOCUS_CLUSTER) {
 			(*ctx->focus_mode) = (*ctx->prev_focus_mode);
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 ((*ctx->focus_mode) == FOCUS_LOG) ? "Tillbaka till loggraderna." : "Tillbaka till inmatningsfälten.");
+				 ((*ctx->focus_mode) == FOCUS_LOG) ? i18n(MSG_IN_BACK_TO_LOG) : i18n(MSG_IN_BACK_TO_FORM));
 			return APP_INPUT_CONTINUE;
 		}
 		const char *cur_filter = get_effective_log_filter((ctx->search_filter), &(*ctx->station), &(*ctx->current_qso), (*ctx->contest).enabled);
@@ -286,24 +286,24 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			if (f_cnt > 0) {
 				(*ctx->focus_mode) = FOCUS_LOG;
 				if ((*ctx->selected_log_pos) >= f_cnt) (*ctx->selected_log_pos) = 0;
-				copy_str((ctx->status_msg), ctx->status_sz, "Loggrader: w/s=Flytta, c=Färg, r=Rensa färg/märk, Ins=Märk, ^L=QRZ, F5=Hant/Ny, F6=Noter, F7=Alla, F8=Radera, Enter=Redigera.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOG_HELP_BAR));
 			} else {
-				copy_str((ctx->status_msg), ctx->status_sz, "Inga loggrader att välja ännu.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOG_NO_ROWS));
 			}
 		} else {
 			(*ctx->focus_mode) = FOCUS_INPUT;
 			(*ctx->edit_from_log) = 0;
 			(*ctx->field_cursor_pos) = 0;
 			(*ctx->field_fresh) = 1;
-			copy_str((ctx->status_msg), ctx->status_sz, "Åter i inmatningsfälten.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_IN_FORM));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(6)) {
 		/* F6: Växla visning av noteringar i loggraderna (på/av) */
 		(*ctx->station).show_notes = !(*ctx->station).show_notes;
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		snprintf((ctx->status_msg), ctx->status_sz, "Noteringar i loggen: %s",
-			 (*ctx->station).show_notes ? "PÅ" : "AV");
+		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_NOTES_STATE),
+			 (*ctx->station).show_notes ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 1) {
 		/* Ctrl+A (^A): Utökad statistikskärm (globalt) */
@@ -331,9 +331,9 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
 		if ((*ctx->station).show_cluster) {
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 "DX-klusterpanel på. F1/^D=Dölj, ^B=Filter, ^S=Spotta.");
+				 i18n(MSG_IN_CLU_PANEL_ON));
 		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, "DX-klusterpanel av.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_OFF));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 2) {
@@ -341,10 +341,10 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		(*ctx->station).cluster_band_filter = !(*ctx->station).cluster_band_filter;
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
 		if ((*ctx->station).cluster_band_filter) {
-			snprintf((ctx->status_msg), ctx->status_sz, "DX-Kluster: Visar endast inställt band (%s).",
-				 (*ctx->current_qso).band[0] ? (*ctx->current_qso).band : "Alla");
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_BAND_ONLY),
+				 (*ctx->current_qso).band[0] ? (*ctx->current_qso).band : i18n(MSG_ST_ALL));
 		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, "DX-Kluster: Visar alla band oavsett inställning.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_BAND_ALL));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 11) {
@@ -352,10 +352,10 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if ((*ctx->focus_mode) == FOCUS_CLUSTER) {
 			(*ctx->focus_mode) = (*ctx->prev_focus_mode);
 			copy_str((ctx->status_msg), ctx->status_sz,
-				 ((*ctx->focus_mode) == FOCUS_LOG) ? "Tillbaka till loggraderna." : "Tillbaka till inmatningsfälten.");
+				 ((*ctx->focus_mode) == FOCUS_LOG) ? i18n(MSG_IN_BACK_TO_LOG) : i18n(MSG_IN_BACK_TO_FORM));
 		} else {
 			if (COLS < 74) {
-				copy_str((ctx->status_msg), ctx->status_sz, "Fönstret är för smalt för DX-Kluster (minst 74 kolumner).");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_TOO_NARROW));
 				return APP_INPUT_CONTINUE;
 			}
 			if (!(*ctx->station).show_cluster) {
@@ -364,18 +364,18 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			}
 			(*ctx->prev_focus_mode) = (*ctx->focus_mode);
 			(*ctx->focus_mode) = FOCUS_CLUSTER;
-			copy_str((ctx->status_msg), ctx->status_sz, "DX-Kluster fokus: Pilar=Bläddra, Enter=Välj signal, Esc/^K=Återgå.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_FOCUS_HINT));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 19) {
 		/* Ctrl+S: Spotta inställd anropssignal på klustret */
 		if ((*ctx->current_qso).call[0] == '\0') {
-			copy_str((ctx->status_msg), ctx->status_sz, "Ange en anropssignal först för att spotta.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_NEED_CALL));
 			return APP_INPUT_CONTINUE;
 		}
 		double mhz = parse_and_normalize_freq((*ctx->current_qso).freq, NULL, 0);
 		if (mhz <= 0.0) {
-			copy_str((ctx->status_msg), ctx->status_sz, "Ange en giltig frekvens först för att spotta.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_NEED_FREQ));
 			return APP_INPUT_CONTINUE;
 		}
 		double khz = mhz * 1000.0;
@@ -405,18 +405,18 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if (dxcluster_is_connected()) {
 			int s_res = dxcluster_send_spot(khz, (*ctx->current_qso).call, sp_comment);
 			if (s_res == 0) {
-				snprintf((ctx->status_msg), ctx->status_sz, "Spottade %s på %.1f kHz på klustret (%s)!",
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_SENT),
 					 (*ctx->current_qso).call, khz, (*ctx->station).cluster_host);
 			} else {
-				snprintf((ctx->status_msg), ctx->status_sz, "Kunde inte spotta (klustret ej anslutet – F11/^D för att ansluta).");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_NOT_CONN));
 			}
 		} else if (via_lan) {
 			net_sync_cluster_dx(khz, (*ctx->current_qso).call, sp_comment,
 					    station_effective_operator(&(*ctx->station)));
-			snprintf((ctx->status_msg), ctx->status_sz, "Skickade spot av %s på %.1f kHz via LAN.",
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_SENT_LAN),
 				 (*ctx->current_qso).call, khz);
 		} else {
-			snprintf((ctx->status_msg), ctx->status_sz, "Kunde inte spotta (klustret ej anslutet – F11/^D för att ansluta).");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_NOT_CONN));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 23 && (*ctx->focus_mode) == FOCUS_INPUT) {
@@ -426,7 +426,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			(*ctx->contest).enabled = 0;
 			contest_state_save_to_db(&(*ctx->contest));
 			snprintf((ctx->status_msg), ctx->status_sz,
-				 "Växlade till DX-läge (Ctrl+W för att återgå till %s).",
+				 i18n(MSG_IN_SWITCH_DX_MODE),
 				 (*ctx->contest).rule.id[0] ? (*ctx->contest).rule.id : "Contest");
 			net_sync_update_local_status(station_effective_operator(&(*ctx->station)),
 						     (*ctx->current_qso).band, (*ctx->current_qso).freq, "");
@@ -440,7 +440,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			}
 			if ((*ctx->contest).rule_file[0] == '\0') {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Ingen tävlingsprofil hittades – välj i F12 -> Tävling.");
+					 i18n(MSG_IN_NO_CONTEST_PROFILE));
 				return APP_INPUT_CONTINUE;
 			}
 			if ((*ctx->contest).rule.id[0] == '\0') {
@@ -448,7 +448,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 				snprintf(rpath, sizeof(rpath), "%s/%s", get_contests_dir_path(), (*ctx->contest).rule_file);
 				if (contest_rule_load_file(rpath, &(*ctx->contest).rule, rerr, sizeof(rerr)) != 0) {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Kunde inte ladda %s: %s", (*ctx->contest).rule_file, rerr);
+						 i18n(MSG_IN_LOAD_RULE_ERR), (*ctx->contest).rule_file, rerr);
 					return APP_INPUT_CONTINUE;
 				}
 			}
@@ -473,7 +473,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 				(*ctx->field_fresh) = 1;
 			}
 			snprintf((ctx->status_msg), ctx->status_sz,
-				 "Växlade till Contest-läge (%s). Ctrl+W för DX-läge.",
+				 i18n(MSG_IN_SWITCH_CT_MODE),
 				 (*ctx->contest).rule.id[0] ? (*ctx->contest).rule.id : (*ctx->contest).rule_file);
 			net_sync_update_local_status(station_effective_operator(&(*ctx->station)),
 						     (*ctx->current_qso).band, (*ctx->current_qso).freq,
@@ -484,9 +484,9 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		/* Ctrl+R i Contest Mode: Växla RUN <-> S&P */
 		(*ctx->contest).work_mode = ((*ctx->contest).work_mode == CONTEST_WORK_RUN) ? CONTEST_WORK_SP : CONTEST_WORK_RUN;
 		contest_state_save_to_db(&(*ctx->contest));
-		snprintf((ctx->status_msg), ctx->status_sz, "Contest-läge: %s%s",
+		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_WORK_MODE),
 			 (*ctx->contest).work_mode == CONTEST_WORK_SP ? "S&P" : "RUN",
-			 (*ctx->contest).work_mode == CONTEST_WORK_SP ? " (VFO-wipe aktiv)" : "");
+			 (*ctx->contest).work_mode == CONTEST_WORK_SP ? i18n(MSG_IN_CT_VFO_WIPE_TAG) : "");
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(12)) {
 		/* F12: Inställningar, import och export */
@@ -508,7 +508,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 					   (*ctx->current_qso).band, (*ctx->current_qso).freq,
 					   db_get_max_stx_number()) != 0) {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Fel: Kunde inte starta Multi-op LAN-synk (kontrollera port/NIC i F12).");
+					 i18n(MSG_IN_LAN_START_ERR));
 			}
 		} else {
 			net_sync_stop();

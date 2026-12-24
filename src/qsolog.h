@@ -14,6 +14,7 @@
 #endif
 
 #include "version.h"
+#include "i18n.h"
 #include "rig_cat.h"
 #include <ctype.h>
 #include <limits.h>
@@ -97,7 +98,7 @@ extern char g_log_filename[PATH_MAX];
 #define MIN_COLS 60
 #define MIN_LINES 24
 #define QSO_FIELD_COUNT 13
-#define STATION_FIELD_COUNT 38
+#define STATION_FIELD_COUNT 39
 
 enum {
 	SMETER_MODE_OFF     = 0, /**< Visa aldrig S-meter */
@@ -132,6 +133,11 @@ extern const char * const BAND_DEFAULT_FREQ[];
 
 /* Färgscheman (UEI-tema, Borland Turbo Pascal, Midnight Commander, Monokrom, Retro Ambra, Arktisk Natt, Field Day, Mörkerläge, Solarized Dark, Dracula, Militärradio samt Egen profil) */
 extern const char * const THEME_NAMES[];
+
+/**
+ * @brief Returnerar lokaliserat visningsnamn för ett färgschema (0..THEME_COUNT-1).
+ */
+const char *theme_display_name(int idx);
 #define THEME_COUNT 16
 #define THEME_DEFAULT 0
 #define THEME_CUSTOM 15
@@ -271,6 +277,7 @@ typedef struct {
 	int  show_space_weather; /**< 1 om rymdvädersrutan längst ned ska visas (default 1) */
 	int  show_smeter;      /**< S-meter-visningsläge: SMETER_MODE_OFF/DX/CONTEST/BOTH (default SMETER_MODE_DX) */
 	int  mouse_enabled;    /**< 1 om musstyrning i terminalen är aktiverad (default 1) */
+	I18nLang language;     /**< Aktivt programspråk (I18N_SV eller I18N_EN, default I18N_SV) */
 	int  show_notes;       /**< 1 om noteringsrader i loggen ska visas (default 1) */
 	int  show_cluster;     /**< 1 om DX-klusterfönstret till vänster ska visas (F11/Ctrl+D) */
 	int  cluster_band_filter; /**< 1 om DX-klustret filtrerar på inställt band, 0 för alla band (Ctrl+B) */

@@ -483,7 +483,7 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			  char *current_qrb, char *current_quj)
 {
 	if (qso->call[0] == '\0') {
-		copy_str(status_msg, status_sz, "Ange anropssignal först!");
+		copy_str(status_msg, status_sz, i18n(MSG_LOGG_NEED_CALL));
 		*active_field = FLD_CALL;
 		*field_cursor_pos = 0;
 		return;
@@ -576,13 +576,13 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			ok = (save_all_qsos_adif(LOG_FILE, log_list, st) == 0);
 		}
 		if (ok) {
-			snprintf(status_msg, status_sz, "Uppdaterade QSO #%d med %s",
+			snprintf(status_msg, status_sz, i18n(MSG_LOGG_UPDATED_QSO),
 				 tui_qso_row_number(log_list, idx), qso->call);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
 		} else {
 			log_list->items[idx] = prev;
 			invalidate_log_stats_cache();
-			copy_str(status_msg, status_sz, "Fel: Kunde inte spara ändring!");
+			copy_str(status_msg, status_sz, i18n(MSG_LOGG_SAVE_EDIT_ERR));
 		}
 	} else {
 		if (qso->operator_call[0] == '\0') {
@@ -602,11 +602,11 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		}
 		if (ok) {
 			qso_list_push(log_list, qso);
-			snprintf(status_msg, status_sz, "Loggade %s (%s %s)",
+			snprintf(status_msg, status_sz, i18n(MSG_LOGG_LOGGED_QSO),
 				 qso->call, qso->band, qso->mode);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
 		} else {
-			copy_str(status_msg, status_sz, "Fel: Kunde inte spara till loggen!");
+			copy_str(status_msg, status_sz, i18n(MSG_LOGG_SAVE_NEW_ERR));
 		}
 	}
 }

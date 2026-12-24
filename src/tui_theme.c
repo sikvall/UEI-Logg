@@ -4,6 +4,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "theme_editor.h"
 
 /* Färgscheman (UEI-tema som default, Borland Turbo Pascal, Midnight Commander, ren gråskala, ambra, arktisk natt, field day, mörkerläge, solarized dark, dracula, militärradio samt egen profil) */
@@ -25,6 +26,14 @@ const char * const THEME_NAMES[] = {
 	"Militärradio (Fältgrön)",
 	"Egen profil (Anpassad)"
 };
+
+const char *theme_display_name(int idx)
+{
+	if (idx < 0 || idx >= THEME_COUNT) {
+		idx = THEME_DEFAULT;
+	}
+	return i18n((MsgId)(MSG_THEME_0 + idx));
+}
 
 static CustomTheme g_custom_theme;
 static int g_custom_theme_init = 0;

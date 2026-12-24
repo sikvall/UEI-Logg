@@ -53,7 +53,7 @@ int is_settings_text_field(int idx)
 int is_settings_toggle_field(int idx)
 {
 	return idx == SET_FLD_QRZ_MODE || idx == SET_FLD_QRZ_LOG ||
-	       (idx >= SET_FLD_AUTO_RST && idx <= SET_FLD_MOUSE);
+	       (idx >= SET_FLD_AUTO_RST && idx <= SET_FLD_LANGUAGE);
 }
 
 /**
@@ -148,82 +148,82 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 	int is_act = (active == idx);
 	switch (idx) {
 	case SET_FLD_CALL:
-		draw_field_aligned(y, colon_col, "Signal", edit->call, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_FLD_CALL), edit->call, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_NAME:
-		draw_field_aligned(y, colon_col, "Namn", edit->name, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_FLD_NAME), edit->name, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_QTH:
 		draw_field_aligned(y, colon_col, "QTH", edit->qth, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_GRID:
-		draw_field_aligned(y, colon_col, "Lokator", edit->gridsquare, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_FLD_LOCATOR), edit->gridsquare, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_TIMEZONE:
-		draw_field_aligned(y, colon_col, "Tidszon", edit->timezone, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_TIMEZONE), edit->timezone, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_CQ_ZONE:
-		draw_field_aligned(y, colon_col, "CQ-zon", edit->cq_zone, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_CQ_ZONE), edit->cq_zone, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_ITU_ZONE:
-		draw_field_aligned(y, colon_col, "ITU-zon", edit->itu_zone, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_ITU_ZONE), edit->itu_zone, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_STATE:
-		draw_field_aligned(y, colon_col, "Län", edit->state, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_STATE), edit->state, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_DISTRICT:
-		draw_field_aligned(y, colon_col, "Distrikt", edit->district, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_DISTRICT), edit->district, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_COUNTY:
-		draw_field_aligned(y, colon_col, "Kommun", edit->county, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_COUNTY), edit->county, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_CLUB:
-		draw_field_aligned(y, colon_col, "Klubb", edit->club, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_CLUB), edit->club, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_EMAIL:
-		draw_field_aligned(y, colon_col, "E-post", edit->email, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_EMAIL), edit->email, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_QRZ_USER:
-		draw_field_aligned(y, colon_col, "Användare", edit->qrz_username, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_USER), edit->qrz_username, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	case SET_FLD_QRZ_PASS: {
 		char disp[64] = "";
 		if (is_act) copy_str(disp, sizeof(disp), edit->qrz_password);
 		else if (edit->qrz_password[0] != '\0') copy_str(disp, sizeof(disp), "**********");
-		draw_field_aligned(y, colon_col, "Lösenord", disp, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_PASS), disp, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_QRZ_API: {
 		char disp[64] = "";
 		if (is_act) copy_str(disp, sizeof(disp), edit->qrz_api_key);
 		else if (edit->qrz_api_key[0] != '\0') copy_str(disp, sizeof(disp), "**********");
-		draw_field_aligned(y, colon_col, "API-nyckel", disp, fw, is_act, cursor_pos, cur_y, cur_x);
+		draw_field_aligned(y, colon_col, i18n(MSG_SET_LBL_API_KEY), disp, fw, is_act, cursor_pos, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_QRZ_MODE: {
 		const char *txt = (edit->qrz_enabled == QRZ_MODE_AUTO) ? "Auto" :
-				  (edit->qrz_enabled == QRZ_MODE_MANUAL) ? "Manuell" : "Av";
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Auto-uppslag", txt, is_act, cur_y, cur_x);
+				  (edit->qrz_enabled == QRZ_MODE_MANUAL) ? i18n(MSG_SET_VAL_MANUAL) : i18n(MSG_SET_VAL_OFF);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_AUTO_LOOKUP), txt, is_act, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_QRZ_LOG: {
-		const char *txt = (edit->qrz_log_enabled == QRZ_LOG_AUTO) ? "Automatisk" :
-				  (edit->qrz_log_enabled == QRZ_LOG_MANUAL) ? "Manuell" : "Av";
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Direktlogg", txt, is_act, cur_y, cur_x);
+		const char *txt = (edit->qrz_log_enabled == QRZ_LOG_AUTO) ? i18n(MSG_SET_VAL_AUTO) :
+				  (edit->qrz_log_enabled == QRZ_LOG_MANUAL) ? i18n(MSG_SET_VAL_MANUAL) : i18n(MSG_SET_VAL_OFF);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_DIRECT_LOG), txt, is_act, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_QRZ_SYNC_UP: {
 		char hint[64];
-		snprintf(hint, sizeof(hint), "Synka %d nya QSO...", unhandled_count);
-		draw_settings_action_row(y, colon_col, fcol, fw, "Skicka QRZ", hint, is_act, 0, cur_y, cur_x);
+		snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_QRZ_UP), unhandled_count);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_QRZ_UP), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_QRZ_SYNC_DOWN:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Hämta QRZ", "Hämta nya QSO...", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_QRZ_DOWN), i18n(MSG_SET_HINT_QRZ_DOWN), is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_RIG_CAT: {
 		if (!rig_cat_has_hamlib()) {
-			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", "Av (Hamlib saknas)", is_act, 0, cur_y, cur_x);
+			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", i18n(MSG_SET_HINT_NO_HAMLIB), is_act, 0, cur_y, cur_x);
 		} else if (edit->rig.enabled) {
 			int dm = (edit->rig.conn_type == RIG_CONN_TYPE_RIGCTLD) ? RIG_MODEL_ID_NETRIGCTL :
 				 (edit->rig.conn_type == RIG_CONN_TYPE_FLRIG) ? RIG_MODEL_ID_FLRIG :
@@ -234,13 +234,13 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 			rig_cat_get_snapshot(&rsnap);
 			char hint[96];
 			if (rsnap.state == RIG_CONN_LOCKED) {
-				snprintf(hint, sizeof(hint), "På (Låst): %s", mname);
+				snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_CAT_LOCKED), mname);
 			} else {
-				snprintf(hint, sizeof(hint), "På: %s", mname);
+				snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_CAT_ON), mname);
 			}
 			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", hint, is_act, 0, cur_y, cur_x);
 		} else {
-			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", "Av – Konfigurera...", is_act, 0, cur_y, cur_x);
+			draw_settings_action_row(y, colon_col, fcol, fw, "Radio (CAT)", i18n(MSG_SET_HINT_OFF_CFG), is_act, 0, cur_y, cur_x);
 		}
 		break;
 	}
@@ -250,12 +250,12 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 			int udp_p = edit->net_sync.port > 0 ? edit->net_sync.port : NET_SYNC_DEFAULT_PORT;
 			int tcp_p = edit->net_sync.tcp_port > 0 ? edit->net_sync.tcp_port : (udp_p + 1);
 			if (edit->net_sync.bind_addr[0]) {
-				snprintf(hint, sizeof(hint), "På (%s:%d/%d)", edit->net_sync.bind_addr, udp_p, tcp_p);
+				snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_LAN_BIND), edit->net_sync.bind_addr, udp_p, tcp_p);
 			} else {
-				snprintf(hint, sizeof(hint), "På (UDP %d / TCP %d)", udp_p, tcp_p);
+				snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_LAN_ON), udp_p, tcp_p);
 			}
 		} else {
-			copy_str(hint, sizeof(hint), "Av – Konfigurera...");
+			copy_str(hint, sizeof(hint), i18n(MSG_SET_HINT_OFF_CFG));
 		}
 		draw_settings_action_row(y, colon_col, fcol, fw, "Multi-op LAN", hint, is_act, 0, cur_y, cur_x);
 		break;
@@ -263,85 +263,91 @@ static void draw_settings_field_item(int idx, int y, int col_x, int col_w,
 	case SET_FLD_THEME: {
 		int t_idx = (edit->theme >= 0 && edit->theme < THEME_COUNT) ? edit->theme : THEME_DEFAULT;
 		char hint[64];
-		snprintf(hint, sizeof(hint), "%s v", THEME_NAMES[t_idx]);
-		draw_settings_action_row(y, colon_col, fcol, fw, "Färgschema", hint, is_act, 0, cur_y, cur_x);
+		snprintf(hint, sizeof(hint), "%s v", theme_display_name(t_idx));
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_THEME), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_CUSTOM_THEME:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Färgprofil", "Öppna editor...", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_CUSTOM_THEME), i18n(MSG_SET_HINT_OPEN_EDITOR), is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_AUTO_RST:
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Auto RST 59", edit->auto_rst_59 ? "På" : "Av", is_act, cur_y, cur_x);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, "Auto RST 59", edit->auto_rst_59 ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF), is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_FILTER_LOG:
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Filtrera logg", edit->filter_log ? "På" : "Av", is_act, cur_y, cur_x);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_FILTER_LOG), edit->filter_log ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF), is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_SHOW_STATS:
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Statistikruta", edit->show_stats ? "På" : "Av", is_act, cur_y, cur_x);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_STATS_BOX), edit->show_stats ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF), is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_SHOW_SW:
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Rymdväder", edit->show_space_weather ? "På" : "Av", is_act, cur_y, cur_x);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_SW), edit->show_space_weather ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF), is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_SHOW_SMETER: {
-		const char *sm_txt = (edit->show_smeter == SMETER_MODE_OFF) ? "Av" :
-				     (edit->show_smeter == SMETER_MODE_DX) ? "På för DX" :
-				     (edit->show_smeter == SMETER_MODE_CONTEST) ? "På för Contest" :
-				     "På för båda";
+		const char *sm_txt = (edit->show_smeter == SMETER_MODE_OFF) ? i18n(MSG_SET_VAL_OFF) :
+				     (edit->show_smeter == SMETER_MODE_DX) ? i18n(MSG_SET_VAL_SMETER_DX) :
+				     (edit->show_smeter == SMETER_MODE_CONTEST) ? i18n(MSG_SET_VAL_SMETER_CT) :
+				     i18n(MSG_SET_VAL_SMETER_BOTH);
 		draw_settings_toggle_row(y, colon_col, fcol, fw, "S-meter", sm_txt, is_act, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_MOUSE:
-		draw_settings_toggle_row(y, colon_col, fcol, fw, "Musstyrning", edit->mouse_enabled ? "På" : "Av", is_act, cur_y, cur_x);
+		draw_settings_toggle_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_MOUSE), edit->mouse_enabled ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF), is_act, cur_y, cur_x);
+		break;
+	case SET_FLD_LANGUAGE:
+		draw_settings_toggle_row(y, colon_col, fcol, fw,
+					 i18n(MSG_SET_LANGUAGE),
+					 i18n_lang_name(edit->language),
+					 is_act, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_NAME:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Aktiv databas",
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_ACTIVE_DB),
 					 edit->db_name[0] ? edit->db_name : DEFAULT_LOG_NAME,
 					 is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_PICK:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Byt databas", "Bläddra...", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_SWITCH_DB), i18n(MSG_SET_HINT_BROWSE), is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_DB_BACKUP:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Backup DB", "Skapa backup (.1-.5)", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, "Backup DB", i18n(MSG_SET_HINT_BACKUP), is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_CONTEST_MODE: {
 		char cm_en[16] = "", cm_rule[128] = "", hint[64];
 		if (db_is_open() && db_get_meta("contest_enabled", cm_en, sizeof(cm_en)) == 1 && atoi(cm_en) == 1) {
 			db_get_meta("contest_rule", cm_rule, sizeof(cm_rule));
-			snprintf(hint, sizeof(hint), "Aktiv: %.22s", cm_rule[0] ? cm_rule : "Contest");
+			snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_CONTEST_ON), cm_rule[0] ? cm_rule : "Contest");
 		} else {
-			copy_str(hint, sizeof(hint), "Starta / växla Contest...");
+			copy_str(hint, sizeof(hint), i18n(MSG_SET_HINT_CONTEST_OFF));
 		}
-		draw_settings_action_row(y, colon_col, fcol, fw, "Tävling/Contest", hint, is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_CONTEST), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_IMPORT_ADIF:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Importera ADIF", "Bläddra efter fil...", is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_IMPORT_ADIF), i18n(MSG_SET_HINT_BROWSE_FILE), is_act, 0, cur_y, cur_x);
 		break;
 	case SET_FLD_EXPORT_ADIF: {
 		char hint[64];
-		if (marked_count > 0) snprintf(hint, sizeof(hint), "%d markerade QSO...", marked_count);
+		if (marked_count > 0) snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_EXP_MARKED), marked_count);
 		else if (log_list && log_list->count > 0 && new_count > 0 && new_count < (int)log_list->count)
-			snprintf(hint, sizeof(hint), "%d nya / %zu totalt...", new_count, log_list->count);
-		else snprintf(hint, sizeof(hint), "Alla (%zu QSO)...", log_list ? log_list->count : 0);
-		draw_settings_action_row(y, colon_col, fcol, fw, "Exportera ADIF", hint, is_act, 0, cur_y, cur_x);
+			snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_EXP_NEW_TOT), new_count, log_list->count);
+		else snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_EXP_ALL), log_list ? log_list->count : 0);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_EXPORT_ADIF), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_EXPORT_CSV: {
 		char hint[64];
-		if (marked_count > 0) snprintf(hint, sizeof(hint), "%d markerade till CSV...", marked_count);
-		else snprintf(hint, sizeof(hint), "Alla (%zu QSO) till CSV...", log_list ? log_list->count : 0);
-		draw_settings_action_row(y, colon_col, fcol, fw, "Exportera CSV", hint, is_act, 0, cur_y, cur_x);
+		if (marked_count > 0) snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_CSV_MARKED), marked_count);
+		else snprintf(hint, sizeof(hint), i18n(MSG_SET_HINT_CSV_ALL), log_list ? log_list->count : 0);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_EXPORT_CSV), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_EXPORT_CABRILLO: {
 		char hint[64];
 		snprintf(hint, sizeof(hint), "Cabrillo 3.0 (%zu QSO)...", log_list ? log_list->count : 0);
-		draw_settings_action_row(y, colon_col, fcol, fw, "Exp. Cabrillo", hint, is_act, 0, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_EXPORT_CAB), hint, is_act, 0, cur_y, cur_x);
 		break;
 	}
 	case SET_FLD_CLEAR_LOG:
-		draw_settings_action_row(y, colon_col, fcol, fw, "Töm loggbok", "Radera alla QSO...", is_act, 1, cur_y, cur_x);
+		draw_settings_action_row(y, colon_col, fcol, fw, i18n(MSG_SET_LBL_CLEAR_LOG), i18n(MSG_SET_HINT_CLEAR_LOG), is_act, 1, cur_y, cur_x);
 		break;
 	default:
 		break;
@@ -369,12 +375,12 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 	erase();
 
 	if (COLS < MIN_COLS || LINES < MIN_LINES) {
-		mvprintw(LINES / 2, 2, "Minsta fönsterstorlek är %dx%d.", MIN_COLS, MIN_LINES);
+		mvprintw(LINES / 2, 2, i18n(MSG_SET_MIN_SIZE), MIN_COLS, MIN_LINES);
 		return;
 	}
 
 	draw_top_bar(edit);
-	draw_box_with_title(1, 0, LINES - 2, COLS, "Inställningar", 1);
+	draw_box_with_title(1, 0, LINES - 2, COLS, i18n(MSG_SET_TITLE), 1);
 
 	int marked_count = 0, new_count = 0, unhandled_count = 0;
 	if (log_list != NULL) {
@@ -433,16 +439,16 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 
 		ColRow left_rows[28];
 		int lc = 0;
-		left_rows[lc++] = (ColRow){ -1, "Min Station" };
+		left_rows[lc++] = (ColRow){ -1, i18n(MSG_SET_GRP_STATION) };
 		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) left_rows[lc++] = (ColRow){ i, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
 		left_rows[lc++] = (ColRow){ -1, "Radio (CAT)" };
 		left_rows[lc++] = (ColRow){ SET_FLD_RIG_CAT, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
-		left_rows[lc++] = (ColRow){ -1, "Databas & Backup" };
+		left_rows[lc++] = (ColRow){ -1, i18n(MSG_SET_GRP_DB) };
 		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) left_rows[lc++] = (ColRow){ i, NULL };
 		if (gap) left_rows[lc++] = (ColRow){ -2, NULL };
-		left_rows[lc++] = (ColRow){ -1, "Tävlingsinställningar" };
+		left_rows[lc++] = (ColRow){ -1, i18n(MSG_SET_GRP_CONTEST) };
 		left_rows[lc++] = (ColRow){ SET_FLD_CONTEST_MODE, NULL };
 		left_rows[lc++] = (ColRow){ SET_FLD_NET_SYNC, NULL };
 
@@ -485,10 +491,10 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 		right_rows[rc++] = (ColRow){ -1, "QRZ.COM" };
 		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) right_rows[rc++] = (ColRow){ i, NULL };
 		if (gap) right_rows[rc++] = (ColRow){ -2, NULL };
-		right_rows[rc++] = (ColRow){ -1, "Utseende & Gränssnitt" };
-		for (int i = SET_FLD_THEME; i <= SET_FLD_MOUSE; ++i) right_rows[rc++] = (ColRow){ i, NULL };
+		right_rows[rc++] = (ColRow){ -1, i18n(MSG_SET_GRP_UI) };
+		for (int i = SET_FLD_THEME; i <= SET_FLD_LANGUAGE; ++i) right_rows[rc++] = (ColRow){ i, NULL };
 		if (gap) right_rows[rc++] = (ColRow){ -2, NULL };
-		right_rows[rc++] = (ColRow){ -1, "Import, Export & Logg" };
+		right_rows[rc++] = (ColRow){ -1, i18n(MSG_SET_GRP_IO) };
 		for (int i = SET_FLD_IMPORT_ADIF; i <= SET_FLD_CLEAR_LOG; ++i) right_rows[rc++] = (ColRow){ i, NULL };
 
 		int r_scroll = 0;
@@ -532,20 +538,20 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 
 		FlatRow rows[48];
 		int cnt = 0;
-		rows[cnt++] = (FlatRow){ -1, "Min Station" };
+		rows[cnt++] = (FlatRow){ -1, i18n(MSG_SET_GRP_STATION) };
 		for (int i = SET_FLD_CALL; i <= SET_FLD_EMAIL; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 		rows[cnt++] = (FlatRow){ -1, "Radio (CAT)" };
 		rows[cnt++] = (FlatRow){ SET_FLD_RIG_CAT, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Databas & Backup" };
+		rows[cnt++] = (FlatRow){ -1, i18n(MSG_SET_GRP_DB) };
 		for (int i = SET_FLD_DB_NAME; i <= SET_FLD_DB_BACKUP; ++i) rows[cnt++] = (FlatRow){ i, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Tävlingsinställningar" };
+		rows[cnt++] = (FlatRow){ -1, i18n(MSG_SET_GRP_CONTEST) };
 		rows[cnt++] = (FlatRow){ SET_FLD_CONTEST_MODE, NULL };
 		rows[cnt++] = (FlatRow){ SET_FLD_NET_SYNC, NULL };
 		rows[cnt++] = (FlatRow){ -1, "QRZ.COM" };
 		for (int i = SET_FLD_QRZ_USER; i <= SET_FLD_QRZ_SYNC_DOWN; ++i) rows[cnt++] = (FlatRow){ i, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Utseende & Gränssnitt" };
-		for (int i = SET_FLD_THEME; i <= SET_FLD_MOUSE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
-		rows[cnt++] = (FlatRow){ -1, "Import, Export & Logg" };
+		rows[cnt++] = (FlatRow){ -1, i18n(MSG_SET_GRP_UI) };
+		for (int i = SET_FLD_THEME; i <= SET_FLD_LANGUAGE; ++i) rows[cnt++] = (FlatRow){ i, NULL };
+		rows[cnt++] = (FlatRow){ -1, i18n(MSG_SET_GRP_IO) };
 		for (int i = SET_FLD_IMPORT_ADIF; i <= SET_FLD_CLEAR_LOG; ++i) rows[cnt++] = (FlatRow){ i, NULL };
 
 		int active_row = 0;
@@ -597,18 +603,17 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 	/* Visa status, bygginformation och kompakt hjälprad nederst i rutan */
 	char build_info[128];
 #if defined(__clang__)
-	snprintf(build_info, sizeof(build_info), "Version: %s | Byggdatum: %s | Kompilator: Clang %s",
+	snprintf(build_info, sizeof(build_info), i18n(MSG_SET_BUILD_CLANG),
 		 APP_VERSION, APP_BUILD_DATE, __clang_version__);
 #elif defined(__GNUC__)
-	snprintf(build_info, sizeof(build_info), "Version: %s | Byggdatum: %s | Kompilator: GCC %d.%d.%d",
+	snprintf(build_info, sizeof(build_info), i18n(MSG_SET_BUILD_GCC),
 		 APP_VERSION, APP_BUILD_DATE, __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
 #else
-	snprintf(build_info, sizeof(build_info), "Version: %s | Byggdatum: %s",
+	snprintf(build_info, sizeof(build_info), i18n(MSG_SET_BUILD_OTHER),
 		 APP_VERSION, APP_BUILD_DATE);
 #endif
 
-	const char *footer_hint =
-		"Pilar/Tab/Mus: Välj fält  |  Enter/Mellanslag: Ändra/Kör  |  F12: Spara & stäng  |  Esc: Stäng";
+	const char *footer_hint = i18n(MSG_SET_FOOTER_HINT);
 
 	int max_foot_w = COLS - 6;
 	if (max_foot_w < 10) max_foot_w = 10;
@@ -624,7 +629,7 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 		}
 		char bline[160];
-		snprintf(bline, sizeof(bline), "Bygginfo: %s", build_info);
+		snprintf(bline, sizeof(bline), i18n(MSG_SET_BUILD_PREFIX), build_info);
 		utf8_pad_or_clip(clip_buf, sizeof(clip_buf), bline, max_foot_w, 0);
 		attron(COLOR_PAIR(CP_BORDER));
 		mvprintw(LINES - 3, 3, "%s", clip_buf);
@@ -642,7 +647,7 @@ void draw_settings_dialog_view(const StationSettings *edit, int active, int curs
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 		} else {
 			char bline[160];
-			snprintf(bline, sizeof(bline), "Bygginfo: %s", build_info);
+			snprintf(bline, sizeof(bline), i18n(MSG_SET_BUILD_PREFIX), build_info);
 			utf8_pad_or_clip(clip_buf, sizeof(clip_buf), bline, max_foot_w, 0);
 			attron(COLOR_PAIR(CP_BORDER));
 			mvprintw(LINES - 3, 3, "%s", clip_buf);
@@ -723,7 +728,7 @@ int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, const cha
 		curs_set(0);
 
 		/* Rita popup-ram */
-		draw_box_with_title(pop_y, pop_x, list_h, list_w, "Färgscheman", 1);
+		draw_box_with_title(pop_y, pop_x, list_h, list_w, i18n(MSG_SET_THEME_POPUP_TITLE), 1);
 
 		if (scroll_offset > 0) {
 			mvprintw(pop_y, pop_x + list_w - 2, "^");
@@ -739,7 +744,7 @@ int run_theme_dropdown(StationSettings *edit, const QSOList *log_list, const cha
 			int is_sel = (item_idx == sel_idx);
 
 			char item_buf[64];
-			utf8_pad_or_clip(item_buf, sizeof(item_buf), THEME_NAMES[item_idx], 27, 0);
+			utf8_pad_or_clip(item_buf, sizeof(item_buf), theme_display_name(item_idx), 27, 0);
 
 			if (is_sel) {
 				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
@@ -860,7 +865,7 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 {
 	const char *fmt_name = is_csv ? "CSV" : "ADIF";
 	if (log_list == NULL || log_list->count == 0) {
-		copy_str(status_msg, status_sz, "Loggen är tom – inget att exportera.");
+		copy_str(status_msg, status_sz, i18n(MSG_EXP_EMPTY_LOG));
 		return;
 	}
 
@@ -881,11 +886,11 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 	if (m_cnt > 0) {
 		exp_mode = EXPORT_MODE_MARKED;
 		only_new = (m_new_cnt == m_cnt);
-		snprintf(diag_title, sizeof(diag_title), "Exportera %d markerade QSO till %s", m_cnt, fmt_name);
+		snprintf(diag_title, sizeof(diag_title), i18n(MSG_EXP_TITLE_MARKED), m_cnt, fmt_name);
 	} else if (new_cnt > 0 && handled_cnt > 0) {
 		int choice = 0;
 		char box_title[64];
-		snprintf(box_title, sizeof(box_title), "Exportera till %s", fmt_name);
+		snprintf(box_title, sizeof(box_title), i18n(MSG_EXP_TITLE_FMT), fmt_name);
 		while (1) {
 			int box_h = 8, box_w = 48;
 			int by = (LINES - box_h) / 2;
@@ -896,9 +901,9 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 			}
 			draw_box_with_title(by, bx, box_h, box_w, box_title, 1);
 			attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-			mvprintw(by + 2, bx + 4, "[N] Exportera endast nya  (%d QSO)", new_cnt);
-			mvprintw(by + 3, bx + 4, "[A] Exportera hela loggen (%zu QSO)", log_list->count);
-			mvprintw(by + 5, bx + 4, "[Esc] Avbryt");
+			mvprintw(by + 2, bx + 4, i18n(MSG_EXP_OPT_NEW), new_cnt);
+			mvprintw(by + 3, bx + 4, i18n(MSG_EXP_OPT_ALL), log_list->count);
+			mvprintw(by + 5, bx + 4, "%s", i18n(MSG_EXP_OPT_CANCEL));
 			attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 			refresh();
 
@@ -922,26 +927,26 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 			}
 		}
 		if (choice == 0) {
-			snprintf(status_msg, status_sz, "%s-export avbröts.", fmt_name);
+			snprintf(status_msg, status_sz, i18n(MSG_EXP_CANCELLED), fmt_name);
 			return;
 		}
 		if (choice == 1) {
 			exp_mode = EXPORT_MODE_ONLY_NEW;
 			only_new = 1;
-			snprintf(diag_title, sizeof(diag_title), "Exportera %d nya QSO till %s", new_cnt, fmt_name);
+			snprintf(diag_title, sizeof(diag_title), i18n(MSG_EXP_TITLE_NEW), new_cnt, fmt_name);
 		} else {
 			exp_mode = EXPORT_MODE_ALL;
 			only_new = 0;
-			snprintf(diag_title, sizeof(diag_title), "Exportera hela loggen (%zu QSO) till %s", log_list->count, fmt_name);
+			snprintf(diag_title, sizeof(diag_title), i18n(MSG_EXP_TITLE_ALL), log_list->count, fmt_name);
 		}
 	} else if (new_cnt > 0) {
 		exp_mode = EXPORT_MODE_ALL;
 		only_new = 1;
-		snprintf(diag_title, sizeof(diag_title), "Exportera alla (%zu nya QSO) till %s", log_list->count, fmt_name);
+		snprintf(diag_title, sizeof(diag_title), i18n(MSG_EXP_TITLE_ALL_NEW), log_list->count, fmt_name);
 	} else {
 		exp_mode = EXPORT_MODE_ALL;
 		only_new = 0;
-		snprintf(diag_title, sizeof(diag_title), "Exportera hela loggen (%zu QSO) till %s", log_list->count, fmt_name);
+		snprintf(diag_title, sizeof(diag_title), i18n(MSG_EXP_TITLE_ALL), log_list->count, fmt_name);
 	}
 
 	char def_name[PATH_MAX];
@@ -950,7 +955,7 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 	char chosen_path[PATH_MAX] = {0};
 	int chosen = run_file_dialog(diag_title, ".", is_csv ? ".csv" : ".adi;.adif", chosen_path, sizeof(chosen_path), 1, def_name);
 	if (!chosen || chosen_path[0] == '\0') {
-		snprintf(status_msg, status_sz, "%s-export avbröts.", fmt_name);
+		snprintf(status_msg, status_sz, i18n(MSG_EXP_CANCELLED), fmt_name);
 		return;
 	}
 
@@ -968,7 +973,7 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 	int exported = is_csv ? export_qsos_csv(final_path, log_list, edit, exp_mode)
 	: export_qsos_adif(final_path, log_list, edit, exp_mode);
 	if (exported < 0) {
-		snprintf(status_msg, status_sz, "Kunde inte spara till filen: %s", get_path_basename(final_path));
+		snprintf(status_msg, status_sz, i18n(MSG_EXP_SAVE_ERR), get_path_basename(final_path));
 		return;
 	}
 
@@ -976,10 +981,10 @@ void run_export_dialog(const StationSettings *edit, QSO *qso, const int *editing
 		qso->handled = log_list->items[*editing_index].handled;
 	}
 	if (exp_mode == EXPORT_MODE_ONLY_NEW) {
-		snprintf(status_msg, status_sz, "Exporterade %d nya QSO till %s!", exported, get_path_basename(final_path));
+		snprintf(status_msg, status_sz, i18n(MSG_EXP_DONE_NEW), exported, get_path_basename(final_path));
 	} else if (exp_mode == EXPORT_MODE_MARKED) {
-		snprintf(status_msg, status_sz, "Exporterade %d markerade QSO till %s!", exported, get_path_basename(final_path));
+		snprintf(status_msg, status_sz, i18n(MSG_EXP_DONE_MARKED), exported, get_path_basename(final_path));
 	} else {
-		snprintf(status_msg, status_sz, "Exporterade %d QSO till %s!", exported, get_path_basename(final_path));
+		snprintf(status_msg, status_sz, i18n(MSG_EXP_DONE_ALL), exported, get_path_basename(final_path));
 	}
 }

@@ -7,6 +7,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "util.h"
 #include <string.h>
 
@@ -170,73 +171,73 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 
 	switch (ctx->view) {
 	case KEYBAR_VIEW_SETTINGS:
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", "Välj/Ändra",    "Ändra",  '\n');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",         "Hjälp",  KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",       "Avsl",   KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Spara & stäng", "Spara",  KEY_F(12));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",        "Stäng",  27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", i18n(MSG_KB_EDIT_SELECT),  i18n(MSG_KB_EDIT_SELECT_SHORT), '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    i18n(MSG_KB_HELP),         i18n(MSG_KB_HELP),              KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   i18n(MSG_KB_QUIT),         i18n(MSG_KB_QUIT_SHORT),        KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   i18n(MSG_KB_SAVE_CLOSE),   i18n(MSG_KB_SAVE),              KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   i18n(MSG_KB_CANCEL),       i18n(MSG_KB_CLOSE),             27);
 		return n;
 
 	case KEYBAR_VIEW_CABRILLO:
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", "Välj/Ändra",    "Ändra",  '\n');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",         "Hjälp",  KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Exportera",     "Export", KEY_F(12));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",        "Stäng",  27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "Enter", i18n(MSG_KB_EDIT_SELECT),  i18n(MSG_KB_EDIT_SELECT_SHORT), '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    i18n(MSG_KB_HELP),         i18n(MSG_KB_HELP),              KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   i18n(MSG_KB_EXPORT),       i18n(MSG_KB_EXPORT_SHORT),      KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   i18n(MSG_KB_CANCEL),       i18n(MSG_KB_CLOSE),             27);
 		return n;
 
 	case KEYBAR_VIEW_RIG_SETTINGS: {
-		const char *f3_full  = (ctx->rig_active_field == 2) ? "Välj modell" :
-				       (ctx->rig_active_field == 3) ? "Skanna port" : "Modell/enhet";
-		const char *f3_short = (ctx->rig_active_field == 2) ? "Modell" :
-				       (ctx->rig_active_field == 3) ? "Skanna" : "Mod/enh";
+		const char *f3_full  = (ctx->rig_active_field == 2) ? i18n(MSG_KB_RIG_MODEL) :
+				       (ctx->rig_active_field == 3) ? i18n(MSG_KB_RIG_SCAN) : i18n(MSG_KB_RIG_MOD_DEV);
+		const char *f3_short = (ctx->rig_active_field == 2) ? i18n(MSG_KB_RIG_MODEL_SHORT) :
+				       (ctx->rig_active_field == 3) ? i18n(MSG_KB_RIG_SCAN_SHORT) : i18n(MSG_KB_RIG_MOD_DEV_SHORT);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F3",  f3_full,  f3_short, KEY_F(3));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F5",  "Återanslut", "Anslut", KEY_F(5));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F5",  i18n(MSG_KB_RIG_RECONN), i18n(MSG_KB_RIG_RECONN_SHORT), KEY_F(5));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F6",
-			    ctx->rig_debug_paused ? "Fortsätt*" : "Pausa logg",
-			    ctx->rig_debug_paused ? "Forts*"    : "Pausa", KEY_F(6));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F7",  "Rensa logg", "Rensa",  KEY_F(7));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",  "Hjälp",      "Hjälp",  KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", "Avsluta",    "Avsl",   KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Spara",      "Spara",  KEY_F(12));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", "Stäng",      "Stäng",  27);
+			    ctx->rig_debug_paused ? i18n(MSG_KB_RIG_RESUME)       : i18n(MSG_KB_RIG_PAUSE),
+			    ctx->rig_debug_paused ? i18n(MSG_KB_RIG_RESUME_SHORT) : i18n(MSG_KB_RIG_PAUSE_SHORT), KEY_F(6));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F7",  i18n(MSG_KB_RIG_CLEAR), i18n(MSG_KB_RIG_CLEAR_SHORT), KEY_F(7));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",  i18n(MSG_KB_HELP),      i18n(MSG_KB_HELP),            KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", i18n(MSG_KB_QUIT),      i18n(MSG_KB_QUIT_SHORT),      KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", i18n(MSG_KB_SAVE),      i18n(MSG_KB_SAVE),            KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", i18n(MSG_KB_CLOSE),     i18n(MSG_KB_CLOSE),           27);
 		return n;
 	}
 
 	case KEYBAR_VIEW_THEME_EDITOR:
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Spara & aktivera", "Spara",  '\n');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "P",     "Basmall",          "Mall",   'p');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "R",     "Återställ",        "Återst", 'r');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",            "Hjälp",  KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",          "Avsl",   KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",           "Avbr",   27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_SAVE_APPLY), i18n(MSG_KB_SAVE),         '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "P",     i18n(MSG_KB_PRESET),     i18n(MSG_KB_PRESET_SHORT), 'p');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "R",     i18n(MSG_KB_RESET),      i18n(MSG_KB_RESET_SHORT),  'r');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    i18n(MSG_KB_HELP),       i18n(MSG_KB_HELP),         KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   i18n(MSG_KB_QUIT),       i18n(MSG_KB_QUIT_SHORT),   KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   i18n(MSG_KB_CANCEL),     i18n(MSG_KB_CANCEL_SHORT), 27);
 		return n;
 
 	case KEYBAR_VIEW_SEARCH:
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Bekräfta", "OK",    '\n');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Avbryt",   "Avbr",  27);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "Del",   "Töm fält", "Töm",   KEY_DC);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    "Hjälp",    "Hjälp", KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   "Avsluta",  "Avsl",  KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F12",   "Inställn.","Inst",  KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_CONFIRM),     "OK",                        '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   i18n(MSG_KB_CANCEL),      i18n(MSG_KB_CANCEL_SHORT),   27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "Del",   i18n(MSG_KB_CLEAR_FIELD), i18n(MSG_KB_CLEAR_FIELD_SHORT), KEY_DC);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F9",    i18n(MSG_KB_HELP),        i18n(MSG_KB_HELP),           KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10",   i18n(MSG_KB_QUIT),        i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F12",   i18n(MSG_KB_SETTINGS),    i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
 		return n;
 
 	case KEYBAR_VIEW_DISPLAY:
 		if (ctx->search_active) {
-			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", "Återställ", "Återst", 27);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc", i18n(MSG_KB_RESET), i18n(MSG_KB_RESET_SHORT), 27);
 		}
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
-			    ctx->search_active ? "Sök*" : "Sök",
-			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
 		if (!ctx->is_contest) {
 			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
-				    ctx->show_notes ? "Noter*" : "Noter",
-				    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+				    ctx->show_notes ? i18n(MSG_KB_NOTES_ON)       : i18n(MSG_KB_NOTES),
+				    ctx->show_notes ? i18n(MSG_KB_NOTES_ON_SHORT) : i18n(MSG_KB_NOTES_SHORT), KEY_F(6));
 		}
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "Pilar",   "Bläddra",   "Blädd", ERR);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "PgUp/Dn", "Sida",      "Sida",  ERR);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",      "Hjälp",     "Hjälp", KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F10",     "Avsluta",   "Avsl",  KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",     "Inställn.", "Inst",  KEY_F(12));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      i18n(MSG_KB_KEY_ARROWS), i18n(MSG_KB_SCROLL),   i18n(MSG_KB_SCROLL_SHORT),   ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "PgUp/Dn",               i18n(MSG_KB_PAGE),     i18n(MSG_KB_PAGE),           ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",                    i18n(MSG_KB_HELP),     i18n(MSG_KB_HELP),           KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F10",                   i18n(MSG_KB_QUIT),     i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",                   i18n(MSG_KB_SETTINGS), i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
 		return n;
 
 	case KEYBAR_VIEW_MAIN:
@@ -247,122 +248,123 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 	/* === KEYBAR_VIEW_MAIN === */
 	if (ctx->focus_mode == FOCUS_CLUSTER) {
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter",
-			    ctx->cat_connected ? "Välj/QSY" : "Välj spot", "Välj", '\n');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",   "Tillbaka",     "Tillb",  27);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "Pilar", "Bläddra",      "Blädd",  ERR);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F1",    "Dölj kluster", "Klust*", KEY_F(1));
+			    ctx->cat_connected ? i18n(MSG_KB_SELECT_QSY) : i18n(MSG_KB_SELECT_SPOT),
+			    i18n(MSG_KB_SELECT_SHORT), '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",                   i18n(MSG_KB_BACK),         i18n(MSG_KB_BACK_SHORT),       27);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      i18n(MSG_KB_KEY_ARROWS), i18n(MSG_KB_SCROLL),       i18n(MSG_KB_SCROLL_SHORT),     ERR);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F1",                    i18n(MSG_KB_HIDE_CLUSTER), i18n(MSG_KB_CLUSTER_ON_SHORT), KEY_F(1));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F3",
-			    ctx->search_active ? "Sök*" : "Sök",
-			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F4",    "Formulär",     "Fält",   KEY_F(4));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",    "Hjälp",        "Hjälp",  KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10",   "Avsluta",      "Avsl",   KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12",   "Inställn.",    "Inst",   KEY_F(12));
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F4",  i18n(MSG_KB_FORM),     i18n(MSG_KB_FORM_SHORT),     KEY_F(4));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  i18n(MSG_KB_HELP),     i18n(MSG_KB_HELP),           KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10", i18n(MSG_KB_QUIT),     i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", i18n(MSG_KB_SETTINGS), i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
 		return n;
 	}
 
 	if (ctx->focus_mode == FOCUS_LOG) {
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Redigera", "Redig", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_EDIT), i18n(MSG_KB_EDIT_SHORT), '\n');
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",
-			    ctx->search_active ? "Återställ" : "Formulär",
-			    ctx->search_active ? "Återst"    : "Tillb", 27);
+			    ctx->search_active ? i18n(MSG_KB_RESET)       : i18n(MSG_KB_FORM),
+			    ctx->search_active ? i18n(MSG_KB_RESET_SHORT) : i18n(MSG_KB_BACK_SHORT), 27);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "Ins",
-			    ctx->has_marked_rows ? "Markera*" : "Markera",
-			    ctx->has_marked_rows ? "Märk*"    : "Märk", KEY_IC);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "c", "Radfärg", "Färg", 'c');
+			    ctx->has_marked_rows ? i18n(MSG_KB_MARK_ON)       : i18n(MSG_KB_MARK),
+			    ctx->has_marked_rows ? i18n(MSG_KB_MARK_ON_SHORT) : i18n(MSG_KB_MARK_SHORT), KEY_IC);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "c", i18n(MSG_KB_ROW_COLOR), i18n(MSG_KB_ROW_COLOR_SHORT), 'c');
 		keybar_push(out, &n, max_items, 0,
 			    ctx->has_marked_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
-			    "r", "Rensa märk", "Rensa", 'r');
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "w/s", "Flytta", "Flytt", ERR);
+			    "r", i18n(MSG_KB_CLEAR_MARKS), i18n(MSG_KB_CLEAR), 'r');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "w/s", i18n(MSG_KB_MOVE), i18n(MSG_KB_MOVE_SHORT), ERR);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F1",
-			    ctx->show_cluster ? "Kluster*" : "Kluster",
-			    ctx->show_cluster ? "Klust*"   : "Klust", KEY_F(1));
+			    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON)       : i18n(MSG_KB_CLUSTER),
+			    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON_SHORT) : i18n(MSG_KB_CLUSTER_SHORT), KEY_F(1));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
-			    ctx->search_active ? "Sök*" : "Sök",
-			    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F4", "Formulär", "Fält", KEY_F(4));
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
+			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F4", i18n(MSG_KB_FORM), i18n(MSG_KB_FORM_SHORT), KEY_F(4));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F5",
-			    ctx->has_marked_rows ? "Hant/Ny*" : "Hant/Ny",
-			    ctx->has_marked_rows ? "Hant*"    : "Hant", KEY_F(5));
+			    ctx->has_marked_rows ? i18n(MSG_KB_HANDLED_ON)       : i18n(MSG_KB_HANDLED),
+			    ctx->has_marked_rows ? i18n(MSG_KB_HANDLED_ON_SHORT) : i18n(MSG_KB_HANDLED_SHORT), KEY_F(5));
 		if (!ctx->is_contest) {
 			keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
-				    ctx->show_notes ? "Noter*" : "Noter",
-				    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+				    ctx->show_notes ? i18n(MSG_KB_NOTES_ON)       : i18n(MSG_KB_NOTES),
+				    ctx->show_notes ? i18n(MSG_KB_NOTES_ON_SHORT) : i18n(MSG_KB_NOTES_SHORT), KEY_F(6));
 		}
 		keybar_push(out, &n, max_items, 0,
 			    ctx->has_unhandled_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
-			    "F7", "Alla hant.", "Alla", KEY_F(7));
+			    "F7", i18n(MSG_KB_ALL_HANDLED), i18n(MSG_KB_ALL_HANDLED_SHORT), KEY_F(7));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F8",
-			    ctx->has_marked_rows ? "Radera*" : "Radera",
-			    ctx->has_marked_rows ? "Rad*"    : "Rad", KEY_F(8));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  "Hjälp",     "Hjälp", KEY_F(9));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", "Avsluta",   "Avsl",  KEY_F(10));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Inställn.", "Inst",  KEY_F(12));
+			    ctx->has_marked_rows ? i18n(MSG_KB_DELETE_ON)       : i18n(MSG_KB_DELETE),
+			    ctx->has_marked_rows ? i18n(MSG_KB_DELETE_ON_SHORT) : i18n(MSG_KB_DELETE_SHORT), KEY_F(8));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  i18n(MSG_KB_HELP),     i18n(MSG_KB_HELP),           KEY_F(9));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", i18n(MSG_KB_QUIT),     i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", i18n(MSG_KB_SETTINGS), i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
 		return n;
 	}
 
 	/* === FOCUS_INPUT (Inmatningsformuläret: Contest-läge respektive DX-läge) === */
 	if (ctx->active_field == FLD_BAND) {
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Bandval", "Band", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_BAND_SELECT), "Band", '\n');
 	} else if (ctx->editing_active) {
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Spara", "Spara", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_SAVE), i18n(MSG_KB_SAVE), '\n');
 	} else if (ctx->has_call_input) {
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", "Logga", "Logga", '\n');
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter", i18n(MSG_KB_LOG), i18n(MSG_KB_LOG), '\n');
 	}
 
 	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",
-		    ctx->search_active ? "Återställ" : (ctx->editing_active ? "Avbryt" : "Rensa"),
-		    ctx->search_active ? "Återst"    : (ctx->editing_active ? "Avbr"   : "Rensa"), 27);
+		    ctx->search_active ? i18n(MSG_KB_RESET)       : (ctx->editing_active ? i18n(MSG_KB_CANCEL)       : i18n(MSG_KB_CLEAR)),
+		    ctx->search_active ? i18n(MSG_KB_RESET_SHORT) : (ctx->editing_active ? i18n(MSG_KB_CANCEL_SHORT) : i18n(MSG_KB_CLEAR)), 27);
 	if (ctx->is_contest) {
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "Ins",
-			    ctx->contest_ovr ? "Läge:OVR" : "Läge:INS",
-			    ctx->contest_ovr ? "OVR"      : "INS", KEY_IC);
+			    ctx->contest_ovr ? i18n(MSG_KB_MODE_OVR) : i18n(MSG_KB_MODE_INS),
+			    ctx->contest_ovr ? "OVR"                 : "INS", KEY_IC);
 	}
 	keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F1",
-		    ctx->show_cluster ? "Kluster*" : "Kluster",
-		    ctx->show_cluster ? "Klust*"   : "Klust", KEY_F(1));
+		    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON)       : i18n(MSG_KB_CLUSTER),
+		    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON_SHORT) : i18n(MSG_KB_CLUSTER_SHORT), KEY_F(1));
 	keybar_push(out, &n, max_items, 0,
 		    ctx->time_frozen ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW, "F2",
-		    ctx->time_frozen ? "Starta UTC" : "Klocka",
-		    ctx->time_frozen ? "UTC*"       : "UTC", KEY_F(2));
+		    ctx->time_frozen ? i18n(MSG_KB_START_UTC) : i18n(MSG_KB_CLOCK),
+		    ctx->time_frozen ? "UTC*"                 : "UTC", KEY_F(2));
 	keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
-		    ctx->search_active ? "Sök*" : "Sök",
-		    ctx->search_active ? "Sök*" : "Sök", KEY_F(3));
+		    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
+		    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
 	keybar_push(out, &n, max_items, 0,
 		    ctx->log_has_rows ? FKEY_PRIO_CRITICAL : FKEY_PRIO_LOW,
-		    "F4", "Logg", "Logg", KEY_F(4));
+		    "F4", i18n(MSG_KB_LOG_VIEW), i18n(MSG_KB_LOG_VIEW), KEY_F(4));
 
 	if (!ctx->is_contest) {
 		keybar_push(out, &n, max_items, 0,
 			    (ctx->qrz_lookup_enabled || ctx->log_has_rows) ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW,
-			    "F5", "Uppslag", "Uppsl", KEY_F(5));
+			    "F5", i18n(MSG_KB_LOOKUP), i18n(MSG_KB_LOOKUP_SHORT), KEY_F(5));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL, "F6",
-			    ctx->show_notes ? "Noter*" : "Noter",
-			    ctx->show_notes ? "Not*"   : "Not", KEY_F(6));
+			    ctx->show_notes ? i18n(MSG_KB_NOTES_ON)       : i18n(MSG_KB_NOTES),
+			    ctx->show_notes ? i18n(MSG_KB_NOTES_ON_SHORT) : i18n(MSG_KB_NOTES_SHORT), KEY_F(6));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F7", "QRB", "QRB", KEY_F(7));
 	}
 
-	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  "Hjälp",     "Hjälp", KEY_F(9));
-	keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10", "Avsluta",   "Avsl",  KEY_F(10));
-	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", "Inställn.", "Inst",  KEY_F(12));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  i18n(MSG_KB_HELP),     i18n(MSG_KB_HELP),           KEY_F(9));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F10", i18n(MSG_KB_QUIT),     i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
+	keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", i18n(MSG_KB_SETTINGS), i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
 
 	/* Ctrl-kommandon utan F-tangent. Rad 1 tills bredden räcker för en gemensam rad. */
 	if (ctx->is_contest) {
-		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^W", "DX-läge", "DX", 23);
+		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^W", i18n(MSG_KB_DX_MODE), "DX", 23);
 	} else {
-		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^W", "Contest", "Cont", 23);
+		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^W", i18n(MSG_KB_CONTEST), i18n(MSG_KB_CONTEST_SHORT), 23);
 	}
 	keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^G",
-		    ctx->ring_mode ? "Ringläge*" : "Ring",
-		    ctx->ring_mode ? "Ring*"     : "Ring", 7);
+		    ctx->ring_mode ? i18n(MSG_KB_RING_ON)       : i18n(MSG_KB_RING),
+		    ctx->ring_mode ? i18n(MSG_KB_RING_ON_SHORT) : i18n(MSG_KB_RING), 7);
 	if (!ctx->is_contest) {
 		keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH, "^E",
-			    ctx->filter_log ? "Filter*" : "Filter",
-			    ctx->filter_log ? "Filt*"   : "Filt", 5);
+			    ctx->filter_log ? i18n(MSG_KB_FILTER_ON)       : i18n(MSG_KB_FILTER),
+			    ctx->filter_log ? i18n(MSG_KB_FILTER_ON_SHORT) : i18n(MSG_KB_FILTER_SHORT), 5);
 	}
-	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^A", "Statistik", "Stat", 1);
-	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^P", "Operatör",  "OP",   16);
-	keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH,   "^V", "Visning",   "Vis",  22);
+	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^A", i18n(MSG_KB_STATS),    i18n(MSG_KB_STATS_SHORT),   1);
+	keybar_push(out, &n, max_items, 1, FKEY_PRIO_NORMAL, "^P", i18n(MSG_KB_OPERATOR), "OP",                       16);
+	keybar_push(out, &n, max_items, 1, FKEY_PRIO_HIGH,   "^V", i18n(MSG_KB_DISPLAY),  i18n(MSG_KB_DISPLAY_SHORT), 22);
 
 	return n;
 }

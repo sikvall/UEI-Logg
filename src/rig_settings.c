@@ -11,6 +11,7 @@
 #include "rig_cat.h"
 #include "settings.h"
 #include "help.h"
+#include "i18n.h"
 #include "tui.h"
 #include "util.h"
 
@@ -31,49 +32,51 @@ static const int BAUD_OPTIONS[] = { 0, 1200, 2400, 4800, 9600, 19200, 38400, 576
 
 typedef struct {
 	const char *label;
+	MsgId       label_id;
 	int         data_bits;
 	int         parity;
 	int         stop_bits;
 } FramePreset;
 
 static const FramePreset FRAME_PRESETS[] = {
-	{ "Modellstandard (Auto)", 0, RIG_CFG_PARITY_AUTO, 0 },
-	{ "8N1 (Icom/Kenwood)",    8, RIG_CFG_PARITY_NONE, 1 },
-	{ "8N2 (Yaesu/äldre KW)",  8, RIG_CFG_PARITY_NONE, 2 },
-	{ "8E1",                   8, RIG_CFG_PARITY_EVEN, 1 },
-	{ "8O1",                   8, RIG_CFG_PARITY_ODD,  1 },
-	{ "7E1",                   7, RIG_CFG_PARITY_EVEN, 1 }
+	{ NULL,                 MSG_RIG_MODEL_STD_AUTO, 0, RIG_CFG_PARITY_AUTO, 0 },
+	{ "8N1 (Icom/Kenwood)", MSG_COUNT,              8, RIG_CFG_PARITY_NONE, 1 },
+	{ NULL,                 MSG_RIG_FRAME_8N2,      8, RIG_CFG_PARITY_NONE, 2 },
+	{ "8E1",                MSG_COUNT,              8, RIG_CFG_PARITY_EVEN, 1 },
+	{ "8O1",                MSG_COUNT,              8, RIG_CFG_PARITY_ODD,  1 },
+	{ "7E1",                MSG_COUNT,              7, RIG_CFG_PARITY_EVEN, 1 }
 };
 #define FRAME_PRESET_COUNT 6
 
 typedef struct {
 	const char *label;
+	MsgId       label_id;
 	int         dtr;
 	int         rts;
 } LinePreset;
 
 static const LinePreset LINE_PRESETS[] = {
-	{ "OFF / OFF (Säker standard)", RIG_LINE_OFF,   RIG_LINE_OFF   },
-	{ "ON / OFF (CI-V-matning)",    RIG_LINE_ON,    RIG_LINE_OFF   },
-	{ "OFF / ON",                   RIG_LINE_OFF,   RIG_LINE_ON    },
-	{ "ON / ON",                    RIG_LINE_ON,    RIG_LINE_ON    },
-	{ "Auto / Auto (Modellstd)",    RIG_LINE_UNSET, RIG_LINE_UNSET }
+	{ NULL,       MSG_RIG_LINE_SAFE, RIG_LINE_OFF,   RIG_LINE_OFF   },
+	{ NULL,       MSG_RIG_LINE_CIV,  RIG_LINE_ON,    RIG_LINE_OFF   },
+	{ "OFF / ON", MSG_COUNT,         RIG_LINE_OFF,   RIG_LINE_ON    },
+	{ "ON / ON",  MSG_COUNT,         RIG_LINE_ON,    RIG_LINE_ON    },
+	{ NULL,       MSG_RIG_LINE_AUTO, RIG_LINE_UNSET, RIG_LINE_UNSET }
 };
 #define LINE_PRESET_COUNT 5
 
 typedef struct {
-	const char *label;
-	int         poll_ms;
-	int         timeout_ms;
+	MsgId label_id;
+	int   poll_ms;
+	int   timeout_ms;
 } TimingPreset;
 
 static const TimingPreset TIMING_PRESETS[] = {
-	{ "20 ms / 300 ms (Realtid)",     20,   300  },
-	{ "50 ms / 400 ms (Jättesnabb)",  50,   400  },
-	{ "100 ms / 500 ms (Snabb)",      100,  500  },
-	{ "250 ms / 500 ms (Standard)",   250,  500  },
-	{ "500 ms / 500 ms (Lugn)",       500,  500  },
-	{ "1000 ms / 1000 ms (Äldre)",    1000, 1000 }
+	{ MSG_RIG_TIMING_RT,      20,   300  },
+	{ MSG_RIG_TIMING_FASTEST, 50,   400  },
+	{ MSG_RIG_TIMING_FAST,    100,  500  },
+	{ MSG_RIG_TIMING_STD,     250,  500  },
+	{ MSG_RIG_TIMING_CALM,    500,  500  },
+	{ MSG_RIG_TIMING_OLD,     1000, 1000 }
 };
 #define TIMING_PRESET_COUNT 6
 
@@ -139,8 +142,8 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 	if (box_h < 5 || box_w < 24) return;
 
 	const char *title = paused ?
-		"Radiotrafik (> Sänd / < Mot) [PAUSAD]" :
-		"Radiotrafik (> Sänd / < Mot)";
+		i18n(MSG_RIG_DBG_TITLE_PAUSED) :
+		i18n(MSG_RIG_DBG_TITLE);
 	draw_box_with_title(top_y, left_x, box_h, box_w, title, 0);
 
 	int inner_w = box_w - 2;
@@ -162,7 +165,7 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 		attron(COLOR_PAIR(CP_BORDER));
 		char empty_buf[128];
 		utf8_pad_or_clip(empty_buf, sizeof(empty_buf),
-				 "Ingen trafik ännu. Tryck F5 för att starta/testa.",
+				 i18n(MSG_RIG_DBG_EMPTY),
 				 inner_w - 1, 0);
 		mvprintw(top_y + 1, left_x + 2, "%s", empty_buf);
 		attroff(COLOR_PAIR(CP_BORDER));
@@ -291,7 +294,7 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 			      (snap->state == RIG_CONN_ERROR || snap->state == RIG_CONN_LOCKED) ?
 			      CP_STATUS_WARN : CP_LABEL;
 		snprintf(st_line, sizeof(st_line), " Status: %s",
-			 snap->status_msg[0] ? snap->status_msg : "Avstängd");
+			 snap->status_msg[0] ? snap->status_msg : i18n(MSG_RIG_DBG_OFF));
 		char clip[160];
 		utf8_pad_or_clip(clip, sizeof(clip), st_line, inner_w, 0);
 		attron(COLOR_PAIR(st_pair) | A_BOLD);
@@ -300,12 +303,12 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 
 		char fr_line[160];
 		if (snap->state == RIG_CONN_CONNECTED && snap->freq_mhz_str[0] != '\0') {
-			snprintf(fr_line, sizeof(fr_line), " Avläst: %s MHz  %s  %s",
+			snprintf(fr_line, sizeof(fr_line), i18n(MSG_RIG_DBG_READ_FMT),
 				 snap->freq_mhz_str,
 				 snap->band[0] ? snap->band : "-",
 				 snap->raw_mode[0] ? snap->raw_mode : "-");
 		} else {
-			snprintf(fr_line, sizeof(fr_line), " Avläst: -");
+			copy_str(fr_line, sizeof(fr_line), i18n(MSG_RIG_DBG_READ_NONE));
 		}
 		utf8_pad_or_clip(clip, sizeof(clip), fr_line, inner_w, 0);
 		attron(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
@@ -383,7 +386,7 @@ static void run_model_picker_modal(RigConfig *cfg)
 		if (sel >= scroll + vis) scroll = sel - vis + 1;
 		if (scroll < 0) scroll = 0;
 
-		draw_box_with_title(by, bx, box_h, box_w, "Välj radiomodell (Hamlib)", 1);
+		draw_box_with_title(by, bx, box_h, box_w, i18n(MSG_RIG_PICK_MODEL_TITLE), 1);
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = 0; r < box_h - 2; ++r) {
 			mvhline(by + 1 + r, bx + 1, ' ', box_w - 2);
@@ -391,7 +394,7 @@ static void run_model_picker_modal(RigConfig *cfg)
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		mvprintw(by + 1, bx + 2, "Sök (%d träffar):", fcnt);
+		mvprintw(by + 1, bx + 2, i18n(MSG_RIG_PICK_SEARCH_FMT), fcnt);
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 		attron(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 		mvprintw(by + 1, bx + 22, " %-24s ", query);
@@ -586,7 +589,7 @@ static void run_port_scanner_modal(RigConfig *cfg)
 		int bx = (COLS - box_w) / 2;
 		int by = (LINES - box_h) / 2;
 
-		draw_box_with_title(by, bx, box_h, box_w, "Välj enhet / nätverksadress", 1);
+		draw_box_with_title(by, bx, box_h, box_w, i18n(MSG_RIG_PICK_PORT_TITLE), 1);
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = 0; r < vis; ++r) {
 			mvhline(by + 1 + r, bx + 1, ' ', box_w - 2);
@@ -731,8 +734,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 
 	if (!rig_cat_has_hamlib()) {
 		if (status_msg && status_sz > 0) {
-			copy_str(status_msg, status_sz,
-				 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_NO_HAMLIB_MSG));
 		}
 		return 0;
 	}
@@ -781,7 +783,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 
 			char box_title[96];
 			snprintf(box_title, sizeof(box_title),
-				 "Radio / CAT-inställningar (Hamlib %s)",
+				 i18n(MSG_RIG_TITLE_FMT),
 				 rig_cat_hamlib_version());
 			draw_box_with_title(1, 0, LINES - 2, COLS, box_title, 1);
 
@@ -797,60 +799,65 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			const char *conn_str =
 				(edit->rig.conn_type == RIG_CONN_TYPE_RIGCTLD) ? "Hamlib rigctld (TCP)" :
 				(edit->rig.conn_type == RIG_CONN_TYPE_FLRIG) ? "flrig (TCP)" :
-				"USB / Seriell (Direkt)";
+				i18n(MSG_RIG_CONN_SERIAL);
 
 			char baud_str[32];
-			if (edit->rig.baud_rate <= 0) copy_str(baud_str, sizeof(baud_str), "Modellstandard (Auto)");
+			if (edit->rig.baud_rate <= 0) copy_str(baud_str, sizeof(baud_str), i18n(MSG_RIG_MODEL_STD_AUTO));
 			else snprintf(baud_str, sizeof(baud_str), "%d baud", edit->rig.baud_rate);
 
 			const char *hs_str =
-				(edit->rig.handshake == RIG_CFG_HS_NONE) ? "Ingen (None)" :
-				(edit->rig.handshake == RIG_CFG_HS_HARDWARE) ? "Hårdvara (RTS/CTS)" :
-				(edit->rig.handshake == RIG_CFG_HS_XONXOFF) ? "Mjukvara (XON/XOFF)" :
-				"Modellstandard (Auto)";
+				(edit->rig.handshake == RIG_CFG_HS_NONE) ? i18n(MSG_RIG_HS_NONE) :
+				(edit->rig.handshake == RIG_CFG_HS_HARDWARE) ? i18n(MSG_RIG_HS_HW) :
+				(edit->rig.handshake == RIG_CFG_HS_XONXOFF) ? i18n(MSG_RIG_HS_SW) :
+				i18n(MSG_RIG_MODEL_STD_AUTO);
 
 			const char *sm_str =
-				(edit->rig.sync_mode == RIG_SYNC_MODE_OFF) ? "Av (Endast frekv/band)" :
-				(edit->rig.sync_mode == RIG_SYNC_MODE_DIRECT) ? "Direkt (Från radio)" :
-				"Smart (Bevarar FT8)";
+				(edit->rig.sync_mode == RIG_SYNC_MODE_OFF) ? i18n(MSG_RIG_SYNC_OFF) :
+				(edit->rig.sync_mode == RIG_SYNC_MODE_DIRECT) ? i18n(MSG_RIG_SYNC_DIRECT) :
+				i18n(MSG_RIG_SYNC_SMART);
 
-			const char *spot_str = edit->rig.qsy_on_spot ? "På (Endast frekvens)" : "Av";
+			const char *spot_str = edit->rig.qsy_on_spot ? i18n(MSG_RIG_SPOT_ON) : i18n(MSG_SET_VAL_OFF);
 
-			draw_rig_toggle_row(r0 + 0, colon_col, fcol, val_w, "Radiostyrning",
-					    edit->rig.enabled ? "På" : "Av",
+			int fidx = find_frame_idx(&edit->rig);
+			const char *frame_str = FRAME_PRESETS[fidx].label ?
+				FRAME_PRESETS[fidx].label : i18n(FRAME_PRESETS[fidx].label_id);
+			int lidx = find_line_idx(&edit->rig);
+			const char *line_str = LINE_PRESETS[lidx].label ?
+				LINE_PRESETS[lidx].label : i18n(LINE_PRESETS[lidx].label_id);
+			const char *timing_str = i18n(TIMING_PRESETS[find_timing_idx(&edit->rig)].label_id);
+
+			draw_rig_toggle_row(r0 + 0, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_CTRL),
+					    edit->rig.enabled ? i18n(MSG_SET_VAL_ON) : i18n(MSG_SET_VAL_OFF),
 					    active == 0, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 1, colon_col, fcol, val_w, "Anslutning",
+			draw_rig_toggle_row(r0 + 1, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_CONN),
 					    conn_str, active == 1, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 2, colon_col, fcol, val_w, "Radiomodell (F3)",
+			draw_rig_toggle_row(r0 + 2, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_MODEL),
 					    model_label, active == 2, &cur_y, &cur_x);
-			draw_field_aligned(r0 + 3, colon_col, "Enhet/Adress (F3)",
+			draw_field_aligned(r0 + 3, colon_col, i18n(MSG_RIG_LBL_PORT),
 					   edit->rig.port, val_w + 4, active == 3, cursor_pos, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 4, colon_col, fcol, val_w, "Baudrate",
+			draw_rig_toggle_row(r0 + 4, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_BAUD),
 					    baud_str, active == 4, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 5, colon_col, fcol, val_w, "Ramformat",
-					    FRAME_PRESETS[find_frame_idx(&edit->rig)].label,
-					    active == 5, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 6, colon_col, fcol, val_w, "Handskakning",
+			draw_rig_toggle_row(r0 + 5, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_FRAME),
+					    frame_str, active == 5, &cur_y, &cur_x);
+			draw_rig_toggle_row(r0 + 6, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_HS),
 					    hs_str, active == 6, &cur_y, &cur_x);
 			draw_rig_toggle_row(r0 + 7, colon_col, fcol, val_w, "DTR / RTS",
-					    LINE_PRESETS[find_line_idx(&edit->rig)].label,
-					    active == 7, &cur_y, &cur_x);
-			draw_field_aligned(r0 + 8, colon_col, "CI-V-adress",
+					    line_str, active == 7, &cur_y, &cur_x);
+			draw_field_aligned(r0 + 8, colon_col, i18n(MSG_RIG_LBL_CIV),
 					   edit->rig.civ_addr, val_w + 4, active == 8, cursor_pos, &cur_y, &cur_x);
 			draw_rig_toggle_row(r0 + 9, colon_col, fcol, val_w, "Poll / Timeout",
-					    TIMING_PRESETS[find_timing_idx(&edit->rig)].label,
-					    active == 9, &cur_y, &cur_x);
+					    timing_str, active == 9, &cur_y, &cur_x);
 			draw_field_aligned(r0 + 10, colon_col, "Extra conf",
 					   edit->rig.extra_conf, val_w + 4, active == 10, cursor_pos, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 11, colon_col, fcol, val_w, "Synka Mode",
+			draw_rig_toggle_row(r0 + 11, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_SYNC_MODE),
 					    sm_str, active == 11, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 12, colon_col, fcol, val_w, "QSY vid DX-spot",
+			draw_rig_toggle_row(r0 + 12, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_QSY_SPOT),
 					    spot_str, active == 12, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 13, colon_col, fcol, val_w, "QSY från form.",
-					    edit->rig.qsy_on_form_edit ? "På (Ej vid redigering)" : "Av",
+			draw_rig_toggle_row(r0 + 13, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_QSY_FORM),
+					    edit->rig.qsy_on_form_edit ? i18n(MSG_RIG_VAL_QSY_FORM_ON) : i18n(MSG_SET_VAL_OFF),
 					    active == 13, &cur_y, &cur_x);
-			draw_rig_toggle_row(r0 + 14, colon_col, fcol, val_w, "ATU vid bandbyte",
-					    edit->rig.tune_on_band_change ? "På (RIG_OP_TUNE)" : "Av",
+			draw_rig_toggle_row(r0 + 14, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_ATU),
+					    edit->rig.tune_on_band_change ? i18n(MSG_RIG_VAL_ATU_ON) : i18n(MSG_SET_VAL_OFF),
 					    active == 14, &cur_y, &cur_x);
 
 			char sm_step_str[32], sm_hf_str[32], sm_vhf_str[32];
@@ -871,15 +878,15 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				snprintf(sm_vhf_str, sizeof(sm_vhf_str), "%d dBm (std %d)",
 					 edit->rig.smeter_s9_vhf_dbm, RIG_SMETER_IARU_S9_VHF_DBM);
 			}
-			draw_rig_toggle_row(r0 + 15, colon_col, fcol, val_w, "S-meter steg",
+			draw_rig_toggle_row(r0 + 15, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_SM_STEP),
 					    sm_step_str, active == 15, &cur_y, &cur_x);
 			draw_rig_toggle_row(r0 + 16, colon_col, fcol, val_w, "S9 ref HF (<30M)",
 					    sm_hf_str, active == 16, &cur_y, &cur_x);
 			draw_rig_toggle_row(r0 + 17, colon_col, fcol, val_w, "S9 ref VHF/UHF",
 					    sm_vhf_str, active == 17, &cur_y, &cur_x);
 			int cur_dec = (edit->rig.smeter_decay_db_sec == 6) ? 6 : RIG_SMETER_DECAY_DB_SEC;
-			draw_rig_toggle_row(r0 + 18, colon_col, fcol, val_w, "S-meter återgång",
-					    (cur_dec == 6) ? "6 dB/s (Snabb)" : "3 dB/s (Standard)",
+			draw_rig_toggle_row(r0 + 18, colon_col, fcol, val_w, i18n(MSG_RIG_LBL_SM_DECAY),
+					    (cur_dec == 6) ? i18n(MSG_RIG_VAL_DECAY_FAST) : i18n(MSG_RIG_VAL_DECAY_STD),
 					    active == 18, &cur_y, &cur_x);
 
 			/* Permanent dialout-påminnelse (visas endast när fönstret rymmer alla 19 fält utan krock) */
@@ -889,11 +896,10 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				int warn_dial = (!has_dialout && edit->rig.conn_type == RIG_CONN_TYPE_SERIAL) || snap.perm_denied;
 				if (warn_dial) {
 					snprintf(dial_msg, sizeof(dial_msg),
-						 "OBS dialout saknas! Kör: sudo usermod -aG dialout %s && newgrp dialout",
+						 i18n(MSG_RIG_DIALOUT_WARN),
 						 (usr && usr[0]) ? usr : "USERNAME");
 				} else {
-					snprintf(dial_msg, sizeof(dial_msg),
-						 "Tips (Linux USB): sudo usermod -aG dialout USERNAME && newgrp dialout");
+					copy_str(dial_msg, sizeof(dial_msg), i18n(MSG_RIG_DIALOUT_TIP));
 				}
 				char clip_dial[160];
 				utf8_pad_or_clip(clip_dial, sizeof(clip_dial), dial_msg, COLS - 4, 0);
@@ -997,7 +1003,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			timeout(250);
 			curs_set(1);
 			if (status_msg && status_sz > 0) {
-				copy_str(status_msg, status_sz, "Radio/CAT-inställningar sparade.");
+				copy_str(status_msg, status_sz, i18n(MSG_RIG_SAVED));
 			}
 			return 1;
 		} else if (ch == KEY_F(5)) {

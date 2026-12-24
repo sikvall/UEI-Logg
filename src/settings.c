@@ -61,16 +61,16 @@ static int pick_database_with_dialog(StationSettings *edit, char *status_msg, si
 	char chosen[PATH_MAX];
 	chosen[0] = '\0';
 	const char *def = (edit->db_name[0] != '\0') ? edit->db_name : DEFAULT_LOG_NAME;
-	int ok = run_file_dialog("Välj databas", get_app_data_dir(), ".sq3",
+	int ok = run_file_dialog(i18n(MSG_SET_PICK_DB_TITLE), get_app_data_dir(), ".sq3",
 				 chosen, sizeof(chosen), 1, def);
 	if (!ok || chosen[0] == '\0') {
 		if (status_msg && status_sz > 0)
-			copy_str(status_msg, status_sz, "Databasbyte avbröts.");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_DB_CANCELLED));
 		return 0;
 	}
 	if (!chosen_db_in_app_dir(chosen)) {
 		if (status_msg && status_sz > 0)
-			copy_str(status_msg, status_sz, "Välj en .sq3-fil i ~/.ueilogg/.");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_DB_WRONG_DIR));
 		return 0;
 	}
 	char norm[128];
@@ -156,7 +156,7 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 			db_open(old_path);
 		}
 		if (status_msg && status_sz > 0) {
-			snprintf(status_msg, status_sz, "Kunde inte öppna databasen '%s'.", norm_name);
+			snprintf(status_msg, status_sz, i18n(MSG_SET_DB_OPEN_ERR), norm_name);
 		}
 		return -1;
 	}
@@ -176,7 +176,7 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 	if (qso) qso->id = 0;
 
 	if (status_msg && status_sz > 0) {
-		snprintf(status_msg, status_sz, "Bytte databas till %s (%zu QSO).",
+		snprintf(status_msg, status_sz, i18n(MSG_SET_DB_SWITCHED),
 			 st->db_name, log_list ? log_list->count : 0);
 	}
 	return 0;
@@ -185,11 +185,11 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 static const char *zone_source_label(ZoneGuessSource src)
 {
 	switch (src) {
-	case ZONE_SRC_DXCC_CALL:        return "signal";
-	case ZONE_SRC_DXCC_LOCATOR:     return "signal + lokator";
-	case ZONE_SRC_PORTABLE_LOCATOR: return "lokator (portabel utomlands)";
-	case ZONE_SRC_LOCATOR_ONLY:     return "lokator";
-	default:                        return "offline-data";
+	case ZONE_SRC_DXCC_CALL:        return i18n(MSG_SET_ZONE_SRC_CALL);
+	case ZONE_SRC_DXCC_LOCATOR:     return i18n(MSG_SET_ZONE_SRC_CALL_LOC);
+	case ZONE_SRC_PORTABLE_LOCATOR: return i18n(MSG_SET_ZONE_SRC_PORTABLE);
+	case ZONE_SRC_LOCATOR_ONLY:     return i18n(MSG_SET_ZONE_SRC_LOC);
+	default:                        return i18n(MSG_SET_ZONE_SRC_OFFLINE);
 	}
 }
 
@@ -232,8 +232,7 @@ static int autofill_station_zones_masked(StationSettings *st,
 				changed = 1;
 			}
 			if (changed && status_out && status_sz > 0) {
-				copy_str(status_out, status_sz,
-					 "Rensade auto-ifylld zon (signal/lokator saknar zonträff).");
+				copy_str(status_out, status_sz, i18n(MSG_SET_ZONE_CLEARED));
 			}
 		}
 		return changed;
@@ -265,19 +264,19 @@ static int autofill_station_zones_masked(StationSettings *st,
 		const char *src_txt = zone_source_label(guess.source);
 		char ctry_sfx[80] = "";
 		if (guess.country[0] != '\0') {
-			snprintf(ctry_sfx, sizeof(ctry_sfx), " (%s)", guess.country);
+			snprintf(ctry_sfx, sizeof(ctry_sfx), " (%s)", dxcc_display_name(guess.country));
 		}
 		if (updated_cq && updated_itu) {
 			snprintf(status_out, status_sz,
-				 "Auto-ifyllde CQ %s / ITU %s från %s%s.",
+				 i18n(MSG_SET_ZONE_FILLED_BOTH),
 				 cq_str, itu_str, src_txt, ctry_sfx);
 		} else if (updated_cq) {
 			snprintf(status_out, status_sz,
-				 "Auto-ifyllde CQ %s från %s%s.",
+				 i18n(MSG_SET_ZONE_FILLED_CQ),
 				 cq_str, src_txt, ctry_sfx);
 		} else if (updated_itu) {
 			snprintf(status_out, status_sz,
-				 "Auto-ifyllde ITU %s från %s%s.",
+				 i18n(MSG_SET_ZONE_FILLED_ITU),
 				 itu_str, src_txt, ctry_sfx);
 		}
 	}
@@ -326,6 +325,7 @@ int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 	copy_str(target_db, sizeof(target_db), edit->db_name);
 
 	int rig_changed = (memcmp(&st->rig, &edit->rig, sizeof(RigConfig)) != 0);
+	int lang_changed = (st->language != edit->language);
 
 	/* Behåll föregående db_name i *st tills databasbytet har bekräftats */
 	*st = *edit;
@@ -334,6 +334,9 @@ int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 	}
 	tui_apply_color_theme(st->theme);
 	tui_set_mouse_enabled(st->mouse_enabled);
+	if (lang_changed) {
+		i18n_set_lang(st->language);
+	}
 
 	if (rig_changed) {
 		if (st->rig.enabled && rig_cat_has_hamlib()) {
@@ -350,18 +353,18 @@ int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 		int save_rc = save_station_settings(CONFIG_FILE, st);
 		if (rc == 0 && status_msg && status_sz > 0) {
 			if (save_rc != 0) {
-				copy_str(status_msg, status_sz, "Varning: Bytte databas men kunde inte spara station.conf.");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_WARN_DB_CONF_SAVE));
 			} else {
-				snprintf(status_msg, status_sz, "Inställningar sparade. Bytte databas till %s (%zu QSO).",
+				snprintf(status_msg, status_sz, i18n(MSG_SET_SAVED_AND_DB),
 					 st->db_name, log_list ? log_list->count : 0);
 			}
 		}
 		return rc;
 	} else {
 		if (save_station_settings(CONFIG_FILE, st) != 0) {
-			copy_str(status_msg, status_sz, "Fel: Kunde inte spara station.conf!");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
 		} else {
-			copy_str(status_msg, status_sz, "Inställningar sparade.");
+			copy_str(status_msg, status_sz, i18n(MSG_SET_SAVED));
 		}
 		return 0;
 	}
@@ -380,11 +383,11 @@ static void save_and_exit_settings(StationSettings *st, StationSettings *edit,
 				log_list, selected_log_pos, log_scroll_offset,
 				status_msg, status_sz);
 	if (status_msg && status_sz > 0 &&
-	    strcmp(status_msg, "Inställningar sparade.") == 0 &&
+	    strcmp(status_msg, i18n(MSG_SET_SAVED)) == 0 &&
 	    (auto_cq || auto_itu) &&
 	    zone_notice && zone_notice[0] != '\0' &&
 	    (st->cq_zone[0] != '\0' || st->itu_zone[0] != '\0')) {
-		snprintf(status_msg, status_sz, "Inställningar sparade. %s", zone_notice);
+		snprintf(status_msg, status_sz, i18n(MSG_SET_SAVED_NOTE), zone_notice);
 	}
 }
 
@@ -493,7 +496,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			/* Esc avbryter utan att spara osparade ändringar i edit */
 			tui_apply_color_theme(st->theme);
 			if (status_msg && status_sz > 0) {
-				copy_str(status_msg, status_sz, "Inställningar stängda utan att spara.");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_CLOSED_UNSAVED));
 			}
 			(void)tui_consume_settings_request();
 			return;
@@ -512,16 +515,16 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
 				edit = *st;
 			} else if (picked && status_msg && status_sz > 0) {
-				snprintf(status_msg, status_sz, "Databasen %s är redan aktiv.", edit.db_name);
+				snprintf(status_msg, status_sz, i18n(MSG_SET_DB_ALREADY_ACTIVE), edit.db_name);
 			}
 			tui_apply_color_theme(edit.theme);
 			continue;
 		} else if (active == SET_FLD_DB_BACKUP && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			if (db_is_open() && db_backup_rotate(LOG_FILE) == 0) {
-				snprintf(status_msg, status_sz, "Backup skapad: %s.1 (sparar .1-.5).",
+				snprintf(status_msg, status_sz, i18n(MSG_SET_BACKUP_OK),
 					 get_path_basename(LOG_FILE));
 			} else {
-				copy_str(status_msg, status_sz, "Kunde inte skapa databasbackup.");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_BACKUP_ERR));
 			}
 			continue;
 		} else if (active == SET_FLD_CONTEST_MODE && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -542,7 +545,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 							log_list, selected_log_pos, log_scroll_offset,
 							status_msg, status_sz);
 				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
-				copy_str(status_msg, status_sz, "Egen färgprofil sparad och aktiverad!");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_CUSTOM_THEME_SAVED));
 			} else {
 				tui_set_custom_theme(&edit.custom_theme);
 				tui_apply_color_theme(edit.theme);
@@ -550,7 +553,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			continue;
 		} else if (active == SET_FLD_IMPORT_ADIF && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			char chosen_path[PATH_MAX] = {0};
-			int chosen = run_file_dialog("Välj ADIF-fil att importera", ".", ".adi;.adif", chosen_path, sizeof(chosen_path), 0, NULL);
+			int chosen = run_file_dialog(i18n(MSG_SET_ADIF_IMPORT_TITLE), ".", ".adi;.adif", chosen_path, sizeof(chosen_path), 0, NULL);
 			if (chosen && chosen_path[0] != '\0') {
 				QSO orig_edited;
 				int had_edit = 0;
@@ -560,18 +563,18 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				}
 				int added = import_qsos_from_adif(chosen_path, log_list, &edit);
 				if (added < 0) {
-					snprintf(status_msg, status_sz, "Kunde inte läsa filen: %s", get_path_basename(chosen_path));
+					snprintf(status_msg, status_sz, i18n(MSG_SET_ADIF_READ_ERR), get_path_basename(chosen_path));
 				} else if (added == 0) {
-					snprintf(status_msg, status_sz, "Import klar: Inga nya QSO hittades i %s.", get_path_basename(chosen_path));
+					snprintf(status_msg, status_sz, i18n(MSG_SET_ADIF_NO_NEW), get_path_basename(chosen_path));
 				} else {
-					snprintf(status_msg, status_sz, "Importerade %d QSO från %s!", added, get_path_basename(chosen_path));
+					snprintf(status_msg, status_sz, i18n(MSG_SET_ADIF_IMPORTED), added, get_path_basename(chosen_path));
 					restore_editing_index_after_import(log_list, qso, editing_index, had_edit, &orig_edited);
 					if (selected_log_pos && log_list && log_list->count > 0) {
 						*selected_log_pos = (int)log_list->count - 1;
 					}
 				}
 			} else {
-				copy_str(status_msg, status_sz, "ADIF-import avbröts.");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_ADIF_CANCELLED));
 			}
 			tui_apply_color_theme(edit.theme);
 			continue;
@@ -596,12 +599,12 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			continue;
 		} else if (active == SET_FLD_QRZ_SYNC_DOWN && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			if (edit.qrz_api_key[0] == '\0') {
-				copy_str(status_msg, status_sz, "QRZ API-nyckel saknas i inställningar.");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_QRZ_NO_KEY));
 				tui_apply_color_theme(edit.theme);
 				continue;
 			}
 
-			draw_progress_modal("QRZ.COM Synk", "Hämtar loggbok från QRZ.COM...");
+			draw_progress_modal(i18n(MSG_SET_QRZ_SYNC_TITLE), i18n(MSG_SET_QRZ_FETCHING));
 
 			QSO orig_edited;
 			int had_edit = 0;
@@ -615,15 +618,15 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			size_t adif_sz = 0;
 			int fetch_ok = qrz_logbook_fetch(edit.qrz_api_key, &adif_data, &adif_sz, err_buf, sizeof(err_buf));
 			if (!fetch_ok) {
-				snprintf(status_msg, status_sz, "QRZ-synk misslyckades: %s", err_buf[0] ? err_buf : "Okänt fel");
+				snprintf(status_msg, status_sz, i18n(MSG_SET_QRZ_FAIL), err_buf[0] ? err_buf : i18n(MSG_SET_UNKNOWN_ERR));
 			} else {
-				int added = import_qsos_from_memory(adif_data ? adif_data : "", adif_sz, log_list, &edit, 1, "Synkar från QRZ.COM");
+				int added = import_qsos_from_memory(adif_data ? adif_data : "", adif_sz, log_list, &edit, 1, i18n(MSG_SET_QRZ_SYNCING_FROM));
 				if (added < 0) {
-					copy_str(status_msg, status_sz, "Kunde inte tolka data från QRZ.COM.");
+					copy_str(status_msg, status_sz, i18n(MSG_SET_QRZ_PARSE_ERR));
 				} else if (added == 0) {
-					copy_str(status_msg, status_sz, "Synk klar: Inga nya QSO hittades på QRZ.COM.");
+					copy_str(status_msg, status_sz, i18n(MSG_SET_QRZ_NO_NEW));
 				} else {
-					snprintf(status_msg, status_sz, "Synkroniserade %d nya QSO från QRZ.COM!", added);
+					snprintf(status_msg, status_sz, i18n(MSG_SET_QRZ_SYNCED_FROM), added);
 					restore_editing_index_after_import(log_list, qso, editing_index, had_edit, &orig_edited);
 					if (selected_log_pos && log_list && log_list->count > 0) {
 						*selected_log_pos = (int)log_list->count - 1;
@@ -635,8 +638,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 			continue;
 		} else if (active == SET_FLD_RIG_CAT && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			if (!rig_cat_has_hamlib()) {
-				copy_str(status_msg, status_sz,
-					 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
+				copy_str(status_msg, status_sz, i18n(MSG_SET_NO_HAMLIB_MSG));
 			} else {
 				StationSettings rig_st = *st;
 				rig_st.rig = edit.rig;
@@ -685,12 +687,12 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				for (int r = 0; r < box_h; ++r) {
 					mvhline(by + r, bx, ' ', box_w);
 				}
-				mvprintw(by + 1, bx + 2, "VARNING: Tömma hela loggboken?");
-				mvprintw(by + 2, bx + 2, "Alla QSO kommer att raderas permanent!");
+				mvprintw(by + 1, bx + 2, "%s", i18n(MSG_SET_CLEAR_WARN1));
+				mvprintw(by + 2, bx + 2, "%s", i18n(MSG_SET_CLEAR_WARN2));
 				attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 
 				attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-				mvprintw(by + 4, bx + 4, "[J] Ja, radera allt    [N/Esc] Avbryt");
+				mvprintw(by + 4, bx + 4, "%s", i18n(MSG_SET_CLEAR_PROMPT));
 				attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 				refresh();
 
@@ -702,7 +704,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					(void)getmouse(&mev);
 					continue;
 				}
-				if (cch == 'j' || cch == 'J') {
+				if (cch == 'j' || cch == 'J' || cch == 'y' || cch == 'Y') {
 					confirm = 1;
 					break;
 				} else if (cch == 'n' || cch == 'N' || cch == 27 || cch == KEY_F(12)) {
@@ -716,9 +718,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					if (editing_index) *editing_index = -1;
 					if (selected_log_pos) *selected_log_pos = 0;
 					if (log_scroll_offset) *log_scroll_offset = 0;
-					copy_str(status_msg, status_sz, "Loggboken har tömts!");
+					copy_str(status_msg, status_sz, i18n(MSG_SET_CLEAR_OK));
 				} else {
-					copy_str(status_msg, status_sz, "Fel: Kunde inte tömma loggboken!");
+					copy_str(status_msg, status_sz, i18n(MSG_SET_CLEAR_ERR));
 				}
 				tui_apply_color_theme(st->theme);
 				tui_set_mouse_enabled(st->mouse_enabled);
@@ -748,6 +750,10 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				edit.show_smeter = (ch == KEY_LEFT) ? (sm + 3) % 4 : (sm + 1) % 4;
 			} else if (active == SET_FLD_MOUSE) {
 				edit.mouse_enabled = !edit.mouse_enabled;
+			} else if (active == SET_FLD_LANGUAGE) {
+				edit.language = (ch == KEY_LEFT)
+					? (I18nLang)((edit.language + I18N_LANG_COUNT - 1) % I18N_LANG_COUNT)
+					: (I18nLang)((edit.language + 1) % I18N_LANG_COUNT);
 			}
 			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
 						log_list, selected_log_pos, log_scroll_offset,

@@ -4,6 +4,8 @@
  */
 
 #include "tui.h"
+#include "dxcc.h"
+#include "i18n.h"
 #include "qrb.h"
 #include "rig_cat.h"
 #include "util.h"
@@ -25,7 +27,7 @@ static void draw_contest_stats_box(int top_y, int left_x, int width,
 	contest_compute_stats(cs, st, log_list, &stats);
 
 	char title[96];
-	snprintf(title, sizeof(title), "Contest-statistik (%s)", cs->rule.id);
+	snprintf(title, sizeof(title), i18n(MSG_CONTEST_STATS_TITLE), cs->rule.id);
 	draw_box_with_title(top_y, left_x, 4, width, title, 0);
 
 	/* Rad 1: QSO, Mults, Poäng, Rate 10m/60m + [RUN]/[S&P] & [OVR]/[INS] */
@@ -35,7 +37,7 @@ static void draw_contest_stats_box(int top_y, int left_x, int width,
 	attroff(COLOR_PAIR(CP_MAIN_BG));
 
 	char line1[160];
-	snprintf(line1, sizeof(line1), "QSO: %-4d  Mults: %-3d  Poäng: %-8lld  Rate: %d/%d/h",
+	snprintf(line1, sizeof(line1), i18n(MSG_CONTEST_STATS_LINE1),
 		 stats.total_qsos, stats.total_mults, stats.total_score,
 		 stats.rate_10m, stats.rate_60m);
 	attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
@@ -185,11 +187,11 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	int badge_pair = CP_LIVE_BADGE;
 	int badge_attr = A_BOLD;
 	if (view->contest_invalid_band) {
-		copy_str(badge, sizeof(badge), "[OGILTIGT BAND!]");
+		copy_str(badge, sizeof(badge), i18n(MSG_CONTEST_BADGE_INV_BAND));
 		badge_pair = CP_STATUS_WARN;
 		badge_attr = A_BOLD | A_BLINK;
 	} else if (view->contest_invalid_mode) {
-		copy_str(badge, sizeof(badge), "[OGILTIGT MODE!]");
+		copy_str(badge, sizeof(badge), i18n(MSG_CONTEST_BADGE_INV_MODE));
 		badge_pair = CP_STATUS_WARN;
 		badge_attr = A_BOLD | A_BLINK;
 	} else if (view->contest_is_dupe) {
@@ -197,14 +199,14 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		badge_pair = CP_SW_BAD;
 		badge_attr = A_BOLD;
 	} else if (view->contest_is_new_mult) {
-		copy_str(badge, sizeof(badge), "[NY MULT!]");
+		copy_str(badge, sizeof(badge), i18n(MSG_CONTEST_BADGE_NEW_MULT));
 		badge_pair = CP_STATUS_OK;
 		badge_attr = A_BOLD;
 	} else if (editing_index >= 0) {
-		snprintf(badge, sizeof(badge), "[REDIGERAR #%d]", tui_qso_row_number(log_list, editing_index));
+		snprintf(badge, sizeof(badge), i18n(MSG_CONTEST_BADGE_EDIT), tui_qso_row_number(log_list, editing_index));
 		badge_pair = CP_EDIT_BADGE;
 	} else if (view->time_frozen > 0) {
-		copy_str(badge, sizeof(badge), "[TID FRYST]");
+		copy_str(badge, sizeof(badge), i18n(MSG_BADGE_TIME_FROZEN));
 		badge_pair = CP_FROZEN_BADGE;
 	}
 
@@ -222,9 +224,12 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		int max_msg = (main_x + main_w - badge_w) - stat_col - 2;
 		if (max_msg > 4) {
 			int is_err = (strstr(status_msg, "Fel:") != NULL ||
+				      strstr(status_msg, "Error:") != NULL ||
 				      strstr(status_msg, "VARNING") != NULL ||
+				      strstr(status_msg, "WARNING") != NULL ||
 				      strstr(status_msg, "DUPE") != NULL ||
-				      strstr(status_msg, "OGILTIGT") != NULL);
+				      strstr(status_msg, "OGILTIGT") != NULL ||
+				      strstr(status_msg, "INVALID") != NULL);
 			char msg_clip[160];
 			utf8_pad_or_clip(msg_clip, sizeof(msg_clip), status_msg, max_msg, 0);
 			attron(COLOR_PAIR(is_err ? CP_STATUS_WARN : CP_STATUS_OK) | A_BOLD);
@@ -234,8 +239,15 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	}
 
 	/* Inre rad 1: 3 fack (Signal, Sänt, Mott) */
+	const char *lbl_call = i18n(MSG_FLD_CALL);
+	const char *lbl_sent = i18n(MSG_FLD_SENT);
+	const char *lbl_rcvd = i18n(MSG_FLD_RCVD_SHORT);
+	int lw_call = utf8_display_width(lbl_call) + 2;
+	int lw_sent = utf8_display_width(lbl_sent) + 2;
+	int lw_rcvd = utf8_display_width(lbl_rcvd) + 2;
+
 	int w_call = 11;
-	int rem_w = form_w - 2 - (8 + w_call + 2) - (6 + 2) - (6 + 2) - 4;
+	int rem_w = form_w - 2 - (lw_call + w_call + 2) - (lw_sent + 2) - (lw_rcvd + 2) - 4;
 	if (rem_w < 16) rem_w = 16;
 	int w_sent = rem_w / 2;
 	int w_rcvd = rem_w - w_sent;
@@ -243,8 +255,8 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	if (w_rcvd > 24) w_rcvd = 24;
 
 	int x_call = main_x + 2;
-	int x_sent = x_call + 8 + w_call + 2;
-	int x_rcvd = x_sent + 6 + w_sent + 2;
+	int x_sent = x_call + lw_call + w_call + 2;
+	int x_rcvd = x_sent + lw_sent + w_sent + 2;
 
 	int call_force_c = 0, call_force_a = 0;
 	if (view->contest_is_dupe) {
@@ -255,29 +267,35 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		call_force_a = A_BOLD;
 	}
 
-	draw_contest_slot(input_top + 1, x_call, "Signal", qso->call, "", w_call,
+	draw_contest_slot(input_top + 1, x_call, lbl_call, qso->call, "", w_call,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_CALL),
 			  field_cursor_pos, call_force_c, call_force_a, cur_y, cur_x);
-	draw_contest_slot(input_top + 1, x_sent, "Sänt", view->contest_sent, cs->rule.sent_tpl, w_sent,
+	draw_contest_slot(input_top + 1, x_sent, lbl_sent, view->contest_sent, cs->rule.sent_tpl, w_sent,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
-	draw_contest_slot(input_top + 1, x_rcvd, "Mott", view->contest_rcvd, cs->rule.rcvd_tpl, w_rcvd,
+	draw_contest_slot(input_top + 1, x_rcvd, lbl_rcvd, view->contest_rcvd, cs->rule.rcvd_tpl, w_rcvd,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_RSTR),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
 
 	/* Inre rad 2: Band, Frekv, Mode, Datum, Tid */
+	const char *lbl_freq = i18n(MSG_FLD_FREQ_SHORT);
+	const char *lbl_date = i18n(MSG_FLD_DATE);
+	const char *lbl_time = i18n(MSG_FLD_TIME);
+	int time_total = utf8_display_width(lbl_time) + 2 + 5;
+	int date_total = utf8_display_width(lbl_date) + 2 + 10;
+
 	int x_band = main_x + 2;
 	int x_freq = x_band + 13;
 	int x_mode = x_freq + 17;
 	int x_date = x_mode + 12;
-	int x_time = main_x + form_w - 12;
+	int x_time = main_x + form_w - 2 - time_total;
 
 	int band_fc = view->contest_invalid_band ? CP_SW_BAD : 0;
 	int band_fa = view->contest_invalid_band ? (A_BOLD | A_BLINK) : 0;
 	draw_contest_slot(input_top + 2, x_band, "Band", qso->band, "", 6,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_BAND),
 			  0, band_fc, band_fa, cur_y, cur_x);
-	draw_contest_slot(input_top + 2, x_freq, "Frekv", qso->freq, "", 9,
+	draw_contest_slot(input_top + 2, x_freq, lbl_freq, qso->freq, "", 9,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_FREQ),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
 
@@ -287,13 +305,13 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_MODE),
 			  field_cursor_pos, mode_fc, mode_fa, cur_y, cur_x);
 
-	if (x_date + 17 <= x_time) {
-		draw_contest_slot(input_top + 2, x_date, "Datum", qso->date, "", 10,
+	if (x_date + date_total <= x_time) {
+		draw_contest_slot(input_top + 2, x_date, lbl_date, qso->date, "", 10,
 				  (focus_mode == FOCUS_INPUT && active_field == FLD_DATE),
 				  field_cursor_pos, 0, 0, cur_y, cur_x);
 	}
 
-	draw_contest_slot(input_top + 2, x_time, "Tid", qso->time_utc, "", 5,
+	draw_contest_slot(input_top + 2, x_time, lbl_time, qso->time_utc, "", 5,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_TIME),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
 
@@ -308,7 +326,7 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 		}
 		info_attr = COLOR_PAIR(CP_STATUS_OK) | A_BOLD;
 	} else {
-		copy_str(info_txt, sizeof(info_txt), qso->dxcc);
+		copy_str(info_txt, sizeof(info_txt), dxcc_display_name(qso->dxcc));
 		info_attr = COLOR_PAIR(CP_LOG_ROW);
 	}
 	int info_w = utf8_display_width(info_txt);
@@ -316,15 +334,17 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	if (info_max > 24) info_max = 24;
 	if (info_w > info_max) info_w = info_max;
 
+	const char *lbl_note = i18n(MSG_FLD_NOTE_SHORT);
+	int lw_note = utf8_display_width(lbl_note) + 2;
 	int x_comm = main_x + 2;
-	int w_comm = form_w - 4 - 5 - (info_w > 0 ? info_w + 2 : 0);
+	int w_comm = form_w - 4 - lw_note - (info_w > 0 ? info_w + 2 : 0);
 	if (w_comm < 8) w_comm = 8;
 	if (w_comm > 64) w_comm = 64;
-	draw_contest_slot(input_top + 3, x_comm, "Not", qso->comment, "", w_comm,
+	draw_contest_slot(input_top + 3, x_comm, lbl_note, qso->comment, "", w_comm,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_COMM),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
 
-	if (info_w > 0 && x_comm + 5 + w_comm + 2 <= main_x + form_w - 2 - info_w) {
+	if (info_w > 0 && x_comm + lw_note + w_comm + 2 <= main_x + form_w - 2 - info_w) {
 		char info_clip[64];
 		utf8_pad_or_clip(info_clip, sizeof(info_clip), info_txt, info_w, 0);
 		attron(info_attr);
@@ -366,10 +386,16 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 				}
 			}
 		} else {
-			snprintf(left_line, sizeof(left_line), "Mall: %s  |  Ctrl+R: RUN/S&P  |  Upp: Rätta senaste",
+			snprintf(left_line, sizeof(left_line), i18n(MSG_CONTEST_HINT_LINE),
 				 cs->rule.rcvd_tpl);
 		}
-		int right_res = (cp.worked_bands[0] != '\0') ? (int)strlen(cp.worked_bands) + 12 : 0;
+		char wb_str[128] = "";
+		int wb_w = 0;
+		if (cp.worked_bands[0] != '\0') {
+			snprintf(wb_str, sizeof(wb_str), i18n(MSG_CONTEST_WORKED_ON), cp.worked_bands);
+			wb_w = utf8_display_width(wb_str);
+		}
+		int right_res = (wb_w > 0) ? (wb_w + 3) : 0;
 		int max_left = form_w - 4 - right_res;
 		if (max_left > 4) {
 			char lclip[160];
@@ -378,10 +404,7 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 			mvprintw(input_top + 4, main_x + 2, "%s", lclip);
 			attroff(COLOR_PAIR(cp.match_count > 0 ? CP_TITLE : CP_LABEL));
 		}
-		if (cp.worked_bands[0] != '\0' && form_w > 30) {
-			char wb_str[128];
-			snprintf(wb_str, sizeof(wb_str), "Körd på: %s", cp.worked_bands);
-			int wb_w = utf8_display_width(wb_str);
+		if (wb_w > 0 && form_w > 30) {
 			attron(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 			mvprintw(input_top + 4, main_x + form_w - 2 - wb_w, "%s", wb_str);
 			attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
@@ -396,17 +419,17 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	}
 
 	/* Registrera klickytor för Contest-fälten */
-	hb->fields[FLD_CALL] = (UiRect1D){ input_top + 1, x_call, x_call + 8 + w_call };
-	hb->fields[FLD_RSTS] = (UiRect1D){ input_top + 1, x_sent, x_sent + 6 + w_sent };
-	hb->fields[FLD_RSTR] = (UiRect1D){ input_top + 1, x_rcvd, x_rcvd + 6 + w_rcvd };
+	hb->fields[FLD_CALL] = (UiRect1D){ input_top + 1, x_call, x_call + lw_call + w_call };
+	hb->fields[FLD_RSTS] = (UiRect1D){ input_top + 1, x_sent, x_sent + lw_sent + w_sent };
+	hb->fields[FLD_RSTR] = (UiRect1D){ input_top + 1, x_rcvd, x_rcvd + lw_rcvd + w_rcvd };
 	hb->fields[FLD_BAND] = (UiRect1D){ input_top + 2, x_band, x_band + 12 };
 	hb->fields[FLD_FREQ] = (UiRect1D){ input_top + 2, x_freq, x_freq + 16 };
 	hb->fields[FLD_MODE] = (UiRect1D){ input_top + 2, x_mode, x_mode + 11 };
-	if (x_date + 17 <= x_time) {
-		hb->fields[FLD_DATE] = (UiRect1D){ input_top + 2, x_date, x_date + 17 };
+	if (x_date + date_total <= x_time) {
+		hb->fields[FLD_DATE] = (UiRect1D){ input_top + 2, x_date, x_date + date_total };
 	}
-	hb->fields[FLD_TIME] = (UiRect1D){ input_top + 2, x_time, x_time + 10 };
-	hb->fields[FLD_COMM] = (UiRect1D){ input_top + 3, x_comm, x_comm + 5 + w_comm };
+	hb->fields[FLD_TIME] = (UiRect1D){ input_top + 2, x_time, x_time + time_total };
+	hb->fields[FLD_COMM] = (UiRect1D){ input_top + 3, x_comm, x_comm + lw_note + w_comm };
 	} else {
 		hb->valid = 1;
 	}
@@ -423,9 +446,9 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	char log_title[128];
 	const char *db_base = get_path_basename(LOG_FILE);
 	if (search_filter && search_filter[0] != '\0') {
-		snprintf(log_title, sizeof(log_title), "Contest-logg (%s) [Filter: %s]", db_base, search_filter);
+		snprintf(log_title, sizeof(log_title), i18n(MSG_CONTEST_LOG_TITLE_FLT), db_base, search_filter);
 	} else {
-		snprintf(log_title, sizeof(log_title), "Contest-logg (%s)", db_base);
+		snprintf(log_title, sizeof(log_title), i18n(MSG_CONTEST_LOG_TITLE), db_base);
 	}
 	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (!view->display_mode && focus_mode == FOCUS_LOG));
 	hb->log_box = (UiBoxRect){ log_top, log_top + log_h - 1, main_x, main_x + main_w - 1 };
@@ -524,21 +547,25 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 	mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
 	mvprintw(log_top + 1, col_num,  "    #");
-	mvprintw(log_top + 1, col_date, "Datum");
-	mvprintw(log_top + 1, col_time, "Tid");
-	mvprintw(log_top + 1, col_call, "Signal");
+	mvprintw(log_top + 1, col_date, "%s", i18n(MSG_FLD_DATE));
+	mvprintw(log_top + 1, col_time, "%s", i18n(MSG_FLD_TIME));
+	mvprintw(log_top + 1, col_call, "%s", i18n(MSG_FLD_CALL));
 	mvprintw(log_top + 1, col_band, "Band");
 	mvprintw(log_top + 1, col_mode, "Mode");
 	{
 		char hdr_s[64], hdr_r[64];
-		utf8_pad_or_clip(hdr_s, sizeof(hdr_s), "Sänt", w_col_sent, 1);
-		utf8_pad_or_clip(hdr_r, sizeof(hdr_r), "Mottaget", w_col_rcvd, 1);
+		utf8_pad_or_clip(hdr_s, sizeof(hdr_s), i18n(MSG_FLD_SENT), w_col_sent, 1);
+		utf8_pad_or_clip(hdr_r, sizeof(hdr_r), i18n(MSG_FLD_RCVD), w_col_rcvd, 1);
 		mvprintw(log_top + 1, col_sent, "%s", hdr_s);
 		mvprintw(log_top + 1, col_rcvd, "%s", hdr_r);
 	}
 	if (show_qrb) mvprintw(log_top + 1, col_qrb, "%7s", "QRB");
 	if (show_op)  mvprintw(log_top + 1, col_op,  "%-8s", "OP");
-	if (show_pts) mvprintw(log_top + 1, col_pts, "Poäng");
+	if (show_pts) {
+		char hdr_p[32];
+		utf8_pad_or_clip(hdr_p, sizeof(hdr_p), i18n(MSG_CONTEST_COL_PTS), 5, 1);
+		mvprintw(log_top + 1, col_pts, "%s", hdr_p);
+	}
 	attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 
 	int64_t hl_now_ms = view->display_mode ? tui_now_ms() : 0;

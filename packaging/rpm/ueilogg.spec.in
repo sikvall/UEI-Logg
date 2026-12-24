@@ -41,6 +41,7 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} \
 %files
 %license %{_docdir}/%{name}/copyright
 %doc %{_docdir}/%{name}/README.md
+%doc %{_docdir}/%{name}/README.en.md
 %doc %{_docdir}/%{name}/CHANGELOG.md
 %{_bindir}/ueilogg
 %{_bindir}/dxcc
@@ -49,6 +50,8 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} \
 %{_datadir}/applications/ueilogg.desktop
 %{_mandir}/man1/ueilogg.1*
 %{_mandir}/man1/dxcc.1*
+%{_mandir}/sv/man1/ueilogg.1*
+%{_mandir}/sv/man1/dxcc.1*
 
 %changelog
 * Mon Dec 07 2026 Anders Sikvall <sm5uei@avitec.se> - @VERSION@-1

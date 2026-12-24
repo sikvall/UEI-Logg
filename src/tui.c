@@ -4,6 +4,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "net_sync.h"
 #include "help.h"
 #include "db.h"
@@ -666,17 +667,17 @@ void draw_top_bar(const StationSettings *st)
  */
 void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_list)
 {
-	draw_box_with_title(top_y, left_x, 4, width, "Statistik", 0);
+	draw_box_with_title(top_y, left_x, 4, width, i18n(MSG_STATS_BOX_TITLE), 0);
 
 	LogStats stats;
 	compute_log_stats(log_list, &stats);
 
 	const char *labels[] = {
 		"QSO",
-		(width >= 75) ? "Stationer" : "Stat.",
+		(width >= 75) ? i18n(MSG_STATS_STATIONS) : i18n(MSG_STATS_STATIONS_SHORT),
 		"DXCC",
-		(width >= 75) ? "Lokatorer" : "Lok.",
-		"Bandland",
+		(width >= 75) ? i18n(MSG_STATS_GRIDS) : i18n(MSG_STATS_GRIDS_SHORT),
+		i18n(MSG_STATS_BANDLAND),
 		"Rate"
 	};
 
@@ -802,7 +803,8 @@ static void print_sw_field(int row, int colon_col, int max_val_w,
  */
 void draw_space_weather_box(int top_y, int left_x, int width)
 {
-	draw_box_with_title(top_y, left_x, 4, width, "Rymdväder (hf.avitec.se)", 0);
+	const char *sw_title = i18n(MSG_SW_BOX_TITLE);
+	draw_box_with_title(top_y, left_x, 4, width, sw_title, 0);
 
 	SpaceWeatherData sw;
 	space_weather_get_data(&sw);
@@ -810,10 +812,10 @@ void draw_space_weather_box(int top_y, int left_x, int width)
 	/* Tidsstämpel för senaste uppdatering högerställt i rutans titelrad */
 	if (sw.updated_time[0] != '\0') {
 		char time_str[64];
-		snprintf(time_str, sizeof(time_str), " (kl %s) ", sw.updated_time);
+		snprintf(time_str, sizeof(time_str), i18n(MSG_SW_UPDATED_FMT), sw.updated_time);
 		int tlen = utf8_display_width(time_str);
 		int tx = left_x + (width - 1) - tlen;
-		if (tx > left_x + 30) {
+		if (tx > left_x + utf8_display_width(sw_title) + 5) {
 			attron(COLOR_PAIR(CP_TITLE));
 			mvprintw(top_y, tx, "%s", time_str);
 			attroff(COLOR_PAIR(CP_TITLE));
@@ -848,9 +850,9 @@ void draw_space_weather_box(int top_y, int left_x, int width)
 	}
 
 	/* RAD 2: Solfackla, Solvind, Norrsken, DX/NVIS */
-	print_sw_field(r2, colon0, max0, "Solfackla", sw.solfackla, sw_tone_to_color_pair(sw.solfackla_tone));
-	print_sw_field(r2, colon1, max1, "Solvind", sw.solvind, sw_tone_to_color_pair(sw.solvind_tone));
-	print_sw_field(r2, colon2, max2, "Norrsken", sw.norrsken, sw_tone_to_color_pair(sw.norrsken_tone));
+	print_sw_field(r2, colon0, max0, i18n(MSG_SW_FLARE), sw.solfackla, sw_tone_to_color_pair(sw.solfackla_tone));
+	print_sw_field(r2, colon1, max1, i18n(MSG_SW_WIND), sw.solvind, sw_tone_to_color_pair(sw.solvind_tone));
+	print_sw_field(r2, colon2, max2, i18n(MSG_SW_AURORA), sw.norrsken, sw_tone_to_color_pair(sw.norrsken_tone));
 	if (show_col3 && max3 >= 2) {
 		print_sw_field(r2, colon3, max3, "DX/NVIS", sw.dx_nvis, sw_tone_to_color_pair(sw.dx_nvis_tone));
 	}
@@ -880,7 +882,7 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		trim_str(clean_b);
 		snprintf(cluster_title, sizeof(cluster_title), "DX: %s", clean_b[0] ? clean_b : "Band");
 	} else {
-		copy_str(cluster_title, sizeof(cluster_title), "DX: Alla");
+		copy_str(cluster_title, sizeof(cluster_title), i18n(MSG_CLUSTER_TITLE_ALL));
 	}
 
 	draw_box_with_title(top_y, left_x, h, w, cluster_title, is_focused);
@@ -927,7 +929,10 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		int conn = dxcluster_is_connected();
 		int lan = dxcluster_lan_is_up();
 		int hand = dxcluster_lan_is_handoff();
-		const char *st_line = conn ? "Lyssnar..." : lan ? "Via LAN" : hand ? "Byter..." : "Ej ansluten";
+		const char *st_line = conn ? i18n(MSG_CLUSTER_LISTENING) :
+				      lan  ? i18n(MSG_CLUSTER_VIA_LAN) :
+				      hand ? i18n(MSG_CLUSTER_HANDOFF) :
+					     i18n(MSG_CLUSTER_DISCONNECTED);
 		char host_line[80];
 		if (conn) {
 			char host[64];
@@ -939,7 +944,7 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 			int port = 0;
 			dxcluster_get_lan_endpoint(host, sizeof(host), &port);
 			if (host[0]) snprintf(host_line, sizeof(host_line), "%s:%d", host, port > 0 ? port : 7373);
-			else copy_str(host_line, sizeof(host_line), "Via LAN");
+			else copy_str(host_line, sizeof(host_line), i18n(MSG_CLUSTER_VIA_LAN));
 		} else {
 			copy_str(host_line, sizeof(host_line), "dxc.w3lpl.net");
 		}
@@ -951,9 +956,9 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
 			mvprintw(cur_r++, left_x + 1, "%-12.12s", host_line);
 			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "F1 / ^D");
-			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "^K Fokus");
+			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", i18n(MSG_CLUSTER_HINT_FOCUS));
 			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "^B Filter");
-			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "^S Spotta");
+			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", i18n(MSG_CLUSTER_HINT_SPOT));
 			attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 		}
 	} else {
@@ -1110,7 +1115,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	reset_main_hitboxes();
 
 	if (COLS < MIN_COLS || LINES < MIN_LINES) {
-		mvprintw(LINES / 2, 2, "Fönstret är för litet (%dx%d). Minsta storlek är %dx%d.",
+		mvprintw(LINES / 2, 2, i18n(MSG_TERM_TOO_SMALL),
 			 COLS, LINES, MIN_COLS, MIN_LINES);
 		refresh();
 		return;
@@ -1162,20 +1167,23 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int smeter_rows = view->display_mode ? 0 : tui_smeter_extra_rows(st, 0);
 	int input_h = view->display_mode ? 0 : (6 + smeter_rows);
 	if (!view->display_mode) {
-	draw_box_with_title(input_top, main_x, input_h, main_w, "QSO-inmatning", (focus_mode == FOCUS_INPUT));
+	const char *input_title = i18n(MSG_INPUT_BOX_TITLE);
+	draw_box_with_title(input_top, main_x, input_h, main_w, input_title, (focus_mode == FOCUS_INPUT));
 
 	int badge_w = 13;
 	if (editing_index >= 0) {
 		char edit_tag[48];
-		snprintf(edit_tag, sizeof(edit_tag), "[REDIGERAR QSO #%d]",
+		snprintf(edit_tag, sizeof(edit_tag), i18n(MSG_BADGE_EDIT_QSO),
 			 tui_qso_row_number(log_list, editing_index));
 		badge_w = utf8_display_width(edit_tag) + 3;
 		attron(COLOR_PAIR(CP_EDIT_BADGE) | A_BOLD);
 		mvprintw(input_top, main_x + main_w - badge_w, "%s", edit_tag);
 		attroff(COLOR_PAIR(CP_EDIT_BADGE) | A_BOLD);
 	} else if (time_frozen > 0) {
+		const char *frz = i18n(MSG_BADGE_TIME_FROZEN);
+		badge_w = utf8_display_width(frz) + 2;
 		attron(COLOR_PAIR(CP_FROZEN_BADGE) | A_BOLD);
-		mvprintw(input_top, main_x + main_w - 13, "[TID FRYST]");
+		mvprintw(input_top, main_x + main_w - badge_w, "%s", frz);
 		attroff(COLOR_PAIR(CP_FROZEN_BADGE) | A_BOLD);
 	} else {
 		attron(COLOR_PAIR(CP_LIVE_BADGE) | A_BOLD);
@@ -1191,16 +1199,20 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	g_main_hb.clock_badge.x1 = main_x + main_w - badge_w;
 	g_main_hb.clock_badge.x2 = main_x + main_w - 2;
 
-	/* Statusmeddelande i fönsterlisten: tre tecken till höger om "QSO-inmatning" */
+	/* Statusmeddelande i fönsterlisten: tre tecken till höger om rutans titel */
 	if (status_msg != NULL && status_msg[0] != '\0') {
-		int stat_col = main_x + 19;
+		int stat_col = main_x + utf8_display_width(input_title) + 6;
 		int badge_col = main_x + main_w - badge_w;
 		int max_msg = badge_col - stat_col - 2;
 		if (max_msg > 0) {
 			int is_err = (strstr(status_msg, "Fel:") != NULL ||
+				      strstr(status_msg, "Error:") != NULL ||
 				      strstr(status_msg, "VARNING") != NULL ||
+				      strstr(status_msg, "WARNING") != NULL ||
 				      strstr(status_msg, "Blockerat") != NULL ||
-				      strstr(status_msg, "blockerat") != NULL);
+				      strstr(status_msg, "blockerat") != NULL ||
+				      strstr(status_msg, "Blocked") != NULL ||
+				      strstr(status_msg, "blocked") != NULL);
 			int color = is_err ? CP_STATUS_WARN : CP_STATUS_OK;
 			char msg_clip[256];
 			utf8_pad_or_clip(msg_clip, sizeof(msg_clip), status_msg, max_msg, 0);
@@ -1212,7 +1224,9 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	}
 
 	/* Kolumnpositioner för kolon i inmatningsfält */
-	int c1 = main_x + 9;
+	const char *lbl_freq = (main_w >= 74) ? i18n(MSG_FLD_FREQ) : i18n(MSG_FLD_FREQ_SHORT);
+	int c1_extra = (utf8_display_width(lbl_freq) >= 9) ? 1 : 0;
+	int c1 = main_x + 9 + c1_extra;
 	int c2 = main_x + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : (main_w >= 74 ? 29 : 27)));
 	int c3 = main_x + ((main_w >= 95) ? 51 : (main_w >= 85 ? 49 : (main_w >= 74 ? 45 : 41)));
 	int c4 = main_x + ((main_w >= 95) ? 65 : (main_w >= 85 ? 63 : (main_w >= 74 ? 59 : 53)));
@@ -1223,19 +1237,21 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	if (form_w_name > 16) form_w_name = 16;
 
 	int form_w_qth = form_w_name;
-	int form_w_dxcc = (main_w >= 95) ? 14 : (main_w >= 85 ? 12 : (main_w >= 74 ? 10 : 8));
+	int form_w_dxcc = ((main_w >= 95) ? 14 : (main_w >= 85 ? 12 : (main_w >= 74 ? 10 : 8))) - c1_extra;
 
 	/* Rad 1 (y = 6): Signal, RST T, RST R, Namn */
-	draw_field_aligned(input_top + 1, c1, "Signal", qso->call,     10,          (focus_mode == FOCUS_INPUT && active_field == FLD_CALL), field_cursor_pos, cur_y, cur_x);
-	draw_field_aligned(input_top + 1, c2, "RST T",  qso->rst_sent,  6,          (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS), field_cursor_pos, cur_y, cur_x);
-	draw_field_aligned(input_top + 1, c3, "RST R",  qso->rst_rcvd,  6,          (focus_mode == FOCUS_INPUT && active_field == FLD_RSTR), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 1, c1, i18n(MSG_FLD_CALL), qso->call,     10,          (focus_mode == FOCUS_INPUT && active_field == FLD_CALL), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 1, c2, "RST T",            qso->rst_sent,  6,          (focus_mode == FOCUS_INPUT && active_field == FLD_RSTS), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 1, c3, "RST R",            qso->rst_rcvd,  6,          (focus_mode == FOCUS_INPUT && active_field == FLD_RSTR), field_cursor_pos, cur_y, cur_x);
 	if (form_w_name >= 1) {
-		draw_field_aligned(input_top + 1, c4, "Namn",   qso->name,     form_w_name, (focus_mode == FOCUS_INPUT && active_field == FLD_NAME), field_cursor_pos, cur_y, cur_x);
+		draw_field_aligned(input_top + 1, c4, i18n(MSG_FLD_NAME), qso->name, form_w_name, (focus_mode == FOCUS_INPUT && active_field == FLD_NAME), field_cursor_pos, cur_y, cur_x);
 	}
 
 	/* Rad 2 (y = 7): DXCC, Lokator, QRB, QTH */
-	draw_field_aligned(input_top + 2, c1, "DXCC",    qso->dxcc,       form_w_dxcc, (focus_mode == FOCUS_INPUT && active_field == FLD_DXCC), field_cursor_pos, cur_y, cur_x);
-	draw_field_aligned(input_top + 2, c2, "Lokator", qso->gridsquare, 6,           (focus_mode == FOCUS_INPUT && active_field == FLD_GRID), field_cursor_pos, cur_y, cur_x);
+	int dxcc_focused = (focus_mode == FOCUS_INPUT && active_field == FLD_DXCC);
+	const char *dxcc_val = dxcc_focused ? qso->dxcc : dxcc_display_name(qso->dxcc);
+	draw_field_aligned(input_top + 2, c1, "DXCC",                dxcc_val,        form_w_dxcc, dxcc_focused, field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 2, c2, i18n(MSG_FLD_LOCATOR), qso->gridsquare, 6,           (focus_mode == FOCUS_INPUT && active_field == FLD_GRID), field_cursor_pos, cur_y, cur_x);
 
 	/* QRB mellan Lokator och QTH på rad 2 */
 	int has_qrb = (qrb_str != NULL && qrb_str[0] != '\0' && strcmp(qrb_str, "-") != 0);
@@ -1257,9 +1273,9 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	}
 
 	/* Rad 3 (y = 8): Frekvens, Band, Mode, QUJ */
-	draw_field_aligned(input_top + 3, c1, "Frekvens", qso->freq, 10, (focus_mode == FOCUS_INPUT && active_field == FLD_FREQ), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 3, c1, lbl_freq, qso->freq, 10, (focus_mode == FOCUS_INPUT && active_field == FLD_FREQ), field_cursor_pos, cur_y, cur_x);
 	draw_band_selector_aligned(input_top + 3, c2, qso->band, (focus_mode == FOCUS_INPUT && active_field == FLD_BAND), band_selecting, cur_y, cur_x);
-	draw_field_aligned(input_top + 3, c3, "Mode",     qso->mode,  6, (focus_mode == FOCUS_INPUT && active_field == FLD_MODE), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 3, c3, "Mode",   qso->mode,  6, (focus_mode == FOCUS_INPUT && active_field == FLD_MODE), field_cursor_pos, cur_y, cur_x);
 
 	/* QUJ till höger om Mode på rad 3 */
 	if (c4_avail >= 1) {
@@ -1282,10 +1298,10 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int comm_right_limit = main_x + main_w - 2;
 	int comm_w = comm_right_limit - (c3 + 2) + 1;
 	if (comm_w < 5) comm_w = 5;
-	const char *lbl_not = (main_w >= 88) ? "Notering" : "Not";
-	draw_field_aligned(input_top + 4, c1, "Datum",    qso->date,     10,     (focus_mode == FOCUS_INPUT && active_field == FLD_DATE), field_cursor_pos, cur_y, cur_x);
-	draw_field_aligned(input_top + 4, c2, "UTC",      qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
-	draw_field_aligned(input_top + 4, c3, lbl_not,    qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
+	const char *lbl_not = (main_w >= 88) ? i18n(MSG_FLD_NOTE) : i18n(MSG_FLD_NOTE_SHORT);
+	draw_field_aligned(input_top + 4, c1, i18n(MSG_FLD_DATE), qso->date,     10,     (focus_mode == FOCUS_INPUT && active_field == FLD_DATE), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 4, c2, "UTC",              qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 4, c3, lbl_not,            qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
 
 	/* Dynamisk S-meter / TX-effektmätare (vänsterställd under fälten) */
 	if (smeter_rows > 0) {
@@ -1323,9 +1339,9 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	char log_title[128];
 	const char *db_base = get_path_basename(LOG_FILE);
 	if (search_filter != NULL && search_filter[0] != '\0') {
-		snprintf(log_title, sizeof(log_title), "Tidigare QSO (%s) [Filter: %s]", db_base, search_filter);
+		snprintf(log_title, sizeof(log_title), i18n(MSG_LOG_BOX_TITLE_FLT), db_base, search_filter);
 	} else {
-		snprintf(log_title, sizeof(log_title), "Tidigare QSO (%s)", db_base);
+		snprintf(log_title, sizeof(log_title), i18n(MSG_LOG_BOX_TITLE), db_base);
 	}
 	draw_box_with_title(log_top, main_x, log_h, main_w, log_title, (!view->display_mode && focus_mode == FOCUS_LOG));
 	g_main_hb.log_box.y1 = log_top;
@@ -1361,14 +1377,14 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 
 	attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 	mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
-	mvprintw(log_top + 1, layout.col_ny, "Ny");
+	mvprintw(log_top + 1, layout.col_ny, "%s", i18n(MSG_LOG_COL_NEW));
 	if (layout.show_qso_num) {
 		mvprintw(log_top + 1, layout.col_num, "    #");
 	}
 	mvprintw(log_top + 1, layout.col_date, "YYMMDD");
 	mvprintw(log_top + 1, layout.col_time, "HHMM");
-	mvprintw(log_top + 1, layout.col_call, "Signal    ");
-	mvprintw(log_top + 1, layout.col_freq, "%8s", "Frekv");
+	mvprintw(log_top + 1, layout.col_call, "%-10s", i18n(MSG_FLD_CALL));
+	mvprintw(log_top + 1, layout.col_freq, "%8s", i18n(MSG_FLD_FREQ_SHORT));
 	mvprintw(log_top + 1, layout.col_band, "%6s", "Band");
 	mvprintw(log_top + 1, layout.col_mode, "Mode");
 	if (rst_draw_w > 0) {
@@ -1377,7 +1393,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 
 	char h_buf[64];
 	if (layout.w_name > 0) {
-		utf8_pad_or_clip(h_buf, sizeof(h_buf), "Namn", layout.w_name, 0);
+		utf8_pad_or_clip(h_buf, sizeof(h_buf), i18n(MSG_FLD_NAME), layout.w_name, 0);
 		mvprintw(log_top + 1, layout.col_name, "%s", h_buf);
 	}
 	if (layout.w_qth > 0) {
@@ -1393,7 +1409,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		mvprintw(log_top + 1, layout.col_quj, "%s", h_buf);
 	}
 	if (layout.w_loc > 0) {
-		utf8_pad_or_clip(h_buf, sizeof(h_buf), "Lokator", layout.w_loc, 0);
+		utf8_pad_or_clip(h_buf, sizeof(h_buf), i18n(MSG_FLD_LOCATOR), layout.w_loc, 0);
 		mvprintw(log_top + 1, layout.col_loc, "%s", h_buf);
 	}
 	if (layout.w_dxcc > 0) {
@@ -1543,7 +1559,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			mvprintw(row_y, layout.col_loc, "%s", cell_buf);
 		}
 		if (layout.w_dxcc > 0) {
-			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), item->dxcc, layout.w_dxcc, 0);
+			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), dxcc_display_name(item->dxcc), layout.w_dxcc, 0);
 			mvprintw(row_y, layout.col_dxcc, "%s", cell_buf);
 		}
 		if (layout.w_op > 0) {
@@ -1589,7 +1605,8 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			mvhline(note_y, main_x + 1, ' ', main_w - 2);
 
 			int note_col = layout.col_date;
-			int max_note_w = main_w - (note_col - main_x + 12);
+			const char *note_prefix = i18n(MSG_LOG_NOTE_PREFIX);
+			int max_note_w = main_w - (note_col - main_x + utf8_display_width(note_prefix) + 2);
 			if (max_note_w < 5) max_note_w = 5;
 
 			char note_buf[512];
@@ -1600,12 +1617,12 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			}
 
 			if (is_selected || is_marked || is_display_hl || item->color != LOG_COLOR_NORMAL || !item->handled) {
-				mvprintw(note_y, note_col, "Notering: %s", note_buf);
+				mvprintw(note_y, note_col, "%s%s", note_prefix, note_buf);
 				attroff(COLOR_PAIR(row_color) | row_attr);
 			} else {
 				attroff(COLOR_PAIR(row_color) | row_attr);
 				attron(COLOR_PAIR(CP_LABEL));
-				mvprintw(note_y, note_col, "Notering: ");
+				mvprintw(note_y, note_col, "%s", note_prefix);
 				attroff(COLOR_PAIR(CP_LABEL));
 				attron(COLOR_PAIR(CP_LOG_ROW));
 				printw("%s", note_buf);

@@ -412,6 +412,7 @@ Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare ve
 
 \textbf{Höger kolumn -- Gränssnitt \& Utseende:}
 \begin{itemize}
+    \item \textbf{Språk (\texttt{LANGUAGE=sv|en}):} Växlar mellan \emph{Svenska} (standard) och \emph{English} direkt under körning utan omstart (inkl.\ aktiv CAT- och LAN-status samt visade DXCC-landnamn; lagrade QSO och ADIF behåller alltid oförändrade landnamn). Kan även åsidosättas per körning med kommandoradsflaggan \texttt{--lang sv} eller \texttt{--lang en} på både \texttt{ueilogg} och \texttt{dxcc}.
     \item \textbf{Färgschema (Drop-down) \& Egen färgprofil:} 16 inbyggda färgteman (bl.a.\ \emph{UEI-tema} default, \emph{Turbo Pascal}, \emph{MC Darkfar}, \emph{MC Matrix}, \emph{Ambra}, \emph{Arktisk Natt}, \emph{Field Day}, \emph{Mörkerläge}, \emph{Solarized Dark}, \emph{Dracula}, \emph{Militärradio} m.fl.) med realtidsförhandsgranskning samt knappen \emph{Egen färgprofil} som öppnar den inbyggda färgprofilseditorn.
     \item \textbf{Auto RST 59/59, Filtrera logg, Statistikruta, Rymdväderruta, S-meter \& Musstyrning:} Reglage för inmatning, bandfiltrering, paneler och musstöd. \textbf{Filtrera logg} (\texttt{FILTER\_LOG}) kan också växlas med \texttt{Ctrl+E}. I DX-läge visas då bara loggrader som matchar signalen i formuläret. I ringläge söker den filtreringen hela loggen. \textbf{S-meter} (\texttt{SHOW\_SMETER}) cyklar mellan \emph{Av}, \emph{På för DX} (standard), \emph{På för Contest} och \emph{På för båda}; mätaren visas dock endast när CAT är ansluten och radion lämnar S-meterdata via Hamlib.
 \end{itemize}
@@ -776,8 +777,9 @@ Tillsammans med UEI-Logg medföljer hjälpbinären \texttt{dxcc}. Den används i
 \subsection{Kommandoöversikt}
 Programmet anropas med syntaxen:
 \begin{verbatim}
-./bin/dxcc <kommando> [argument]
+./bin/dxcc [--lang sv|en] <kommando> [argument]
 \end{verbatim}
+Utan \texttt{--lang} används språkvalet (\texttt{LANGUAGE}) från \texttt{\textasciitilde/.ueilogg/station.conf} med svenska som standard.
 
 \subsubsection{dxcc update}
 Laddar ner den senaste officiella DXCC- och prefixdatabasen från AD1C:s Country Files (\texttt{cty.csv}) via HTTPS och sparar den till \texttt{\textasciitilde/.ueilogg/dxcc.txt} (efter säkerhetskopiering till \texttt{dxcc.txt.bak}):
@@ -821,7 +823,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 278 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 296 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -846,6 +848,7 @@ Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 278 o
     \item \textbf{Contest Mode (Tävlingsläge):} Seeding, listning och validering av \texttt{.contest}-filer (inkl.\ filnamn:radnummer vid fel), mallmotor (\texttt{SENT}/\texttt{RCVD}, 3-siffriga löpnummer med manuell ändring uppåt/nedåt, utelämnad RST, rest-av-raden och QRB), DUPE/\texttt{/P}/bandkontroll, Auto-fill, Check Partial, live-poängräkning samt SQLite- och ADIF 3.1.8-rundtur.
     \item \textbf{Automatisk zon-gissning (Plan 2.7):} Offline-inläsning av \texttt{\# @E:}-metadata ur \texttt{dxcc.txt}, exakt uppslag för enzonsländer, lokatorförfining för flerzonsländer (USA, Kanada, Ryssland, Australien, Kina, Brasilien), portabelkörning utomlands och lokator-fallback vid saknad signal samt icke-förstörande autofyll i \texttt{F12} med tydlig statusnotis.
     \item \textbf{Kapitalisering av Klubb (Plan 2.8):} Automatisk versalisering av \texttt{CLUB} i \texttt{station.conf}, \texttt{contest\_meta} och exporterade Cabrillo 3.0-filer.
+    \item \textbf{Flerspråkigt stöd (\texttt{i18n}) \& tvåspråkig F9-hjälp:} Katalogkompletthet och formatsträngsparitet mellan svenska och engelska, persistens av \texttt{LANGUAGE}, \texttt{--lang}-flagga, DXCC-visningsnamn med oförändrad lagring, bottenlist på 80 och 60 kolumner, direkt språkbyte för CAT-/LAN-status samt kontroll av samtliga 9 tvåspråkiga hjälpflikar i \texttt{src/help.c}.
 
 \end{itemize}
 
@@ -927,12 +930,13 @@ För en extra skärm på samma dator eller en dedikerad dator på lokalt nätver
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
 		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg, synk och radering). \\
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
-		\texttt{src/help.c} & Flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
+		\texttt{src/i18n.c} / \texttt{i18n.h} & Trådsäker språkmodul (svenska/engelska) med X-makrokatalog i \texttt{src/i18n\_strings.def}. \\
+		\texttt{src/help.c} / \texttt{help.h} & Tvåspråkig flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (278 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (296 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
-		\texttt{manual/} & Användarmanualen (\texttt{manual.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\
+		\texttt{manual/} & Användarmanualen (\texttt{UEI-Logg-manual-sv.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\
 		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Standard SQLite3-databas för loggboken (eller annan vald \texttt{.sq3}). \\
 		\texttt{\textasciitilde/.ueilogg/station.conf} & Sparad stations- och applikationskonfiguration. \\
 		\texttt{\textasciitilde/.ueilogg/dxcc.txt} & Databas över DXCC-entiteter och prefix. \\

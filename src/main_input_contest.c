@@ -142,8 +142,8 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 	/* === CONTEST MODE: Snabbt 3-facksflöde (OVR default, Space/Tab/Backspace, Upp-pil) === */
 	if ((*ctx->ch) == KEY_IC) {
 		(*ctx->contest).overwrite_mode = !(*ctx->contest).overwrite_mode;
-		snprintf((ctx->status_msg), ctx->status_sz, "Inmatningsläge: %s",
-			 (*ctx->contest).overwrite_mode ? "Överskrivning (OVR)" : "Infoga (INS)");
+		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_INPUT_MODE),
+			 (*ctx->contest).overwrite_mode ? i18n(MSG_IN_CT_OVR) : i18n(MSG_IN_CT_INS));
 		return APP_INPUT_CONTINUE;
 	}
 	if ((*ctx->ch) == KEY_LEFT) {
@@ -225,7 +225,7 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			(*ctx->active_field) = FLD_CALL;
 			(*ctx->field_cursor_pos) = utf8_display_width((*ctx->current_qso).call);
 			(*ctx->field_fresh) = 0;
-			snprintf((ctx->status_msg), ctx->status_sz, "Snabbredigerar senaste QSO #%d (%s) – Enter sparar.",
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_QUICK_EDIT),
 				 tui_qso_row_number(&(*ctx->log_list), last_i), (*ctx->current_qso).call);
 		} else {
 			contest_commit_field_on_leave(&(*ctx->current_qso), (*ctx->active_field), !(*ctx->field_fresh),
@@ -386,11 +386,11 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 						     (*ctx->contest).enabled ? (*ctx->contest).rule.id : "");
 			if ((*ctx->station).operator_call[0] == '\0') {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Aktiv operatör återställd till stationssignal: %s",
+					 i18n(MSG_IN_OP_RESET),
 					 station_effective_operator(&(*ctx->station)));
 			} else {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Aktiv operatör ändrad till: %s",
+					 i18n(MSG_IN_OP_CHANGED),
 					 station_effective_operator(&(*ctx->station)));
 			}
 			(*ctx->current_qso).call[0] = '\0';
@@ -436,20 +436,20 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			}
 		}
 		if ((*ctx->current_qso).call[0] == '\0') {
-			copy_str((ctx->status_msg), ctx->status_sz, "Ange anropssignal innan du loggar.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_NEED_CALL));
 			(*ctx->active_field) = FLD_CALL;
 			return APP_INPUT_CONTINUE;
 		}
 		/* DUPE-bekräftelse */
 		if ((ctx->c_is_dupe) && (*ctx->editing_index) < 0) {
 			char l1[128];
-			snprintf(l1, sizeof(l1), "%s är redan körd på %s (%s)!",
+			snprintf(l1, sizeof(l1), i18n(MSG_IN_CT_DUPE_LINE),
 				 (*ctx->current_qso).call, (*ctx->current_qso).band, (*ctx->current_qso).mode);
 			ConfirmChoice dc = run_delete_confirm_modal(
-				"DUPE-varning", l1,
-				"Logga dubblett ändå? [J]=Ja  [N/Esc]=Avbryt", 0);
+				i18n(MSG_IN_CT_DUPE_TITLE), l1,
+				i18n(MSG_IN_CT_DUPE_PROMPT), 0);
 			if (dc != CONFIRM_YES) {
-				copy_str((ctx->status_msg), ctx->status_sz, "DUPE avbruten.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_DUPE_CANCELLED));
 				return APP_INPUT_CONTINUE;
 			}
 		}

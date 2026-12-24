@@ -7,6 +7,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "net_sync.h"
 #include "util.h"
 #include <string.h>
@@ -207,7 +208,7 @@ void draw_display_peer_inset(int log_top, int log_h, int main_x, int main_w)
 	box_y = log_top + log_h - 2 - box_h + 1;
 	if (box_y <= log_top + 1) return;
 
-	draw_box_with_title(box_y, box_x, box_h, box_w, "I luften", 0);
+	draw_box_with_title(box_y, box_x, box_h, box_w, i18n(MSG_DISPLAY_ON_AIR), 0);
 	attron(COLOR_PAIR(CP_MAIN_BG));
 	for (int r = 1; r < box_h - 1; ++r) {
 		mvhline(box_y + r, box_x + 1, ' ', box_w - 2);
@@ -225,7 +226,7 @@ void draw_display_peer_inset(int log_top, int log_h, int main_x, int main_w)
 
 	if (n == 0) {
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(row, box_x + 1, "inga");
+		mvprintw(row, box_x + 1, "%s", i18n(MSG_DISPLAY_NO_PEERS));
 		attroff(COLOR_PAIR(CP_LABEL));
 	} else {
 		for (int i = 0; i < shown; ++i) {

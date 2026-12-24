@@ -5,6 +5,7 @@
 
 #include "theme_editor.h"
 #include "help.h"
+#include "i18n.h"
 #include "tui.h"
 #include "util.h"
 #include <ncurses.h>
@@ -12,59 +13,48 @@
 #include <string.h>
 
 typedef struct {
-	const char *name; /**< Namn på färgen på svenska */
 	short color_256;  /**< Färgkod i 256-färgers terminal */
 	short color_8;    /**< Färgkod i 8-färgers terminal (fallback) */
 } ColorOption;
 
 static const ColorOption PALETTE[CUSTOM_PALETTE_SIZE] = {
-	{ "Svart",              COLOR_BLACK, COLOR_BLACK },
-	{ "Kritvit",            255,         COLOR_WHITE },
-	{ "Ljusgrå",            250,         COLOR_WHITE },
-	{ "Mörkgrå",            236,         COLOR_BLACK },
-	{ "Marinblå (Mörk)",    17,          COLOR_BLUE },
-	{ "Havsblå",            24,          COLOR_BLUE },
-	{ "Klarblå",            33,          COLOR_BLUE },
-	{ "Ljusblå (Frost)",    117,         COLOR_CYAN },
-	{ "Cyan (Turkos)",      37,          COLOR_CYAN },
-	{ "Elcyan (Neon)",      87,          COLOR_CYAN },
-	{ "Fosforgrön",         84,          COLOR_GREEN },
-	{ "Skogsgrön",          29,          COLOR_GREEN },
-	{ "Fältgrön (Oliv)",    107,         COLOR_GREEN },
-	{ "Bärnsten / Guld",    178,         COLOR_YELLOW },
-	{ "Solgul (Klar)",      221,         COLOR_YELLOW },
-	{ "Orange (Varm)",      208,         COLOR_YELLOW },
-	{ "Tegelröd",           167,         COLOR_RED },
-	{ "Klar röd",           196,         COLOR_RED },
-	{ "Korallrosa",         212,         COLOR_MAGENTA },
-	{ "Neonlila / Violett", 141,         COLOR_MAGENTA },
-	{ "Plommon / Mauve",    134,         COLOR_MAGENTA },
-	{ "Vintage Brun",       235,         COLOR_BLACK }
+	{ COLOR_BLACK, COLOR_BLACK },
+	{ 255,         COLOR_WHITE },
+	{ 250,         COLOR_WHITE },
+	{ 236,         COLOR_BLACK },
+	{ 17,          COLOR_BLUE },
+	{ 24,          COLOR_BLUE },
+	{ 33,          COLOR_BLUE },
+	{ 117,         COLOR_CYAN },
+	{ 37,          COLOR_CYAN },
+	{ 87,          COLOR_CYAN },
+	{ 84,          COLOR_GREEN },
+	{ 29,          COLOR_GREEN },
+	{ 107,         COLOR_GREEN },
+	{ 178,         COLOR_YELLOW },
+	{ 221,         COLOR_YELLOW },
+	{ 208,         COLOR_YELLOW },
+	{ 167,         COLOR_RED },
+	{ 196,         COLOR_RED },
+	{ 212,         COLOR_MAGENTA },
+	{ 141,         COLOR_MAGENTA },
+	{ 134,         COLOR_MAGENTA },
+	{ 235,         COLOR_BLACK }
 };
 
 #define CUSTOM_SLOT_COUNT 19
 
-static const char * const SLOT_NAMES[CUSTOM_SLOT_COUNT] = {
-	"Huvudbakgrund",
-	"Normal text",
-	"Normala ramar",
-	"Aktiv ram (Fokus)",
-	"Titlar & rubriker",
-	"Fältetiketter",
-	"Aktivt fält (Bakgrund)",
-	"Aktivt fält (Text)",
-	"Vald loggrad (Bakgrund)",
-	"Vald loggrad (Text)",
-	"Titelrad (Bakgrund)",
-	"Titelrad (Text)",
-	"Status OK / bock",
-	"Varning / Felmarkör",
-	"Statusrad (Bakgrund)",
-	"Statusrad (Text)",
-	"Grön QSO-rad (Bakgrund)",
-	"Gul QSO-rad (Bakgrund)",
-	"Röd QSO-rad (Bakgrund)"
-};
+static const char *palette_color_name(int idx)
+{
+	if (idx < 0 || idx >= CUSTOM_PALETTE_SIZE) idx = 0;
+	return i18n((MsgId)(MSG_PAL_0 + idx));
+}
+
+static const char *slot_display_name(int idx)
+{
+	if (idx < 0 || idx >= CUSTOM_SLOT_COUNT) idx = 0;
+	return i18n((MsgId)(MSG_SLOT_0 + idx));
+}
 
 /**
  * @brief Returnerar en läsbar kontrasterande förgrundsfärg (svart eller kritvit) för ett palettindex.
@@ -722,10 +712,10 @@ static void draw_editor_preview(int py, int px, int pw)
 	attroff(COLOR_PAIR(PV_TOPBAR) | A_BOLD);
 
 	/* Inmatningsbox (Aktiv) */
-	draw_preview_box(py + 1, px, 6, pw, "QSO-inmatning (Aktiv)", 1);
+	draw_preview_box(py + 1, px, 6, pw, i18n(MSG_TE_PREV_INPUT), 1);
 
 	attron(COLOR_PAIR(PV_LABEL) | A_BOLD);
-	mvprintw(py + 2, px + 2, "Signal:");
+	mvprintw(py + 2, px + 2, "%s:", i18n(MSG_FLD_CALL));
 	attroff(COLOR_PAIR(PV_LABEL) | A_BOLD);
 	attron(COLOR_PAIR(PV_FIELD_ACTIVE) | A_BOLD);
 	mvprintw(py + 2, px + 10, " SM7ABC ");
@@ -739,7 +729,7 @@ static void draw_editor_preview(int py, int px, int pw)
 	attroff(COLOR_PAIR(PV_MAIN_BG));
 
 	attron(COLOR_PAIR(PV_LABEL) | A_BOLD);
-	mvprintw(py + 4, px + 2, "Frekv:");
+	mvprintw(py + 4, px + 2, "%s:", i18n(MSG_FLD_FREQ_SHORT));
 	attroff(COLOR_PAIR(PV_LABEL) | A_BOLD);
 	attron(COLOR_PAIR(PV_MAIN_BG));
 	mvprintw(py + 4, px + 10, "14.225");
@@ -753,11 +743,11 @@ static void draw_editor_preview(int py, int px, int pw)
 	attroff(COLOR_PAIR(PV_MAIN_BG));
 
 	/* Loggbox (med vanlig, vald samt grön/gul/röd QSO-rad) */
-	draw_preview_box(py + 7, px, 8, pw, "Loggtabell", 0);
+	draw_preview_box(py + 7, px, 8, pw, i18n(MSG_TE_PREV_LOG), 0);
 
 	/* Header */
 	char hdr_clip[64];
-	utf8_pad_or_clip(hdr_clip, sizeof(hdr_clip), "#   Datum  Signal   Band  RST  Ny", inner_w, 0);
+	utf8_pad_or_clip(hdr_clip, sizeof(hdr_clip), i18n(MSG_TE_PREV_HDR), inner_w, 0);
 	attron(COLOR_PAIR(PV_TITLE) | A_BOLD);
 	mvprintw(py + 8, px + 2, "%s", hdr_clip);
 	attroff(COLOR_PAIR(PV_TITLE) | A_BOLD);
@@ -784,9 +774,9 @@ static void draw_editor_preview(int py, int px, int pw)
 
 	/* Rad 3–5 (Grön, Gul och Röd QSO-rad) */
 	char rg_clip[64], ry_clip[64], rr_clip[64];
-	utf8_pad_or_clip(rg_clip, sizeof(rg_clip), " 3  261114  SA5GRN   80m   59  Grön", pw - 2, 0);
-	utf8_pad_or_clip(ry_clip, sizeof(ry_clip), " 4  261114  OH2GUL   20m   59  Gul", pw - 2, 0);
-	utf8_pad_or_clip(rr_clip, sizeof(rr_clip), " 5  261114  LA1ROD   40m   59  Röd", pw - 2, 0);
+	utf8_pad_or_clip(rg_clip, sizeof(rg_clip), i18n(MSG_TE_PREV_GREEN), pw - 2, 0);
+	utf8_pad_or_clip(ry_clip, sizeof(ry_clip), i18n(MSG_TE_PREV_YELLOW), pw - 2, 0);
+	utf8_pad_or_clip(rr_clip, sizeof(rr_clip), i18n(MSG_TE_PREV_RED), pw - 2, 0);
 	attron(COLOR_PAIR(PV_ROW_GREEN) | A_BOLD);
 	mvprintw(py + 11, px + 1, "%s", rg_clip);
 	attroff(COLOR_PAIR(PV_ROW_GREEN) | A_BOLD);
@@ -799,8 +789,8 @@ static void draw_editor_preview(int py, int px, int pw)
 
 	/* Status OK + Statusrad (Varning/F12-status) */
 	char st_clip[64], sb_clip[64];
-	utf8_pad_or_clip(st_clip, sizeof(st_clip), "Status OK: Signal uppslagen [OK]", pw - 2, 0);
-	utf8_pad_or_clip(sb_clip, sizeof(sb_clip), " Statusrad: Inställningar sparade ", pw - 2, 0);
+	utf8_pad_or_clip(st_clip, sizeof(st_clip), i18n(MSG_TE_PREV_OK), pw - 2, 0);
+	utf8_pad_or_clip(sb_clip, sizeof(sb_clip), i18n(MSG_TE_PREV_BAR), pw - 2, 0);
 	attron(COLOR_PAIR(PV_STATUS_OK) | A_BOLD);
 	mvprintw(py + 15, px + 1, "%s", st_clip);
 	attroff(COLOR_PAIR(PV_STATUS_OK) | A_BOLD);
@@ -842,13 +832,13 @@ int run_color_theme_editor(StationSettings *edit)
 		erase();
 
 		draw_top_bar(edit);
-		draw_box_with_title(1, 0, LINES - 2, COLS, "Egen Färgprofilseditor", 1);
+		draw_box_with_title(1, 0, LINES - 2, COLS, i18n(MSG_TE_TITLE), 1);
 
 		int start_y = (LINES >= 26) ? 3 : 2;
 		char sub_buf[160], sub_clip[160];
 		snprintf(sub_buf, sizeof(sub_buf),
-			 "Utgår från: %s – Pilar Vänster/Höger byter färg live ([P] Basmall)",
-			 THEME_NAMES[base_theme_idx]);
+			 i18n(MSG_TE_SUB_FMT),
+			 theme_display_name(base_theme_idx));
 		utf8_pad_or_clip(sub_clip, sizeof(sub_clip), sub_buf, (COLS > 4) ? (COLS - 4) : 1, 0);
 		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
 		mvprintw(start_y, 2, "%s", sub_clip);
@@ -874,14 +864,15 @@ int run_color_theme_editor(StationSettings *edit)
 			int r = list_y + vi;
 			int is_sel = (i == sel_slot);
 			int color_idx = get_slot_val(&temp, i);
-			const char *c_name = PALETTE[color_idx].name;
+			const char *c_name = palette_color_name(color_idx);
+			const char *s_name = slot_display_name(i);
 			char row_buf[128], row_clip[128];
 			vis_rows++;
 
 			if (is_sel) {
 				int lbl_w = (list_w >= 46) ? 23 : 19;
 				snprintf(row_buf, sizeof(row_buf), " > %-*.*s [ < %-13.13s > ]",
-					 lbl_w, lbl_w, SLOT_NAMES[i], c_name);
+					 lbl_w, lbl_w, s_name, c_name);
 				utf8_pad_or_clip(row_clip, sizeof(row_clip), row_buf, list_w, 0);
 				attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 				mvprintw(r, 2, "%s", row_clip);
@@ -891,7 +882,7 @@ int run_color_theme_editor(StationSettings *edit)
 				int lbl_w = (list_w >= 46) ? 23 : ((list_w >= 40) ? 19 : (list_w / 2));
 				int val_w = list_w - lbl_w - 4;
 				if (val_w < 6) val_w = 6;
-				utf8_pad_or_clip(lbl_clip, sizeof(lbl_clip), SLOT_NAMES[i], lbl_w, 0);
+				utf8_pad_or_clip(lbl_clip, sizeof(lbl_clip), s_name, lbl_w, 0);
 				snprintf(row_buf, sizeof(row_buf), "[ %-*s ]", val_w - 4 > 2 ? val_w - 4 : 2, c_name);
 				utf8_pad_or_clip(val_clip, sizeof(val_clip), row_buf, val_w, 0);
 				attron(COLOR_PAIR(CP_LABEL));
@@ -915,7 +906,7 @@ int run_color_theme_editor(StationSettings *edit)
 		if (LINES >= 20) {
 			char i1[128];
 			utf8_pad_or_clip(i1, sizeof(i1),
-					 "Pilar Upp/Ned/Mus: Välj element  |  Pilar Vänster/Höger: Byt färg direkt",
+					 i18n(MSG_TE_FOOTER),
 					 (COLS > 4) ? (COLS - 4) : 1, 0);
 			attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
 			mvprintw(LINES - 3, 2, "%s", i1);
@@ -1065,7 +1056,7 @@ int run_color_theme_editor(StationSettings *edit)
 					mvhline(by + r, bx + 1, ' ', box_w - 2);
 				}
 				attroff(COLOR_PAIR(CP_MAIN_BG));
-				draw_box_with_title(by, bx, box_h, box_w, "Välj basmall", 1);
+				draw_box_with_title(by, bx, box_h, box_w, i18n(MSG_TE_PRESET_TITLE), 1);
 				if (p_scroll > 0) mvprintw(by, bx + box_w - 2, "^");
 				if (p_scroll + vis_p < preset_cnt) mvprintw(by + box_h - 1, bx + box_w - 2, "v");
 
@@ -1074,7 +1065,7 @@ int run_color_theme_editor(StationSettings *edit)
 				for (int i = 0; i < vis_p && (p_scroll + i) < preset_cnt; ++i) {
 					int idx = p_scroll + i;
 					char pclip[64];
-					utf8_pad_or_clip(pclip, sizeof(pclip), THEME_NAMES[idx], inner_w, 0);
+					utf8_pad_or_clip(pclip, sizeof(pclip), theme_display_name(idx), inner_w, 0);
 					if (idx == p_sel) {
 						attron(COLOR_PAIR(CP_LOG_SELECTED) | A_BOLD);
 						mvprintw(by + 1 + i, bx + 1, " > %s < ", pclip);

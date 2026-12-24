@@ -4,6 +4,7 @@
  */
 
 #include "ring_mode.h"
+#include "i18n.h"
 #include "tui.h"
 
 #include <stdlib.h>
@@ -72,7 +73,7 @@ void ring_note_db_switch(const char *before, const char *after,
 		*scroll = 0;
 	if (status != NULL && status_sz > 0) {
 		size_t len = strlen(status);
-		const char *note = " Ringläge avstängt.";
+		const char *note = i18n(MSG_RING_MODE_OFF_NOTE);
 		if (len + strlen(note) + 1 <= status_sz)
 			memcpy(status + len, note, strlen(note) + 1);
 	}

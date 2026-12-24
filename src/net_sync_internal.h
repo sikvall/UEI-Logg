@@ -80,6 +80,38 @@ typedef struct {
 	char  app_ver[32];
 } IncompatPeer;
 
+typedef enum {
+	NET_WARN_NONE = 0,
+	NET_WARN_LOG_BEACON,
+	NET_WARN_PIN_PEER_MISSING,
+	NET_WARN_PIN_LOCAL_EMPTY,
+	NET_WARN_PIN_MISMATCH,
+	NET_WARN_LOG_OUT,
+	NET_WARN_LOG_OUT_DIFF,
+	NET_WARN_OTHER_CONTEST,
+	NET_WARN_LOG_IN,
+	NET_WARN_PIN_IN_PEER_MISSING,
+	NET_WARN_PIN_IN_MISMATCH,
+	NET_WARN_PIN_IN_LOCAL_EMPTY,
+	NET_WARN_NO_CLUSTER_SHARE,
+	NET_WARN_CONNECT_ERR,
+	NET_WARN_BIND_RESOLVE,
+	NET_WARN_BIND_UNAVAIL,
+	NET_WARN_UDP_BIND,
+	NET_WARN_INCOMPAT_PEER,
+	NET_WARN_RESOLVE_HOST,
+	NET_WARN_CONNECT_FAIL
+} NetSyncWarnKind;
+
+typedef struct {
+	NetSyncWarnKind kind;
+	char s1[64];
+	char s2[64];
+	char s3[64];
+	int  i1;
+	int  i2;
+} NetSyncWarnRecord;
+
 struct NetSyncNode {
 	NetSyncStartParams cfg;
 	int udp_fd;
@@ -107,7 +139,7 @@ struct NetSyncNode {
 
 	IncompatPeer incompat[NET_SYNC_MAX_INCOMPAT];
 	int          incompat_count;
-	char         last_warning[256];
+	NetSyncWarnRecord last_warn;
 	int64_t      last_beacon_warn_ms;
 
 	/* Lokal status (kan uppdateras från huvudtråden) */
@@ -163,7 +195,9 @@ struct NetSyncNode {
 
 int64_t mono_now_ms(void);
 void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev);
-void push_warning_locked(NetSyncNode *node, const char *msg);
+void net_sync_format_warning(const NetSyncWarnRecord *rec, char *out, size_t out_sz);
+void set_warning_rec_locked(NetSyncNode *node, const NetSyncWarnRecord *rec, int push_evt);
+void clear_warning_locked(NetSyncNode *node);
 
 /* ========================================================================= */
 /* Peer, kö, UDP och uppringning (net_sync_peer.c)                            */

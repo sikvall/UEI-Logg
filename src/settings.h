@@ -258,7 +258,7 @@ enum {
 	SET_FLD_QRZ_LOG,
 	SET_FLD_QRZ_SYNC_UP,
 	SET_FLD_QRZ_SYNC_DOWN,
-	/* Höger kolumn: Utseende & Gränssnitt (8 fält) */
+	/* Höger kolumn: Utseende & Gränssnitt (9 fält) */
 	SET_FLD_THEME,
 	SET_FLD_CUSTOM_THEME,
 	SET_FLD_AUTO_RST,
@@ -267,6 +267,7 @@ enum {
 	SET_FLD_SHOW_SW,
 	SET_FLD_SHOW_SMETER,
 	SET_FLD_MOUSE,
+	SET_FLD_LANGUAGE,
 	/* Höger kolumn: Import, Export & Logg (5 fält) */
 	SET_FLD_IMPORT_ADIF,
 	SET_FLD_EXPORT_ADIF,
@@ -275,7 +276,7 @@ enum {
 	SET_FLD_CLEAR_LOG
 };
 
-/** @brief Fält 0..17 i vänster kolumn, 18..37 i höger kolumn. */
+/** @brief Fält 0..17 i vänster kolumn, 18..38 i höger kolumn. */
 #define SET_LEFT_COL_COUNT 18
 
 /**

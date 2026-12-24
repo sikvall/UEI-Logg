@@ -1,7 +1,9 @@
 [Desktop Entry]
 Name=UEI-Logg
 GenericName=Amateur Radio Logbook
-Comment=Snabbt textbaserat loggboksprogram (TUI) för radioamatörer
+GenericName[sv]=Amatörradiologgbok
+Comment=Fast text-based amateur radio logbook (TUI)
+Comment[sv]=Snabbt textbaserat loggboksprogram (TUI) för radioamatörer
 Exec=ueilogg
 Terminal=true
 Type=Application

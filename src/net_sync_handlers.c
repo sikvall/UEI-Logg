@@ -43,12 +43,12 @@ static void note_cluster_cap_locked(NetSyncNode *node, PeerConn *p)
 		return;
 	}
 	if (p->caps[0] == '\0') return;
-	char w[256];
 	const char *who = p->op_call[0] ? p->op_call : p->ip;
-	snprintf(w, sizeof(w),
-		 "LAN-synk: %s saknar klustersynk. Egen klusterpanel där kan kasta ut den delade inloggningen.",
-		 who);
-	push_warning_locked(node, w);
+	NetSyncWarnRecord wr;
+	memset(&wr, 0, sizeof(wr));
+	wr.kind = NET_WARN_NO_CLUSTER_SHARE;
+	copy_str(wr.s1, sizeof(wr.s1), who);
+	set_warning_rec_locked(node, &wr, 1);
 }
 
 static int ro_db_get_rev(sqlite3 *ro_db, const char *uuid, int *rev_out)
@@ -138,29 +138,24 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 							     h.peer_proto > 0 ? h.peer_proto : h.proto_version,
 							     h.peer_app[0] ? h.peer_app : h.app_version);
 				} else if (strcmp(h.err_code, "AUTH_FAIL") == 0) {
-					char w[256];
-					if (node->cfg.pin[0] == '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — peer kräver PIN, men din PIN är tom!",
-							 p->ip);
-					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — delad PIN stämmer inte!",
-							 p->ip);
-					}
-					push_warning_locked(node, w);
+					NetSyncWarnRecord wr;
+					memset(&wr, 0, sizeof(wr));
+					wr.kind = (node->cfg.pin[0] == '\0') ? NET_WARN_PIN_LOCAL_EMPTY : NET_WARN_PIN_MISMATCH;
+					copy_str(wr.s1, sizeof(wr.s1), p->ip);
+					set_warning_rec_locked(node, &wr, 1);
 				} else if (strcmp(h.err_code, "LOG_MISMATCH") == 0) {
-					char w[256];
+					NetSyncWarnRecord wr;
+					memset(&wr, 0, sizeof(wr));
 					if (h.log_name[0] != '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel loggnamn mot %s (din: '%s', peer: '%s')!",
-							 p->ip, node->cfg.log_name, h.log_name);
+						wr.kind = NET_WARN_LOG_OUT;
+						copy_str(wr.s1, sizeof(wr.s1), p->ip);
+						copy_str(wr.s2, sizeof(wr.s2), node->cfg.log_name);
+						copy_str(wr.s3, sizeof(wr.s3), h.log_name);
 					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel loggnamn mot %s (olika databasnamn)!",
-							 p->ip);
+						wr.kind = NET_WARN_LOG_OUT_DIFF;
+						copy_str(wr.s1, sizeof(wr.s1), p->ip);
 					}
-					push_warning_locked(node, w);
+					set_warning_rec_locked(node, &wr, 1);
 				}
 				*drop_peer = 1;
 				return;
@@ -175,17 +170,11 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 				snprintf(payload, sizeof(payload), "%s|%s", h.node_id, node->cfg.log_name);
 				net_sync_hmac_sha256_hex(node->cfg.pin, payload, expected);
 				if (strcmp(expected, h.auth_hex) != 0) {
-					char w[256];
-					if (h.auth_hex[0] == '\0') {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — du har PIN satt, men peer saknar PIN!",
-							 p->ip);
-					} else {
-						snprintf(w, sizeof(w),
-							 "LAN-synk: Fel PIN mot %s — delad PIN stämmer inte!",
-							 p->ip);
-					}
-					push_warning_locked(node, w);
+					NetSyncWarnRecord wr;
+					memset(&wr, 0, sizeof(wr));
+					wr.kind = (h.auth_hex[0] == '\0') ? NET_WARN_PIN_PEER_MISSING : NET_WARN_PIN_MISMATCH;
+					copy_str(wr.s1, sizeof(wr.s1), p->ip);
+					set_warning_rec_locked(node, &wr, 1);
 					*drop_peer = 1;
 					return;
 				}
@@ -206,15 +195,18 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 			copy_str(p->caps, sizeof(p->caps), h.caps);
 			p->handshake_done = 1;
 			p->force_full_sync = 1; /* Forcerad fullsynk av alla QSO vid anslutning/återanslutning */
-			if (node->incompat_count == 0) node->last_warning[0] = '\0';
+			if (node->incompat_count == 0) clear_warning_locked(node);
 			recompute_coordinator_locked(node, ro_db);
 			send_sync_inv_to_peer(p, ro_db);
 			if (node->local_contest[0] && h.contest_id[0] &&
 			    strcasecmp(node->local_contest, h.contest_id) != 0) {
-				char w[256];
-				snprintf(w, sizeof(w), "Varning: Peer %s kör annan tävling (%s vs %s).",
-					 p->ip, h.contest_id, node->local_contest);
-				push_warning_locked(node, w);
+				NetSyncWarnRecord wr;
+				memset(&wr, 0, sizeof(wr));
+				wr.kind = NET_WARN_OTHER_CONTEST;
+				copy_str(wr.s1, sizeof(wr.s1), p->ip);
+				copy_str(wr.s2, sizeof(wr.s2), h.contest_id);
+				copy_str(wr.s3, sizeof(wr.s3), node->local_contest);
+				set_warning_rec_locked(node, &wr, 1);
 			}
 			note_cluster_cap_locked(node, p);
 			return;
@@ -228,11 +220,13 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 			return;
 		}
 		if (strcmp(h.log_name, node->cfg.log_name) != 0) {
-			char w[256];
-			snprintf(w, sizeof(w),
-				 "LAN-synk: Fel loggnamn från %s (din: '%s', peer: '%s')!",
-				 p->ip, node->cfg.log_name, h.log_name);
-			push_warning_locked(node, w);
+			NetSyncWarnRecord wr;
+			memset(&wr, 0, sizeof(wr));
+			wr.kind = NET_WARN_LOG_IN;
+			copy_str(wr.s1, sizeof(wr.s1), p->ip);
+			copy_str(wr.s2, sizeof(wr.s2), node->cfg.log_name);
+			copy_str(wr.s3, sizeof(wr.s3), h.log_name);
+			set_warning_rec_locked(node, &wr, 1);
 			send_hello_to_peer_locked(node, p, 1, 0, "LOG_MISMATCH", 0, NULL);
 			*drop_peer = 1;
 			return;
@@ -242,27 +236,21 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 			snprintf(payload, sizeof(payload), "%s|%s", h.node_id, h.log_name);
 			net_sync_hmac_sha256_hex(node->cfg.pin, payload, expected);
 			if (strcmp(expected, h.auth_hex) != 0) {
-				char w[256];
-				if (h.auth_hex[0] == '\0') {
-					snprintf(w, sizeof(w),
-						 "LAN-synk: Fel PIN från %s — du har PIN satt, men peer saknar PIN!",
-						 p->ip);
-				} else {
-					snprintf(w, sizeof(w),
-						 "LAN-synk: Fel PIN från %s — delad PIN stämmer inte!",
-						 p->ip);
-				}
-				push_warning_locked(node, w);
+				NetSyncWarnRecord wr;
+				memset(&wr, 0, sizeof(wr));
+				wr.kind = (h.auth_hex[0] == '\0') ? NET_WARN_PIN_IN_PEER_MISSING : NET_WARN_PIN_IN_MISMATCH;
+				copy_str(wr.s1, sizeof(wr.s1), p->ip);
+				set_warning_rec_locked(node, &wr, 1);
 				send_hello_to_peer_locked(node, p, 1, 0, "AUTH_FAIL", 0, NULL);
 				*drop_peer = 1;
 				return;
 			}
 		} else if (h.auth_hex[0] != '\0') {
-			char w[256];
-			snprintf(w, sizeof(w),
-				 "LAN-synk: Fel PIN från %s — peer har PIN satt, men din PIN är tom!",
-				 p->ip);
-			push_warning_locked(node, w);
+			NetSyncWarnRecord wr;
+			memset(&wr, 0, sizeof(wr));
+			wr.kind = NET_WARN_PIN_IN_LOCAL_EMPTY;
+			copy_str(wr.s1, sizeof(wr.s1), p->ip);
+			set_warning_rec_locked(node, &wr, 1);
 			send_hello_to_peer_locked(node, p, 1, 0, "AUTH_FAIL", 0, NULL);
 			*drop_peer = 1;
 			return;
@@ -291,7 +279,7 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		copy_str(p->caps, sizeof(p->caps), h.caps);
 		p->handshake_done = 1;
 		p->force_full_sync = 1; /* Forcerad fullsynk av alla QSO vid anslutning/återanslutning */
-		if (node->incompat_count == 0) node->last_warning[0] = '\0';
+		if (node->incompat_count == 0) clear_warning_locked(node);
 
 		send_hello_to_peer_locked(node, p, 1, 1, NULL, 0, NULL);
 		recompute_coordinator_locked(node, ro_db);

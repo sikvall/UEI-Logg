@@ -5,6 +5,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "net_sync.h"
 #include "util.h"
 #include <string.h>
@@ -56,8 +57,8 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 	if (stdscr == NULL || isendwin()) return CONFIRM_CANCEL;
 
 	const char *prompt = allow_local_only
-		? "[J] Radera (+QRZ)   [L] Endast lokalt   [N/Esc] Avbryt"
-		: "[J] Ja, radera      [N/Esc] Avbryt";
+		? i18n(MSG_MODAL_DEL_PROMPT_QRZ)
+		: i18n(MSG_MODAL_DEL_PROMPT);
 
 	int need_w = utf8_display_width(prompt) + 6;
 	if (line1) {
@@ -89,7 +90,7 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
 		draw_box_with_title(by, bx, box_h, box_w,
-				    (title && title[0]) ? title : "Bekräfta radering", 1);
+				    (title && title[0]) ? title : i18n(MSG_MODAL_DEL_TITLE), 1);
 
 		if (line1 && line1[0] != '\0') {
 			char c1[128];
@@ -132,7 +133,7 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 			}
 			continue;
 		}
-		if (wch == 'j' || wch == 'J') {
+		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y') {
 			return CONFIRM_YES;
 		}
 		if (allow_local_only && (wch == 'l' || wch == 'L')) {
@@ -157,12 +158,12 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
 	if (stdscr == NULL || isendwin()) return CONFIG_CHOICE_NO;
 
 	const char *line1 = is_missing
-		? "station.conf saknar giltig checksumma (ev. ändrad externt)."
-		: "station.conf har ändrats utanför programmet (fel checksumma).";
-	const char *line2 = "Vill du använda den här konfigurationsfilen ändå?";
+		? i18n(MSG_MODAL_CFG_MISSING)
+		: i18n(MSG_MODAL_CFG_MISMATCH);
+	const char *line2 = i18n(MSG_MODAL_CFG_ASK);
 	const char *prompt = can_rollback
-		? "[J] Ja, använd   [N] Nej, avsluta   [R] Rollback"
-		: "[J] Ja, använd   [N] Nej, avsluta";
+		? i18n(MSG_MODAL_CFG_PROMPT_RB)
+		: i18n(MSG_MODAL_CFG_PROMPT);
 
 	int has_note = (note_line != NULL && note_line[0] != '\0');
 	int need_w = utf8_display_width(prompt) + 6;
@@ -197,7 +198,7 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
 		draw_box_with_title(by, bx, box_h, box_w,
-				    "Varning: Konfigurationsfilen har ändrats", 1);
+				    i18n(MSG_MODAL_CFG_TITLE), 1);
 
 		char c1[256];
 		utf8_pad_or_clip(c1, sizeof(c1), line1, box_w - 4, 0);
@@ -336,7 +337,7 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 		if (top_y < 1) top_y = 1;
 		if (left_x < 1) left_x = 1;
 
-		draw_box_with_title(top_y, left_x, win_h, win_w, "Byt aktiv operatör (OP)", 1);
+		draw_box_with_title(top_y, left_x, win_h, win_w, i18n(MSG_MODAL_OP_TITLE), 1);
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
 			mvhline(r, left_x + 1, ' ', win_w - 2);
@@ -351,7 +352,7 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 		attroff(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
 
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + 3, left_x + 2, "Operatör:");
+		mvprintw(top_y + 3, left_x + 2, "%s", i18n(MSG_MODAL_OP_LABEL));
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		int fld_x = left_x + 12;
@@ -364,13 +365,13 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 		attroff(COLOR_PAIR(CP_FIELD_ACTIVE) | A_BOLD);
 
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + 4, left_x + 2, "(Tomt = använd stationssignal %s)", st->call[0] ? st->call : "");
+		mvprintw(top_y + 4, left_x + 2, i18n(MSG_MODAL_OP_EMPTY_HINT), st->call[0] ? st->call : "");
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		int list_y = top_y + 6;
 		if (list_rows > 0) {
 			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
-			mvprintw(list_y - 1, left_x + 2, "Tidigare operatörer (Upp/Ned):");
+			mvprintw(list_y - 1, left_x + 2, "%s", i18n(MSG_MODAL_OP_PREV_HEADER));
 			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
 
 			if (sel >= 0 && sel < scroll) scroll = sel;
@@ -392,7 +393,7 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 		}
 
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Byt operatör   Esc=Avbryt");
+		mvprintw(top_y + win_h - 2, left_x + 2, "%s", i18n(MSG_MODAL_OP_FOOTER));
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		int cur_x = fld_x + cursor;
@@ -443,7 +444,7 @@ int run_operator_switch_modal(StationSettings *st, const QSOList *log_list,
 				copy_str(st->operator_call, sizeof(st->operator_call), input);
 			}
 			if (status_msg && status_sz > 0) {
-				snprintf(status_msg, status_sz, "Aktiv operatör: %s",
+				snprintf(status_msg, status_sz, i18n(MSG_MODAL_OP_CHANGED_FMT),
 					 station_effective_operator(st));
 			}
 			return 1;
@@ -518,7 +519,7 @@ void run_net_sync_status_modal(const StationSettings *st)
 		if (top_y < 1) top_y = 1;
 		if (left_x < 1) left_x = 1;
 
-		draw_box_with_title(top_y, left_x, win_h, win_w, "Multi-op LAN-synk (P2P-mesh)", 1);
+		draw_box_with_title(top_y, left_x, win_h, win_w, i18n(MSG_MODAL_NET_TITLE), 1);
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
 			mvhline(r, left_x + 1, ' ', win_w - 2);
@@ -526,34 +527,35 @@ void run_net_sync_status_modal(const StationSettings *st)
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
 		attron(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
-		mvprintw(top_y + 1, left_x + 2, "Nod: %.16s  Status: %s  Protokoll: v%d",
+		mvprintw(top_y + 1, left_x + 2, i18n(MSG_MODAL_NET_HEADER_FMT),
 			 nst.node_id[0] ? nst.node_id : "-",
-			 nst.running ? "AKTIV" : "AV",
+			 nst.running ? i18n(MSG_MODAL_NET_ACTIVE) : i18n(MSG_MODAL_NET_OFF),
 			 NET_SYNC_PROTO_VERSION);
 		attroff(COLOR_PAIR(CP_MAIN_BG) | A_BOLD);
 
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + 2, left_x + 2, "Bind: %s  UDP: %d  TCP: %d  OP: %s  Roll: %s",
+		mvprintw(top_y + 2, left_x + 2, i18n(MSG_MODAL_NET_INFO_FMT),
 			 nst.bind_addr[0] ? nst.bind_addr : "0.0.0.0",
 			 nst.udp_port, nst.tcp_port,
 			 station_effective_operator(st),
-			 nst.is_coordinator ? "KOORDINATOR (*)" : "Peer");
-		mvprintw(top_y + 3, left_x + 2, "Logg: %s  PIN: %s",
+			 nst.is_coordinator ? i18n(MSG_MODAL_NET_ROLE_COORD) : "Peer");
+		mvprintw(top_y + 3, left_x + 2, i18n(MSG_MODAL_NET_LOG_PIN_FMT),
 			 (st && st->db_name[0]) ? st->db_name : "qsolog.sq3",
-			 (st && st->net_sync.pin[0]) ? "Satt" : "Av (tom)");
+			 (st && st->net_sync.pin[0]) ? i18n(MSG_MODAL_NET_PIN_SET) : i18n(MSG_MODAL_NET_PIN_OFF));
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		int y = top_y + 5;
 		attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 		mvhline(y, left_x + 2, ' ', win_w - 4);
 		mvprintw(y, left_x + 2, "%-15s %-9s %-14s %-8s %-7s %s",
-			 "IP-adress", "OP", "Band/Frekv", "Version", "Roll", "Synk");
+			 i18n(MSG_MODAL_NET_COL_IP), "OP", i18n(MSG_MODAL_NET_COL_BANDFREQ),
+			 "Version", i18n(MSG_MODAL_NET_COL_ROLE), i18n(MSG_MODAL_NET_COL_SYNC));
 		attroff(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 		y++;
 
 		if (nst.peer_count == 0) {
 			attron(COLOR_PAIR(CP_LABEL));
-			mvprintw(y, left_x + 2, "Inga anslutna peers ännu (lyssnar på UDP %d)...", nst.udp_port);
+			mvprintw(y, left_x + 2, i18n(MSG_MODAL_NET_NO_PEERS), nst.udp_port);
 			attroff(COLOR_PAIR(CP_LABEL));
 			y++;
 		} else {
@@ -566,10 +568,10 @@ void run_net_sync_status_modal(const StationSettings *st)
 				attron(COLOR_PAIR(CP_MAIN_BG));
 				mvprintw(y++, left_x + 2, "%-15.15s %-9.9s %-14.14s %-8.8s %-7s %s",
 					 p->ip,
-					 p->op_call[0] ? p->op_call : "(visning)",
+					 p->op_call[0] ? p->op_call : i18n(MSG_MODAL_NET_VIEWER),
 					 bf,
 					 p->app_version[0] ? p->app_version : "-",
-					 p->is_coordinator ? "Koord*" : "Peer",
+					 p->is_coordinator ? i18n(MSG_MODAL_NET_COORD_SHORT) : "Peer",
 					 p->synced ? "OK" : "...");
 				attroff(COLOR_PAIR(CP_MAIN_BG));
 			}
@@ -606,7 +608,7 @@ void run_net_sync_status_modal(const StationSettings *st)
 		}
 
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(top_y + win_h - 2, left_x + 2, "[S] Forcera full synk   Esc/Enter = Stäng");
+		mvprintw(top_y + win_h - 2, left_x + 2, "%s", i18n(MSG_MODAL_NET_FOOTER));
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		curs_set(0);

@@ -4,8 +4,13 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
 ## [1.7.0] - 2026-12-24
 
-### Ändrat
-- Höjt versionsnummer till `1.7.0`.
+### Nyheter & ändrat
+- **Flerspråkigt stöd (svenska och engelska)**:
+  - Ny trådsäker språkmodul (`i18n`) med X-makrokatalog, formatsträngsparitet och fallback till svenska.
+  - Språkval i `F12` (*Utseende & Gränssnitt* → *Språk*, byter språk direkt utan omstart, sparas som `LANGUAGE=sv|en` i `station.conf`) samt kommandoradsflagga `--lang <sv|en>` på `ueilogg` och `dxcc`.
+  - Engelskt och svenskt visningsnamn för DXCC-länder (lagrade QSO-poster och ADIF behåller oförändrade värden).
+  - Hela gränssnittet (huvud-TUI, bottenlist, F12, statistikvy/Markdown, CSV-rubrik, dialoger, statusrader, logg, contest, CLI, trådade bakgrundstjänster för QRZ/CAT/LAN-synk samt alla 9 flikar i onlinehjälpen `F9`) stöder nu svenska och engelska.
+  - Svensk och engelsk dokumentation: `README.md`, `README.en.md`, användarmanualer (`manual/UEI-Logg-manual-sv.pdf` & `manual/UEI-Logg-manual-en.pdf`), mansidor enligt Unix-konvention (`man1/` engelska, `sv/man1/` svenska), lokaliserad `packaging/ueilogg.desktop` samt tvåspråkig onlinehjälp (`F9`).
 
 ## [1.6.2] - 2026-12-24
 

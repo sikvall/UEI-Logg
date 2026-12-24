@@ -17,6 +17,7 @@
 #include "dxcc.h"
 #include "file_dialog.h"
 #include "help.h"
+#include "i18n.h"
 #include "tui.h"
 #include "util.h"
 
@@ -191,7 +192,7 @@ static int parse_sm_district(const char *call)
 static void normalize_band_for_stats(const char *band_in, char *out, size_t out_sz)
 {
 	if (!band_in || band_in[0] == '\0') {
-		copy_str(out, out_sz, "Övrigt");
+		copy_str(out, out_sz, i18n(MSG_ST_OTHER));
 		return;
 	}
 	int bidx = find_band_index(band_in);
@@ -754,21 +755,12 @@ int export_statistics_report(const char *filename,
 	FILE *fp = fopen(filename, "w");
 	if (!fp) return -1;
 
-	static const char *DAY_NAMES[7] = {
-		"Måndag", "Tisdag", "Onsdag", "Torsdag",
-		"Fredag", "Lördag", "Söndag"
-	};
-	static const char *WAC_NAMES[SWAC_COUNT] = {
-		"EU (Europa)", "NA (Nordamerika)", "SA (Sydamerika)",
-		"AF (Afrika)", "AS (Asien)", "OC (Oceanien)"
-	};
-
 	time_t now = time(NULL);
 	struct tm tm_u;
 	gmtime_r(&now, &tm_u);
 
-	fprintf(fp, "# %s – Statistikrapport\n\n", APP_TITLE_STRING);
-	fprintf(fp, "- **Genererad**: %04d-%02d-%02d %02d:%02d UTC\n",
+	fprintf(fp, i18n(MSG_ST_MD_TITLE), APP_TITLE_STRING);
+	fprintf(fp, i18n(MSG_ST_MD_GENERATED),
 		tm_u.tm_year + 1900, tm_u.tm_mon + 1, tm_u.tm_mday,
 		tm_u.tm_hour, tm_u.tm_min);
 	if (station && station->call[0] != '\0') {
@@ -783,20 +775,20 @@ int export_statistics_report(const char *filename,
 		}
 	}
 	if (station && station->db_name[0] != '\0') {
-		fprintf(fp, "- **Databas**: `%s`\n", station->db_name);
+		fprintf(fp, i18n(MSG_ST_MD_DB), station->db_name);
 	}
-	fprintf(fp, "- **Filter**: År = %s, Band = %s\n\n",
-		(year_filter && year_filter[0]) ? year_filter : "Alla",
-		(band_filter && band_filter[0]) ? band_filter : "Alla");
+	fprintf(fp, i18n(MSG_ST_MD_FILTER),
+		(year_filter && year_filter[0]) ? year_filter : i18n(MSG_ST_ALL),
+		(band_filter && band_filter[0]) ? band_filter : i18n(MSG_ST_ALL));
 
-	fprintf(fp, "## 1. Översikt & Band/Mode\n\n");
-	fprintf(fp, "- **Totalt QSO**: %d | **Stationer**: %d | **DXCC**: %d | **Lokatorer**: %d | **Bandland**: %d\n",
+	fprintf(fp, "%s", i18n(MSG_ST_MD_SEC1));
+	fprintf(fp, i18n(MSG_ST_MD_SUMMARY),
 		st->total_qsos, st->unique_calls, st->unique_dxcc, st->unique_grids, st->unique_band_dxcc);
 	if (st->avg_qrb_km > 0) {
-		fprintf(fp, "- **Medel-QRB**: %d km | **Längsta QRB**: %d km (%s, %s %s)\n",
+		fprintf(fp, i18n(MSG_ST_MD_QRB),
 			st->avg_qrb_km, st->max_qrb_km, st->max_qrb_call, st->max_qrb_band, st->max_qrb_mode);
 	}
-	fprintf(fp, "\n| Band | QSO | DXCC | SSB | CW | AM | FM | FT8 | FT4 | RTTY | Övr |\n");
+	fprintf(fp, "%s", i18n(MSG_ST_MD_BAND_HDR));
 	fprintf(fp, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
 	for (int b = 0; b < st->band_count; ++b) {
 		const StatsBandRow *r = &st->bands[b];
@@ -806,25 +798,25 @@ int export_statistics_report(const char *filename,
 			r->modes[SMODE_FM], r->modes[SMODE_FT8], r->modes[SMODE_FT4],
 			r->modes[SMODE_RTTY], r->modes[SMODE_OTHER]);
 	}
-	fprintf(fp, "| **Totalt** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** |\n\n",
+	fprintf(fp, i18n(MSG_ST_MD_TOTAL_ROW),
 		st->total_qsos, st->unique_dxcc,
 		st->mode_totals[SMODE_SSB], st->mode_totals[SMODE_CW], st->mode_totals[SMODE_AM],
 		st->mode_totals[SMODE_FM], st->mode_totals[SMODE_FT8], st->mode_totals[SMODE_FT4],
 		st->mode_totals[SMODE_RTTY], st->mode_totals[SMODE_OTHER]);
 
-	fprintf(fp, "## 2. Veckodagar\n\n");
+	fprintf(fp, "%s", i18n(MSG_ST_MD_SEC2));
 	int wd_sum = 0;
 	for (int d = 0; d < 7; ++d) wd_sum += st->weekday_qsos[d];
-	fprintf(fp, "| Veckodag | QSO | Andel |\n|---|---:|---:|\n");
+	fprintf(fp, "%s", i18n(MSG_ST_MD_WD_HDR));
 	for (int d = 0; d < 7; ++d) {
 		double pct = wd_sum > 0 ? (100.0 * st->weekday_qsos[d] / wd_sum) : 0.0;
-		fprintf(fp, "| %s | %d | %.1f%% |\n", DAY_NAMES[d], st->weekday_qsos[d], pct);
+		fprintf(fp, "| %s | %d | %.1f%% |\n", i18n((MsgId)(MSG_ST_DAY_0 + d)), st->weekday_qsos[d], pct);
 	}
 	fprintf(fp, "\n");
 
-	fprintf(fp, "## 3. Per år, månad & ISO-vecka\n\n");
+	fprintf(fp, "%s", i18n(MSG_ST_MD_SEC3));
 	if (st->year_count > 0) {
-		fprintf(fp, "### Per år\n\n| År | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n");
+		fprintf(fp, "%s", i18n(MSG_ST_MD_BY_YR));
 		for (int i = 0; i < st->year_count; ++i) {
 			fprintf(fp, "| %s | %d | %d | %d |\n",
 				st->years[i].label, st->years[i].qsos,
@@ -833,7 +825,7 @@ int export_statistics_report(const char *filename,
 		fprintf(fp, "\n");
 	}
 	if (st->month_count > 0) {
-		fprintf(fp, "### Per månad\n\n| Månad | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n");
+		fprintf(fp, "%s", i18n(MSG_ST_MD_BY_MO));
 		for (int i = 0; i < st->month_count; ++i) {
 			fprintf(fp, "| %s | %d | %d | %d |\n",
 				st->months[i].label, st->months[i].qsos,
@@ -842,7 +834,7 @@ int export_statistics_report(const char *filename,
 		fprintf(fp, "\n");
 	}
 	if (st->week_count > 0) {
-		fprintf(fp, "### Per ISO-vecka\n\n| Vecka | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n");
+		fprintf(fp, "%s", i18n(MSG_ST_MD_BY_WK));
 		for (int i = 0; i < st->week_count; ++i) {
 			fprintf(fp, "| %s | %d | %d | %d |\n",
 				st->weeks[i].label, st->weeks[i].qsos,
@@ -851,32 +843,32 @@ int export_statistics_report(const char *filename,
 		fprintf(fp, "\n");
 	}
 
-	fprintf(fp, "## 4. Aktivitetsrekord & Streaks\n\n");
-	fprintf(fp, "- **Aktiva dagar**: %d (snitt %.1f QSO/aktiv dag)\n",
+	fprintf(fp, "%s", i18n(MSG_ST_MD_SEC4));
+	fprintf(fp, i18n(MSG_ST_MD_ACT_DAYS),
 		st->active_days, st->avg_qsos_per_active_day);
 	if (st->best_day_qsos > 0) {
-		fprintf(fp, "- **Bästa dagen**: %d QSO (%s)\n", st->best_day_qsos, st->best_day_date);
+		fprintf(fp, i18n(MSG_ST_MD_BEST_DAY), st->best_day_qsos, st->best_day_date);
 	}
 	if (st->longest_streak_days > 0) {
-		fprintf(fp, "- **Längsta svit (streak)**: %d dagar i rad (%s – %s)\n",
+		fprintf(fp, i18n(MSG_ST_MD_LONG_STREAK),
 			st->longest_streak_days, st->longest_streak_start, st->longest_streak_end);
 	}
-	fprintf(fp, "- **Pågående svit**: %d dagar\n\n", st->current_streak_days);
+	fprintf(fp, i18n(MSG_ST_MD_CUR_STREAK), st->current_streak_days);
 
-	fprintf(fp, "## 5. Diplom & Loggstatus\n\n");
-	fprintf(fp, "- **DXCC**: %d / 100 (band med >= 100 DXCC: %d)\n", st->unique_dxcc, st->dxcc_100_bands);
-	fprintf(fp, "- **WAZ (CQ-zoner)**: %d / 40\n", st->waz_count);
-	fprintf(fp, "- **WAC (Kontinenter)**: %d / 6\n", st->wac_count);
+	fprintf(fp, "%s", i18n(MSG_ST_MD_SEC5));
+	fprintf(fp, i18n(MSG_ST_MD_DXCC), st->unique_dxcc, st->dxcc_100_bands);
+	fprintf(fp, i18n(MSG_ST_MD_WAZ), st->waz_count);
+	fprintf(fp, i18n(MSG_ST_MD_WAC), st->wac_count);
 	for (int c = 0; c < SWAC_COUNT; ++c) {
-		fprintf(fp, "  - %s: %d QSO\n", WAC_NAMES[c], st->wac_qsos[c]);
+		fprintf(fp, "  - %s: %d QSO\n", i18n((MsgId)(MSG_ST_WAC_0 + c)), st->wac_qsos[c]);
 	}
-	fprintf(fp, "- **Svenska SM-distrikt (SM0–SM7)**: %d / 8\n", st->sm_district_count);
-	fprintf(fp, "- **QRZ-synkade**: %d / %d (%.1f%%)\n",
+	fprintf(fp, i18n(MSG_ST_MD_SM), st->sm_district_count);
+	fprintf(fp, i18n(MSG_ST_MD_QRZ),
 		st->qrz_synced_qsos, st->total_qsos,
 		st->total_qsos > 0 ? (100.0 * st->qrz_synced_qsos / st->total_qsos) : 0.0);
-	fprintf(fp, "- **Hanterade**: %d / %d (ohanterade: %d)\n",
+	fprintf(fp, i18n(MSG_ST_MD_HANDLED),
 		st->handled_qsos, st->total_qsos, st->total_qsos - st->handled_qsos);
-	fprintf(fp, "- **Saknar lokator**: %d | **Saknar QRB**: %d | **Saknar DXCC**: %d\n",
+	fprintf(fp, i18n(MSG_ST_MD_MISSING),
 		st->missing_grid_qsos, st->missing_qrb_qsos, st->missing_dxcc_qsos);
 
 	int werr = ferror(fp);
@@ -949,27 +941,26 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 	if (bar_w > 34) bar_w = 34;
 
 	if (st->total_qsos == 0) {
-		linebuf_push(lb, SLINE_NORMAL, "Inga QSO matchar nuvarande filter (tryck 'r' för att återställa filter).");
+		linebuf_push(lb, SLINE_NORMAL, i18n(MSG_ST_NO_MATCH));
 		return;
 	}
 
 	if (tab == 0) {
 		/* Flik 1: Band & Mode */
 		snprintf(buf, sizeof(buf),
-			 "Totalt: %d QSO   Stationer: %d   DXCC: %d   Lokatorer: %d   Bandland: %d",
+			 i18n(MSG_ST_T1_SUMMARY),
 			 st->total_qsos, st->unique_calls, st->unique_dxcc,
 			 st->unique_grids, st->unique_band_dxcc);
 		linebuf_push(lb, SLINE_ACCENT, buf);
 		if (st->avg_qrb_km > 0) {
 			snprintf(buf, sizeof(buf),
-				 "Medel-QRB: %d km   Längsta QRB: %d km (%s, %s %s)",
+				 i18n(MSG_ST_T1_QRB),
 				 st->avg_qrb_km, st->max_qrb_km,
 				 st->max_qrb_call, st->max_qrb_band, st->max_qrb_mode);
 			linebuf_push(lb, SLINE_NORMAL, buf);
 		}
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_HEADER,
-			     "Band     QSO  DXCC   SSB    CW    AM    FM   FT8   FT4  RTTY   Övr");
+		linebuf_push(lb, SLINE_HEADER, i18n(MSG_ST_T1_HDR));
 		linebuf_push(lb, SLINE_NORMAL,
 			     "------ ----- ----- ----- ----- ----- ----- ----- ----- ----- -----");
 		for (int b = 0; b < st->band_count; ++b) {
@@ -987,7 +978,7 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 			     "------ ----- ----- ----- ----- ----- ----- ----- ----- ----- -----");
 		snprintf(buf, sizeof(buf),
 			 "%-6s %5d %5d %5d %5d %5d %5d %5d %5d %5d %5d",
-			 "Totalt", st->total_qsos, st->unique_dxcc,
+			 i18n(MSG_ST_TOTAL), st->total_qsos, st->unique_dxcc,
 			 st->mode_totals[SMODE_SSB], st->mode_totals[SMODE_CW],
 			 st->mode_totals[SMODE_AM], st->mode_totals[SMODE_FM],
 			 st->mode_totals[SMODE_FT8], st->mode_totals[SMODE_FT4],
@@ -995,10 +986,6 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		linebuf_push(lb, SLINE_TOTAL, buf);
 	} else if (tab == 1) {
 		/* Flik 2: Veckodagar & UTC-timmar */
-		static const char *DAY_NAMES[7] = {
-			"Måndag", "Tisdag", "Onsdag", "Torsdag",
-			"Fredag", "Lördag", "Söndag"
-		};
 		int max_wd = 0;
 		int wd_sum = 0;
 		for (int d = 0; d < 7; ++d) {
@@ -1008,21 +995,21 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		if (st->best_weekday >= 0) {
 			snprintf(buf, sizeof(buf),
-				 "Mest aktiv veckodag: %s (%d QSO, %.1f%%)",
-				 DAY_NAMES[st->best_weekday],
+				 i18n(MSG_ST_T2_BEST_WD),
+				 i18n((MsgId)(MSG_ST_DAY_0 + st->best_weekday)),
 				 st->weekday_qsos[st->best_weekday],
 				 wd_sum > 0 ? (100.0 * st->weekday_qsos[st->best_weekday] / wd_sum) : 0.0);
 			linebuf_push(lb, SLINE_ACCENT, buf);
 		}
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_HEADER, "Veckodag     QSO   Andel  Fördelning");
+		linebuf_push(lb, SLINE_HEADER, i18n(MSG_ST_T2_HDR));
 		linebuf_push(lb, SLINE_NORMAL, "---------  -----  ------  ------------------------------------");
 		for (int d = 0; d < 7; ++d) {
 			char bar[160];
 			make_bar(st->weekday_qsos[d], max_wd, bar_w, bar, sizeof(bar));
 			double pct = wd_sum > 0 ? (100.0 * st->weekday_qsos[d] / wd_sum) : 0.0;
 			char day_pad[24];
-			utf8_pad_or_clip(day_pad, sizeof(day_pad), DAY_NAMES[d], 9, 1);
+			utf8_pad_or_clip(day_pad, sizeof(day_pad), i18n((MsgId)(MSG_ST_DAY_0 + d)), 9, 1);
 			snprintf(buf, sizeof(buf), "%s  %5d  %5.1f%%  %s%s",
 				 day_pad, st->weekday_qsos[d], pct, bar,
 				 (d == st->best_weekday && st->weekday_qsos[d] > 0) ? " *" : "");
@@ -1030,7 +1017,7 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		}
 
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_SECTION, "Aktivitet per UTC-timme (00–23 UTC):");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T2_HOURS_SEC));
 		int max_h = 0;
 		for (int h = 0; h < 24; ++h) {
 			if (st->hour_qsos[h] > max_h) max_h = st->hour_qsos[h];
@@ -1049,8 +1036,8 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		}
 	} else if (tab == 2) {
 		/* Flik 3: Vecka & Månad */
-		linebuf_push(lb, SLINE_SECTION, "Per månad (YYYY-MM, nyaste överst):");
-		linebuf_push(lb, SLINE_HEADER, "Månad       QSO  Sign.  DXCC  Fördelning");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T3_MO_SEC));
+		linebuf_push(lb, SLINE_HEADER, i18n(MSG_ST_T3_MO_HDR));
 		linebuf_push(lb, SLINE_NORMAL, "--------  -----  -----  ----  ----------------------------------");
 		int max_mo = 0;
 		for (int i = 0; i < st->month_count; ++i) {
@@ -1066,8 +1053,8 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		}
 
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_SECTION, "Per ISO-vecka (YYYY-Www, nyaste överst):");
-		linebuf_push(lb, SLINE_HEADER, "Vecka       QSO  Sign.  DXCC  Fördelning");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T3_WK_SEC));
+		linebuf_push(lb, SLINE_HEADER, i18n(MSG_ST_T3_WK_HDR));
 		linebuf_push(lb, SLINE_NORMAL, "--------  -----  -----  ----  ----------------------------------");
 		int max_wk = 0;
 		for (int i = 0; i < st->week_count; ++i) {
@@ -1083,8 +1070,8 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		}
 	} else if (tab == 3) {
 		/* Flik 4: År & Rekord (inkl. Aktivitetsrekord & Streaks) */
-		linebuf_push(lb, SLINE_SECTION, "Per år (nyaste överst):");
-		linebuf_push(lb, SLINE_HEADER, "År          QSO  Sign.  DXCC  Fördelning");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T4_YR_SEC));
+		linebuf_push(lb, SLINE_HEADER, i18n(MSG_ST_T4_YR_HDR));
 		linebuf_push(lb, SLINE_NORMAL, "--------  -----  -----  ----  ----------------------------------");
 		int max_yr = 0;
 		for (int i = 0; i < st->year_count; ++i) {
@@ -1100,27 +1087,27 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 		}
 
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_SECTION, "Aktivitetsrekord & Streaks:");
-		snprintf(buf, sizeof(buf), "  Aktiva dagar:   %d dagar   (snitt %.1f QSO / aktiv dag)",
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T4_RECORDS_SEC));
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T4_ACT_DAYS),
 			 st->active_days, st->avg_qsos_per_active_day);
 		linebuf_push(lb, SLINE_NORMAL, buf);
 		if (st->best_day_qsos > 0) {
-			snprintf(buf, sizeof(buf), "  Bästa dagen:    %d QSO (%s)",
+			snprintf(buf, sizeof(buf), i18n(MSG_ST_T4_BEST_DAY),
 				 st->best_day_qsos, st->best_day_date);
 			linebuf_push(lb, SLINE_ACCENT, buf);
 		}
 		if (st->longest_streak_days > 0) {
-			snprintf(buf, sizeof(buf), "  Längsta svit:   %d dagar i rad (%s – %s)",
+			snprintf(buf, sizeof(buf), i18n(MSG_ST_T4_LONG_STREAK),
 				 st->longest_streak_days, st->longest_streak_start, st->longest_streak_end);
 			linebuf_push(lb, SLINE_ACCENT, buf);
 		}
-		snprintf(buf, sizeof(buf), "  Pågående svit:  %d dagar i rad", st->current_streak_days);
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T4_CUR_STREAK), st->current_streak_days);
 		linebuf_push(lb, SLINE_NORMAL, buf);
 
 		if (st->max_qrb_km > 0) {
 			linebuf_push(lb, SLINE_NORMAL, "");
-			linebuf_push(lb, SLINE_SECTION, "Avståndsrekord (QRB):");
-			snprintf(buf, sizeof(buf), "  Längsta QSO: %d km – %s (%s %s%s%s)   Medel-QRB: %d km",
+			linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T4_QRB_SEC));
+			snprintf(buf, sizeof(buf), i18n(MSG_ST_T4_QRB_LINE),
 				 st->max_qrb_km, st->max_qrb_call,
 				 st->max_qrb_band, st->max_qrb_mode,
 				 st->max_qrb_grid[0] ? ", " : "",
@@ -1131,13 +1118,14 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		if (st->top_dxcc_count > 0) {
 			linebuf_push(lb, SLINE_NORMAL, "");
-			linebuf_push(lb, SLINE_SECTION, "Mest körda DXCC-länder (Topp 10):");
+			linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T4_TOP_DXCC_SEC));
 			int max_dx = st->top_dxcc[0].qsos;
 			for (int i = 0; i < st->top_dxcc_count; ++i) {
 				char bar[128];
 				make_bar(st->top_dxcc[i].qsos, max_dx, bar_w > 24 ? 24 : bar_w, bar, sizeof(bar));
 				char name_pad[32];
-				utf8_pad_or_clip(name_pad, sizeof(name_pad), st->top_dxcc[i].dxcc, 22, 1);
+				utf8_pad_or_clip(name_pad, sizeof(name_pad),
+						 dxcc_display_name(st->top_dxcc[i].dxcc), 22, 1);
 				snprintf(buf, sizeof(buf), "  %2d. %s %5d  %s",
 					 i + 1, name_pad, st->top_dxcc[i].qsos, bar);
 				linebuf_push(lb, SLINE_NORMAL, buf);
@@ -1149,7 +1137,7 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 			"EU", "NA", "SA", "AF", "AS", "OC"
 		};
 
-		linebuf_push(lb, SLINE_SECTION, "Diplom & utmärkelser:");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T5_AWARDS_SEC));
 		char b_dxcc[80], b_waz[80], b_wac[80], b_sm[80];
 		make_bar(st->unique_dxcc > 100 ? 100 : st->unique_dxcc, 100, 20, b_dxcc, sizeof(b_dxcc));
 		make_bar(st->waz_count, 40, 20, b_waz, sizeof(b_waz));
@@ -1158,23 +1146,23 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		char b_dxcc_pad[80];
 		utf8_pad_or_clip(b_dxcc_pad, sizeof(b_dxcc_pad), b_dxcc, 20, 0);
-		snprintf(buf, sizeof(buf), "  DXCC (100):     %3d / 100  %s  (band med >=100 DXCC: %d)",
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_DXCC_LINE),
 			 st->unique_dxcc, b_dxcc_pad, st->dxcc_100_bands);
 		linebuf_push(lb, st->unique_dxcc >= 100 ? SLINE_ACCENT : SLINE_NORMAL, buf);
 
-		snprintf(buf, sizeof(buf), "  WAZ (CQ-zoner):  %2d /  40  %s", st->waz_count, b_waz);
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_WAZ_LINE), st->waz_count, b_waz);
 		linebuf_push(lb, st->waz_count >= 40 ? SLINE_ACCENT : SLINE_NORMAL, buf);
 
-		snprintf(buf, sizeof(buf), "  WAC (Kont.):      %d /   6  %s", st->wac_count, b_wac);
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_WAC_LINE), st->wac_count, b_wac);
 		linebuf_push(lb, st->wac_count >= 6 ? SLINE_ACCENT : SLINE_NORMAL, buf);
 
-		snprintf(buf, sizeof(buf), "  SM-distrikt:      %d /   8  %s", st->sm_district_count, b_sm);
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_SM_LINE), st->sm_district_count, b_sm);
 		linebuf_push(lb, st->sm_district_count >= 8 ? SLINE_ACCENT : SLINE_NORMAL, buf);
 
 		/* WAC-detaljer på en rad */
 		linebuf_push(lb, SLINE_NORMAL, "");
 		snprintf(buf, sizeof(buf),
-			 "  Kontinenter:  %s:%d  %s:%d  %s:%d  %s:%d  %s:%d  %s:%d",
+			 i18n(MSG_ST_T5_CONT_LINE),
 			 WAC_LABELS[0], st->wac_qsos[0], WAC_LABELS[1], st->wac_qsos[1],
 			 WAC_LABELS[2], st->wac_qsos[2], WAC_LABELS[3], st->wac_qsos[3],
 			 WAC_LABELS[4], st->wac_qsos[4], WAC_LABELS[5], st->wac_qsos[5]);
@@ -1182,7 +1170,7 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		/* SM-distrikt på en rad */
 		snprintf(buf, sizeof(buf),
-			 "  SM-distrikt:  SM0:%d  SM1:%d  SM2:%d  SM3:%d  SM4:%d  SM5:%d  SM6:%d  SM7:%d",
+			 i18n(MSG_ST_T5_SM_DET_LINE),
 			 st->sm_district_qsos[0], st->sm_district_qsos[1],
 			 st->sm_district_qsos[2], st->sm_district_qsos[3],
 			 st->sm_district_qsos[4], st->sm_district_qsos[5],
@@ -1191,7 +1179,7 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		/* Kompakt WAZ-zonkarta (2 rader: 01–20 och 21–40) */
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_SECTION, "WAZ-zonkarta (körda CQ-zoner markeras med nummer, '..' = saknas):");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T5_WAZ_MAP_SEC));
 		for (int row = 0; row < 2; ++row) {
 			char zline[128] = "  ";
 			for (int z = row * 20 + 1; z <= (row + 1) * 20; ++z) {
@@ -1208,26 +1196,26 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 		/* Logg- & synkstatus */
 		linebuf_push(lb, SLINE_NORMAL, "");
-		linebuf_push(lb, SLINE_SECTION, "Logg- & synkstatus:");
+		linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T5_STATUS_SEC));
 		double qrz_pct = st->total_qsos > 0 ? (100.0 * st->qrz_synced_qsos / st->total_qsos) : 0.0;
 		double hnd_pct = st->total_qsos > 0 ? (100.0 * st->handled_qsos / st->total_qsos) : 0.0;
 		int unh = st->total_qsos - st->handled_qsos;
 
-		snprintf(buf, sizeof(buf), "  QRZ.COM-synkade:  %5d / %d  (%5.1f%%)",
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_QRZ_LINE),
 			 st->qrz_synced_qsos, st->total_qsos, qrz_pct);
 		linebuf_push(lb, SLINE_NORMAL, buf);
 
-		snprintf(buf, sizeof(buf), "  Hanterade QSO:    %5d / %d  (%5.1f%%)   Ohanterade (Ny): %d",
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_HND_LINE),
 			 st->handled_qsos, st->total_qsos, hnd_pct, unh);
 		linebuf_push(lb, unh > 0 ? SLINE_WARN : SLINE_ACCENT, buf);
 
-		snprintf(buf, sizeof(buf), "  Saknar lokator:   %5d     Saknar QRB: %d     Saknar DXCC: %d",
+		snprintf(buf, sizeof(buf), i18n(MSG_ST_T5_MISS_LINE),
 			 st->missing_grid_qsos, st->missing_qrb_qsos, st->missing_dxcc_qsos);
 		linebuf_push(lb, (st->missing_grid_qsos > 0 || st->missing_qrb_qsos > 0) ? SLINE_WARN : SLINE_NORMAL, buf);
 
 		if (st->operator_count > 0) {
 			linebuf_push(lb, SLINE_NORMAL, "");
-			linebuf_push(lb, SLINE_SECTION, "QSO per operatör (OP):");
+			linebuf_push(lb, SLINE_SECTION, i18n(MSG_ST_T5_OP_SEC));
 			for (int oi = 0; oi < st->operator_count; ++oi) {
 				double pct = st->total_qsos > 0 ? (100.0 * st->operators[oi].qsos / st->total_qsos) : 0.0;
 				snprintf(buf, sizeof(buf), "  %-14s %5d QSO  (%5.1f%%)",
@@ -1240,20 +1228,6 @@ static void build_tab_lines(int tab, const ExtendedLogStats *st, int inner_w, St
 
 void show_statistics_view(const QSOList *log_list, const StationSettings *station)
 {
-	static const char *TAB_NAMES[5] = {
-		"[1] Band",
-		"[2] Dagar",
-		"[3] Vecka/Mån",
-		"[4] År/Rekord",
-		"[5] Diplom"
-	};
-	static const char *TAB_TITLES[5] = {
-		"Statistik per band – QSO, DXCC & trafiksätt",
-		"Aktivitet per veckodag & UTC-timme",
-		"Statistik per månad och ISO-vecka",
-		"Statistik per år, aktivitetsrekord, streaks & Topp-DXCC",
-		"Diplom (DXCC, WAZ, WAC, SM0–SM7) & Logg-/QRZ-status"
-	};
 	const int NUM_TABS = 5;
 
 	/* Hämta tillgängliga år och band från ofiltrerad logg för filtercykling */
@@ -1292,7 +1266,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 	while (1) {
 		if (LINES < 12 || COLS < 40) {
 			erase();
-			mvprintw(0, 0, "Fönstret för litet (%dx%d). Förstora eller Esc.", COLS, LINES);
+			mvprintw(0, 0, i18n(MSG_ST_TOO_SMALL), COLS, LINES);
 			refresh();
 			wint_t swch = 0;
 			int sres = tui_poll_get_wch(-1, &swch);
@@ -1333,13 +1307,13 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		char box_title[224];
 		if (cur_yr || cur_bd) {
 			snprintf(box_title, sizeof(box_title),
-				 "%s – Statistik [År:%s Band:%s]",
-				 APP_NAME, cur_yr ? cur_yr : "Alla", cur_bd ? cur_bd : "Alla");
+				 i18n(MSG_ST_BOX_FLT),
+				 APP_NAME, cur_yr ? cur_yr : i18n(MSG_ST_ALL), cur_bd ? cur_bd : i18n(MSG_ST_ALL));
 		} else if (station && station->db_name[0] != '\0') {
 			snprintf(box_title, sizeof(box_title),
-				 "%s – Utökad statistik (%.64s)", APP_NAME, station->db_name);
+				 i18n(MSG_ST_BOX_DB), APP_NAME, station->db_name);
 		} else {
-			snprintf(box_title, sizeof(box_title), "%s – Utökad statistik", APP_NAME);
+			snprintf(box_title, sizeof(box_title), i18n(MSG_ST_BOX_PLAIN), APP_NAME);
 		}
 		draw_box_with_title(top_y, left_x, dialog_h, dialog_w, box_title, 1);
 
@@ -1349,17 +1323,18 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		int cur_tx = left_x + 2;
 		int max_tx = left_x + dialog_w - 2;
 		for (int t = 0; t < NUM_TABS; ++t) {
-			int tlen = utf8_display_width(TAB_NAMES[t]);
+			const char *tname = i18n((MsgId)(MSG_ST_TAB_0 + t));
+			int tlen = utf8_display_width(tname);
 			tab_x1[t] = cur_tx;
 			tab_x2[t] = cur_tx + tlen + 1;
 			if (cur_tx + tlen + 2 <= max_tx) {
 				if (t == current_tab) {
 					attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
-					mvprintw(tab_y, cur_tx, " %s ", TAB_NAMES[t]);
+					mvprintw(tab_y, cur_tx, " %s ", tname);
 					attroff(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
 				} else {
 					attron(COLOR_PAIR(CP_FIELD_INACTIVE));
-					mvprintw(tab_y, cur_tx, " %s ", TAB_NAMES[t]);
+					mvprintw(tab_y, cur_tx, " %s ", tname);
 					attroff(COLOR_PAIR(CP_FIELD_INACTIVE));
 				}
 			}
@@ -1375,7 +1350,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		/* Underrubrik + ev. statusnotis */
 		char title_clip[128];
 		utf8_pad_or_clip(title_clip, sizeof(title_clip),
-				 info_msg[0] ? info_msg : TAB_TITLES[current_tab],
+				 info_msg[0] ? info_msg : i18n((MsgId)(MSG_ST_TITLE_0 + current_tab)),
 				 dialog_w - 6, 0);
 		attron(COLOR_PAIR(info_msg[0] ? CP_STATUS_OK : CP_STATUS_WARN) | A_BOLD);
 		mvprintw(sep_y + 1, left_x + 3, "%s", title_clip);
@@ -1447,7 +1422,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 		if (footer_w < 10) footer_w = 10;
 		char footer_clip[160];
 		utf8_pad_or_clip(footer_clip, sizeof(footer_clip),
-				 "1-5/Tab: Flik  y: År  b: Band  r: Nollställ  e: Exportera  Esc/^A: Stäng",
+				 i18n(MSG_ST_FOOTER),
 				 footer_w, 0);
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
 		mvprintw(bot_line_y + 1, left_x + 3, "%s", footer_clip);
@@ -1547,8 +1522,8 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 					default_op,
 					&stats);
 				scroll_offset = 0;
-				snprintf(info_msg, sizeof(info_msg), "Årsfilter: %s",
-					 (year_idx >= 0) ? avail_years[year_idx] : "Alla år");
+				snprintf(info_msg, sizeof(info_msg), i18n(MSG_ST_FLT_YEAR),
+					 (year_idx >= 0) ? avail_years[year_idx] : i18n(MSG_ST_ALL_YEARS));
 			}
 		} else if (ch == 'b' || ch == 'B') {
 			if (avail_band_cnt > 0) {
@@ -1562,8 +1537,8 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 					default_op,
 					&stats);
 				scroll_offset = 0;
-				snprintf(info_msg, sizeof(info_msg), "Bandfilter: %s",
-					 (band_idx >= 0) ? avail_bands[band_idx] : "Alla band");
+				snprintf(info_msg, sizeof(info_msg), i18n(MSG_ST_FLT_BAND),
+					 (band_idx >= 0) ? avail_bands[band_idx] : i18n(MSG_ST_ALL_BANDS));
 			}
 		} else if (ch == 'r' || ch == 'R' || ch == '0') {
 			if (year_idx != -1 || band_idx != -1) {
@@ -1572,7 +1547,7 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 				free_extended_stats(&stats);
 				compute_extended_stats_filtered_ex(log_list, NULL, NULL, default_op, &stats);
 				scroll_offset = 0;
-				copy_str(info_msg, sizeof(info_msg), "Filter återställt (Alla år, Alla band).");
+				copy_str(info_msg, sizeof(info_msg), i18n(MSG_ST_FLT_RESET));
 			}
 		} else if (ch == 'e' || ch == 'E') {
 			char def_name[64];
@@ -1586,13 +1561,13 @@ void show_statistics_view(const QSOList *log_list, const StationSettings *statio
 					 tm_u.tm_year + 1900, tm_u.tm_mon + 1, tm_u.tm_mday);
 			}
 			char out_path[PATH_MAX] = "";
-			if (run_file_dialog("Exportera statistikrapport (Markdown/Text)", ".",
+			if (run_file_dialog(i18n(MSG_ST_EXP_TITLE), ".",
 					    ".md;.txt", out_path, sizeof(out_path), 1, def_name)) {
 				if (export_statistics_report(out_path, &stats, station, cur_yr, cur_bd) == 0) {
-					snprintf(info_msg, sizeof(info_msg), "Exporterade rapport till %s!",
+					snprintf(info_msg, sizeof(info_msg), i18n(MSG_ST_EXP_OK),
 						 get_path_basename(out_path));
 				} else {
-					copy_str(info_msg, sizeof(info_msg), "Fel: Kunde inte spara statistikrapport!");
+					copy_str(info_msg, sizeof(info_msg), i18n(MSG_ST_EXP_ERR));
 				}
 			}
 			if (tui_quit_requested()) break;

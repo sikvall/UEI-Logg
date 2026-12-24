@@ -432,6 +432,40 @@ void lookup_dxcc(const char *call_in, char *out, size_t out_sz)
 	}
 }
 
+const char *dxcc_display_name(const char *stored)
+{
+	if (stored == NULL || stored[0] == '\0') {
+		return "";
+	}
+	I18nLang lang = i18n_lang();
+	if (lang != I18N_SV) {
+		for (size_t i = 0; i < g_dxcc_db.entity_count; ++i) {
+			const DxccEntity *e = &g_dxcc_db.entities[i];
+			if (e->name_sv[0] != '\0' && e->name_en[0] != '\0' &&
+			    strcasecmp(e->name_sv, stored) == 0) {
+				return e->name_en;
+			}
+		}
+		return stored;
+	}
+	/* Svenska: returnera stored direkt om det redan matchar ett svenskt namn */
+	for (size_t i = 0; i < g_dxcc_db.entity_count; ++i) {
+		const DxccEntity *e = &g_dxcc_db.entities[i];
+		if (e->name_sv[0] != '\0' && strcasecmp(e->name_sv, stored) == 0) {
+			return stored;
+		}
+	}
+	/* Annars slå upp via name_en (t.ex. från importerad ADIF) */
+	for (size_t i = 0; i < g_dxcc_db.entity_count; ++i) {
+		const DxccEntity *e = &g_dxcc_db.entities[i];
+		if (e->name_en[0] != '\0' && e->name_sv[0] != '\0' &&
+		    strcasecmp(e->name_en, stored) == 0) {
+			return e->name_sv;
+		}
+	}
+	return stored;
+}
+
 static const DxccEntity *find_entity_for_rule(const DxccRule *rule)
 {
 	if (rule == NULL || g_dxcc_db.entity_count == 0) return NULL;

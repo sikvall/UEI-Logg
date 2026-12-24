@@ -29,6 +29,7 @@
 #include "rig_cat.h"
 #include "stats_view.h"
 #include "net_sync.h"
+#include "help.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -2428,9 +2429,9 @@ static void run_qrz_sync_tests(void)
 {
 	printf(ANSI_BLUE "\n=== [14] QRZ.COM Synkronisering & Minnes-ADIF-import ===" ANSI_RESET "\n");
 
-	/* 1. STATION_FIELD_COUNT är 38 (2-kolumns grupperad F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest & S-meter) */
-	record_result(STATION_FIELD_COUNT == 38,
-		      "STATION_FIELD_COUNT är 38 (2-kolumns F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest & S-meter)", NULL);
+	/* 1. STATION_FIELD_COUNT är 39 (2-kolumns grupperad F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest, S-meter & Språk) */
+	record_result(STATION_FIELD_COUNT == 39,
+		      "STATION_FIELD_COUNT är 39 (2-kolumns F12 inkl. stationsdata, Nätverk/LAN, backup, Cabrillo, Contest, S-meter & Språk)", NULL);
 
 	/* 2. qrz_logbook_fetch validerar API-nyckel */
 	{
@@ -8418,6 +8419,747 @@ static void run_keybar_tests(void)
 	}
 }
 
+/* ========================================================================= */
+/* [37] Flerspråkig katalog (i18n), formatparitet, persistens & F12-språk    */
+/* ========================================================================= */
+
+typedef struct {
+	char spec[8]; /* t.ex. "d", "zu", "s", "lld", "*" */
+} FmtSpec;
+
+static int extract_printf_specs(const char *fmt, FmtSpec *out, int max_out)
+{
+	if (fmt == NULL) return -1;
+	int count = 0;
+	for (const char *p = fmt; *p != '\0'; ++p) {
+		if (*p != '%') continue;
+		++p;
+		if (*p == '\0') return -1;
+		if (*p == '%') continue;
+
+		/* Flaggor */
+		while (*p == '-' || *p == '+' || *p == ' ' || *p == '#' || *p == '0') {
+			++p;
+		}
+		/* Bredd */
+		if (*p == '*') {
+			if (count >= max_out) return -1;
+			copy_str(out[count++].spec, sizeof(out[0].spec), "*");
+			++p;
+		} else {
+			while (*p >= '0' && *p <= '9') ++p;
+		}
+		/* Precision */
+		if (*p == '.') {
+			++p;
+			if (*p == '*') {
+				if (count >= max_out) return -1;
+				copy_str(out[count++].spec, sizeof(out[0].spec), "*");
+				++p;
+			} else {
+				while (*p >= '0' && *p <= '9') ++p;
+			}
+		}
+		/* Längdmodifierare */
+		char token[8];
+		int ti = 0;
+		if (*p == 'h' || *p == 'l') {
+			char c = *p++;
+			token[ti++] = c;
+			if (*p == c) {
+				token[ti++] = *p++;
+			}
+		} else if (*p == 'j' || *p == 'z' || *p == 't' || *p == 'L') {
+			token[ti++] = *p++;
+		}
+		/* Konverteringstecken */
+		if (*p == '\0') return -1;
+		if (strchr("diuoxXfFeEgGaAcspn", *p) == NULL) return -1;
+		token[ti++] = (*p == 'i') ? 'd' : *p;
+		token[ti] = '\0';
+
+		if (count >= max_out) return -1;
+		copy_str(out[count++].spec, sizeof(out[0].spec), token);
+	}
+	return count;
+}
+
+static int format_strings_have_parity(const char *a, const char *b)
+{
+	FmtSpec sa[32], sb[32];
+	int na = extract_printf_specs(a, sa, 32);
+	int nb = extract_printf_specs(b, sb, 32);
+	if (na < 0 || nb < 0 || na != nb) return 0;
+	for (int i = 0; i < na; ++i) {
+		if (strcmp(sa[i].spec, sb[i].spec) != 0) return 0;
+	}
+	return 1;
+}
+
+static void run_i18n_tests(void)
+{
+	printf(ANSI_BLUE "\n=== [37] Flerspråkig modul (i18n), formatparitet & språkval ===" ANSI_RESET "\n");
+
+	/* 1. Default är svenska och byte till engelska fungerar */
+	{
+		i18n_set_lang(I18N_SV);
+		int ok = (i18n_lang() == I18N_SV &&
+			  strcmp(i18n(MSG_SET_LANGUAGE), "Språk") == 0);
+		i18n_set_lang(I18N_EN);
+		ok = ok && (i18n_lang() == I18N_EN &&
+			    strcmp(i18n(MSG_SET_LANGUAGE), "Language") == 0);
+		/* Ogiltigt språk faller tillbaka till svenska */
+		i18n_set_lang((I18nLang)99);
+		ok = ok && (i18n_lang() == I18N_SV);
+		record_result(ok, "i18n: default är svenska, I18N_EN ger engelska, ogiltigt språk ger svenska", NULL);
+	}
+
+	/* 2. i18n_parse_lang godtar sv/en/swedish/english skiftlägesokänsligt och avvisar okända koder */
+	{
+		I18nLang out = I18N_EN;
+		int ok = 1;
+		ok = ok && (i18n_parse_lang("sv", &out) == 0 && out == I18N_SV);
+		ok = ok && (i18n_parse_lang("SV", &out) == 0 && out == I18N_SV);
+		ok = ok && (i18n_parse_lang(" Swedish ", &out) == 0 && out == I18N_SV);
+		ok = ok && (i18n_parse_lang("en", &out) == 0 && out == I18N_EN);
+		ok = ok && (i18n_parse_lang("EN", &out) == 0 && out == I18N_EN);
+		ok = ok && (i18n_parse_lang("\tEnglish\n", &out) == 0 && out == I18N_EN);
+		out = I18N_EN;
+		ok = ok && (i18n_parse_lang("de", &out) == -1 && out == I18N_EN);
+		ok = ok && (i18n_parse_lang("", &out) == -1 && out == I18N_EN);
+		ok = ok && (i18n_parse_lang(NULL, &out) == -1 && out == I18N_EN);
+		ok = ok && (strcmp(i18n_lang_code(I18N_SV), "sv") == 0);
+		ok = ok && (strcmp(i18n_lang_code(I18N_EN), "en") == 0);
+		ok = ok && (strcmp(i18n_lang_name(I18N_SV), "Svenska") == 0);
+		ok = ok && (strcmp(i18n_lang_name(I18N_EN), "English") == 0);
+		record_result(ok, "i18n_parse_lang, i18n_lang_code och i18n_lang_name (endonymer) hanterar giltiga/ogiltiga koder", NULL);
+	}
+
+	/* 3. Fallback vid saknad/tom engelsk post samt ogiltigt MsgId */
+	{
+		int ok = 1;
+		ok = ok && (strcmp(i18n_select_str("Svensk", NULL, I18N_EN), "Svensk") == 0);
+		ok = ok && (strcmp(i18n_select_str("Svensk", "", I18N_EN), "Svensk") == 0);
+		ok = ok && (strcmp(i18n_select_str("Svensk", "English", I18N_EN), "English") == 0);
+		ok = ok && (strcmp(i18n_select_str("Svensk", "English", I18N_SV), "Svensk") == 0);
+		ok = ok && (i18n((MsgId)-1) != NULL && i18n((MsgId)-1)[0] == '\0');
+		ok = ok && (i18n(MSG_COUNT) != NULL && i18n(MSG_COUNT)[0] == '\0');
+		record_result(ok, "i18n faller tillbaka till svenska vid NULL/tom engelsk post och returnerar aldrig NULL", NULL);
+	}
+
+	/* 4. Kompletthet: varje MsgId har icke-tom svensk och engelsk sträng */
+	{
+		int ok = (MSG_COUNT > 0);
+		char detail[128] = "";
+		for (int id = 0; id < MSG_COUNT; ++id) {
+			const char *sv = i18n_get(I18N_SV, (MsgId)id);
+			const char *en = i18n_get(I18N_EN, (MsgId)id);
+			if (sv == NULL || sv[0] == '\0' || en == NULL || en[0] == '\0') {
+				ok = 0;
+				snprintf(detail, sizeof(detail), "Tom eller NULL sträng för MsgId %d", id);
+				break;
+			}
+		}
+		record_result(ok, "Katalogkompletthet: alla MsgId har både svensk och engelsk icke-tom sträng",
+			      detail[0] ? detail : NULL);
+	}
+
+	/* 5. Formatsträngsparitet: alla MsgId har exakt samma printf-specifierare i sv och en */
+	{
+		int self_ok = 1;
+		self_ok = self_ok && format_strings_have_parity("%-15s %zu (%.3f%%)", "%-12s %zu (%.2f%%)");
+		self_ok = self_ok && !format_strings_have_parity("%d %s", "%s %d");
+		self_ok = self_ok && !format_strings_have_parity("%zu", "%d");
+		self_ok = self_ok && !format_strings_have_parity("%*s", "%s");
+
+		int ok = self_ok;
+		char detail[128] = "";
+		for (int id = 0; id < MSG_COUNT && ok; ++id) {
+			const char *sv = i18n_get(I18N_SV, (MsgId)id);
+			const char *en = i18n_get(I18N_EN, (MsgId)id);
+			if (!format_strings_have_parity(sv, en)) {
+				ok = 0;
+				snprintf(detail, sizeof(detail), "Formatsträngsavvikelse för MsgId %d", id);
+			}
+		}
+		record_result(ok, "Formatsträngsparitet: exakt samma printf-specifierare i sv och en för varje MsgId",
+			      detail[0] ? detail : NULL);
+	}
+
+	/* 6. station.conf: saknad nyckel ger sv, LANGUAGE=en ger en, ogiltigt värde ger sv, roundtrip + checksum */
+	{
+		char cfg_path[256];
+		snprintf(cfg_path, sizeof(cfg_path), "/tmp/ueilogg_test_lang_%ld.conf", (long)getpid());
+		unlink(cfg_path);
+
+		/* Saknad fil -> sv */
+		StationSettings st;
+		load_station_settings(cfg_path, &st);
+		int ok = (st.language == I18N_SV &&
+			  i18n_read_lang_from_config(cfg_path) == I18N_SV);
+
+		/* Fil utan LANGUAGE -> sv */
+		FILE *fp = fopen(cfg_path, "w");
+		if (fp) {
+			fprintf(fp, "CALL=SM5UEI\n");
+			fclose(fp);
+		}
+		load_station_settings(cfg_path, &st);
+		ok = ok && (st.language == I18N_SV &&
+			    i18n_read_lang_from_config(cfg_path) == I18N_SV);
+
+		/* LANGUAGE=en -> en */
+		fp = fopen(cfg_path, "w");
+		if (fp) {
+			fprintf(fp, "CALL=SM5UEI\nLANGUAGE=en\n");
+			fclose(fp);
+		}
+		load_station_settings(cfg_path, &st);
+		ok = ok && (st.language == I18N_EN &&
+			    i18n_read_lang_from_config(cfg_path) == I18N_EN);
+
+		/* Ogiltigt värde -> sv */
+		fp = fopen(cfg_path, "w");
+		if (fp) {
+			fprintf(fp, "CALL=SM5UEI\nLANGUAGE=klingon\n");
+			fclose(fp);
+		}
+		load_station_settings(cfg_path, &st);
+		ok = ok && (st.language == I18N_SV &&
+			    i18n_read_lang_from_config(cfg_path) == I18N_SV);
+
+		/* Spara och läs tillbaka med giltig checksumma */
+		st.language = I18N_EN;
+		ok = ok && (save_station_settings(cfg_path, &st) == 0);
+		ok = ok && (verify_station_config_checksum(cfg_path) == CONFIG_CHECKSUM_OK);
+		StationSettings st2;
+		load_station_settings(cfg_path, &st2);
+		ok = ok && (st2.language == I18N_EN &&
+			    i18n_read_lang_from_config(cfg_path) == I18N_EN);
+
+		/* Rensa temporär fil och ev. backup */
+		unlink(cfg_path);
+		char bak[280];
+		snprintf(bak, sizeof(bak), "%s.1", cfg_path);
+		unlink(bak);
+
+		record_result(ok, "station.conf: LANGUAGE default sv, LANGUAGE=en, ogiltigt -> sv samt sparning med checksumma", NULL);
+	}
+
+	/* 7. CLI --lang vinner över station.conf och avvisar ogiltiga värden */
+	{
+		char cfg_path[256];
+		snprintf(cfg_path, sizeof(cfg_path), "/tmp/ueilogg_test_cli_lang_%ld.conf", (long)getpid());
+		FILE *fp = fopen(cfg_path, "w");
+		if (fp) {
+			fprintf(fp, "LANGUAGE=en\n");
+			fclose(fp);
+		}
+
+		I18nLang lang = I18N_SV;
+		int from_cli = 0;
+		const char *err_arg = NULL;
+
+		/* Utan --lang -> station.conf (en) */
+		char *argv_none[] = { "ueilogg", "--help" };
+		int err = i18n_resolve_cli_lang(2, argv_none, cfg_path, &lang, &from_cli, &err_arg);
+		int ok = (err == 0 && lang == I18N_EN && from_cli == 0);
+
+		/* --lang sv vinner över LANGUAGE=en i filen */
+		char *argv_sv[] = { "ueilogg", "--lang", "sv", "--help" };
+		err = i18n_resolve_cli_lang(4, argv_sv, cfg_path, &lang, &from_cli, &err_arg);
+		ok = ok && (err == 0 && lang == I18N_SV && from_cli == 1);
+
+		/* --lang=sv vinner också över filen */
+		char *argv_eq[] = { "ueilogg", "--lang=sv" };
+		err = i18n_resolve_cli_lang(2, argv_eq, cfg_path, &lang, &from_cli, &err_arg);
+		ok = ok && (err == 0 && lang == I18N_SV && from_cli == 1);
+
+		/* Ogiltigt --lang returnerar fel 2 */
+		char *argv_bad[] = { "ueilogg", "--lang", "fr" };
+		err = i18n_resolve_cli_lang(3, argv_bad, cfg_path, &lang, &from_cli, &err_arg);
+		ok = ok && (err == 2 && err_arg != NULL && strcmp(err_arg, "fr") == 0);
+
+		/* Saknat argument efter --lang returnerar fel 1 */
+		char *argv_miss[] = { "ueilogg", "--lang" };
+		err = i18n_resolve_cli_lang(2, argv_miss, cfg_path, &lang, &from_cli, &err_arg);
+		ok = ok && (err == 1 && err_arg != NULL && strcmp(err_arg, "--lang") == 0);
+
+		unlink(cfg_path);
+		record_result(ok, "CLI --lang: --lang sv och --lang=sv vinner över LANGUAGE=en i station.conf, ogiltigt/saknat avvisas", NULL);
+	}
+
+	/* 8. F12 SET_FLD_LANGUAGE ligger i höger kolumn som reglage */
+	{
+		int ok = (SET_FLD_LANGUAGE >= SET_LEFT_COL_COUNT &&
+			  SET_FLD_LANGUAGE < STATION_FIELD_COUNT &&
+			  is_settings_toggle_field(SET_FLD_LANGUAGE) == 1 &&
+			  is_settings_text_field(SET_FLD_LANGUAGE) == 0);
+		record_result(ok, "F12: SET_FLD_LANGUAGE är reglage i höger kolumn inom STATION_FIELD_COUNT", NULL);
+	}
+
+	/* 9. dxcc_display_name lokaliserar visning medan lookup_dxcc behåller lagrat namn */
+	{
+		load_dxcc_file("dxcc.txt");
+
+		i18n_set_lang(I18N_EN);
+		char stored[64] = "";
+		lookup_dxcc("SM5UEI", stored, sizeof(stored));
+		int ok = (strcmp(stored, "Sverige") == 0);
+		ok = ok && (strcmp(dxcc_display_name(stored), "Sweden") == 0);
+		ok = ok && (strcmp(dxcc_display_name("Tyskland"), "Fed. Rep. of Germany") == 0);
+		ok = ok && (strcmp(dxcc_display_name("Åland"), "Aland Islands") == 0);
+		ok = ok && (strcmp(dxcc_display_name("USA"), "United States") == 0);
+		ok = ok && (strcmp(dxcc_display_name("Sweden"), "Sweden") == 0);
+		ok = ok && (strcmp(dxcc_display_name("OkäntLand"), "OkäntLand") == 0);
+		ok = ok && (strcmp(dxcc_display_name(NULL), "") == 0);
+		ok = ok && (strcmp(dxcc_display_name(""), "") == 0);
+
+		i18n_set_lang(I18N_SV);
+		ok = ok && (strcmp(dxcc_display_name("Sverige"), "Sverige") == 0);
+		ok = ok && (strcmp(dxcc_display_name("Sweden"), "Sverige") == 0);
+		ok = ok && (strcmp(dxcc_display_name("United States"), "USA") == 0);
+		record_result(ok, "dxcc_display_name: visar Sweden/Sverige per språk medan lookup_dxcc alltid lagrar Sverige", NULL);
+	}
+
+	/* 10. Alla @E:-entiteter och landsnamn i dxcc.txt mappar korrekt till engelska */
+	{
+		FILE *fp = fopen("dxcc.txt", "r");
+		int ok = (fp != NULL);
+		int checked_rules = 0;
+		int checked_entities = 0;
+		char detail[160] = "";
+
+		if (fp != NULL) {
+			i18n_set_lang(I18N_EN);
+			char line[512];
+			while (fgets(line, sizeof(line), fp) != NULL && ok) {
+				trim_newline(line);
+				char *p = line;
+				while (*p == ' ' || *p == '\t') p++;
+				if (strncmp(p, "# @E:", 5) == 0) {
+					char *fields[10] = {0};
+					char *cur = p + 5;
+					int n = 0;
+					while (n < 10) {
+						fields[n++] = cur;
+						if (n == 10) break;
+						char *col = strchr(cur, ':');
+						if (!col) break;
+						*col = '\0';
+						cur = col + 1;
+					}
+					if (n == 10 && fields[8][0] && fields[9][0]) {
+						const char *got = dxcc_display_name(fields[9]);
+						if (got == NULL || got[0] == '\0') {
+							ok = 0;
+							snprintf(detail, sizeof(detail),
+								 "Tom engelsk visning för @E sv='%s'", fields[9]);
+						}
+						checked_entities++;
+					}
+				} else if (*p != '\0' && *p != '#') {
+					char *sep = strchr(p, ';');
+					if (sep != NULL) {
+						const char *country = sep + 1;
+						while (*country == ' ' || *country == '\t') country++;
+						const char *disp = dxcc_display_name(country);
+						if (disp == NULL || disp[0] == '\0') {
+							ok = 0;
+							snprintf(detail, sizeof(detail),
+								 "Tom visning för '%s'", country);
+						}
+						checked_rules++;
+					}
+				}
+			}
+			fclose(fp);
+		}
+		ok = ok && (checked_entities >= 340) && (checked_rules > 1000);
+		record_result(ok, "dxcc_display_name: alla @E:-entiteter och regler i dxcc.txt ger giltigt visningsnamn",
+			      detail[0] ? detail : NULL);
+	}
+
+	/* 9. Bottenlist (keybar) på engelska: etiketter, 80x24 och 60 kolumner */
+	{
+		i18n_set_lang(I18N_EN);
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		st.show_stats = 1;
+		st.show_space_weather = 1;
+
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		UiKeyBarPlaced placed[UI_MAX_FKEY_ITEMS];
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view               = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode         = FOCUS_INPUT;
+		ctx.active_field       = FLD_CALL;
+		ctx.show_notes         = 1;
+		ctx.show_cluster       = 1;
+		ctx.cat_enabled        = 1;
+		ctx.cat_connected      = 1;
+		ctx.qrz_lookup_enabled = 1;
+		ctx.qrz_log_enabled    = 1;
+		ctx.log_has_rows       = 1;
+		ctx.ring_mode          = 1;
+		ctx.filter_log         = 1;
+		ctx.search_active      = 1;
+		ctx.has_call_input     = 1;
+
+		int rows_wide = tui_keybar_rows(&ctx, 200);
+		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int p = tui_layout_keybar(items, n, rows_wide, 200, placed, UI_MAX_FKEY_ITEMS);
+
+		int i_ent = find_placed_key(placed, p, 0, "Enter");
+		int i_esc = find_placed_key(placed, p, 0, "Esc");
+		int i_f1  = find_placed_key(placed, p, 0, "F1");
+		int i_f5  = find_placed_key(placed, p, 0, "F5");
+		int i_f12 = find_placed_key(placed, p, 0, "F12");
+		int i_cw  = find_placed_key(placed, p, 0, "^W");
+		int i_cg  = find_placed_key(placed, p, 0, "^G");
+		int i_ce  = find_placed_key(placed, p, 0, "^E");
+		int i_ca  = find_placed_key(placed, p, 0, "^A");
+		int i_cp  = find_placed_key(placed, p, 0, "^P");
+		int i_cv  = find_placed_key(placed, p, 0, "^V");
+
+		int ok_en_wide = (rows_wide == 1 &&
+				  i_ent >= 0 && strcmp(placed[i_ent].label, "Log") == 0 &&
+				  i_esc >= 0 && strcmp(placed[i_esc].label, "Reset") == 0 &&
+				  i_f1  >= 0 && strcmp(placed[i_f1].label, "Cluster*") == 0 &&
+				  i_f5  >= 0 && strcmp(placed[i_f5].label, "Lookup") == 0 &&
+				  i_f12 >= 0 && strcmp(placed[i_f12].label, "Settings") == 0 &&
+				  i_cw  >= 0 && strcmp(placed[i_cw].label, "Contest") == 0 &&
+				  i_cg  >= 0 && strcmp(placed[i_cg].label, "Ring mode*") == 0 &&
+				  i_ce  >= 0 && strcmp(placed[i_ce].label, "Filter*") == 0 &&
+				  i_ca  >= 0 && strcmp(placed[i_ca].label, "Stats") == 0 &&
+				  i_cp  >= 0 && strcmp(placed[i_cp].label, "Operator") == 0 &&
+				  i_cv  >= 0 && strcmp(placed[i_cv].label, "Display") == 0);
+
+		/* Contest på engelska */
+		ctx.is_contest   = 1;
+		ctx.contest_ovr  = 1;
+		ctx.active_field = FLD_BAND;
+		int rows_ct = tui_keybar_rows(&ctx, 200);
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, rows_ct, 200, placed, UI_MAX_FKEY_ITEMS);
+		int ct_ent = find_placed_key(placed, p, 0, "Enter");
+		int ct_ins = find_placed_key(placed, p, 0, "Ins");
+		int ct_cw  = find_placed_key(placed, p, 0, "^W");
+		int ok_en_ct = (rows_ct == 1 &&
+				ct_ent >= 0 && strcmp(placed[ct_ent].label, "Select band") == 0 &&
+				ct_ins >= 0 && strcmp(placed[ct_ins].label, "Mode:OVR") == 0 &&
+				ct_cw  >= 0 && strcmp(placed[ct_cw].label, "DX mode") == 0);
+
+		/* Radiostyrning på engelska */
+		UiKeyBarContext rctx;
+		memset(&rctx, 0, sizeof(rctx));
+		rctx.view             = KEYBAR_VIEW_RIG_SETTINGS;
+		rctx.rig_active_field = 3;
+		rctx.rig_debug_paused = 1;
+		n = tui_build_keybar_items(&rctx, items, UI_MAX_FKEY_ITEMS);
+		p = tui_layout_keybar(items, n, 1, 100, placed, UI_MAX_FKEY_ITEMS);
+		int rf3 = find_placed_key(placed, p, 0, "F3");
+		int rf6 = find_placed_key(placed, p, 0, "F6");
+		int ok_en_rig = (rf3 >= 0 && strcmp(placed[rf3].label, "Scan port") == 0 &&
+				 rf6 >= 0 && strcmp(placed[rf6].label, "Resume*") == 0);
+
+		record_result(ok_en_wide && ok_en_ct && ok_en_rig,
+			      "keybar (EN): DX-inmatning, Contest (DX mode) och Radiostyrning visar engelska etiketter",
+			      NULL);
+
+		/* 80x24 och 60 kolumner på engelska */
+		ctx.is_contest   = 0;
+		ctx.active_field = FLD_CALL;
+		LINES = 24;
+		COLS = 80;
+		int rows80 = tui_keybar_rows(&ctx, 80);
+		int rows60 = tui_keybar_rows(&ctx, 60);
+		int log_dx80 = get_avail_log_rows(&st, 0);
+		int log_ct80 = get_avail_log_rows(&st, 1);
+		int log_dp80 = get_avail_log_rows_display(&st, 0);
+
+		UiKeyBarPlaced p80[UI_MAX_FKEY_ITEMS], p60[UI_MAX_FKEY_ITEMS];
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		int k80 = tui_layout_keybar(items, n, rows80, 80, p80, UI_MAX_FKEY_ITEMS);
+		int k60 = tui_layout_keybar(items, n, rows60, 60, p60, UI_MAX_FKEY_ITEMS);
+
+		int ok_80_60 = (rows80 == 2 && rows60 == 2 &&
+				log_dx80 == 12 && log_ct80 == 8 && log_dp80 == 15 &&
+				k80 > 0 && k60 > 0);
+		for (int i = 0; i < k80; ++i) {
+			if (p80[i].row < 0 || p80[i].row > 1 || p80[i].x1 < 0 || p80[i].x2 >= 80 || p80[i].x1 > p80[i].x2)
+				ok_80_60 = 0;
+			if (i > 0 && p80[i].row == p80[i - 1].row && p80[i].x1 <= p80[i - 1].x2 + 1)
+				ok_80_60 = 0;
+		}
+		for (int i = 0; i < k60; ++i) {
+			if (p60[i].row < 0 || p60[i].row > 1 || p60[i].x1 < 0 || p60[i].x2 >= 60 || p60[i].x1 > p60[i].x2)
+				ok_80_60 = 0;
+			if (i > 0 && p60[i].row == p60[i - 1].row && p60[i].x1 <= p60[i - 1].x2 + 1)
+				ok_80_60 = 0;
+		}
+		ok_80_60 = ok_80_60 &&
+			   find_placed_key(p60, k60, 0, "Enter") >= 0 &&
+			   find_placed_key(p60, k60, 0, "Esc")   >= 0 &&
+			   find_placed_key(p60, k60, 0, "F4")    >= 0 &&
+			   find_placed_key(p60, k60, 0, "F9")    >= 0 &&
+			   find_placed_key(p60, k60, 0, "F12")   >= 0 &&
+			   find_placed_key(p60, k60, 1, "^W")    >= 0 &&
+			   find_placed_key(p60, k60, 1, "^G")    >= 0 &&
+			   find_placed_key(p60, k60, 1, "^E")    >= 0 &&
+			   find_placed_key(p60, k60, 1, "^A")    >= 0 &&
+			   find_placed_key(p60, k60, 1, "^P")    >= 0 &&
+			   find_placed_key(p60, k60, 1, "^V")    >= 0;
+
+		/* En rad i Logg, Kluster, Display och Inställningar på 80 och 60 kol */
+		ctx.focus_mode = FOCUS_LOG;
+		ok_80_60 = ok_80_60 && (tui_keybar_rows(&ctx, 80) == 1 && tui_keybar_rows(&ctx, 60) == 1);
+		ctx.focus_mode = FOCUS_CLUSTER;
+		ok_80_60 = ok_80_60 && (tui_keybar_rows(&ctx, 80) == 1 && tui_keybar_rows(&ctx, 60) == 1);
+		ctx.view = KEYBAR_VIEW_DISPLAY;
+		ok_80_60 = ok_80_60 && (tui_keybar_rows(&ctx, 80) == 1 && tui_keybar_rows(&ctx, 60) == 1);
+		ctx.view = KEYBAR_VIEW_SETTINGS;
+		ok_80_60 = ok_80_60 && (tui_keybar_rows(&ctx, 80) == 1 && tui_keybar_rows(&ctx, 60) == 1);
+
+		record_result(ok_80_60,
+			      "keybar (EN): 80x24 och 60 kol ger 2 rader i inmatning (12/8/15) och 1 rad i övriga vyer",
+			      NULL);
+	}
+
+	/* 10. theme_display_name(), engelsk CSV-rubrik och engelsk statistikrapport */
+	{
+		i18n_set_lang(I18N_SV);
+		int theme_ok = (strcmp(theme_display_name(0), "UEI-tema") == 0 &&
+				strcmp(theme_display_name(THEME_CUSTOM), "Egen profil (Anpassad)") == 0 &&
+				strcmp(theme_display_name(-1), "UEI-tema") == 0 &&
+				strcmp(theme_display_name(999), "UEI-tema") == 0);
+		i18n_set_lang(I18N_EN);
+		theme_ok = theme_ok &&
+			   (strcmp(theme_display_name(0), "UEI theme") == 0 &&
+			    strcmp(theme_display_name(THEME_CUSTOM), "Custom profile (User)") == 0 &&
+			    strcmp(THEME_NAMES[0], "UEI-tema") == 0);
+		for (int i = 0; i < THEME_COUNT; ++i) {
+			const char *dn = theme_display_name(i);
+			if (!dn || dn[0] == '\0') theme_ok = 0;
+		}
+		record_result(theme_ok,
+			      "theme_display_name: returnerar svenska/engelska temanamn med oförändrade THEME_NAMES[]",
+			      NULL);
+
+		/* CSV-rubrik & Markdown-statistikrapport på engelska */
+		QSOList list;
+		memset(&list, 0, sizeof(list));
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5UEI");
+		copy_str(q.date, sizeof(q.date), "2026-12-24");
+		copy_str(q.time_utc, sizeof(q.time_utc), "10:00");
+		copy_str(q.freq, sizeof(q.freq), "14.200");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		copy_str(q.dxcc, sizeof(q.dxcc), "Sverige");
+		qso_list_push(&list, &q);
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		copy_str(st.db_name, sizeof(st.db_name), "test.sq3");
+
+		char csv_p[128], md_p[128];
+		snprintf(csv_p, sizeof(csv_p), "/tmp/ueilogg_i18n_en_%ld.csv", (long)getpid());
+		snprintf(md_p, sizeof(md_p), "/tmp/ueilogg_i18n_en_%ld.md", (long)getpid());
+
+		int csv_ok = 0;
+		if (export_qsos_csv(csv_p, &list, &st, EXPORT_MODE_ALL) == 1) {
+			FILE *fp = fopen(csv_p, "r");
+			if (fp) {
+				char line1[256] = "";
+				if (fgets(line1, sizeof(line1), fp)) {
+					csv_ok = (strstr(line1, "#,Date,Time,Call,Frequency,Band,Mode,RST,Name,QTH,QRB,QUJ,Locator,DXCC,Comment,Operator") != NULL);
+				}
+				fclose(fp);
+			}
+			unlink(csv_p);
+		}
+
+		ExtendedLogStats es;
+		compute_extended_stats(&list, &es);
+		int md_ok = 0;
+		if (export_statistics_report(md_p, &es, &st, NULL, NULL) == 0) {
+			FILE *fp = fopen(md_p, "r");
+			if (fp) {
+				char buf[4096];
+				size_t nr = fread(buf, 1, sizeof(buf) - 1, fp);
+				buf[nr] = '\0';
+				fclose(fp);
+				md_ok = (strstr(buf, "Statistics Report") != NULL &&
+					 strstr(buf, "## 2. Weekdays") != NULL &&
+					 strstr(buf, "| Monday |") != NULL);
+			}
+			unlink(md_p);
+		}
+		free_extended_stats(&es);
+		free(list.items);
+
+		record_result(csv_ok && md_ok,
+			      "CSV-rubrik och Markdown-statistikrapport exporteras på engelska i I18N_EN",
+			      NULL);
+	}
+
+	/* 13. Fas 6a/6b: contest, logg_lookup, qrz samt live språkbyte i rig_cat och net_sync */
+	{
+		int ok = 1;
+
+		/* Contest-regelfel på sv och en */
+		ContestRule cr;
+		char err[128] = "";
+		i18n_set_lang(I18N_SV);
+		contest_rule_load_file("/nonexistent_uei_rule.contest", &cr, err, sizeof(err));
+		ok = ok && (strstr(err, "Kunde inte öppna") != NULL);
+		i18n_set_lang(I18N_EN);
+		contest_rule_load_file("/nonexistent_uei_rule.contest", &cr, err, sizeof(err));
+		ok = ok && (strstr(err, "Could not open") != NULL);
+
+		/* QRZ-felbuffert på sv och en */
+		i18n_set_lang(I18N_SV);
+		qrz_parse_logbook_response("", err, sizeof(err));
+		ok = ok && (strstr(err, "Tomt svar") != NULL);
+		i18n_set_lang(I18N_EN);
+		qrz_parse_logbook_response("", err, sizeof(err));
+		ok = ok && (strstr(err, "Empty response") != NULL);
+
+		/* logg_lookup på sv och en */
+		QSOList llist;
+		memset(&llist, 0, sizeof(llist));
+		QSO lq;
+		memset(&lq, 0, sizeof(lq));
+		copy_str(lq.call, sizeof(lq.call), "SM5UEI");
+		copy_str(lq.name, sizeof(lq.name), "Anders");
+		copy_str(lq.qth, sizeof(lq.qth), "Linköping");
+		qso_list_push(&llist, &lq);
+
+		QSO probe;
+		memset(&probe, 0, sizeof(probe));
+		copy_str(probe.call, sizeof(probe.call), "SM5UEI");
+		char smsg[128] = "";
+		i18n_set_lang(I18N_EN);
+		lookup_call_from_log(&probe, &llist, NULL, 1, FLD_CALL, NULL,
+				     smsg, sizeof(smsg), NULL, 0, NULL, 0);
+		ok = ok && (strstr(smsg, "From log:") != NULL);
+		free(llist.items);
+
+		record_result(ok,
+			      "Fas 6a/6b: contest-, QRZ- och logguppslagsmeddelanden följer aktivt språk",
+			      NULL);
+	}
+
+	/* 14. Fas 6b: Långlivad status i rig_cat och net_sync byter språk direkt utan omstart */
+	{
+		int rig_ok = 1;
+		RigSnapshot rsv, ren;
+		i18n_set_lang(I18N_SV);
+		rig_cat_get_snapshot(&rsv);
+		i18n_set_lang(I18N_EN);
+		rig_cat_get_snapshot(&ren);
+		rig_ok = (rsv.status_msg[0] != '\0' && ren.status_msg[0] != '\0' &&
+			  strcmp(rsv.status_msg, ren.status_msg) != 0);
+
+		int net_ok = 0;
+		NetSyncStartParams nsp;
+		memset(&nsp, 0, sizeof(nsp));
+		copy_str(nsp.call, sizeof(nsp.call), "SM5UEI");
+		copy_str(nsp.log_name, sizeof(nsp.log_name), "i18n_test");
+		copy_str(nsp.bind_addr, sizeof(nsp.bind_addr), "no_such_nic_uei99");
+		nsp.udp_port = 0;
+		nsp.tcp_port = 0;
+		NetSyncNode *nd = net_sync_node_start(&nsp);
+		if (nd != NULL) {
+			NetSyncStatus nsv, nen;
+			i18n_set_lang(I18N_SV);
+			net_sync_node_get_status(nd, &nsv);
+			i18n_set_lang(I18N_EN);
+			net_sync_node_get_status(nd, &nen);
+			net_ok = (strstr(nsv.last_warning, "Kunde inte lösa upp NIC/IP") != NULL &&
+				  strstr(nen.last_warning, "Could not resolve NIC/IP") != NULL);
+			net_sync_node_stop(nd);
+		}
+
+		record_result(rig_ok && net_ok,
+			      "Fas 6b: långlivad status i rig_cat och net_sync byter språk direkt vid F12-byte",
+			      NULL);
+	}
+
+	/* 15. Fas 7: F9-hjälpen har 9 tvåspråkiga flikar med NULL-terminerade rader */
+	{
+		int n_topics = help_topic_count();
+		int ok = (n_topics == 9);
+		char detail[160] = "";
+
+		for (int t = 0; t < n_topics && ok; ++t) {
+			const char *tab_sv = help_topic_tab_name(t, I18N_SV);
+			const char *tab_en = help_topic_tab_name(t, I18N_EN);
+			const char *tit_sv = help_topic_title(t, I18N_SV);
+			const char *tit_en = help_topic_title(t, I18N_EN);
+			const char *const *ln_sv = help_topic_lines(t, I18N_SV);
+			const char *const *ln_en = help_topic_lines(t, I18N_EN);
+			int cnt_sv = help_topic_line_count(t, I18N_SV);
+			int cnt_en = help_topic_line_count(t, I18N_EN);
+
+			if (!tab_sv || !tab_sv[0] || !tab_en || !tab_en[0] ||
+			    !tit_sv || !tit_sv[0] || !tit_en || !tit_en[0] ||
+			    !ln_sv || !ln_en || cnt_sv <= 0 || cnt_en <= 0 ||
+			    ln_sv[cnt_sv] != NULL || ln_en[cnt_en] != NULL) {
+				snprintf(detail, sizeof(detail),
+					 "Flik %d saknar svensk/engelsk data (sv=%d, en=%d)",
+					 t, cnt_sv, cnt_en);
+				ok = 0;
+				break;
+			}
+			if (strcmp(tit_sv, tit_en) == 0) {
+				snprintf(detail, sizeof(detail),
+					 "Flik %d har identisk svensk och engelsk titel", t);
+				ok = 0;
+				break;
+			}
+			int non_empty_sv = 0, non_empty_en = 0;
+			for (int i = 0; i < cnt_sv; ++i) {
+				if (ln_sv[i][0] != '\0')
+					non_empty_sv++;
+			}
+			for (int i = 0; i < cnt_en; ++i) {
+				if (ln_en[i][0] != '\0')
+					non_empty_en++;
+			}
+			if (non_empty_sv == 0 || non_empty_en == 0) {
+				snprintf(detail, sizeof(detail),
+					 "Flik %d saknar icke-tomma rader", t);
+				ok = 0;
+				break;
+			}
+		}
+
+		if (ok) {
+			ok = (strstr(help_topic_tab_name(0, I18N_SV), "Tangenter") != NULL &&
+			      strstr(help_topic_tab_name(0, I18N_EN), "Keys") != NULL &&
+			      help_topic_tab_name(-1, I18N_SV) == NULL &&
+			      help_topic_tab_name(n_topics, I18N_SV) == NULL &&
+			      help_topic_title(0, I18N_LANG_COUNT) == NULL &&
+			      help_topic_lines(n_topics, I18N_EN) == NULL &&
+			      help_topic_line_count(-1, I18N_SV) == 0);
+		}
+
+		record_result(ok,
+			      "Fas 7: F9-hjälpen har 9 tvåspråkiga flikar med beräknad radräkning och gränskontroller",
+			      detail[0] ? detail : NULL);
+	}
+
+	/* Återställ svenska efter i18n-testerna */
+	i18n_set_lang(I18N_SV);
+}
+
 int main(int argc, char *argv[])
 {
 	(void)argc;
@@ -8484,6 +9226,7 @@ int main(int argc, char *argv[])
 	run_net_sync_tests();
 	run_display_mode_tests();
 	run_keybar_tests();
+	run_i18n_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

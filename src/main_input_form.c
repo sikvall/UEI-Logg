@@ -108,7 +108,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 				}
 			}
 			snprintf((ctx->status_msg), ctx->status_sz,
-				 "Frekvens %+d kHz -> %s MHz%s",
+				 i18n(MSG_IN_FREQ_STEP),
 				 step_khz, (*ctx->current_qso).freq, sent_cat ? " (CAT)" : "");
 		}
 		return APP_INPUT_CONTINUE;
@@ -116,20 +116,20 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		/* Ctrl+T: Skicka ATU Tune-kommando (RIG_OP_TUNE) till radion om CAT är ansluten */
 		(*ctx->band_selecting) = 0;
 		if (!(*ctx->station).rig.enabled || !rig_cat_has_hamlib()) {
-			copy_str((ctx->status_msg), ctx->status_sz, "CAT-radiostyrning är inte aktiverad (F12 -> F4).");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CAT_NOT_ENABLED));
 		} else if (!rig_cat_is_connected()) {
 			RigSnapshot tsnap;
 			rig_cat_get_snapshot(&tsnap);
 			if (tsnap.state == RIG_CONN_LOCKED) {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "CAT är låst av annan UEI-Logg-instans – väntar på att den släpps.");
+					 i18n(MSG_IN_CAT_LOCKED_OTHER));
 			} else {
-				copy_str((ctx->status_msg), ctx->status_sz, "Radion är inte ansluten (CAT).");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CAT_NOT_CONNECTED));
 			}
 		} else if (rig_cat_tune_async() == 0) {
-			copy_str((ctx->status_msg), ctx->status_sz, "Skickade ATU Tune-kommando till radion (Ctrl+T).");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_ATU_SENT));
 		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, "Fel: Kunde inte skicka ATU Tune-kommando.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_ATU_ERR));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(2)) {
@@ -143,7 +143,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			(*ctx->field_cursor_pos) = 0;
 			(*ctx->field_fresh) = 1;
 		}
-		copy_str((ctx->status_msg), ctx->status_sz, "UTC-klockan startad – tickar live.");
+		copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_UTC_STARTED));
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(5)) {
 		/* F5: Manuellt uppslag – kollar QRZ.COM först (om aktiv), annars tidigare loggrader */
@@ -166,15 +166,15 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			compute_qrb_quj_str(&(*ctx->station), &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
 			if ((ctx->current_qrb)[0] != '\0' && strcmp((ctx->current_qrb), "-") != 0) {
 				snprintf((*ctx->current_qso).distance, sizeof((*ctx->current_qso).distance), "%ld", atol((ctx->current_qrb)));
-				snprintf((ctx->status_msg), ctx->status_sz, "QRB/QUJ beräknat från lokator (%s): %s, %s",
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_FROM_GRID),
 					 (*ctx->current_qso).gridsquare, (ctx->current_qrb), (ctx->current_quj));
 			} else {
 				(*ctx->current_qso).distance[0] = '\0';
-				copy_str((ctx->status_msg), ctx->status_sz, "Fel: Kan ej beräkna QRB/QUJ (kontrollera egen lokator/QTH i F12).");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_GRID_ERR));
 			}
 		} else if ((*ctx->current_qso).qth[0] != '\0') {
 			invalidate_qth_cache((*ctx->current_qso).qth);
-			copy_str((ctx->status_msg), ctx->status_sz, "Beräknar QRB/QUJ från QTH...");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_CALC_QTH));
 			(*ctx->view).band_selecting = (*ctx->band_selecting);
 			draw_main_screen(&(*ctx->view), &(*ctx->cur_y), &(*ctx->cur_x));
 			refresh();
@@ -182,24 +182,24 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			compute_qrb_quj_str(&(*ctx->station), &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
 			if ((ctx->current_qrb)[0] != '\0' && strcmp((ctx->current_qrb), "-") != 0) {
 				snprintf((*ctx->current_qso).distance, sizeof((*ctx->current_qso).distance), "%ld", atol((ctx->current_qrb)));
-				snprintf((ctx->status_msg), ctx->status_sz, "QRB/QUJ beräknat från QTH (%s): %s, %s",
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_FROM_QTH),
 					 (*ctx->current_qso).qth, (ctx->current_qrb), (ctx->current_quj));
 			} else {
 				(*ctx->current_qso).distance[0] = '\0';
-				snprintf((ctx->status_msg), ctx->status_sz, "Fel: Kunde inte beräkna QRB/QUJ för QTH '%s'.",
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_QTH_ERR),
 					 (*ctx->current_qso).qth);
 			}
 		} else if ((*ctx->current_qso).gridsquare[0] != '\0') {
 			copy_str((ctx->current_qrb), ctx->qrb_sz, "-");
 			copy_str((ctx->current_quj), ctx->quj_sz, "-");
 			(*ctx->current_qso).distance[0] = '\0';
-			snprintf((ctx->status_msg), ctx->status_sz, "Fel: Ogiltig lokator '%s' (och QTH saknas).",
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_BAD_GRID),
 				 (*ctx->current_qso).gridsquare);
 		} else {
 			copy_str((ctx->current_qrb), ctx->qrb_sz, "-");
 			copy_str((ctx->current_quj), ctx->quj_sz, "-");
 			(*ctx->current_qso).distance[0] = '\0';
-			copy_str((ctx->status_msg), ctx->status_sz, "Ange lokator eller QTH först för att beräkna QRB och bäring.");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_NEED_INPUT));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->active_field) == FLD_BAND && ((*ctx->ch) == '\n' || (*ctx->ch) == '\r' || (*ctx->ch) == KEY_ENTER || (*ctx->ch) == ' ' || ((*ctx->ch) >= '0' && (*ctx->ch) <= '9'))) {
@@ -290,11 +290,11 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 						     (*ctx->contest).enabled ? (*ctx->contest).rule.id : "");
 			if ((*ctx->station).operator_call[0] == '\0') {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Aktiv operatör återställd till stationssignal: %s",
+					 i18n(MSG_IN_OP_RESET),
 					 station_effective_operator(&(*ctx->station)));
 			} else {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Aktiv operatör ändrad till: %s",
+					 i18n(MSG_IN_OP_CHANGED),
 					 station_effective_operator(&(*ctx->station)));
 			}
 			(*ctx->current_qso).call[0] = '\0';
@@ -304,7 +304,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			return APP_INPUT_CONTINUE;
 		}
 		if ((*ctx->ch) == 12 && (*ctx->station).qrz_log_enabled == QRZ_LOG_OFF) {
-			copy_str((ctx->status_msg), ctx->status_sz, "Direktlogg mot QRZ.COM är avslagen i inställningarna (F12).");
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRZ_DIRECT_OFF));
 			return APP_INPUT_CONTINUE;
 		}
 		int was_edited = !(*ctx->field_fresh);
@@ -504,7 +504,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 						(*ctx->current_qso).time_utc, sizeof((*ctx->current_qso).time_utc),
 						NULL, 0);
 				(*ctx->time_frozen) = 1;
-				copy_str((ctx->status_msg), ctx->status_sz, "Tid & datum låsta för QSO.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_TIME_LOCKED));
 			}
 		}
 

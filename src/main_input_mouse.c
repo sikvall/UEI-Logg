@@ -127,7 +127,7 @@ AppInputAction main_input_mouse(AppLoopCtx *ctx)
 			} else if (hit.kind == HIT_CAT_INDICATOR) {
 				if (!rig_cat_has_hamlib()) {
 					copy_str((ctx->status_msg), ctx->status_sz,
-						 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).");
+						 i18n(MSG_SET_NO_HAMLIB_MSG));
 				} else {
 					run_rig_settings_editor(&(*ctx->station), (ctx->status_msg), ctx->status_sz);
 					tui_apply_color_theme((*ctx->station).theme);
@@ -154,7 +154,7 @@ AppInputAction main_input_mouse(AppLoopCtx *ctx)
 			} else if (hit.kind == HIT_CLUSTER_SPOT && hit.index >= 0) {
 				if ((*ctx->editing_index) >= 0 || (*ctx->time_frozen) > 0) {
 					copy_str((ctx->status_msg), ctx->status_sz,
-						 "Pågående QSO påbörjat – tryck Esc för att rensa innan ny klusterspot väljs.");
+						 i18n(MSG_IN_CLU_QSO_IN_PROGRESS));
 					return APP_INPUT_CONTINUE;
 				}
 				/* Enkelklick i DX-klustret väljer spot direkt och QSY:ar radion */

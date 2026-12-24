@@ -41,11 +41,13 @@ TARGET      = $(BIN_DIR)/ueilogg
 TOOL_TARGET = $(BIN_DIR)/dxcc
 TEST_TARGET = $(BIN_DIR)/testing
 
-MANUAL_SRC   = manual/manual.tex
-MANUAL_PDF   = manual/manual.pdf
-PROTOCOL_SRC = manual/protocol.tex
-PROTOCOL_PDF = manual/protocol.pdf
-BUILD_MANUAL = 1
+MANUAL_SRC    = manual/UEI-Logg-manual-sv.tex
+MANUAL_PDF    = manual/UEI-Logg-manual-sv.pdf
+MANUAL_EN_SRC = manual/UEI-Logg-manual-en.tex
+MANUAL_EN_PDF = manual/UEI-Logg-manual-en.pdf
+PROTOCOL_SRC  = manual/protocol.tex
+PROTOCOL_PDF  = manual/protocol.pdf
+BUILD_MANUAL  = 1
 
 PREFIX      ?= /usr/local
 EXEC_PREFIX ?= $(PREFIX)
@@ -72,7 +74,7 @@ endif
 # när den saknas.
 ifeq ($(BUILD_MANUAL),1)
   ALL_MANUAL = manual protocol
-  INSTALL_MANUAL_DEP = $(MANUAL_PDF) $(PROTOCOL_PDF)
+  INSTALL_MANUAL_DEP = $(MANUAL_PDF) $(MANUAL_EN_PDF) $(PROTOCOL_PDF)
 else
   ALL_MANUAL =
   INSTALL_MANUAL_DEP =
@@ -105,7 +107,7 @@ RELEASE_DIR     = release-$(APP_VERSION)
 RELEASE_TARBALL = release-$(APP_VERSION).tar.gz
 
 DIST_FILES = configure Makefile install_dependencies.sh \
-	README.md CHANGELOG.md LICENSE
+	README.md README.en.md CHANGELOG.md LICENSE
 
 # ------------------------------------------------------------------------------
 #  Källkod
@@ -146,6 +148,7 @@ SRCS = \
 	src/util.c \
 	src/util_freq.c \
 	src/util_path.c \
+	src/i18n.c \
 	src/space_weather.c \
 	src/qrz.c \
 	src/file_dialog.c \
@@ -168,13 +171,13 @@ SRCS = \
 	src/net_sync_proto.c
 
 OBJS = $(SRCS:.c=.o)
-HEADERS = $(wildcard src/*.h)
+HEADERS = $(wildcard src/*.h src/*.def)
 
 TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)
 TEST_DEPS = $(filter-out src/main.o,$(OBJS))
 
-DXCC_OBJS = src/dxcc_tool.o src/util.o src/util_path.o
+DXCC_OBJS = src/dxcc_tool.o src/util.o src/util_path.o src/i18n.o
 
 # ------------------------------------------------------------------------------
 #  Programmen
@@ -221,10 +224,15 @@ $(PDFLATEX) -interaction=nonstopmode -output-directory manual $<
 fi
 endef
 
-manual: $(MANUAL_PDF)
+manual: $(MANUAL_PDF) $(MANUAL_EN_PDF)
+manual-sv: $(MANUAL_PDF)
+manual-en: $(MANUAL_EN_PDF)
 protocol: $(PROTOCOL_PDF)
 
 $(MANUAL_PDF): $(MANUAL_SRC)
+	$(typeset_pdf)
+
+$(MANUAL_EN_PDF): $(MANUAL_EN_SRC)
 	$(typeset_pdf)
 
 $(PROTOCOL_PDF): $(PROTOCOL_SRC)
@@ -236,7 +244,7 @@ $(PROTOCOL_PDF): $(PROTOCOL_SRC)
 
 install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 	install -d "$(BINDIR)" "$(DATADIR)" "$(DOCDIR)" \
-		"$(MANDIR)/man1" "$(APPDIR)"
+		"$(MANDIR)/man1" "$(MANDIR)/sv/man1" "$(APPDIR)"
 	install -m 755 $(TARGET) "$(BINDIR)/ueilogg"
 	install -m 755 $(TOOL_TARGET) "$(BINDIR)/dxcc"
 	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(DATADIR)/dxcc.txt"; fi
@@ -244,13 +252,18 @@ install: $(TARGET) $(TOOL_TARGET) $(INSTALL_MANUAL_DEP)
 		install -d "$(DATADIR)/contests" && \
 		install -m 644 contests/*.contest "$(DATADIR)/contests/"; \
 	fi
-	install -m 644 man/ueilogg.1 "$(MANDIR)/man1/ueilogg.1"
-	install -m 644 man/dxcc.1 "$(MANDIR)/man1/dxcc.1"
+	# Unix-konvention: engelska mansidor i man1/, svenska i sv/man1/
+	install -m 644 man/en/ueilogg.1 "$(MANDIR)/man1/ueilogg.1"
+	install -m 644 man/en/dxcc.1 "$(MANDIR)/man1/dxcc.1"
+	install -m 644 man/ueilogg.1 "$(MANDIR)/sv/man1/ueilogg.1"
+	install -m 644 man/dxcc.1 "$(MANDIR)/sv/man1/dxcc.1"
 	install -m 644 packaging/ueilogg.desktop "$(APPDIR)/ueilogg.desktop"
 	install -m 644 README.md "$(DOCDIR)/README.md"
+	install -m 644 README.en.md "$(DOCDIR)/README.en.md"
 	install -m 644 CHANGELOG.md "$(DOCDIR)/CHANGELOG.md"
 	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(DOCDIR)/RELEASENOTES.md"; fi
-	@if [ -f "$(MANUAL_PDF)" ]; then install -m 644 "$(MANUAL_PDF)" "$(DOCDIR)/manual.pdf"; fi
+	@if [ -f "$(MANUAL_PDF)" ]; then install -m 644 "$(MANUAL_PDF)" "$(DOCDIR)/UEI-Logg-manual-sv.pdf"; fi
+	@if [ -f "$(MANUAL_EN_PDF)" ]; then install -m 644 "$(MANUAL_EN_PDF)" "$(DOCDIR)/UEI-Logg-manual-en.pdf"; fi
 	@if [ -f "$(PROTOCOL_PDF)" ]; then install -m 644 "$(PROTOCOL_PDF)" "$(DOCDIR)/protocol.pdf"; fi
 	install -m 644 LICENSE "$(DOCDIR)/copyright"
 
@@ -261,6 +274,7 @@ install-strip: install
 uninstall:
 	rm -f "$(BINDIR)/ueilogg" "$(BINDIR)/dxcc"
 	rm -f "$(MANDIR)/man1/ueilogg.1" "$(MANDIR)/man1/dxcc.1"
+	rm -f "$(MANDIR)/sv/man1/ueilogg.1" "$(MANDIR)/sv/man1/dxcc.1"
 	rm -f "$(APPDIR)/ueilogg.desktop"
 	rm -rf "$(DATADIR)" "$(DOCDIR)"
 
@@ -302,9 +316,10 @@ dist: packaging/install.sh
 	cp -a src tests packaging man contests $(DIST_ROOT)/
 	rm -f $(DIST_ROOT)/src/*.o $(DIST_ROOT)/tests/*.o
 	mkdir -p $(DIST_ROOT)/manual
-	cp -a manual/manual.tex manual/protocol.tex $(DIST_ROOT)/manual/
-	@if [ -f manual/manual.pdf ]; then cp -a manual/manual.pdf $(DIST_ROOT)/manual/; fi
-	@if [ -f manual/protocol.pdf ]; then cp -a manual/protocol.pdf $(DIST_ROOT)/manual/; fi
+	cp -a $(MANUAL_SRC) $(MANUAL_EN_SRC) $(PROTOCOL_SRC) $(DIST_ROOT)/manual/
+	@if [ -f "$(MANUAL_PDF)" ]; then cp -a "$(MANUAL_PDF)" $(DIST_ROOT)/manual/; fi
+	@if [ -f "$(MANUAL_EN_PDF)" ]; then cp -a "$(MANUAL_EN_PDF)" $(DIST_ROOT)/manual/; fi
+	@if [ -f "$(PROTOCOL_PDF)" ]; then cp -a "$(PROTOCOL_PDF)" $(DIST_ROOT)/manual/; fi
 	tar -C $(DIST_STAGE) -czf $(DIST_TARBALL) ueilogg-$(APP_VERSION)
 	@echo "Skapade källkodstarboll: $(DIST_TARBALL)"
 
@@ -396,6 +411,7 @@ release: all check packaging/install.sh
 	rm -rf "$(RELEASE_DIR)" "$(RELEASE_TARBALL)"
 	mkdir -p "$(RELEASE_DIR)/bin" \
 		"$(RELEASE_DIR)/man/man1" \
+		"$(RELEASE_DIR)/man/sv/man1" \
 		"$(RELEASE_DIR)/manual" \
 		"$(RELEASE_DIR)/doc" \
 		"$(RELEASE_DIR)/share" \
@@ -404,19 +420,24 @@ release: all check packaging/install.sh
 	$(STRIP) "$(RELEASE_DIR)/bin/ueilogg"
 	install -m 755 $(TOOL_TARGET) "$(RELEASE_DIR)/bin/dxcc"
 	$(STRIP) "$(RELEASE_DIR)/bin/dxcc"
-	install -m 644 man/ueilogg.1 "$(RELEASE_DIR)/man/man1/ueilogg.1"
-	install -m 644 man/dxcc.1 "$(RELEASE_DIR)/man/man1/dxcc.1"
-	install -m 644 $(MANUAL_SRC) "$(RELEASE_DIR)/manual/manual.tex"
+	install -m 644 man/en/ueilogg.1 "$(RELEASE_DIR)/man/man1/ueilogg.1"
+	install -m 644 man/en/dxcc.1 "$(RELEASE_DIR)/man/man1/dxcc.1"
+	install -m 644 man/ueilogg.1 "$(RELEASE_DIR)/man/sv/man1/ueilogg.1"
+	install -m 644 man/dxcc.1 "$(RELEASE_DIR)/man/sv/man1/dxcc.1"
+	install -m 644 $(MANUAL_SRC) "$(RELEASE_DIR)/manual/UEI-Logg-manual-sv.tex"
+	install -m 644 $(MANUAL_EN_SRC) "$(RELEASE_DIR)/manual/UEI-Logg-manual-en.tex"
 	install -m 644 $(PROTOCOL_SRC) "$(RELEASE_DIR)/manual/protocol.tex"
-	@if [ -f "$(MANUAL_PDF)" ] && [ -f "$(PROTOCOL_PDF)" ]; then \
-		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf"; \
+	@if [ -f "$(MANUAL_PDF)" ] && [ -f "$(MANUAL_EN_PDF)" ] && [ -f "$(PROTOCOL_PDF)" ]; then \
+		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/UEI-Logg-manual-sv.pdf"; \
+		install -m 644 "$(MANUAL_EN_PDF)" "$(RELEASE_DIR)/manual/UEI-Logg-manual-en.pdf"; \
 		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
 	elif command -v $(PDFLATEX) >/dev/null 2>&1; then \
 		$(MAKE) manual protocol && \
-		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/manual.pdf" && \
+		install -m 644 "$(MANUAL_PDF)" "$(RELEASE_DIR)/manual/UEI-Logg-manual-sv.pdf" && \
+		install -m 644 "$(MANUAL_EN_PDF)" "$(RELEASE_DIR)/manual/UEI-Logg-manual-en.pdf" && \
 		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
 	else \
-		echo "Notering: pdflatex saknas – hoppar över manual.pdf och protocol.pdf."; \
+		echo "Notering: pdflatex saknas – hoppar över PDF-handböckerna."; \
 	fi
 	@if [ -f "$(PROTOCOL_PDF)" ]; then \
 		install -m 644 "$(PROTOCOL_PDF)" "$(RELEASE_DIR)/manual/protocol.pdf"; \
@@ -426,7 +447,7 @@ release: all check packaging/install.sh
 	else \
 		echo "Notering: pdflatex saknas – hoppar över protocol.pdf."; \
 	fi
-	install -m 644 README.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
+	install -m 644 README.md README.en.md CHANGELOG.md LICENSE "$(RELEASE_DIR)/doc/"
 	@if [ -f RELEASENOTES.md ]; then install -m 644 RELEASENOTES.md "$(RELEASE_DIR)/doc/RELEASENOTES.md"; fi
 	@if [ -f dxcc.txt ]; then install -m 644 dxcc.txt "$(RELEASE_DIR)/share/dxcc.txt"; fi
 	@if [ -d contests ]; then \
@@ -492,7 +513,7 @@ distclean: clean
 
 .PHONY: all ueilogg dxcc testing
 .PHONY: test check
-.PHONY: manual protocol
+.PHONY: manual manual-sv manual-en protocol
 .PHONY: install install-strip uninstall
 .PHONY: deb dist rpm archpkg apk tarball
 .PHONY: package pkg release

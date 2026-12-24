@@ -10,6 +10,7 @@
 #endif
 
 #include "rig_cat_internal.h"
+#include "i18n.h"
 #include "util.h"
 
 #include <dlfcn.h>
@@ -123,9 +124,9 @@ int rig_cat_has_hamlib(void)
 const char *rig_cat_hamlib_version(void)
 {
 #ifdef HAVE_HAMLIB
-	return g_hl.loaded ? g_hl.version : "saknas";
+	return g_hl.loaded ? g_hl.version : i18n(MSG_RIG_HL_MISSING);
 #else
-	return "ej inkompilerad";
+	return i18n(MSG_RIG_HL_NOT_COMPILED);
 #endif
 }
 

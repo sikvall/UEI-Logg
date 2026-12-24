@@ -13,7 +13,7 @@ uppdatera den.
 ## 1.1 Uppdatera dokumentation efter varje session
 
 Det är väldigt viktigt att dokumentera varje session i CHANGELOG.md
-samt i manual/manual.tex i man/ueilogg.1 och i onlinehjälpen.
+samt i manual/UEI-Logg-manual-sv.tex i man/ueilogg.1 och i onlinehjälpen.
 Changelog ska vara överskåglig och inte ha så många detaljer. 
 
 Gå även tillbaka och uppdatera PLAN.md genom att ta bort det som är
@@ -46,8 +46,8 @@ is tället in i avsnitt 2 i denna fil för senare åtgärder.
 Vi ska göra applikationen flerspråkig så att den även kan köras på
 andra språk. Språk som ska stödjas i 1.7.0 är:
 
-- [ ] Svenska som är det språk vi har i dag
-- [ ] Engelska som är ett nytt språk vi ska lägga till
+- [x] Svenska som är det språk vi har i dag
+- [x] Engelska som är ett nytt språk vi ska lägga till
 
 ### 3.1.1 Nuläge
 
@@ -85,7 +85,7 @@ Tyngdpunkterna är:
   det lagrade namnet, som skrivs till `QSO.dxcc` och ADIF `COUNTRY`.
   Contest jämför landsnamn och känner redan igen `Sweden`/`Sverige`.
 - Paketering och dokumentation: `packaging/ueilogg.desktop`, `README.md`,
-  `manual/manual.tex` (`babel` svenska), `manual/protocol.tex`, `man/ueilogg.1`,
+  `manual/UEI-Logg-manual-sv.tex` (`babel` svenska), `manual/protocol.tex`, `man/ueilogg.1`,
   `man/dxcc.1` och `packaging/install.sh` är svenska.
 - Källkommentarer och doxygen är svenska. Det ska de förbli.
 
@@ -298,7 +298,7 @@ contestpoäng fortsätter på lagrat namn. Testerna för `lookup_dxcc` behåller
   0..7 till de faktiska 9 flikarna (0..8).
 - Enhetstest kontrollerar att alla 9 flikar har både svensk och engelsk text,
   icke-tomma rader och samma antal flikar.
-- När F9-texten ändras ska `man/ueilogg.1` och `manual/manual.tex` följa
+- När F9-texten ändras ska `man/ueilogg.1` och `manual/UEI-Logg-manual-sv.tex` följa
   med, enligt 1.1.
 
 ### 3.1.9 Genomförande i faser (vertikala skivor)
@@ -309,7 +309,7 @@ migreras kodbasen i vertikala skivor: varje fas flyttar sina strängar till
 ska bygga rent och lämna `make check` grön innan nästa fas börjar. Svenska är
 default, så ofärdiga faser får inte ändra den svenska ytan.
 
-- [ ] **Fas 1 – Modul och grundtester.** Lägg till `src/i18n.h`, `src/i18n.c`
+- [x] **Fas 1 – Modul och grundtester.** Lägg till `src/i18n.h`, `src/i18n.c`
   och `src/i18n_strings.def` med X-makro, `_Atomic` språkval, fallback och
   `i18n_parse_lang`. Tester i `tests/test_main.c`: default svenska, `en` väljer
   engelska, okänd kod avvisas, saknad/tom engelsk post ger svenska, kompletthet
@@ -317,7 +317,7 @@ default, så ofärdiga faser får inte ändra den svenska ytan.
   `sv` och `en` för varje `MsgId`). Lägg till `src/i18n.c` i `Makefile` `SRCS`
   och `DXCC_OBJS`.
 
-- [ ] **Fas 2 – Persistens, CLI och F12-språkväljare.** `LANGUAGE` i
+- [x] **Fas 2 – Persistens, CLI och F12-språkväljare.** `LANGUAGE` i
   `settings_store.c`, `I18nLang language` i `StationSettings`, `--lang` på
   `ueilogg` och `dxcc`, startordning enligt 3.1.4 samt `SET_FLD_LANGUAGE` i F12
   (`STATION_FIELD_COUNT` 38 → 39, uppdatera kolumn-/hitboxtester). Då kan
@@ -325,29 +325,29 @@ default, så ofärdiga faser får inte ändra den svenska ytan.
   Test: saknad nyckel ger svenska, `LANGUAGE=en` ger engelska, `--lang sv`
   vinner över filen, ogiltigt värde ger svenska.
 
-- [ ] **Fas 3 – CLI och DXCC.** Översätt `ueilogg --help` / `--version` och
+- [x] **Fas 3 – CLI och DXCC.** Översätt `ueilogg --help` / `--version` och
   `src/dxcc_tool.c`. Inför `dxcc_display_name()` i `src/dxcc.{h,c}` med tester
   mot `dxcc.txt`. `dxcc lookup SM5UEI` visar `Sweden` på engelska och `Sverige`
   på svenska medan `lookup_dxcc()` är oförändrad.
 
-- [ ] **Fas 4 – Huvud-TUI.** Migrera `src/tui.c`, `src/tui_form.c`,
+- [x] **Fas 4 – Huvud-TUI.** Migrera `src/tui.c`, `src/tui_form.c`,
   `src/tui_log_view.c`, `src/tui_contest.c`, `src/tui_display.c`,
   `src/tui_modal.c`, `src/tui_meter.c`, `src/tui_keybar.c` och `src/ring_mode.c`.
   Lägg till keybar-tester för engelska och kontrollera 80×24 samt 60 kolumner
   på båda språken.
 
-- [ ] **Fas 5 – F12, statistik, filer och teman.** Migrera `src/settings.c`,
+- [x] **Fas 5 – F12, statistik, filer och teman.** Migrera `src/settings.c`,
   `src/settings_ui.c`, `src/settings_contest_ui.c`, `src/settings_net_ui.c`,
   `src/settings_exchange.c`, `src/rig_settings.c`, `src/stats_view.c`,
   `src/file_dialog.c`, `src/theme_editor.c` och `src/tui_theme.c` (via
   `theme_display_name()`, med oförändrade temaindex).
 
-- [ ] **Fas 6a – Huvudloop, inmatning, logg och contest.** Migrera `src/main.c`,
+- [x] **Fas 6a – Huvudloop, inmatning, logg och contest.** Migrera `src/main.c`,
   `src/main_input_*.c`, `src/logg.c`, `src/logg_adif.c`, `src/logg_lookup.c`
   och `src/contest.c` (statusrad, bekräftelser, import/export, CSV-rubriker och
   contestmeddelanden).
 
-- [ ] **Fas 6b – Trådade bakgrundstjänster.** Migrera `src/qrz.c`,
+- [x] **Fas 6b – Trådade bakgrundstjänster.** Migrera `src/qrz.c`,
   `src/dxcluster.c`, `src/net_sync*.c`, `src/rig_cat*.c`, `src/rig_form.c` och
   `src/space_weather.c` (bara visningsetiketter, aldrig HTML-skrapningsnycklarna).
   *Regel för trådar:* långlivade statusfält i bakgrundstjänster (`rig_cat`,
@@ -356,17 +356,17 @@ default, så ofärdiga faser får inte ändra den svenska ytan.
   Kortlivade synkrona felbuffertar (`qrz.c`) kan anropa `i18n()` direkt
   (trådsäkert via `_Atomic`).
 
-- [ ] **Fas 7 – F9-hjälpen.** Tvåspråkiga `NULL`-terminerade fliktabeller i
+- [x] **Fas 7 – F9-hjälpen.** Tvåspråkiga `NULL`-terminerade fliktabeller i
   `src/help.c`, beräknad radräkning, rättad `src/help.h` och enhetstest för
   samtliga 9 flikar.
 
-- [ ] **Fas 8 – Svensk dokumentation och paketering.** Uppdatera
+- [x] **Fas 8 – Svensk dokumentation och paketering.** Uppdatera
   `packaging/ueilogg.desktop` med engelska grundfält + `[sv]`-fält. Uppdatera
-  `README.md`, `manual/manual.tex`, `man/ueilogg.1`, `man/dxcc.1` och F9 med
+  `README.md`, `manual/UEI-Logg-manual-sv.tex`, `man/ueilogg.1`, `man/dxcc.1` och F9 med
   `LANGUAGE`, `--lang` och F12-fältet. Kort 1.7.0-post i `CHANGELOG.md`.
   Protokollmanualen nämner inte programspråk; `APP` är fortfarande versionssträngen.
 
-- [ ] **Fas 9 – Genomgång och bughunt.** `make check`, kontroll att inga
+- [x] **Fas 9 – Genomgång och bughunt.** `make check`, kontroll att inga
   oanvända `MSG_*`-id:n finns kvar i `src/i18n_strings.def` och att inga
   hårdkodade svenska UI-strängar smitit förbi. Manuell körning på svenska och
   engelska i 80 och 60 kolumner, F12-byte utan omstart, saknad `LANGUAGE`,
@@ -374,13 +374,11 @@ default, så ofärdiga faser får inte ändra den svenska ytan.
   fungerande rymdvädershämtning. Bughunt enligt 1.3. Bocka av svenska och
   engelska i 3.1 när allt är testat.
 
-- [ ] **Fas 10 – Engelsk användardokumentation.** `README.en.md`,
-  `manual/manual.en.tex` och engelsk mansida enligt Unix-konvention
-  (`$(MANDIR)/man1/ueilogg.1` för engelska och `$(MANDIR)/sv/man1/ueilogg.1`
-  för svenska, eller tvärtom tills engelska blir standard i paketen — välj
-  layout och dokumentera i `Makefile` och `README`). Protokollmanualen kan
-  förbli svensk i 1.7.0. Denna fas ligger sist så att den inte blockerar en
-  färdigtestad 1.7.0-TUI.
+- [x] **Fas 10 – Engelsk användardokumentation.** `README.en.md`,
+  `manual/UEI-Logg-manual-en.tex` och engelska mansidor enligt Unix-konvention
+  (`$(MANDIR)/man1/{ueilogg,dxcc}.1` för engelska och
+  `$(MANDIR)/sv/man1/{ueilogg,dxcc}.1` för svenska, dokumenterat i `Makefile`,
+  `README.md` och `README.en.md`). Protokollmanualen förblir svensk i 1.7.0.
 
 ### 3.1.10 Risker
 
@@ -409,14 +407,14 @@ default, så ofärdiga faser får inte ändra den svenska ytan.
 
 ### 3.1.11 Klart när
 
-- [ ] `LANGUAGE` saknas: ytan är svenska, samma som 1.6.1.
-- [ ] `LANGUAGE=en` eller `--lang en`: TUI, F9, status, F12, statistik och CLI är engelska.
-- [ ] F12 byter språk utan omstart (inkl. aktiv CAT/kluster/LAN-status) och sparar nyckeln.
-- [ ] Bottenlisten får plats på 80 och 60 kolumner på båda språken.
-- [ ] Logg och ADIF behåller lagrade DXCC-namn; engelsk visning säger `Sweden`.
-- [ ] Rymdvädret hämtar fortsatt från `hf.avitec.se` och visar engelska etiketter i engelskt läge.
-- [ ] `make check` är grön, inklusive språk-, kompletthets-, formatparitets- och hjälptester.
-- [ ] `packaging/ueilogg.desktop`, svensk README, manual, mansida och F9 beskriver språkvalet.
+- [x] `LANGUAGE` saknas: ytan är svenska, samma som 1.6.1.
+- [x] `LANGUAGE=en` eller `--lang en`: TUI, F9, status, F12, statistik och CLI är engelska.
+- [x] F12 byter språk utan omstart (inkl. aktiv CAT/kluster/LAN-status) och sparar nyckeln.
+- [x] Bottenlisten får plats på 80 och 60 kolumner på båda språken.
+- [x] Logg och ADIF behåller lagrade DXCC-namn; engelsk visning säger `Sweden`.
+- [x] Rymdvädret hämtar fortsatt från `hf.avitec.se` och visar engelska etiketter i engelskt läge.
+- [x] `make check` är grön, inklusive språk-, kompletthets-, formatparitets- och hjälptester.
+- [x] `packaging/ueilogg.desktop`, svensk README, manual, mansida och F9 beskriver språkvalet.
 
 ## 3.2 Teman – bryt ut till fristående TUI-modul och portabelt temaspråk
 
@@ -575,7 +573,7 @@ modules/tui_theme/
 - [ ] **Steg 7 – Bygge, paketering, tester och dokumentation:**
   - Uppdatera `Makefile` (bygg/länka `modules/tui_theme/`, kör modulens tester i `make test`, installera `themes/*.theme` i `$(DATADIR)/themes/` och `themelang.md` i `$(DOCDIR)/`, inkludera i `dist`, `deb`, `rpm`, `arch`, `alpine`, `release`).
   - Uppdatera `tests/test_main.c` med integrationstester för UEI-adaptern och migrering av gammal `station.conf`.
-  - Uppdatera onlinehjälpen (`src/help.c`), manualen (`manual/manual.tex`) och `man/ueilogg.1`.
+  - Uppdatera onlinehjälpen (`src/help.c`), manualen (`manual/UEI-Logg-manual-sv.tex`) och `man/ueilogg.1`.
   - Bygg, kör `make test` och provkör i 256-färgers terminal, 8-färgers terminal (`TERM=xterm`) och med `NO_COLOR=1`.
 - [ ] **Steg 8 – Lyft ut till eget fristående git-repo (t.ex. `tui-theme`):**
   - När API:et, `themelang.md`, standardteman och testerna har stabiliserats mot UEI-Logg, lyft ut `modules/tui_theme/` (inkl. `themelang.md`, gyllene testvektorer och standardteman) med bibehållen historik via `git subtree split` till ett eget git-repo med egen versionering (`v1.0.0`) och licens.
@@ -652,11 +650,20 @@ Konfigurationen delas i två lager:
 
 ## 3.6 Kvar från Multi-op och ringläge
 
-Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX-kluster över LAN är införda. Klusterdelningen stannar på protokollversion 1. Beteendet står i `manual/manual.tex` och den normativa texten i `manual/protocol.tex`, avsnittet *Delat DX-kluster*. Kvar:
+Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX-kluster över LAN är införda. Klusterdelningen stannar på protokollversion 1. Beteendet står i `manual/UEI-Logg-manual-sv.tex` och den normativa texten i `manual/protocol.tex`, avsnittet *Delat DX-kluster*. Kvar:
 
 - [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op). `BAND=` skickas redan i `SERIAL_REQ`.
 - [ ] **WAN-synk:** HTTP/3 / QUIC passar inte det lokala P2P-meshet. Vid behov senare: WireGuard/Tailscale, eller lättviktig symmetrisk kryptering (ChaCha20-Poly1305) ovanpå befintligt TCP v1.
 - [ ] **Ringläge och inkommande LAN-QSO:** Ett QSO som anländer över LAN medan ringläget är på får ett nytt lokalt `id` och visas. Hur den kanten ska bete sig är inte avgjord.
+
+---
+
+## 3.7 Statistikrutan i display mode
+
+- [ ] Statistiken ska delas upp per operatör i rutan ovanför
+      QSO-loggen. Där ska visas Antal QSO, Nuvarande Rate
+- [ ] Gör en kolumn för varje operatör med rubrikerna QSO och Rate
+      sen en  avdelare till nästa operatör.
 
 ---
 

@@ -1,0 +1,104 @@
+.\" Manpage for dxcc(1)
+.TH DXCC 1 "2026-12-24" "UEI-Logg 1.7.0" "User Manual"
+.SH NAME
+dxcc \- manage the DXCC database and look up callsigns
+.SH SYNOPSIS
+.B dxcc
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
+\fBhelp\fR | \fB\-h\fR | \fB\-\-help\fR
+.br
+.B dxcc
+\fBversion\fR | \fB\-v\fR | \fB\-\-version\fR
+.br
+.B dxcc
+\fBupdate\fR | \fB\-\-update\fR [\fIURL\fR | \fIfile\fR]
+.br
+.B dxcc
+\fBstat\fR | \fBstats\fR | \fB\-\-stat\fR [\fIfilename\fR]
+.br
+.B dxcc
+\fBlookup\fR \fIcallsign\fR
+.SH DESCRIPTION
+.B dxcc
+is a standalone command-line tool bundled with UEI-Logg.
+It downloads and updates AD1C Country Files
+(\fIdxcc.txt\fR including \fB# @E:\fR metadata with zones and coordinates for
+offline CQ/ITU zone guessing in \fBueilogg\fR(1)), displays summary
+statistics of DXCC entities and prefixes, and looks up individual
+callsigns directly in the terminal.
+.SH COMMANDS
+.TP
+.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+Select language for output and displayed DXCC entity names for this run.
+Without this option, \fBLANGUAGE\fR is read from \fI~/.ueilogg/station.conf\fR (default Swedish).
+.TP
+.BR help ", " \-h ", " \-\-help
+Show command-line help and exit.
+.TP
+.BR version ", " \-v ", " \-\-version
+Show application name, version and build date and exit.
+.TP
+.BR update ", " \-\-update " [" \fIURL\fR " | " \fIfile\fR ]
+Download a fresh copy of \fIdxcc.txt\fR to \fI~/.ueilogg/dxcc.txt\fR.
+Before writing the new file, a backup is saved to
+\fI~/.ueilogg/dxcc.txt.bak\fR.
+Without arguments, the latest \fIcty.dat\fR is fetched from Jim Reisert AD1C's
+official Country Files website.
+A local file or alternative URL may be given as an optional argument.
+.TP
+.BR stat ", " stats ", " \-\-stat " [" \fIfilename\fR ]
+Analyze and display detailed statistics for the DXCC database, including
+entity count, prefixes, exact exceptions, and top entities by continent.
+Without arguments, \fI~/.ueilogg/dxcc.txt\fR is read.
+.TP
+.BR lookup " " \fIcallsign\fR
+Look up the DXCC entity, primary prefix, CQ zone, ITU zone, continent,
+coordinates and UTC offset for the specified \fIcallsign\fR.
+.SH FILES
+.TP
+.I ~/.ueilogg/dxcc.txt
+User's active DXCC prefix database.
+.TP
+.I ~/.ueilogg/dxcc.txt.bak
+Automatic backup created by \fBdxcc update\fR.
+.SH EXIT STATUS
+.TP
+.B 0
+Success (or match found for \fBlookup\fR).
+.TP
+.B 1
+Invalid arguments, file error or network error.
+.TP
+.B 2
+No matching DXCC entity found for \fBlookup\fR.
+.SH EXAMPLES
+Update the local DXCC database from the internet:
+.PP
+.RS
+.EX
+dxcc update
+.EE
+.RE
+.PP
+Show statistics for the current DXCC database:
+.PP
+.RS
+.EX
+dxcc --lang en stat
+.EE
+.RE
+.PP
+Look up callsigns in the terminal:
+.PP
+.RS
+.EX
+dxcc --lang en lookup SM5UEI
+dxcc --lang en lookup OH0
+.EE
+.RE
+.SH SEE ALSO
+.BR ueilogg (1)
+.SH AUTHOR
+Anders Sikvall (SM5UEI) <sm5uei@avitec.se>
+.SH COPYRIGHT
+Distributed freely under the MIT license.

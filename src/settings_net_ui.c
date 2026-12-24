@@ -4,6 +4,7 @@
  */
 
 #include "settings.h"
+#include "i18n.h"
 #include "net_sync.h"
 #include "tui.h"
 #include "util.h"
@@ -39,7 +40,7 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 		if (top_y < 1) top_y = 1;
 		if (left_x < 1) left_x = 1;
 
-		draw_box_with_title(top_y, left_x, win_h, win_w, "Tävlingsinställningar – Multi-op LAN-synk", 1);
+		draw_box_with_title(top_y, left_x, win_h, win_w, i18n(MSG_NETSET_TITLE), 1);
 		attron(COLOR_PAIR(CP_MAIN_BG));
 		for (int r = top_y + 1; r < top_y + win_h - 1; ++r) {
 			mvhline(r, left_x + 1, ' ', win_w - 2);
@@ -47,13 +48,13 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 		attroff(COLOR_PAIR(CP_MAIN_BG));
 
 		const char *labels[7] = {
-			"LAN-synk:",
-			"Koordinator:",
-			"UDP-port:",
-			"TCP-port:",
-			"NIC / Bind-IP:",
-			"Manuella peers:",
-			"Delad PIN:"
+			i18n(MSG_NETSET_LBL_SYNC),
+			i18n(MSG_NETSET_LBL_COORD),
+			i18n(MSG_NETSET_LBL_UDP),
+			i18n(MSG_NETSET_LBL_TCP),
+			i18n(MSG_NETSET_LBL_BIND),
+			i18n(MSG_NETSET_LBL_PEERS),
+			i18n(MSG_NETSET_LBL_PIN)
 		};
 		int fcol = left_x + 18;
 		int fw = win_w - 21;
@@ -69,9 +70,9 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 			attron(COLOR_PAIR(is_a ? CP_FIELD_ACTIVE : CP_FIELD_INACTIVE) | (is_a ? A_BOLD : 0));
 			mvhline(y, fcol, ' ', fw);
 			if (i == 0) {
-				mvprintw(y, fcol, "< %s >", tmp.enabled ? "På (P2P-mesh)" : "Av");
+				mvprintw(y, fcol, "< %s >", tmp.enabled ? i18n(MSG_NETSET_VAL_ON_MESH) : i18n(MSG_SET_VAL_OFF));
 			} else if (i == 1) {
-				mvprintw(y, fcol, "< %s >", tmp.prio ? "Föredragen (prio 1)" : "Normal (prio 0)");
+				mvprintw(y, fcol, "< %s >", tmp.prio ? i18n(MSG_NETSET_VAL_PREF) : i18n(MSG_NETSET_VAL_NORM));
 			} else if (i == 2) {
 				mvprintw(y, fcol, "%-*.*s", fw, fw, udp_port_str);
 			} else if (i == 3) {
@@ -91,25 +92,25 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 			int inner_w = win_w - 4;
 			attron(COLOR_PAIR(CP_LABEL));
 			utf8_pad_or_clip(hline_buf, sizeof(hline_buf),
-					 "NIC/IP: t.ex. eth0, 192.168.1.10 eller tomt för alla gränssnitt",
+					 i18n(MSG_NETSET_HINT_BIND),
 					 inner_w, 0);
 			mvprintw(top_y + 10, left_x + 2, "%s", hline_buf);
 			char p_hint[128];
 			snprintf(p_hint, sizeof(p_hint),
-				 "Peers: host:port (tomt=auto UDP) | Protokoll v%d", NET_SYNC_PROTO_VERSION);
+				 i18n(MSG_NETSET_HINT_PEERS), NET_SYNC_PROTO_VERSION);
 			utf8_pad_or_clip(hline_buf, sizeof(hline_buf), p_hint, inner_w, 0);
 			mvprintw(top_y + 11, left_x + 2, "%s", hline_buf);
 			attroff(COLOR_PAIR(CP_LABEL));
 
 			attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
 			utf8_pad_or_clip(hline_buf, sizeof(hline_buf),
-					 "För att synk ska fungera måste PIN vara samma på alla datorer samt DATABASNAMNET",
+					 i18n(MSG_NETSET_HINT_WARN),
 					 inner_w, 0);
 			mvprintw(top_y + 12, left_x + 2, "%s", hline_buf);
 			attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
 
 			attron(COLOR_PAIR(CP_LABEL));
-			mvprintw(top_y + win_h - 2, left_x + 2, "Enter=Spara   Space/Pilar=Växla   Esc=Avbryt");
+			mvprintw(top_y + win_h - 2, left_x + 2, "%s", i18n(MSG_NETSET_FOOTER));
 			attroff(COLOR_PAIR(CP_LABEL));
 		}
 
@@ -144,8 +145,9 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 			trim_str(tmp.pin);
 			edit->net_sync = tmp;
 			if (status_msg && status_sz > 0) {
-				snprintf(status_msg, status_sz, "Multi-op LAN-synk: %s (UDP %d / TCP %d%s%s).",
-					 tmp.enabled ? "PÅ" : "AV", tmp.port,
+				snprintf(status_msg, status_sz, i18n(MSG_NETSET_SAVED_FMT),
+					 tmp.enabled ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF),
+					 tmp.port,
 					 tmp.tcp_port > 0 ? tmp.tcp_port : (tmp.port + 1),
 					 tmp.bind_addr[0] ? ", bind " : "",
 					 tmp.bind_addr);

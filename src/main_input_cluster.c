@@ -69,7 +69,7 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 		} else if ((*ctx->ch) == '\n' || (*ctx->ch) == '\r' || (*ctx->ch) == KEY_ENTER) {
 			if ((*ctx->editing_index) >= 0 || (*ctx->time_frozen) > 0) {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Pågående QSO påbörjat – tryck Esc för att rensa innan ny klusterspot väljs.");
+					 i18n(MSG_IN_CLU_QSO_IN_PROGRESS));
 				return APP_INPUT_CONTINUE;
 			}
 			if (cspot_cnt > 0 && (*ctx->selected_cluster_pos) < cspot_cnt) {
@@ -139,11 +139,11 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 
 				if (did_qsy) {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "QSY -> %s (%.1f kHz) från klustret.",
+						 i18n(MSG_IN_CLU_QSY_SPOT),
 						 chosen->call, chosen->freq_khz);
 				} else {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Valde %s (%.1f kHz) från klustret.",
+						 i18n(MSG_IN_CLU_SEL_SPOT),
 						 chosen->call, chosen->freq_khz);
 				}
 			}

@@ -30,6 +30,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	st->show_space_weather = 1;
 	st->show_smeter = SMETER_MODE_DX;
 	st->mouse_enabled = 1;
+	st->language = I18N_SV;
 	st->show_notes = 1;
 	st->show_cluster = 0;
 	st->cluster_band_filter = 0;
@@ -181,6 +182,13 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->show_smeter = sm;
 		} else if (strcasecmp(key, "MOUSE_ENABLED") == 0 || strcasecmp(key, "MOUSE") == 0) {
 			st->mouse_enabled = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "LANGUAGE") == 0) {
+			I18nLang parsed_lang;
+			if (i18n_parse_lang(val, &parsed_lang) == 0) {
+				st->language = parsed_lang;
+			} else {
+				st->language = I18N_SV;
+			}
 		} else if (strcasecmp(key, "SHOW_NOTES") == 0 || strcasecmp(key, "NOTES") == 0) {
 			st->show_notes = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_CLUSTER") == 0 || strcasecmp(key, "CLUSTER") == 0) {
@@ -679,6 +687,7 @@ int save_station_settings(const char *filename, const StationSettings *st)
 		(st->show_smeter >= SMETER_MODE_OFF && st->show_smeter <= SMETER_MODE_BOTH) ?
 		st->show_smeter : SMETER_MODE_DX);
 	fprintf(fp, "MOUSE_ENABLED=%d\n", st->mouse_enabled ? 1 : 0);
+	fprintf(fp, "LANGUAGE=%s\n", i18n_lang_code(st->language));
 	fprintf(fp, "SHOW_NOTES=%d\n", st->show_notes ? 1 : 0);
 	fprintf(fp, "SHOW_CLUSTER=%d\n", st->show_cluster ? 1 : 0);
 	fprintf(fp, "CLUSTER_BAND_FILTER=%d\n", st->cluster_band_filter ? 1 : 0);

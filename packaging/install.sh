@@ -198,6 +198,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
 	echo "=== Avinstallerar UEI-Logg från $PREFIX ($OS_NAME) ==="
 	run_cmd rm -f "$T_BINDIR/ueilogg" "$T_BINDIR/dxcc"
 	run_cmd rm -f "$T_MANDIR/man1/ueilogg.1" "$T_MANDIR/man1/dxcc.1"
+	run_cmd rm -f "$T_MANDIR/sv/man1/ueilogg.1" "$T_MANDIR/sv/man1/dxcc.1"
 	if [ -n "$APPDIR" ]; then
 		run_cmd rm -f "$T_APPDIR/ueilogg.desktop"
 	fi
@@ -220,13 +221,17 @@ fi
 
 SRC_DXCC_TXT="$(find_src share/dxcc.txt share/ueilogg/dxcc.txt dxcc.txt || true)"
 SRC_CONTESTS_DIR="$(find_src_dir share/contests share/ueilogg/contests contests || true)"
-SRC_MAN_UEI="$(find_src man/man1/ueilogg.1 share/man/man1/ueilogg.1 man/ueilogg.1 || true)"
-SRC_MAN_DXCC="$(find_src man/man1/dxcc.1 share/man/man1/dxcc.1 man/dxcc.1 || true)"
+SRC_MAN_UEI="$(find_src man/man1/ueilogg.1 share/man/man1/ueilogg.1 man/en/ueilogg.1 man/ueilogg.1 || true)"
+SRC_MAN_DXCC="$(find_src man/man1/dxcc.1 share/man/man1/dxcc.1 man/en/dxcc.1 man/dxcc.1 || true)"
+SRC_MAN_SV_UEI="$(find_src man/sv/man1/ueilogg.1 share/man/sv/man1/ueilogg.1 man/ueilogg.1 || true)"
+SRC_MAN_SV_DXCC="$(find_src man/sv/man1/dxcc.1 share/man/sv/man1/dxcc.1 man/dxcc.1 || true)"
 SRC_DESKTOP="$(find_src share/ueilogg.desktop share/applications/ueilogg.desktop packaging/ueilogg.desktop || true)"
 SRC_README="$(find_src doc/README.md share/doc/ueilogg/README.md README.md || true)"
+SRC_README_EN="$(find_src doc/README.en.md share/doc/ueilogg/README.en.md README.en.md || true)"
 SRC_CHANGELOG="$(find_src doc/CHANGELOG.md share/doc/ueilogg/CHANGELOG.md CHANGELOG.md || true)"
 SRC_LICENSE="$(find_src doc/LICENSE share/doc/ueilogg/copyright LICENSE || true)"
-SRC_MANUAL_PDF="$(find_src manual/manual.pdf share/doc/ueilogg/manual.pdf || true)"
+SRC_MANUAL_PDF="$(find_src manual/UEI-Logg-manual-sv.pdf share/doc/ueilogg/UEI-Logg-manual-sv.pdf || true)"
+SRC_MANUAL_EN_PDF="$(find_src manual/UEI-Logg-manual-en.pdf share/doc/ueilogg/UEI-Logg-manual-en.pdf || true)"
 
 echo "=== Installerar UEI-Logg ($OS_NAME / $ARCH_NAME) ==="
 echo "  Läge:         $MODE"
@@ -238,7 +243,7 @@ if [ "$INSTALL_DESKTOP" -eq 1 ] && [ -n "$SRC_DESKTOP" ]; then
 	echo "  Skrivbord:    $T_APPDIR"
 fi
 
-run_cmd install -d "$T_BINDIR" "$T_DATADIR" "$T_DOCDIR" "$T_MANDIR/man1"
+run_cmd install -d "$T_BINDIR" "$T_DATADIR" "$T_DOCDIR" "$T_MANDIR/man1" "$T_MANDIR/sv/man1"
 if [ "$INSTALL_DESKTOP" -eq 1 ] && [ -n "$SRC_DESKTOP" ] && [ -n "$APPDIR" ]; then
 	run_cmd install -d "$T_APPDIR"
 fi
@@ -263,11 +268,20 @@ fi
 if [ -n "$SRC_MAN_DXCC" ]; then
 	run_cmd install -m 644 "$SRC_MAN_DXCC" "$T_MANDIR/man1/dxcc.1"
 fi
+if [ -n "$SRC_MAN_SV_UEI" ]; then
+	run_cmd install -m 644 "$SRC_MAN_SV_UEI" "$T_MANDIR/sv/man1/ueilogg.1"
+fi
+if [ -n "$SRC_MAN_SV_DXCC" ]; then
+	run_cmd install -m 644 "$SRC_MAN_SV_DXCC" "$T_MANDIR/sv/man1/dxcc.1"
+fi
 if [ "$INSTALL_DESKTOP" -eq 1 ] && [ -n "$SRC_DESKTOP" ] && [ -n "$APPDIR" ]; then
 	run_cmd install -m 644 "$SRC_DESKTOP" "$T_APPDIR/ueilogg.desktop"
 fi
 if [ -n "$SRC_README" ]; then
 	run_cmd install -m 644 "$SRC_README" "$T_DOCDIR/README.md"
+fi
+if [ -n "$SRC_README_EN" ]; then
+	run_cmd install -m 644 "$SRC_README_EN" "$T_DOCDIR/README.en.md"
 fi
 if [ -n "$SRC_CHANGELOG" ]; then
 	run_cmd install -m 644 "$SRC_CHANGELOG" "$T_DOCDIR/CHANGELOG.md"
@@ -276,7 +290,10 @@ if [ -n "$SRC_LICENSE" ]; then
 	run_cmd install -m 644 "$SRC_LICENSE" "$T_DOCDIR/copyright"
 fi
 if [ -n "$SRC_MANUAL_PDF" ]; then
-	run_cmd install -m 644 "$SRC_MANUAL_PDF" "$T_DOCDIR/manual.pdf"
+	run_cmd install -m 644 "$SRC_MANUAL_PDF" "$T_DOCDIR/UEI-Logg-manual-sv.pdf"
+fi
+if [ -n "$SRC_MANUAL_EN_PDF" ]; then
+	run_cmd install -m 644 "$SRC_MANUAL_EN_PDF" "$T_DOCDIR/UEI-Logg-manual-en.pdf"
 fi
 
 # Uppdatera systemdatabaser om tillämpligt

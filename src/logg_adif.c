@@ -407,8 +407,8 @@ void load_qsos_from_adif(const char *filename, QSOList *list)
 			int percent = (fsize > 0) ? (int)(((size_t)(p - content) * 100) / (size_t)fsize) : 0;
 			if (percent > 100) percent = 100;
 			char stat_str[64];
-			snprintf(stat_str, sizeof(stat_str), "Processat: %d rader (%d%%)", lines_processed, percent);
-			draw_progress_modal("Läser ADIF", stat_str);
+			snprintf(stat_str, sizeof(stat_str), i18n(MSG_EXCH_PROCESSED_PCT), lines_processed, percent);
+			draw_progress_modal(i18n(MSG_ADIF_READING_TITLE), stat_str);
 		}
 
 		const char *end_tag = strchr(p, '>');
@@ -462,8 +462,8 @@ void load_qsos_from_adif(const char *filename, QSOList *list)
 	}
 	{
 		char stat_str[64];
-		snprintf(stat_str, sizeof(stat_str), "Processat: %d rader (100%%)", lines_processed);
-		draw_progress_modal("Läser ADIF", stat_str);
+		snprintf(stat_str, sizeof(stat_str), i18n(MSG_EXCH_PROCESSED_100), lines_processed);
+		draw_progress_modal(i18n(MSG_ADIF_READING_TITLE), stat_str);
 	}
 
 	free(content);

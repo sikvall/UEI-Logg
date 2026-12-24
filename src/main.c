@@ -301,15 +301,39 @@ int main(int argc, char *argv[])
 	int cli_logfile_set = 0;
 	const char *cli_logfile_arg = NULL;
 	int display_mode = 0;
+	int cli_lang_set = 0;
+	I18nLang startup_lang = I18N_SV;
+	const char *cli_lang_err_arg = NULL;
 
-	/* Behandla kommandoradsargument */
+	/* Steg 1–4: Sätt locale, tolka --lang och läs station.conf innan hjälp/fel skrivs */
+	setlocale(LC_ALL, "");
+	setlocale(LC_NUMERIC, "C");
+
+	int cli_lang_err = i18n_resolve_cli_lang(argc, argv, CONFIG_FILE,
+						 &startup_lang, &cli_lang_set,
+						 &cli_lang_err_arg);
+	i18n_set_lang(startup_lang);
+
+	if (cli_lang_err == 1) {
+		fprintf(stderr, i18n(MSG_CLI_LANG_MISSING_ARG), cli_lang_err_arg);
+		return 1;
+	} else if (cli_lang_err == 2) {
+		fprintf(stderr, i18n(MSG_CLI_LANG_INVALID), cli_lang_err_arg);
+		return 1;
+	}
+
+	/* Steg 5: Behandla övriga kommandoradsargument */
 	for (int i = 1; i < argc; ++i) {
-		if (strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--logfile") == 0) {
+		if (strcmp(argv[i], "--lang") == 0) {
+			++i;
+		} else if (strncmp(argv[i], "--lang=", 7) == 0) {
+			/* redan hanterad */
+		} else if (strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--logfile") == 0) {
 			if (i + 1 < argc) {
 				cli_logfile_arg = argv[++i];
 				cli_logfile_set = 1;
 			} else {
-				fprintf(stderr, "Fel: %s kräver ett filnamn som argument.\n", argv[i]);
+				fprintf(stderr, i18n(MSG_CLI_LOGFILE_MISSING_ARG), argv[i]);
 				return 1;
 			}
 		} else if (strncmp(argv[i], "--logfile=", 10) == 0) {
@@ -318,26 +342,17 @@ int main(int argc, char *argv[])
 		} else if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--display") == 0) {
 			display_mode = 1;
 		} else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-			printf("Användning: ueilogg [alternativ]\n\n"
-			       "Alternativ:\n"
-			       "  -l, --logfile <filnamn>  Använd angiven databasfil som loggbok (default: ~/.ueilogg/%s)\n"
-			       "  -d, --display            Starta i skrivskyddat visningsläge (Display Mode, ruta I luften)\n"
-			       "  -h, --help               Visa denna hjälpinformation\n"
-			       "  -v, --version            Visa versionsinformation\n",
-			       DEFAULT_LOG_NAME);
+			printf(i18n(MSG_CLI_HELP), DEFAULT_LOG_NAME);
 			return 0;
 		} else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-			printf("%s (byggd %s)\n", APP_TITLE_STRING, APP_BUILD_DATE);
+			printf(i18n(MSG_CLI_VERSION), APP_TITLE_STRING, APP_BUILD_DATE);
 			return 0;
 		} else {
-			fprintf(stderr, "Okänt argument: %s\nKör 'ueilogg --help' för information om tillåtna argument.\n", argv[i]);
+			fprintf(stderr, i18n(MSG_CLI_UNKNOWN_ARG), argv[i]);
 			return 1;
 		}
 	}
 
-	/* Sätt UTF-8 locale för korrekt teckenbredd, men håll LC_NUMERIC på "C" (alltid '.' i flyttal) */
-	setlocale(LC_ALL, "");
-	setlocale(LC_NUMERIC, "C");
 	db_set_display_node_mode(display_mode);
 
 	/* Säkerställ att ~/.ueilogg finns och seed:a dxcc.txt vid första start */
@@ -361,7 +376,7 @@ int main(int argc, char *argv[])
 		if (cstat == CONFIG_CHECKSUM_OK || cstat == CONFIG_CHECKSUM_NOFILE) {
 			if (did_rollback) {
 				copy_str(startup_status, sizeof(startup_status),
-					 "Konfiguration återställd från tidigare backup.");
+					 i18n(MSG_MAIN_CFG_RESTORED));
 			}
 			break;
 		}
@@ -377,17 +392,17 @@ int main(int argc, char *argv[])
 		if (choice == CONFIG_CHOICE_YES) {
 			if (update_station_config_checksum(CONFIG_FILE) == 0) {
 				copy_str(startup_status, sizeof(startup_status),
-					 "Konfigurationsfil accepterad – ny checksumma sparad.");
+					 i18n(MSG_MAIN_CFG_ACCEPTED));
 			}
 			break;
 		} else if (choice == CONFIG_CHOICE_ROLLBACK && can_rb) {
 			if (rollback_station_config(CONFIG_FILE) == 0) {
 				did_rollback = 1;
 				copy_str(rollback_note, sizeof(rollback_note),
-					 "Rollback utförd, men återställd fil har också ogiltig checksumma.");
+					 i18n(MSG_MAIN_CFG_RB_BAD_SUM));
 			} else {
 				copy_str(rollback_note, sizeof(rollback_note),
-					 "Kunde inte utföra rollback till tidigare version.");
+					 i18n(MSG_MAIN_CFG_RB_FAIL));
 			}
 			continue;
 		} else {
@@ -401,6 +416,9 @@ int main(int argc, char *argv[])
 	/* Läs in min stations inställningar från ~/.ueilogg/station.conf */
 	StationSettings station;
 	load_station_settings(CONFIG_FILE, &station);
+	if (!cli_lang_set) {
+		i18n_set_lang(station.language);
+	}
 
 	/* Välj databas (kommandoradsflagga har företräde före inställningen i station.conf) */
 	if (cli_logfile_set && cli_logfile_arg != NULL && cli_logfile_arg[0] != '\0') {
@@ -412,8 +430,7 @@ int main(int argc, char *argv[])
 	/* Öppna eller skapa SQLite3-databasen för lokal lagring (skriv aldrig ADIF över .sq3 vid fel!) */
 	if (db_open(g_log_filename) != 0) {
 		if (tui_started) tui_cleanup();
-		fprintf(stderr, "Fel: Kunde inte öppna SQLite3-databasen '%s'. Avbryter för att skydda databasfilen.\n",
-			g_log_filename);
+		fprintf(stderr, i18n(MSG_CLI_DB_OPEN_ERR), g_log_filename);
 		free_dxcc_db();
 		curl_global_cleanup();
 		return 1;
@@ -433,7 +450,7 @@ int main(int argc, char *argv[])
 	QSOList log_list = {NULL, 0, 0};
 	if (db_load_all_qsos(&log_list) < 0) {
 		if (tui_started) tui_cleanup();
-		fprintf(stderr, "Fel: Kunde inte läsa in QSO från SQLite3-databasen '%s'.\n", g_log_filename);
+		fprintf(stderr, i18n(MSG_CLI_DB_LOAD_ERR), g_log_filename);
 		free(log_list.items);
 		db_close();
 		free_dxcc_db();
@@ -518,7 +535,7 @@ int main(int argc, char *argv[])
 	if (startup_status[0] != '\0') {
 		copy_str(status_msg, sizeof(status_msg), startup_status);
 	} else if (strcmp(g_log_filename, DEFAULT_LOG_FILE) != 0) {
-		snprintf(status_msg, sizeof(status_msg), "Databas: %.*s (%zu QSO inlästa).",
+		snprintf(status_msg, sizeof(status_msg), i18n(MSG_MAIN_DB_LOADED),
 			 120, get_path_basename(g_log_filename), log_list.count);
 	}
 
@@ -647,7 +664,7 @@ int main(int argc, char *argv[])
 						net_sync_cluster_dx_nak(nev.peer_node, "OFFLINE");
 					}
 				} else if (nev.kind == NET_EVT_CLUSTER_DX_NAK) {
-					snprintf(status_msg, sizeof(status_msg), "Klustret tog inte emot spotten (%s).",
+					snprintf(status_msg, sizeof(status_msg), i18n(MSG_MAIN_CLU_SPOT_REJECTED),
 						 nev.cl_err[0] ? nev.cl_err : "OFFLINE");
 					need_redraw = 1;
 				} else if (nev.kind == NET_EVT_CLUSTER_PEER) {
@@ -863,7 +880,7 @@ int main(int argc, char *argv[])
 						active_field = FLD_CALL;
 						field_cursor_pos = 0;
 						field_fresh = 1;
-						copy_str(status_msg, sizeof(status_msg), "S&P VFO-wipe: Signal rensad.");
+						copy_str(status_msg, sizeof(status_msg), i18n(MSG_MAIN_SP_VFO_WIPE));
 					}
 					last_cat_freq_hz = csnap.freq_hz;
 				}
@@ -894,10 +911,10 @@ int main(int argc, char *argv[])
 				beep();
 				if (c_invalid_band) {
 					snprintf(status_msg, sizeof(status_msg),
-						 "OGILTIGT BAND (%s) i %s!", current_qso.band, contest.rule.id);
+						 i18n(MSG_MAIN_INVALID_BAND), current_qso.band, contest.rule.id);
 				} else {
 					snprintf(status_msg, sizeof(status_msg),
-						 "OGILTIGT MODE (%s) i %s!", current_qso.mode, contest.rule.id);
+						 i18n(MSG_MAIN_INVALID_MODE), current_qso.mode, contest.rule.id);
 				}
 			}
 			prev_band_invalid = c_invalid_band;
@@ -961,17 +978,17 @@ int main(int argc, char *argv[])
 			if (frame_snap.state == RIG_CONN_LOCKED && prev_cat_state != RIG_CONN_LOCKED) {
 				if (frame_snap.lock_owner_pid > 0) {
 					snprintf(status_msg, sizeof(status_msg),
-						 "CAT upptagen av annan UEI-Logg (PID %ld) – väntar tills den släpps.",
+						 i18n(MSG_MAIN_CAT_LOCKED_PID),
 						 frame_snap.lock_owner_pid);
 				} else {
 					copy_str(status_msg, sizeof(status_msg),
-						 "CAT upptagen av annan UEI-Logg – väntar tills den släpps.");
+						 i18n(MSG_MAIN_CAT_LOCKED));
 				}
 				need_redraw = 1;
 			} else if (frame_snap.state == RIG_CONN_CONNECTED &&
 				   prev_cat_state == RIG_CONN_LOCKED) {
 				copy_str(status_msg, sizeof(status_msg),
-					 "CAT-anslutning övertagen – radion är nu ansluten.");
+					 i18n(MSG_MAIN_CAT_TAKEN_OVER));
 				need_redraw = 1;
 			}
 			prev_cat_state = frame_snap.state;

@@ -1,0 +1,1625 @@
+/**
+ * @file i18n_strings.def
+ * @brief X-makrokatalog för alla gränssnitts- och CLI-strängar i UEI-Logg.
+ *
+ * Format: I18N_MSG(id, sv, en)
+ * Varje post måste ha både svensk och engelsk sträng med identiska printf-specifierare.
+ * F9-hjälpen ligger utanför denna fil (se src/help.c).
+ */
+
+/* CLI – gemensamma språkflaggor */
+I18N_MSG(MSG_CLI_LANG_MISSING_ARG,
+	 "Fel: %s kräver ett språk (sv eller en).\n",
+	 "Error: %s requires a language (sv or en).\n")
+I18N_MSG(MSG_CLI_LANG_INVALID,
+	 "Fel: Ogiltigt språk '%s' (använd sv eller en).\n",
+	 "Error: Invalid language '%s' (use sv or en).\n")
+
+/* CLI – ueilogg */
+I18N_MSG(MSG_CLI_LOGFILE_MISSING_ARG,
+	 "Fel: %s kräver ett filnamn som argument.\n",
+	 "Error: %s requires a filename argument.\n")
+I18N_MSG(MSG_CLI_HELP,
+	 "Användning: ueilogg [alternativ]\n\n"
+	 "Alternativ:\n"
+	 "  -l, --logfile <filnamn>  Använd angiven databasfil som loggbok (default: ~/.ueilogg/%s)\n"
+	 "  -d, --display            Starta i skrivskyddat visningsläge (Display Mode, ruta I luften)\n"
+	 "      --lang <sv|en>       Välj språk för denna körning (skriver ej över station.conf)\n"
+	 "  -h, --help               Visa denna hjälpinformation\n"
+	 "  -v, --version            Visa versionsinformation\n",
+	 "Usage: ueilogg [options]\n\n"
+	 "Options:\n"
+	 "  -l, --logfile <filename> Use specified database file as logbook (default: ~/.ueilogg/%s)\n"
+	 "  -d, --display            Start in read-only display mode (Display Mode, On Air panel)\n"
+	 "      --lang <sv|en>       Select language for this run (does not overwrite station.conf)\n"
+	 "  -h, --help               Show this help message\n"
+	 "  -v, --version            Show version information\n")
+I18N_MSG(MSG_CLI_VERSION,
+	 "%s (byggd %s)\n",
+	 "%s (built %s)\n")
+I18N_MSG(MSG_CLI_UNKNOWN_ARG,
+	 "Okänt argument: %s\nKör 'ueilogg --help' för information om tillåtna argument.\n",
+	 "Unknown argument: %s\nRun 'ueilogg --help' for information on valid arguments.\n")
+I18N_MSG(MSG_CLI_DB_OPEN_ERR,
+	 "Fel: Kunde inte öppna SQLite3-databasen '%s'. Avbryter för att skydda databasfilen.\n",
+	 "Error: Could not open SQLite3 database '%s'. Aborting to protect the database file.\n")
+I18N_MSG(MSG_CLI_DB_LOAD_ERR,
+	 "Fel: Kunde inte läsa in QSO från SQLite3-databasen '%s'.\n",
+	 "Error: Could not load QSOs from SQLite3 database '%s'.\n")
+
+/* CLI – dxcc-verktyget */
+I18N_MSG(MSG_DXCC_ERR_CURL_INIT,
+	 "Fel: Kunde inte initialisera cURL.\n",
+	 "Error: Could not initialize cURL.\n")
+I18N_MSG(MSG_DXCC_ERR_NET,
+	 "Nätverksfel vid hämtning av %s:\n  %s\n",
+	 "Network error fetching %s:\n  %s\n")
+I18N_MSG(MSG_DXCC_ERR_HTTP,
+	 "HTTP-fel vid hämtning av %s: Kod %ld\n",
+	 "HTTP error fetching %s: Code %ld\n")
+I18N_MSG(MSG_DXCC_ERR_OPEN_SRC,
+	 "Fel: Kunde inte öppna lokal källfil '%s': %s\n",
+	 "Error: Could not open local source file '%s': %s\n")
+I18N_MSG(MSG_DXCC_UPD_START,
+	 "DXCC-uppdatering startar...\n",
+	 "Starting DXCC update...\n")
+I18N_MSG(MSG_DXCC_UPD_SOURCE,
+	 "Källa: %s\n",
+	 "Source: %s\n")
+I18N_MSG(MSG_DXCC_UPD_EXISTING,
+	 "Inläst existerande namnminne: %zu nycklar från %s\n",
+	 "Loaded existing name cache: %zu keys from %s\n")
+I18N_MSG(MSG_DXCC_UPD_FETCHED,
+	 "Hämtade %zu bytes rådata.\n",
+	 "Fetched %zu bytes of raw data.\n")
+I18N_MSG(MSG_DXCC_UPD_FOUND_ENT,
+	 "Hittade %d DXCC-entiteter.\n",
+	 "Found %d DXCC entities.\n")
+I18N_MSG(MSG_DXCC_UPD_EXTRACTED,
+	 "Extraherade %zu prefixregler och %zu signalundantag.\n",
+	 "Extracted %zu prefix rules and %zu exact callsign exceptions.\n")
+I18N_MSG(MSG_DXCC_UPD_NO_ENTITIES,
+	 "Fel: Inga giltiga DXCC-entiteter kunde tolkas från källan. Avbryter utan att röra %s.\n",
+	 "Error: No valid DXCC entities could be parsed from source. Aborting without modifying %s.\n")
+I18N_MSG(MSG_DXCC_UPD_OPEN_TMP,
+	 "Fel: Kunde inte öppna '%s' för skrivning: %s\n",
+	 "Error: Could not open '%s' for writing: %s\n")
+I18N_MSG(MSG_DXCC_UPD_WRITE_ERR,
+	 "Fel: Skrivfel till '%s'. Befintlig %s är orörd.\n",
+	 "Error: Write error to '%s'. Existing %s is untouched.\n")
+I18N_MSG(MSG_DXCC_UPD_BACKUP,
+	 "Skapade backup: %s -> %s\n",
+	 "Created backup: %s -> %s\n")
+I18N_MSG(MSG_DXCC_UPD_RENAME_ERR,
+	 "Fel: Kunde inte aktivera ny '%s': %s\n",
+	 "Error: Could not activate new '%s': %s\n")
+I18N_MSG(MSG_DXCC_UPD_DONE,
+	 "\n\033[1;32m✓ DXCC-uppdatering slutförd framgångsrikt!\033[0m\n",
+	 "\n\033[1;32m✓ DXCC update completed successfully!\033[0m\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_FILE,
+	 "  Sparad fil:        %s\n",
+	 "  Saved file:        %s\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_ENT,
+	 "  DXCC-entiteter:    %d\n",
+	 "  DXCC entities:     %d\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_PFX,
+	 "  Prefixregler:      %zu\n",
+	 "  Prefix rules:      %zu\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_EXACT,
+	 "  Signalundantag:    %zu\n",
+	 "  Exact exceptions:  %zu\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_TOTAL,
+	 "  Totalt antal rader:%zu\n",
+	 "  Total rules:       %zu\n")
+I18N_MSG(MSG_DXCC_UPD_SUM_TIME,
+	 "  Tidsstämpel:       %s\n",
+	 "  Timestamp:         %s\n")
+I18N_MSG(MSG_DXCC_ERR_READ,
+	 "Fel: Kunde inte läsa '%s': %s\n",
+	 "Error: Could not read '%s': %s\n")
+I18N_MSG(MSG_DXCC_TIP_UPDATE,
+	 "Tips: Kör 'dxcc update' för att ladda ner och generera dxcc.txt.\n",
+	 "Tip: Run 'dxcc update' to download and generate dxcc.txt.\n")
+I18N_MSG(MSG_DXCC_ERR_OPEN,
+	 "Fel: Kunde inte öppna '%s': %s\n",
+	 "Error: Could not open '%s': %s\n")
+I18N_MSG(MSG_DXCC_UNKNOWN,
+	 "Okänd",
+	 "Unknown")
+I18N_MSG(MSG_DXCC_CONT_EU, "Europa",      "Europe")
+I18N_MSG(MSG_DXCC_CONT_AS, "Asien",       "Asia")
+I18N_MSG(MSG_DXCC_CONT_NA, "Nordamerika", "North America")
+I18N_MSG(MSG_DXCC_CONT_SA, "Sydamerika",  "South America")
+I18N_MSG(MSG_DXCC_CONT_AF, "Afrika",      "Africa")
+I18N_MSG(MSG_DXCC_CONT_OC, "Oceanien",    "Oceania")
+I18N_MSG(MSG_DXCC_CONT_AN, "Antarktis",   "Antarctica")
+I18N_MSG(MSG_DXCC_STAT_SIZE_LINES,
+	 "%s (%s rader)",
+	 "%s (%s lines)")
+I18N_MSG(MSG_DXCC_STAT_TITLE,
+	 "DXCC DATABASSTATISTIK",
+	 "DXCC DATABASE STATISTICS")
+I18N_MSG(MSG_DXCC_STAT_LBL_FILE,
+	 "Filnamn:",
+	 "Filename:")
+I18N_MSG(MSG_DXCC_STAT_LBL_SIZE,
+	 "Filstorlek:",
+	 "File size:")
+I18N_MSG(MSG_DXCC_STAT_LBL_MOD,
+	 "Senast ändrad:",
+	 "Last modified:")
+I18N_MSG(MSG_DXCC_STAT_LBL_UPD,
+	 "Databas uppdaterad:",
+	 "Database updated:")
+I18N_MSG(MSG_DXCC_STAT_LBL_SRC,
+	 "Datakälla:",
+	 "Data source:")
+I18N_MSG(MSG_DXCC_STAT_LBL_ENT,
+	 "Aktiva DXCC-entiteter:",
+	 "Active DXCC entities:")
+I18N_MSG(MSG_DXCC_STAT_LBL_PFX,
+	 "Prefixregler:",
+	 "Prefix rules:")
+I18N_MSG(MSG_DXCC_STAT_LBL_EXACT,
+	 "Exakta signalundantag:",
+	 "Exact callsign exceptions:")
+I18N_MSG(MSG_DXCC_STAT_LBL_TOTAL,
+	 "Totalt antal regler:",
+	 "Total rules:")
+I18N_MSG(MSG_DXCC_STAT_LBL_PFXLEN,
+	 "Prefixlängder:",
+	 "Prefix lengths:")
+I18N_MSG(MSG_DXCC_STAT_PFXLEN_VAL,
+	 "%zu min / %zu max (snitt %.1f tecken)",
+	 "%zu min / %zu max (avg %.1f chars)")
+I18N_MSG(MSG_DXCC_STAT_COL_CONT,
+	 "Kontinent",
+	 "Continent")
+I18N_MSG(MSG_DXCC_STAT_COL_PFX,
+	 "Prefix",
+	 "Prefixes")
+I18N_MSG(MSG_DXCC_STAT_COL_EXACT,
+	 "Undantag",
+	 "Exacts")
+I18N_MSG(MSG_DXCC_STAT_COL_TOTAL,
+	 "Totalt",
+	 "Total")
+I18N_MSG(MSG_DXCC_STAT_TOP10_COL,
+	 "DXCC-entitet (Topp 10 flest regler)",
+	 "DXCC entity (Top 10 most rules)")
+I18N_MSG(MSG_DXCC_LOOKUP_USAGE,
+	 "Användning: dxcc lookup <signal>\n",
+	 "Usage: dxcc lookup <callsign>\n")
+I18N_MSG(MSG_DXCC_LOOKUP_EXACT,
+	 "Exakt signalundantag",
+	 "Exact callsign exception")
+I18N_MSG(MSG_DXCC_LOOKUP_PREFIX,
+	 "Prefixmatch",
+	 "Prefix match")
+I18N_MSG(MSG_DXCC_LOOKUP_TITLE,
+	 "DXCC-UPPSLAG",
+	 "DXCC LOOKUP")
+I18N_MSG(MSG_DXCC_LOOKUP_CALL,
+	 "Signal:",
+	 "Callsign:")
+I18N_MSG(MSG_DXCC_LOOKUP_COUNTRY,
+	 "DXCC-land:",
+	 "DXCC entity:")
+I18N_MSG(MSG_DXCC_LOOKUP_MATCH,
+	 "Matchning:",
+	 "Match:")
+I18N_MSG(MSG_DXCC_LOOKUP_STATUS,
+	 "Status:",
+	 "Status:")
+I18N_MSG(MSG_DXCC_LOOKUP_NOT_FOUND,
+	 "Ingen DXCC-matchning hittades",
+	 "No DXCC match found")
+I18N_MSG(MSG_DXCC_HELP_HEADER,
+	 "\033[1;37m%s DXCC-verktyg (dxcc) version %s (%s)\033[0m\n",
+	 "\033[1;37m%s DXCC tool (dxcc) version %s (%s)\033[0m\n")
+I18N_MSG(MSG_DXCC_HELP_DESC,
+	 "Hantering, uppdatering och statistikanalys av DXCC-databasen (%s)\n\n",
+	 "Management, updates and statistical analysis of the DXCC database (%s)\n\n")
+I18N_MSG(MSG_DXCC_HELP_USAGE,
+	 "\033[1mAnvändning:\033[0m\n",
+	 "\033[1mUsage:\033[0m\n")
+I18N_MSG(MSG_DXCC_HELP_CMD_HELP,
+	 "  %s help                         Visa denna hjälptext\n",
+	 "  %s help                         Show this help text\n")
+I18N_MSG(MSG_DXCC_HELP_CMD_VER,
+	 "  %s version                      Visa versionsinformation (version %s)\n",
+	 "  %s version                      Show version information (version %s)\n")
+I18N_MSG(MSG_DXCC_HELP_CMD_UPD,
+	 "  %s update [källa / URL / fil]   Ladda ner och uppdatera %s från nätet\n",
+	 "  %s update [source / URL / file] Download and update %s from the web\n")
+I18N_MSG(MSG_DXCC_HELP_CMD_STAT,
+	 "  %s stat [filnamn]               Visa utförlig statistik och tabeller för %s\n",
+	 "  %s stat [filename]              Show detailed statistics and tables for %s\n")
+I18N_MSG(MSG_DXCC_HELP_CMD_LOOKUP,
+	 "  %s lookup <signal>              Slå upp DXCC-land för en anropssignal\n",
+	 "  %s lookup <callsign>            Look up DXCC entity for a callsign\n")
+I18N_MSG(MSG_DXCC_HELP_OPT_LANG,
+	 "  %s --lang <sv|en> <kommando>    Välj språk för denna körning\n\n",
+	 "  %s --lang <sv|en> <command>     Select language for this run\n\n")
+I18N_MSG(MSG_DXCC_HELP_EXAMPLES,
+	 "\033[1mExempel:\033[0m\n",
+	 "\033[1mExamples:\033[0m\n")
+I18N_MSG(MSG_DXCC_HELP_EX_HELP,
+	 "  %s help                         Visa hjälptext och tillgängliga kommandon\n",
+	 "  %s help                         Show help text and available commands\n")
+I18N_MSG(MSG_DXCC_HELP_EX_VER,
+	 "  %s version                      Visa version (version %s)\n",
+	 "  %s version                      Show version (version %s)\n")
+I18N_MSG(MSG_DXCC_HELP_EX_UPD,
+	 "  %s update                       Uppdatera med senaste data från Country Files (AD1C)\n",
+	 "  %s update                       Update with latest data from Country Files (AD1C)\n")
+I18N_MSG(MSG_DXCC_HELP_EX_STAT,
+	 "  %s stat                         Presentera tabeller över länder, prefix och zoner\n",
+	 "  %s stat                         Display tables of entities, prefixes and zones\n")
+I18N_MSG(MSG_DXCC_HELP_EX_LOOKUP,
+	 "  %s lookup SM5UEI                Visa DXCC-tillhörighet för SM5UEI\n\n",
+	 "  %s lookup SM5UEI                Show DXCC entity for SM5UEI\n\n")
+I18N_MSG(MSG_DXCC_HELP_DEF_SRC,
+	 "\033[1mStandardkälla för uppdatering:\033[0m\n",
+	 "\033[1mDefault update source:\033[0m\n")
+I18N_MSG(MSG_DXCC_ERR_NEED_CALL,
+	 "Ange signal att slå upp, t.ex.: %s lookup SM5UEI\n",
+	 "Specify a callsign to look up, e.g.: %s lookup SM5UEI\n")
+I18N_MSG(MSG_DXCC_ERR_UNKNOWN_CMD,
+	 "Okänt kommando: '%s'\n\n",
+	 "Unknown command: '%s'\n\n")
+
+/* F12 – Inställningar */
+I18N_MSG(MSG_SET_LANGUAGE,
+	 "Språk",
+	 "Language")
+
+/* Huvud-TUI – gemensamma fältetiketter, rubriker och märken */
+I18N_MSG(MSG_TERM_TOO_SMALL,
+	 "Fönstret är för litet (%dx%d). Minsta storlek är %dx%d.",
+	 "Window is too small (%dx%d). Minimum size is %dx%d.")
+I18N_MSG(MSG_INPUT_BOX_TITLE,
+	 "QSO-inmatning",
+	 "QSO Entry")
+I18N_MSG(MSG_BADGE_EDIT_QSO,
+	 "[REDIGERAR QSO #%d]",
+	 "[EDITING QSO #%d]")
+I18N_MSG(MSG_BADGE_TIME_FROZEN,
+	 "[TID FRYST]",
+	 "[TIME FROZEN]")
+I18N_MSG(MSG_FLD_CALL,
+	 "Signal",
+	 "Call")
+I18N_MSG(MSG_FLD_NAME,
+	 "Namn",
+	 "Name")
+I18N_MSG(MSG_FLD_LOCATOR,
+	 "Lokator",
+	 "Locator")
+I18N_MSG(MSG_FLD_FREQ,
+	 "Frekvens",
+	 "Frequency")
+I18N_MSG(MSG_FLD_FREQ_SHORT,
+	 "Frekv",
+	 "Freq")
+I18N_MSG(MSG_FLD_DATE,
+	 "Datum",
+	 "Date")
+I18N_MSG(MSG_FLD_TIME,
+	 "Tid",
+	 "Time")
+I18N_MSG(MSG_FLD_NOTE,
+	 "Notering",
+	 "Comment")
+I18N_MSG(MSG_FLD_NOTE_SHORT,
+	 "Not",
+	 "Note")
+I18N_MSG(MSG_FLD_SENT,
+	 "Sänt",
+	 "Sent")
+I18N_MSG(MSG_FLD_RCVD,
+	 "Mottaget",
+	 "Received")
+I18N_MSG(MSG_FLD_RCVD_SHORT,
+	 "Mott",
+	 "Rcvd")
+
+/* Huvud-TUI – statistikruta, loggtabell, rymdväder och DX-kluster */
+I18N_MSG(MSG_STATS_BOX_TITLE,
+	 "Statistik",
+	 "Statistics")
+I18N_MSG(MSG_STATS_STATIONS,
+	 "Stationer",
+	 "Stations")
+I18N_MSG(MSG_STATS_STATIONS_SHORT,
+	 "Stat.",
+	 "Stns.")
+I18N_MSG(MSG_STATS_GRIDS,
+	 "Lokatorer",
+	 "Locators")
+I18N_MSG(MSG_STATS_GRIDS_SHORT,
+	 "Lok.",
+	 "Loc.")
+I18N_MSG(MSG_STATS_BANDLAND,
+	 "Bandland",
+	 "Band/DX")
+I18N_MSG(MSG_LOG_BOX_TITLE,
+	 "Tidigare QSO (%s)",
+	 "Previous QSOs (%s)")
+I18N_MSG(MSG_LOG_BOX_TITLE_FLT,
+	 "Tidigare QSO (%s) [Filter: %s]",
+	 "Previous QSOs (%s) [Filter: %s]")
+I18N_MSG(MSG_LOG_COL_NEW,
+	 "Ny",
+	 "Ok")
+I18N_MSG(MSG_LOG_NOTE_PREFIX,
+	 "Notering: ",
+	 "Note: ")
+I18N_MSG(MSG_SW_BOX_TITLE,
+	 "Rymdväder (hf.avitec.se)",
+	 "Space weather (hf.avitec.se)")
+I18N_MSG(MSG_SW_UPDATED_FMT,
+	 " (kl %s) ",
+	 " (%s) ")
+I18N_MSG(MSG_SW_FLARE,
+	 "Solfackla",
+	 "Flare")
+I18N_MSG(MSG_SW_WIND,
+	 "Solvind",
+	 "Wind")
+I18N_MSG(MSG_SW_AURORA,
+	 "Norrsken",
+	 "Aurora")
+I18N_MSG(MSG_CLUSTER_TITLE_ALL,
+	 "DX: Alla",
+	 "DX: All")
+I18N_MSG(MSG_CLUSTER_LISTENING,
+	 "Lyssnar...",
+	 "Listening...")
+I18N_MSG(MSG_CLUSTER_VIA_LAN,
+	 "Via LAN",
+	 "Via LAN")
+I18N_MSG(MSG_CLUSTER_HANDOFF,
+	 "Byter...",
+	 "Switching...")
+I18N_MSG(MSG_CLUSTER_DISCONNECTED,
+	 "Ej ansluten",
+	 "Disconnected")
+I18N_MSG(MSG_CLUSTER_HINT_FOCUS,
+	 "^K Fokus",
+	 "^K Focus")
+I18N_MSG(MSG_CLUSTER_HINT_SPOT,
+	 "^S Spotta",
+	 "^S Spot")
+
+/* Huvud-TUI – sökfält och bandväljare */
+I18N_MSG(MSG_SEARCH_PROMPT_FULL,
+	 "Sök i loggen (signal/namn/QTH/band): ",
+	 "Search log (call/name/QTH/band): ")
+I18N_MSG(MSG_SEARCH_PROMPT_SHORT,
+	 "Sök i loggen: ",
+	 "Search log: ")
+I18N_MSG(MSG_BAND_SELECT_CANCELLED,
+	 "Bandval avbrutet.",
+	 "Band selection cancelled.")
+I18N_MSG(MSG_BAND_SELECTED_FMT,
+	 "Band valt: %s (%s MHz)",
+	 "Band selected: %s (%s MHz)")
+
+/* Huvud-TUI – Contest-vy */
+I18N_MSG(MSG_CONTEST_STATS_TITLE,
+	 "Contest-statistik (%s)",
+	 "Contest statistics (%s)")
+I18N_MSG(MSG_CONTEST_STATS_LINE1,
+	 "QSO: %-4d  Mults: %-3d  Poäng: %-8lld  Rate: %d/%d/h",
+	 "QSO: %-4d  Mults: %-3d  Score: %-8lld  Rate: %d/%d/h")
+I18N_MSG(MSG_CONTEST_BADGE_INV_BAND,
+	 "[OGILTIGT BAND!]",
+	 "[INVALID BAND!]")
+I18N_MSG(MSG_CONTEST_BADGE_INV_MODE,
+	 "[OGILTIGT MODE!]",
+	 "[INVALID MODE!]")
+I18N_MSG(MSG_CONTEST_BADGE_NEW_MULT,
+	 "[NY MULT!]",
+	 "[NEW MULT!]")
+I18N_MSG(MSG_CONTEST_BADGE_EDIT,
+	 "[REDIGERAR #%d]",
+	 "[EDITING #%d]")
+I18N_MSG(MSG_CONTEST_HINT_LINE,
+	 "Mall: %s  |  Ctrl+R: RUN/S&P  |  Upp: Rätta senaste",
+	 "Tpl: %s  |  Ctrl+R: RUN/S&P  |  Up: Edit last")
+I18N_MSG(MSG_CONTEST_WORKED_ON,
+	 "Körd på: %s",
+	 "Worked on: %s")
+I18N_MSG(MSG_CONTEST_LOG_TITLE,
+	 "Contest-logg (%s)",
+	 "Contest log (%s)")
+I18N_MSG(MSG_CONTEST_LOG_TITLE_FLT,
+	 "Contest-logg (%s) [Filter: %s]",
+	 "Contest log (%s) [Filter: %s]")
+I18N_MSG(MSG_CONTEST_COL_PTS,
+	 "Poäng",
+	 "Pts")
+
+/* Huvud-TUI – Display Mode och ringläge */
+I18N_MSG(MSG_DISPLAY_ON_AIR,
+	 "I luften",
+	 "On Air")
+I18N_MSG(MSG_DISPLAY_NO_PEERS,
+	 "inga",
+	 "none")
+I18N_MSG(MSG_RING_MODE_OFF_NOTE,
+	 " Ringläge avstängt.",
+	 " Ring mode disabled.")
+
+/* Huvud-TUI – modala dialoger */
+I18N_MSG(MSG_MODAL_DEL_TITLE,
+	 "Bekräfta radering",
+	 "Confirm deletion")
+I18N_MSG(MSG_MODAL_DEL_PROMPT_QRZ,
+	 "[J] Radera (+QRZ)   [L] Endast lokalt   [N/Esc] Avbryt",
+	 "[Y] Delete (+QRZ)   [L] Local only      [N/Esc] Cancel")
+I18N_MSG(MSG_MODAL_DEL_PROMPT,
+	 "[J] Ja, radera      [N/Esc] Avbryt",
+	 "[Y] Yes, delete     [N/Esc] Cancel")
+I18N_MSG(MSG_MODAL_CFG_TITLE,
+	 "Varning: Konfigurationsfilen har ändrats",
+	 "Warning: Configuration file modified")
+I18N_MSG(MSG_MODAL_CFG_MISSING,
+	 "station.conf saknar giltig checksumma (ev. ändrad externt).",
+	 "station.conf has no valid checksum (possibly edited externally).")
+I18N_MSG(MSG_MODAL_CFG_MISMATCH,
+	 "station.conf har ändrats utanför programmet (fel checksumma).",
+	 "station.conf was modified outside the program (checksum mismatch).")
+I18N_MSG(MSG_MODAL_CFG_ASK,
+	 "Vill du använda den här konfigurationsfilen ändå?",
+	 "Do you want to use this configuration file anyway?")
+I18N_MSG(MSG_MODAL_CFG_PROMPT_RB,
+	 "[J] Ja, använd   [N] Nej, avsluta   [R] Rollback",
+	 "[Y] Yes, use     [N] No, quit       [R] Rollback")
+I18N_MSG(MSG_MODAL_CFG_PROMPT,
+	 "[J] Ja, använd   [N] Nej, avsluta",
+	 "[Y] Yes, use     [N] No, quit")
+I18N_MSG(MSG_MODAL_OP_TITLE,
+	 "Byt aktiv operatör (OP)",
+	 "Switch active operator (OP)")
+I18N_MSG(MSG_MODAL_OP_LABEL,
+	 "Operatör:",
+	 "Operator:")
+I18N_MSG(MSG_MODAL_OP_EMPTY_HINT,
+	 "(Tomt = använd stationssignal %s)",
+	 "(Empty = use station callsign %s)")
+I18N_MSG(MSG_MODAL_OP_PREV_HEADER,
+	 "Tidigare operatörer (Upp/Ned):",
+	 "Previous operators (Up/Down):")
+I18N_MSG(MSG_MODAL_OP_FOOTER,
+	 "Enter=Byt operatör   Esc=Avbryt",
+	 "Enter=Switch operator   Esc=Cancel")
+I18N_MSG(MSG_MODAL_OP_CHANGED_FMT,
+	 "Aktiv operatör: %s",
+	 "Active operator: %s")
+I18N_MSG(MSG_MODAL_NET_TITLE,
+	 "Multi-op LAN-synk (P2P-mesh)",
+	 "Multi-op LAN sync (P2P mesh)")
+I18N_MSG(MSG_MODAL_NET_HEADER_FMT,
+	 "Nod: %.16s  Status: %s  Protokoll: v%d",
+	 "Node: %.16s  Status: %s  Protocol: v%d")
+I18N_MSG(MSG_MODAL_NET_ACTIVE,
+	 "AKTIV",
+	 "ACTIVE")
+I18N_MSG(MSG_MODAL_NET_OFF,
+	 "AV",
+	 "OFF")
+I18N_MSG(MSG_MODAL_NET_INFO_FMT,
+	 "Bind: %s  UDP: %d  TCP: %d  OP: %s  Roll: %s",
+	 "Bind: %s  UDP: %d  TCP: %d  OP: %s  Role: %s")
+I18N_MSG(MSG_MODAL_NET_ROLE_COORD,
+	 "KOORDINATOR (*)",
+	 "COORDINATOR (*)")
+I18N_MSG(MSG_MODAL_NET_LOG_PIN_FMT,
+	 "Logg: %s  PIN: %s",
+	 "Log: %s  PIN: %s")
+I18N_MSG(MSG_MODAL_NET_PIN_SET,
+	 "Satt",
+	 "Set")
+I18N_MSG(MSG_MODAL_NET_PIN_OFF,
+	 "Av (tom)",
+	 "Off (empty)")
+I18N_MSG(MSG_MODAL_NET_COL_IP,
+	 "IP-adress",
+	 "IP address")
+I18N_MSG(MSG_MODAL_NET_COL_BANDFREQ,
+	 "Band/Frekv",
+	 "Band/Freq")
+I18N_MSG(MSG_MODAL_NET_COL_ROLE,
+	 "Roll",
+	 "Role")
+I18N_MSG(MSG_MODAL_NET_COL_SYNC,
+	 "Synk",
+	 "Sync")
+I18N_MSG(MSG_MODAL_NET_NO_PEERS,
+	 "Inga anslutna peers ännu (lyssnar på UDP %d)...",
+	 "No connected peers yet (listening on UDP %d)...")
+I18N_MSG(MSG_MODAL_NET_VIEWER,
+	 "(visning)",
+	 "(viewer)")
+I18N_MSG(MSG_MODAL_NET_COORD_SHORT,
+	 "Koord*",
+	 "Coord*")
+I18N_MSG(MSG_MODAL_NET_FOOTER,
+	 "[S] Forcera full synk   Esc/Enter = Stäng",
+	 "[S] Force full sync   Esc/Enter = Close")
+
+/* Huvud-TUI – bottenlist (keybar) */
+I18N_MSG(MSG_KB_KEY_ARROWS,        "Pilar",            "Arrows")
+I18N_MSG(MSG_KB_EDIT_SELECT,       "Välj/Ändra",       "Select/Edit")
+I18N_MSG(MSG_KB_EDIT_SELECT_SHORT, "Ändra",            "Edit")
+I18N_MSG(MSG_KB_HELP,              "Hjälp",            "Help")
+I18N_MSG(MSG_KB_QUIT,              "Avsluta",          "Quit")
+I18N_MSG(MSG_KB_QUIT_SHORT,        "Avsl",             "Quit")
+I18N_MSG(MSG_KB_SAVE_CLOSE,        "Spara & stäng",    "Save & close")
+I18N_MSG(MSG_KB_SAVE,              "Spara",            "Save")
+I18N_MSG(MSG_KB_CANCEL,            "Avbryt",           "Cancel")
+I18N_MSG(MSG_KB_CANCEL_SHORT,      "Avbr",             "Canc")
+I18N_MSG(MSG_KB_CLOSE,             "Stäng",            "Close")
+I18N_MSG(MSG_KB_EXPORT,            "Exportera",        "Export")
+I18N_MSG(MSG_KB_EXPORT_SHORT,      "Export",           "Export")
+I18N_MSG(MSG_KB_SETTINGS,          "Inställn.",        "Settings")
+I18N_MSG(MSG_KB_SETTINGS_SHORT,    "Inst",             "Sett")
+I18N_MSG(MSG_KB_RIG_MODEL,         "Välj modell",      "Select model")
+I18N_MSG(MSG_KB_RIG_MODEL_SHORT,   "Modell",           "Model")
+I18N_MSG(MSG_KB_RIG_SCAN,          "Skanna port",      "Scan port")
+I18N_MSG(MSG_KB_RIG_SCAN_SHORT,    "Skanna",           "Scan")
+I18N_MSG(MSG_KB_RIG_MOD_DEV,       "Modell/enhet",     "Model/device")
+I18N_MSG(MSG_KB_RIG_MOD_DEV_SHORT, "Mod/enh",          "Mod/dev")
+I18N_MSG(MSG_KB_RIG_RECONN,        "Återanslut",       "Reconnect")
+I18N_MSG(MSG_KB_RIG_RECONN_SHORT,  "Anslut",           "Conn")
+I18N_MSG(MSG_KB_RIG_RESUME,        "Fortsätt*",        "Resume*")
+I18N_MSG(MSG_KB_RIG_RESUME_SHORT,  "Forts*",           "Resum*")
+I18N_MSG(MSG_KB_RIG_PAUSE,         "Pausa logg",       "Pause log")
+I18N_MSG(MSG_KB_RIG_PAUSE_SHORT,   "Pausa",            "Pause")
+I18N_MSG(MSG_KB_RIG_CLEAR,         "Rensa logg",       "Clear log")
+I18N_MSG(MSG_KB_RIG_CLEAR_SHORT,   "Rensa",            "Clear")
+I18N_MSG(MSG_KB_SAVE_APPLY,        "Spara & aktivera", "Save & apply")
+I18N_MSG(MSG_KB_PRESET,            "Basmall",          "Preset")
+I18N_MSG(MSG_KB_PRESET_SHORT,      "Mall",             "Tmpl")
+I18N_MSG(MSG_KB_RESET,             "Återställ",        "Reset")
+I18N_MSG(MSG_KB_RESET_SHORT,       "Återst",           "Reset")
+I18N_MSG(MSG_KB_CONFIRM,           "Bekräfta",         "Confirm")
+I18N_MSG(MSG_KB_CLEAR_FIELD,       "Töm fält",         "Clear field")
+I18N_MSG(MSG_KB_CLEAR_FIELD_SHORT, "Töm",              "Clr")
+I18N_MSG(MSG_KB_SEARCH,            "Sök",              "Find")
+I18N_MSG(MSG_KB_SEARCH_ON,         "Sök*",             "Find*")
+I18N_MSG(MSG_KB_NOTES,             "Noter",            "Notes")
+I18N_MSG(MSG_KB_NOTES_ON,          "Noter*",           "Notes*")
+I18N_MSG(MSG_KB_NOTES_SHORT,       "Not",              "Note")
+I18N_MSG(MSG_KB_NOTES_ON_SHORT,    "Not*",             "Note*")
+I18N_MSG(MSG_KB_SCROLL,            "Bläddra",          "Scroll")
+I18N_MSG(MSG_KB_SCROLL_SHORT,      "Blädd",            "Scrl")
+I18N_MSG(MSG_KB_PAGE,              "Sida",             "Page")
+I18N_MSG(MSG_KB_SELECT_QSY,        "Välj/QSY",         "Select/QSY")
+I18N_MSG(MSG_KB_SELECT_SPOT,       "Välj spot",        "Select spot")
+I18N_MSG(MSG_KB_SELECT_SHORT,      "Välj",             "Sel")
+I18N_MSG(MSG_KB_BACK,              "Tillbaka",         "Back")
+I18N_MSG(MSG_KB_BACK_SHORT,        "Tillb",            "Back")
+I18N_MSG(MSG_KB_HIDE_CLUSTER,      "Dölj kluster",     "Hide cluster")
+I18N_MSG(MSG_KB_FORM,              "Formulär",         "Form")
+I18N_MSG(MSG_KB_FORM_SHORT,        "Fält",             "Form")
+I18N_MSG(MSG_KB_EDIT,              "Redigera",         "Edit")
+I18N_MSG(MSG_KB_EDIT_SHORT,        "Redig",            "Edit")
+I18N_MSG(MSG_KB_MARK,              "Markera",          "Mark")
+I18N_MSG(MSG_KB_MARK_ON,           "Markera*",         "Mark*")
+I18N_MSG(MSG_KB_MARK_SHORT,        "Märk",             "Mark")
+I18N_MSG(MSG_KB_MARK_ON_SHORT,     "Märk*",            "Mark*")
+I18N_MSG(MSG_KB_ROW_COLOR,         "Radfärg",          "Row color")
+I18N_MSG(MSG_KB_ROW_COLOR_SHORT,   "Färg",             "Clr")
+I18N_MSG(MSG_KB_CLEAR_MARKS,       "Rensa märk",       "Clear marks")
+I18N_MSG(MSG_KB_MOVE,              "Flytta",           "Move")
+I18N_MSG(MSG_KB_MOVE_SHORT,        "Flytt",            "Move")
+I18N_MSG(MSG_KB_CLUSTER,           "Kluster",          "Cluster")
+I18N_MSG(MSG_KB_CLUSTER_ON,        "Kluster*",         "Cluster*")
+I18N_MSG(MSG_KB_CLUSTER_SHORT,     "Klust",            "Clust")
+I18N_MSG(MSG_KB_CLUSTER_ON_SHORT,  "Klust*",           "Clust*")
+I18N_MSG(MSG_KB_HANDLED,           "Hant/Ny",          "Done/New")
+I18N_MSG(MSG_KB_HANDLED_ON,        "Hant/Ny*",         "Done/New*")
+I18N_MSG(MSG_KB_HANDLED_SHORT,     "Hant",             "Done")
+I18N_MSG(MSG_KB_HANDLED_ON_SHORT,  "Hant*",            "Done*")
+I18N_MSG(MSG_KB_ALL_HANDLED,       "Alla hant.",       "All done")
+I18N_MSG(MSG_KB_ALL_HANDLED_SHORT, "Alla",             "All")
+I18N_MSG(MSG_KB_DELETE,            "Radera",           "Delete")
+I18N_MSG(MSG_KB_DELETE_ON,         "Radera*",          "Delete*")
+I18N_MSG(MSG_KB_DELETE_SHORT,      "Rad",              "Del")
+I18N_MSG(MSG_KB_DELETE_ON_SHORT,   "Rad*",             "Del*")
+I18N_MSG(MSG_KB_BAND_SELECT,       "Bandval",          "Select band")
+I18N_MSG(MSG_KB_LOG,               "Logga",            "Log")
+I18N_MSG(MSG_KB_CLEAR,             "Rensa",            "Clear")
+I18N_MSG(MSG_KB_MODE_OVR,          "Läge:OVR",         "Mode:OVR")
+I18N_MSG(MSG_KB_MODE_INS,          "Läge:INS",         "Mode:INS")
+I18N_MSG(MSG_KB_START_UTC,         "Starta UTC",       "Start UTC")
+I18N_MSG(MSG_KB_CLOCK,             "Klocka",           "Clock")
+I18N_MSG(MSG_KB_LOG_VIEW,          "Logg",             "Log")
+I18N_MSG(MSG_KB_LOOKUP,            "Uppslag",          "Lookup")
+I18N_MSG(MSG_KB_LOOKUP_SHORT,      "Uppsl",            "Lkup")
+I18N_MSG(MSG_KB_DX_MODE,           "DX-läge",          "DX mode")
+I18N_MSG(MSG_KB_CONTEST,           "Contest",          "Contest")
+I18N_MSG(MSG_KB_CONTEST_SHORT,     "Cont",             "Cont")
+I18N_MSG(MSG_KB_RING_ON,           "Ringläge*",        "Ring mode*")
+I18N_MSG(MSG_KB_RING,              "Ring",             "Ring")
+I18N_MSG(MSG_KB_RING_ON_SHORT,     "Ring*",            "Ring*")
+I18N_MSG(MSG_KB_FILTER_ON,         "Filter*",          "Filter*")
+I18N_MSG(MSG_KB_FILTER,            "Filter",           "Filter")
+I18N_MSG(MSG_KB_FILTER_ON_SHORT,   "Filt*",            "Filt*")
+I18N_MSG(MSG_KB_FILTER_SHORT,      "Filt",             "Filt")
+I18N_MSG(MSG_KB_STATS,             "Statistik",        "Stats")
+I18N_MSG(MSG_KB_STATS_SHORT,       "Stat",             "Stat")
+I18N_MSG(MSG_KB_OPERATOR,          "Operatör",         "Operator")
+I18N_MSG(MSG_KB_DISPLAY,           "Visning",          "Display")
+I18N_MSG(MSG_KB_DISPLAY_SHORT,     "Vis",              "Disp")
+
+/* Färgscheman (visningsnamn via theme_display_name; index oförändrade) */
+I18N_MSG(MSG_THEME_0,  "UEI-tema",                     "UEI theme")
+I18N_MSG(MSG_THEME_1,  "Turbo Pascal (MC Default)",    "Turbo Pascal (MC Default)")
+I18N_MSG(MSG_THEME_2,  "MC Darkfar (Svart/Blå)",       "MC Darkfar (Black/Blue)")
+I18N_MSG(MSG_THEME_3,  "MC Gotar (Svart/Gul)",         "MC Gotar (Black/Yellow)")
+I18N_MSG(MSG_THEME_4,  "MC Sand (Ljusgrå/Blå)",        "MC Sand (Light Gray/Blue)")
+I18N_MSG(MSG_THEME_5,  "MC Matrix (Fosforgrön)",       "MC Matrix (Phosphor Green)")
+I18N_MSG(MSG_THEME_6,  "Ljust (Grå/Orange/Blå)",       "Light (Gray/Orange/Blue)")
+I18N_MSG(MSG_THEME_7,  "Monokrom gråskala",            "Monochrome Grayscale")
+I18N_MSG(MSG_THEME_8,  "Ambra (Retro CRT)",            "Amber (Retro CRT)")
+I18N_MSG(MSG_THEME_9,  "Arktisk Natt (Nord Frost)",    "Arctic Night (Nord Frost)")
+I18N_MSG(MSG_THEME_10, "Field Day (Vintage Radio)",    "Field Day (Vintage Radio)")
+I18N_MSG(MSG_THEME_11, "Mörkerläge (Crimson Night)",   "Dark Mode (Crimson Night)")
+I18N_MSG(MSG_THEME_12, "Solarized Dark (Djuphav)",     "Solarized Dark (Deep Sea)")
+I18N_MSG(MSG_THEME_13, "Dracula (Neon Skymning)",      "Dracula (Neon Dusk)")
+I18N_MSG(MSG_THEME_14, "Militärradio (Fältgrön)",      "Military Radio (Field Green)")
+I18N_MSG(MSG_THEME_15, "Egen profil (Anpassad)",       "Custom profile (User)")
+
+/* F12 – Inställningar, grupper, etiketter och värden */
+I18N_MSG(MSG_SET_TITLE,              "Inställningar",                       "Settings")
+I18N_MSG(MSG_SET_MIN_SIZE,           "Minsta fönsterstorlek är %dx%d.",     "Minimum window size is %dx%d.")
+I18N_MSG(MSG_SET_GRP_STATION,        "Min Station",                         "My Station")
+I18N_MSG(MSG_SET_GRP_DB,             "Databas & Backup",                    "Database & Backup")
+I18N_MSG(MSG_SET_GRP_CONTEST,        "Tävlingsinställningar",               "Contest Settings")
+I18N_MSG(MSG_SET_GRP_UI,             "Utseende & Gränssnitt",               "Appearance & Interface")
+I18N_MSG(MSG_SET_GRP_IO,             "Import, Export & Logg",               "Import, Export & Log")
+I18N_MSG(MSG_SET_LBL_TIMEZONE,       "Tidszon",                             "Timezone")
+I18N_MSG(MSG_SET_LBL_CQ_ZONE,        "CQ-zon",                              "CQ zone")
+I18N_MSG(MSG_SET_LBL_ITU_ZONE,       "ITU-zon",                             "ITU zone")
+I18N_MSG(MSG_SET_LBL_STATE,          "Län",                                 "State")
+I18N_MSG(MSG_SET_LBL_DISTRICT,       "Distrikt",                            "District")
+I18N_MSG(MSG_SET_LBL_COUNTY,         "Kommun",                              "County")
+I18N_MSG(MSG_SET_LBL_CLUB,           "Klubb",                               "Club")
+I18N_MSG(MSG_SET_LBL_EMAIL,          "E-post",                              "Email")
+I18N_MSG(MSG_SET_LBL_USER,           "Användare",                           "Username")
+I18N_MSG(MSG_SET_LBL_PASS,           "Lösenord",                            "Password")
+I18N_MSG(MSG_SET_LBL_API_KEY,        "API-nyckel",                          "API key")
+I18N_MSG(MSG_SET_LBL_AUTO_LOOKUP,    "Auto-uppslag",                        "Auto lookup")
+I18N_MSG(MSG_SET_LBL_DIRECT_LOG,     "Direktlogg",                          "Direct log")
+I18N_MSG(MSG_SET_LBL_QRZ_UP,         "Skicka QRZ",                          "Upload QRZ")
+I18N_MSG(MSG_SET_LBL_QRZ_DOWN,       "Hämta QRZ",                           "Fetch QRZ")
+I18N_MSG(MSG_SET_LBL_THEME,          "Färgschema",                          "Color theme")
+I18N_MSG(MSG_SET_LBL_CUSTOM_THEME,   "Färgprofil",                          "Color profile")
+I18N_MSG(MSG_SET_LBL_FILTER_LOG,     "Filtrera logg",                       "Filter log")
+I18N_MSG(MSG_SET_LBL_STATS_BOX,      "Statistikruta",                       "Stats box")
+I18N_MSG(MSG_SET_LBL_SW,             "Rymdväder",                           "Space weather")
+I18N_MSG(MSG_SET_LBL_MOUSE,          "Musstyrning",                         "Mouse support")
+I18N_MSG(MSG_SET_LBL_ACTIVE_DB,      "Aktiv databas",                       "Active database")
+I18N_MSG(MSG_SET_LBL_SWITCH_DB,      "Byt databas",                         "Switch database")
+I18N_MSG(MSG_SET_LBL_CONTEST,        "Tävling/Contest",                     "Contest Mode")
+I18N_MSG(MSG_SET_LBL_IMPORT_ADIF,    "Importera ADIF",                      "Import ADIF")
+I18N_MSG(MSG_SET_LBL_EXPORT_ADIF,    "Exportera ADIF",                      "Export ADIF")
+I18N_MSG(MSG_SET_LBL_EXPORT_CSV,     "Exportera CSV",                       "Export CSV")
+I18N_MSG(MSG_SET_LBL_EXPORT_CAB,     "Exp. Cabrillo",                       "Exp. Cabrillo")
+I18N_MSG(MSG_SET_LBL_CLEAR_LOG,      "Töm loggbok",                         "Clear logbook")
+I18N_MSG(MSG_SET_VAL_ON,             "På",                                  "On")
+I18N_MSG(MSG_SET_VAL_OFF,            "Av",                                  "Off")
+I18N_MSG(MSG_SET_VAL_AUTO,           "Automatisk",                          "Automatic")
+I18N_MSG(MSG_SET_VAL_MANUAL,         "Manuell",                             "Manual")
+I18N_MSG(MSG_SET_VAL_SMETER_DX,      "På för DX",                           "On for DX")
+I18N_MSG(MSG_SET_VAL_SMETER_CT,      "På för Contest",                      "On for Contest")
+I18N_MSG(MSG_SET_VAL_SMETER_BOTH,    "På för båda",                         "On for both")
+I18N_MSG(MSG_SET_HINT_QRZ_UP,        "Synka %d nya QSO...",                 "Sync %d new QSOs...")
+I18N_MSG(MSG_SET_HINT_QRZ_DOWN,      "Hämta nya QSO...",                    "Fetch new QSOs...")
+I18N_MSG(MSG_SET_HINT_NO_HAMLIB,     "Av (Hamlib saknas)",                  "Off (Hamlib missing)")
+I18N_MSG(MSG_SET_HINT_CAT_LOCKED,    "På (Låst): %s",                       "On (Locked): %s")
+I18N_MSG(MSG_SET_HINT_CAT_ON,        "På: %s",                              "On: %s")
+I18N_MSG(MSG_SET_HINT_OFF_CFG,       "Av – Konfigurera...",                 "Off – Configure...")
+I18N_MSG(MSG_SET_HINT_LAN_BIND,      "På (%s:%d/%d)",                       "On (%s:%d/%d)")
+I18N_MSG(MSG_SET_HINT_LAN_ON,        "På (UDP %d / TCP %d)",                "On (UDP %d / TCP %d)")
+I18N_MSG(MSG_SET_HINT_OPEN_EDITOR,   "Öppna editor...",                     "Open editor...")
+I18N_MSG(MSG_SET_HINT_BROWSE,        "Bläddra...",                          "Browse...")
+I18N_MSG(MSG_SET_HINT_BACKUP,        "Skapa backup (.1-.5)",                "Create backup (.1-.5)")
+I18N_MSG(MSG_SET_HINT_CONTEST_ON,    "Aktiv: %.22s",                        "Active: %.22s")
+I18N_MSG(MSG_SET_HINT_CONTEST_OFF,   "Starta / växla Contest...",           "Start / switch Contest...")
+I18N_MSG(MSG_SET_HINT_BROWSE_FILE,   "Bläddra efter fil...",                "Browse for file...")
+I18N_MSG(MSG_SET_HINT_EXP_MARKED,    "%d markerade QSO...",                 "%d marked QSOs...")
+I18N_MSG(MSG_SET_HINT_EXP_NEW_TOT,   "%d nya / %zu totalt...",              "%d new / %zu total...")
+I18N_MSG(MSG_SET_HINT_EXP_ALL,       "Alla (%zu QSO)...",                   "All (%zu QSOs)...")
+I18N_MSG(MSG_SET_HINT_CSV_MARKED,    "%d markerade till CSV...",            "%d marked to CSV...")
+I18N_MSG(MSG_SET_HINT_CSV_ALL,       "Alla (%zu QSO) till CSV...",          "All (%zu QSOs) to CSV...")
+I18N_MSG(MSG_SET_HINT_CLEAR_LOG,     "Radera alla QSO...",                  "Delete all QSOs...")
+I18N_MSG(MSG_SET_BUILD_CLANG,        "Version: %s | Byggdatum: %s | Kompilator: Clang %s",
+				     "Version: %s | Build date: %s | Compiler: Clang %s")
+I18N_MSG(MSG_SET_BUILD_GCC,          "Version: %s | Byggdatum: %s | Kompilator: GCC %d.%d.%d",
+				     "Version: %s | Build date: %s | Compiler: GCC %d.%d.%d")
+I18N_MSG(MSG_SET_BUILD_OTHER,        "Version: %s | Byggdatum: %s",
+				     "Version: %s | Build date: %s")
+I18N_MSG(MSG_SET_BUILD_PREFIX,       "Bygginfo: %s",                        "Build info: %s")
+I18N_MSG(MSG_SET_FOOTER_HINT,
+	 "Pilar/Tab/Mus: Välj fält  |  Enter/Mellanslag: Ändra/Kör  |  F12: Spara & stäng  |  Esc: Stäng",
+	 "Arrows/Tab/Mouse: Select field  |  Enter/Space: Edit/Run  |  F12: Save & close  |  Esc: Close")
+I18N_MSG(MSG_SET_THEME_POPUP_TITLE,  "Färgscheman",                         "Color themes")
+
+/* F12 – Statusmeddelanden, databas, zoner, export och loggtömning */
+I18N_MSG(MSG_SET_PICK_DB_TITLE,      "Välj databas",                        "Select database")
+I18N_MSG(MSG_SET_DB_CANCELLED,       "Databasbyte avbröts.",                "Database switch cancelled.")
+I18N_MSG(MSG_SET_DB_WRONG_DIR,       "Välj en .sq3-fil i ~/.ueilogg/.",     "Select a .sq3 file in ~/.ueilogg/.")
+I18N_MSG(MSG_SET_DB_OPEN_ERR,        "Kunde inte öppna databasen '%s'.",    "Could not open database '%s'.")
+I18N_MSG(MSG_SET_DB_SWITCHED,        "Bytte databas till %s (%zu QSO).",    "Switched database to %s (%zu QSOs).")
+I18N_MSG(MSG_SET_DB_ALREADY_ACTIVE,  "Databasen %s är redan aktiv.",        "Database %s is already active.")
+I18N_MSG(MSG_SET_ZONE_SRC_CALL,      "signal",                              "callsign")
+I18N_MSG(MSG_SET_ZONE_SRC_CALL_LOC,  "signal + lokator",                    "callsign + locator")
+I18N_MSG(MSG_SET_ZONE_SRC_PORTABLE,  "lokator (portabel utomlands)",        "locator (portable abroad)")
+I18N_MSG(MSG_SET_ZONE_SRC_LOC,       "lokator",                             "locator")
+I18N_MSG(MSG_SET_ZONE_SRC_OFFLINE,   "offline-data",                        "offline data")
+I18N_MSG(MSG_SET_ZONE_CLEARED,
+	 "Rensade auto-ifylld zon (signal/lokator saknar zonträff).",
+	 "Cleared auto-filled zone (no match for callsign/locator).")
+I18N_MSG(MSG_SET_ZONE_FILLED_BOTH,   "Auto-ifyllde CQ %s / ITU %s från %s%s.",
+				     "Auto-filled CQ %s / ITU %s from %s%s.")
+I18N_MSG(MSG_SET_ZONE_FILLED_CQ,     "Auto-ifyllde CQ %s från %s%s.",
+				     "Auto-filled CQ %s from %s%s.")
+I18N_MSG(MSG_SET_ZONE_FILLED_ITU,    "Auto-ifyllde ITU %s från %s%s.",
+				     "Auto-filled ITU %s from %s%s.")
+I18N_MSG(MSG_SET_WARN_DB_CONF_SAVE,
+	 "Varning: Bytte databas men kunde inte spara station.conf.",
+	 "Warning: Switched database but could not save station.conf.")
+I18N_MSG(MSG_SET_SAVED_AND_DB,       "Inställningar sparade. Bytte databas till %s (%zu QSO).",
+				     "Settings saved. Switched database to %s (%zu QSOs).")
+I18N_MSG(MSG_SET_ERR_SAVE_CONF,      "Fel: Kunde inte spara station.conf!", "Error: Could not save station.conf!")
+I18N_MSG(MSG_SET_SAVED,              "Inställningar sparade.",              "Settings saved.")
+I18N_MSG(MSG_SET_SAVED_NOTE,         "Inställningar sparade. %s",           "Settings saved. %s")
+I18N_MSG(MSG_SET_CLOSED_UNSAVED,     "Inställningar stängda utan att spara.",
+				     "Settings closed without saving.")
+I18N_MSG(MSG_SET_BACKUP_OK,          "Backup skapad: %s.1 (sparar .1-.5).", "Backup created: %s.1 (keeps .1-.5).")
+I18N_MSG(MSG_SET_BACKUP_ERR,         "Kunde inte skapa databasbackup.",     "Could not create database backup.")
+I18N_MSG(MSG_SET_CUSTOM_THEME_SAVED, "Egen färgprofil sparad och aktiverad!",
+				     "Custom color profile saved and applied!")
+I18N_MSG(MSG_SET_ADIF_IMPORT_TITLE,  "Välj ADIF-fil att importera",         "Select ADIF file to import")
+I18N_MSG(MSG_SET_ADIF_READ_ERR,      "Kunde inte läsa filen: %s",           "Could not read file: %s")
+I18N_MSG(MSG_SET_ADIF_NO_NEW,        "Import klar: Inga nya QSO hittades i %s.",
+				     "Import done: No new QSOs found in %s.")
+I18N_MSG(MSG_SET_ADIF_IMPORTED,      "Importerade %d QSO från %s!",         "Imported %d QSOs from %s!")
+I18N_MSG(MSG_SET_ADIF_CANCELLED,     "ADIF-import avbröts.",                "ADIF import cancelled.")
+I18N_MSG(MSG_SET_QRZ_NO_KEY,         "QRZ API-nyckel saknas i inställningar.",
+				     "QRZ API key is missing in settings.")
+I18N_MSG(MSG_SET_QRZ_SYNC_TITLE,     "QRZ.COM Synk",                        "QRZ.COM Sync")
+I18N_MSG(MSG_SET_QRZ_FETCHING,       "Hämtar loggbok från QRZ.COM...",      "Fetching logbook from QRZ.COM...")
+I18N_MSG(MSG_SET_QRZ_FAIL,           "QRZ-synk misslyckades: %s",           "QRZ sync failed: %s")
+I18N_MSG(MSG_SET_UNKNOWN_ERR,        "Okänt fel",                           "Unknown error")
+I18N_MSG(MSG_SET_QRZ_SYNCING_FROM,   "Synkar från QRZ.COM",                 "Syncing from QRZ.COM")
+I18N_MSG(MSG_SET_QRZ_PARSE_ERR,      "Kunde inte tolka data från QRZ.COM.", "Could not parse data from QRZ.COM.")
+I18N_MSG(MSG_SET_QRZ_NO_NEW,         "Synk klar: Inga nya QSO hittades på QRZ.COM.",
+				     "Sync done: No new QSOs found on QRZ.COM.")
+I18N_MSG(MSG_SET_QRZ_SYNCED_FROM,    "Synkroniserade %d nya QSO från QRZ.COM!",
+				     "Synced %d new QSOs from QRZ.COM!")
+I18N_MSG(MSG_SET_NO_HAMLIB_MSG,
+	 "Hamlib saknas på systemet (installera libhamlib4t64 / hamlib).",
+	 "Hamlib is not installed on this system (install libhamlib4t64 / hamlib).")
+I18N_MSG(MSG_SET_CLEAR_WARN1,        "VARNING: Tömma hela loggboken?",      "WARNING: Clear entire logbook?")
+I18N_MSG(MSG_SET_CLEAR_WARN2,        "Alla QSO kommer att raderas permanent!",
+				     "All QSOs will be permanently deleted!")
+I18N_MSG(MSG_SET_CLEAR_PROMPT,       "[J] Ja, radera allt    [N/Esc] Avbryt",
+				     "[Y] Yes, delete all   [N/Esc] Cancel")
+I18N_MSG(MSG_SET_CLEAR_OK,           "Loggboken har tömts!",                "Logbook has been cleared!")
+I18N_MSG(MSG_SET_CLEAR_ERR,          "Fel: Kunde inte tömma loggboken!",    "Error: Could not clear logbook!")
+
+/* F12 – Exportdialog (ADIF/CSV) och settings_exchange */
+I18N_MSG(MSG_EXP_EMPTY_LOG,          "Loggen är tom – inget att exportera.", "Log is empty – nothing to export.")
+I18N_MSG(MSG_EXP_TITLE_MARKED,       "Exportera %d markerade QSO till %s",  "Export %d marked QSOs to %s")
+I18N_MSG(MSG_EXP_TITLE_FMT,          "Exportera till %s",                   "Export to %s")
+I18N_MSG(MSG_EXP_OPT_NEW,            "[N] Exportera endast nya  (%d QSO)",  "[N] Export new only  (%d QSOs)")
+I18N_MSG(MSG_EXP_OPT_ALL,            "[A] Exportera hela loggen (%zu QSO)", "[A] Export full log  (%zu QSOs)")
+I18N_MSG(MSG_EXP_OPT_CANCEL,         "[Esc] Avbryt",                        "[Esc] Cancel")
+I18N_MSG(MSG_EXP_CANCELLED,          "%s-export avbröts.",                  "%s export cancelled.")
+I18N_MSG(MSG_EXP_TITLE_NEW,          "Exportera %d nya QSO till %s",        "Export %d new QSOs to %s")
+I18N_MSG(MSG_EXP_TITLE_ALL,          "Exportera hela loggen (%zu QSO) till %s",
+				     "Export full log (%zu QSOs) to %s")
+I18N_MSG(MSG_EXP_TITLE_ALL_NEW,      "Exportera alla (%zu nya QSO) till %s",
+				     "Export all (%zu new QSOs) to %s")
+I18N_MSG(MSG_EXP_SAVE_ERR,           "Kunde inte spara till filen: %s",     "Could not save to file: %s")
+I18N_MSG(MSG_EXP_DONE_NEW,           "Exporterade %d nya QSO till %s!",     "Exported %d new QSOs to %s!")
+I18N_MSG(MSG_EXP_DONE_MARKED,        "Exporterade %d markerade QSO till %s!",
+				     "Exported %d marked QSOs to %s!")
+I18N_MSG(MSG_EXP_DONE_ALL,           "Exporterade %d QSO till %s!",         "Exported %d QSOs to %s!")
+I18N_MSG(MSG_EXCH_ADIF_IMPORT_TITLE, "ADIF-import",                         "ADIF import")
+I18N_MSG(MSG_EXCH_PROCESSED_PCT,     "Processat: %d rader (%d%%)",          "Processed: %d lines (%d%%)")
+I18N_MSG(MSG_EXCH_PROCESSED_100,     "Processat: %d rader (100%%)",         "Processed: %d lines (100%%)")
+I18N_MSG(MSG_EXCH_CSV_HEADER,
+	 "#,Datum,Tid,Signal,Frekvens,Band,Mode,RST,Namn,QTH,QRB,QUJ,Lokator,DXCC,Notering,Operatör\r\n",
+	 "#,Date,Time,Call,Frequency,Band,Mode,RST,Name,QTH,QRB,QUJ,Locator,DXCC,Comment,Operator\r\n")
+I18N_MSG(MSG_EXCH_LOG_EMPTY,         "Loggen är tom.",                      "Log is empty.")
+I18N_MSG(MSG_EXCH_QRZ_NO_UNHANDLED,  "Inga ohanterade QSO att synka mot QRZ.COM.",
+				     "No unhandled QSOs to sync to QRZ.COM.")
+I18N_MSG(MSG_EXCH_QRZ_ALLOC_ERR,     "Fel: kunde inte allokera minne för QRZ-synk.",
+				     "Error: could not allocate memory for QRZ sync.")
+I18N_MSG(MSG_EXCH_QRZ_SENDING,       "Skickar %d/%d (%s)...",               "Sending %d/%d (%s)...")
+I18N_MSG(MSG_EXCH_QRZ_SYNCED_OK,     "Synkade %d QSO till QRZ.COM (✓)!",    "Synced %d QSOs to QRZ.COM (✓)!")
+I18N_MSG(MSG_EXCH_QRZ_SYNCED_PART,   "Synkade %d QSO till QRZ.COM, %d misslyckades: %s",
+				     "Synced %d QSOs to QRZ.COM, %d failed: %s")
+I18N_MSG(MSG_EXCH_ERR_WORD,          "Fel",                                 "Error")
+
+/* F12 – Multi-op LAN-synk-inställningar */
+I18N_MSG(MSG_NETSET_TITLE,           "Tävlingsinställningar – Multi-op LAN-synk",
+				     "Contest Settings – Multi-op LAN Sync")
+I18N_MSG(MSG_NETSET_LBL_SYNC,        "LAN-synk:",                           "LAN sync:")
+I18N_MSG(MSG_NETSET_LBL_COORD,       "Koordinator:",                        "Coordinator:")
+I18N_MSG(MSG_NETSET_LBL_UDP,         "UDP-port:",                           "UDP port:")
+I18N_MSG(MSG_NETSET_LBL_TCP,         "TCP-port:",                           "TCP port:")
+I18N_MSG(MSG_NETSET_LBL_BIND,        "NIC / Bind-IP:",                      "NIC / Bind IP:")
+I18N_MSG(MSG_NETSET_LBL_PEERS,       "Manuella peers:",                     "Manual peers:")
+I18N_MSG(MSG_NETSET_LBL_PIN,         "Delad PIN:",                          "Shared PIN:")
+I18N_MSG(MSG_NETSET_VAL_ON_MESH,     "På (P2P-mesh)",                       "On (P2P mesh)")
+I18N_MSG(MSG_NETSET_VAL_PREF,        "Föredragen (prio 1)",                 "Preferred (prio 1)")
+I18N_MSG(MSG_NETSET_VAL_NORM,        "Normal (prio 0)",                     "Normal (prio 0)")
+I18N_MSG(MSG_NETSET_HINT_BIND,
+	 "NIC/IP: t.ex. eth0, 192.168.1.10 eller tomt för alla gränssnitt",
+	 "NIC/IP: e.g. eth0, 192.168.1.10 or empty for all interfaces")
+I18N_MSG(MSG_NETSET_HINT_PEERS,      "Peers: host:port (tomt=auto UDP) | Protokoll v%d",
+				     "Peers: host:port (empty=auto UDP) | Protocol v%d")
+I18N_MSG(MSG_NETSET_HINT_WARN,
+	 "För att synk ska fungera måste PIN vara samma på alla datorer samt DATABASNAMNET",
+	 "For sync to work, PIN and DATABASE NAME must match on all computers")
+I18N_MSG(MSG_NETSET_FOOTER,          "Enter=Spara   Space/Pilar=Växla   Esc=Avbryt",
+				     "Enter=Save   Space/Arrows=Toggle   Esc=Cancel")
+I18N_MSG(MSG_NETSET_SAVED_FMT,       "Multi-op LAN-synk: %s (UDP %d / TCP %d%s%s).",
+				     "Multi-op LAN sync: %s (UDP %d / TCP %d%s%s).")
+I18N_MSG(MSG_NETSET_ON_UPPER,        "PÅ",                                  "ON")
+
+/* F12 – Tävlingssetup & Cabrillo-export */
+I18N_MSG(MSG_CTSET_NO_RULES,         "Hittade inga .contest-filer i ~/.ueilogg/contests/.",
+				     "No .contest files found in ~/.ueilogg/contests/.")
+I18N_MSG(MSG_CTSET_TITLE,            "Tävling / Contest Mode",              "Contest / Contest Mode")
+I18N_MSG(MSG_CTSET_CUR_MODE,         "Nuvarande läge: %s%s",                "Current mode: %s%s")
+I18N_MSG(MSG_CTSET_MODE_DX,          "DX-MODE (normal)",                    "DX MODE (normal)")
+I18N_MSG(MSG_CTSET_LBL_PROFILE,      "Tävlingsprofil",                      "Contest profile")
+I18N_MSG(MSG_CTSET_RULE_ERR,         "Fel i regelfil: %.*s",                "Rule file error: %.*s")
+I18N_MSG(MSG_CTSET_RULE_INFO,        "%.*s  (Sänt: %s | Mott: %s)",         "%.*s  (Sent: %s | Rcvd: %s)")
+I18N_MSG(MSG_CTSET_LBL_DB,           "Databas (.sq3)",                      "Database (.sq3)")
+I18N_MSG(MSG_CTSET_LBL_EXCH,         "Eget utbyte",                         "My exchange")
+I18N_MSG(MSG_CTSET_LBL_PCALL,        "Portabel signal",                     "Portable call")
+I18N_MSG(MSG_CTSET_LBL_PGRID,        "Portabel lokator",                    "Portable grid")
+I18N_MSG(MSG_CTSET_LBL_PQTH,         "Portabelt QTH",                       "Portable QTH")
+I18N_MSG(MSG_CTSET_LBL_START,        "Starta Contest",                      "Start Contest")
+I18N_MSG(MSG_CTSET_HINT_START,       "Aktivera & öppna tävlingsdatabas",    "Activate & open contest database")
+I18N_MSG(MSG_CTSET_LBL_DX,           "DX-mode",                             "DX mode")
+I18N_MSG(MSG_CTSET_HINT_DX,          "Byt tillbaka till normal DX-vy",      "Switch back to normal DX view")
+I18N_MSG(MSG_CTSET_FOOTER,
+	 "V/H: Byt profil  E: Redigera fil  N: Ny från mall  Esc: Avbryt",
+	 "L/R: Switch profile  E: Edit file  N: New from template  Esc: Cancel")
+I18N_MSG(MSG_CTSET_RELOADED,         "Laddade om %s.",                      "Reloaded %s.")
+I18N_MSG(MSG_CTSET_NO_RULES_SHORT,   "Inga regelfiler hittades.",           "No rule files found.")
+I18N_MSG(MSG_CTSET_CREATED,          "Skapade & laddade %s.",               "Created & loaded %s.")
+I18N_MSG(MSG_CTSET_FIX_RULE_FIRST,   "Åtgärda fel i regelfilen först.",     "Fix rule file errors first.")
+I18N_MSG(MSG_CTSET_DB_ERR,           "Kunde inte byta till databas %.80s.", "Could not switch to database %.80s.")
+I18N_MSG(MSG_CTSET_ACTIVATED,        "Contest Mode aktiverat: %s (%s)",     "Contest Mode activated: %s (%s)")
+I18N_MSG(MSG_CTSET_BACK_TO_DX,       "Växlade tillbaka till DX-mode.",      "Switched back to DX mode.")
+I18N_MSG(MSG_CAB_EMPTY_LOG,          "Loggen är tom – inget att exportera till Cabrillo.",
+				     "Log is empty – nothing to export to Cabrillo.")
+I18N_MSG(MSG_CAB_TITLE,              "Exportera Cabrillo 3.0",              "Export Cabrillo 3.0")
+I18N_MSG(MSG_CAB_GRP_STATION,        "Station & Tävling",                   "Station & Contest")
+I18N_MSG(MSG_CAB_GRP_CATS,           "Cabrillo-kategorier",                 "Cabrillo Categories")
+I18N_MSG(MSG_CAB_LBL_CONTEST,        "Tävling",                             "Contest")
+I18N_MSG(MSG_CAB_LBL_CITY,           "Ort",                                 "City")
+I18N_MSG(MSG_CAB_LBL_OPERATORS,      "Operatörer",                          "Operators")
+I18N_MSG(MSG_CAB_LBL_SCORE,          "Poäng",                               "Score")
+I18N_MSG(MSG_CAB_LBL_SOAPBOX,        "Kommentar",                           "Soapbox")
+I18N_MSG(MSG_CAB_LBL_POWER,          "Effekt",                              "Power")
+I18N_MSG(MSG_CAB_LBL_ASSISTED,       "Assistans",                           "Assisted")
+I18N_MSG(MSG_CAB_LBL_TX,             "Sändare",                             "Transmitter")
+I18N_MSG(MSG_CAB_BTN_SAVE,           "Spara Cabrillo 3.0...",               "Save Cabrillo 3.0...")
+I18N_MSG(MSG_CAB_FOOTER,
+	 "Pilar/Tab/Mus: Välj fält  |  Vänster/Höger/Space: Byt kategori  |  F12: Exportera  |  Esc: Avbryt",
+	 "Arrows/Tab/Mouse: Select field  |  Left/Right/Space: Change category  |  F12: Export  |  Esc: Cancel")
+I18N_MSG(MSG_CAB_CANCELLED,          "Cabrillo-export avbröts.",            "Cabrillo export cancelled.")
+I18N_MSG(MSG_CAB_SAVE_ERR,           "Kunde inte spara Cabrillo-fil: %s",   "Could not save Cabrillo file: %s")
+I18N_MSG(MSG_CAB_EXPORTED,           "Exporterade %d QSO till Cabrillo 3.0 (%s)!",
+				     "Exported %d QSOs to Cabrillo 3.0 (%s)!")
+
+/* Fildialog (file_dialog.c) */
+I18N_MSG(MSG_FD_DIR,                 "Katalog: ",                           "Folder:  ")
+I18N_MSG(MSG_FD_FILENAME,            "Filnamn: ",                           "Filename:")
+I18N_MSG(MSG_FD_DIR_TAG,             "<Mapp>",                              "<Dir>")
+I18N_MSG(MSG_FD_EMPTY,               "(Katalogen är tom eller matchar inte filtret)",
+				     "(Directory is empty or no files match filter)")
+I18N_MSG(MSG_FD_HINT_SAVE,           "Tab/Pilar=Växla fält  Enter=Spara  Esc=Avbryt",
+				     "Tab/Arrows=Switch field  Enter=Save  Esc=Cancel")
+I18N_MSG(MSG_FD_HINT_OPEN,           "Pilar=Bläddra  Enter=Välj  Backspace=Uppåt  Esc=Avbryt",
+				     "Arrows=Browse  Enter=Select  Backspace=Up  Esc=Cancel")
+
+/* Radiostyrning / CAT-inställningar (rig_settings.c) */
+I18N_MSG(MSG_RIG_MODEL_STD_AUTO,     "Modellstandard (Auto)",               "Model default (Auto)")
+I18N_MSG(MSG_RIG_FRAME_8N2,          "8N2 (Yaesu/äldre KW)",                "8N2 (Yaesu/older KW)")
+I18N_MSG(MSG_RIG_LINE_SAFE,          "OFF / OFF (Säker standard)",          "OFF / OFF (Safe default)")
+I18N_MSG(MSG_RIG_LINE_CIV,           "ON / OFF (CI-V-matning)",             "ON / OFF (CI-V power)")
+I18N_MSG(MSG_RIG_LINE_AUTO,          "Auto / Auto (Modellstd)",             "Auto / Auto (Model def)")
+I18N_MSG(MSG_RIG_TIMING_RT,          "20 ms / 300 ms (Realtid)",            "20 ms / 300 ms (Realtime)")
+I18N_MSG(MSG_RIG_TIMING_FASTEST,     "50 ms / 400 ms (Jättesnabb)",         "50 ms / 400 ms (Very fast)")
+I18N_MSG(MSG_RIG_TIMING_FAST,        "100 ms / 500 ms (Snabb)",             "100 ms / 500 ms (Fast)")
+I18N_MSG(MSG_RIG_TIMING_STD,         "250 ms / 500 ms (Standard)",          "250 ms / 500 ms (Standard)")
+I18N_MSG(MSG_RIG_TIMING_CALM,        "500 ms / 500 ms (Lugn)",              "500 ms / 500 ms (Calm)")
+I18N_MSG(MSG_RIG_TIMING_OLD,         "1000 ms / 1000 ms (Äldre)",           "1000 ms / 1000 ms (Older)")
+I18N_MSG(MSG_RIG_DBG_TITLE_PAUSED,   "Radiotrafik (> Sänd / < Mot) [PAUSAD]",
+				     "Radio traffic (> TX / < RX) [PAUSED]")
+I18N_MSG(MSG_RIG_DBG_TITLE,          "Radiotrafik (> Sänd / < Mot)",        "Radio traffic (> TX / < RX)")
+I18N_MSG(MSG_RIG_DBG_EMPTY,          "Ingen trafik ännu. Tryck F5 för att starta/testa.",
+				     "No traffic yet. Press F5 to start/test.")
+I18N_MSG(MSG_RIG_DBG_OFF,            "Avstängd",                            "Disabled")
+I18N_MSG(MSG_RIG_DBG_READ_FMT,       " Avläst: %s MHz  %s  %s",             " Read: %s MHz  %s  %s")
+I18N_MSG(MSG_RIG_DBG_READ_NONE,      " Avläst: -",                          " Read: -")
+I18N_MSG(MSG_RIG_PICK_MODEL_TITLE,   "Välj radiomodell (Hamlib)",           "Select radio model (Hamlib)")
+I18N_MSG(MSG_RIG_PICK_SEARCH_FMT,    "Sök (%d träffar):",                   "Find (%d matches):")
+I18N_MSG(MSG_RIG_PICK_PORT_TITLE,    "Välj enhet / nätverksadress",         "Select device / network address")
+I18N_MSG(MSG_RIG_TITLE_FMT,          "Radio / CAT-inställningar (Hamlib %s)",
+				     "Radio / CAT Settings (Hamlib %s)")
+I18N_MSG(MSG_RIG_CONN_SERIAL,        "USB / Seriell (Direkt)",              "USB / Serial (Direct)")
+I18N_MSG(MSG_RIG_HS_NONE,            "Ingen (None)",                        "None")
+I18N_MSG(MSG_RIG_HS_HW,              "Hårdvara (RTS/CTS)",                  "Hardware (RTS/CTS)")
+I18N_MSG(MSG_RIG_HS_SW,              "Mjukvara (XON/XOFF)",                 "Software (XON/XOFF)")
+I18N_MSG(MSG_RIG_SYNC_OFF,           "Av (Endast frekv/band)",              "Off (Freq/band only)")
+I18N_MSG(MSG_RIG_SYNC_DIRECT,        "Direkt (Från radio)",                 "Direct (From radio)")
+I18N_MSG(MSG_RIG_SYNC_SMART,         "Smart (Bevarar FT8)",                 "Smart (Preserves FT8)")
+I18N_MSG(MSG_RIG_SPOT_ON,            "På (Endast frekvens)",                "On (Frequency only)")
+I18N_MSG(MSG_RIG_LBL_CTRL,           "Radiostyrning",                       "Radio control")
+I18N_MSG(MSG_RIG_LBL_CONN,           "Anslutning",                          "Connection")
+I18N_MSG(MSG_RIG_LBL_MODEL,          "Radiomodell (F3)",                    "Radio model (F3)")
+I18N_MSG(MSG_RIG_LBL_PORT,           "Enhet/Adress (F3)",                   "Device/Addr (F3)")
+I18N_MSG(MSG_RIG_LBL_BAUD,           "Baudrate",                            "Baud rate")
+I18N_MSG(MSG_RIG_LBL_FRAME,          "Ramformat",                           "Frame format")
+I18N_MSG(MSG_RIG_LBL_HS,             "Handskakning",                        "Handshake")
+I18N_MSG(MSG_RIG_LBL_CIV,            "CI-V-adress",                         "CI-V address")
+I18N_MSG(MSG_RIG_LBL_SYNC_MODE,      "Synka Mode",                          "Sync Mode")
+I18N_MSG(MSG_RIG_LBL_QSY_SPOT,       "QSY vid DX-spot",                     "QSY on DX spot")
+I18N_MSG(MSG_RIG_LBL_QSY_FORM,       "QSY från form.",                      "QSY from form")
+I18N_MSG(MSG_RIG_VAL_QSY_FORM_ON,    "På (Ej vid redigering)",              "On (Not while editing)")
+I18N_MSG(MSG_RIG_LBL_ATU,            "ATU vid bandbyte",                    "ATU on band chg")
+I18N_MSG(MSG_RIG_VAL_ATU_ON,         "På (RIG_OP_TUNE)",                    "On (RIG_OP_TUNE)")
+I18N_MSG(MSG_RIG_LBL_SM_STEP,        "S-meter steg",                        "S-meter step")
+I18N_MSG(MSG_RIG_LBL_SM_DECAY,       "S-meter återgång",                    "S-meter decay")
+I18N_MSG(MSG_RIG_VAL_DECAY_FAST,     "6 dB/s (Snabb)",                      "6 dB/s (Fast)")
+I18N_MSG(MSG_RIG_VAL_DECAY_STD,      "3 dB/s (Standard)",                   "3 dB/s (Standard)")
+I18N_MSG(MSG_RIG_DIALOUT_WARN,
+	 "OBS dialout saknas! Kör: sudo usermod -aG dialout %s && newgrp dialout",
+	 "NOTE: dialout group missing! Run: sudo usermod -aG dialout %s && newgrp dialout")
+I18N_MSG(MSG_RIG_DIALOUT_TIP,
+	 "Tips (Linux USB): sudo usermod -aG dialout USERNAME && newgrp dialout",
+	 "Tip (Linux USB): sudo usermod -aG dialout USERNAME && newgrp dialout")
+I18N_MSG(MSG_RIG_SAVED,              "Radio/CAT-inställningar sparade.",    "Radio/CAT settings saved.")
+
+/* Färgprofilseditor (theme_editor.c) */
+I18N_MSG(MSG_PAL_0,                  "Svart",                               "Black")
+I18N_MSG(MSG_PAL_1,                  "Kritvit",                             "Bright White")
+I18N_MSG(MSG_PAL_2,                  "Ljusgrå",                             "Light Gray")
+I18N_MSG(MSG_PAL_3,                  "Mörkgrå",                             "Dark Gray")
+I18N_MSG(MSG_PAL_4,                  "Marinblå (Mörk)",                     "Navy Blue (Dark)")
+I18N_MSG(MSG_PAL_5,                  "Havsblå",                             "Sea Blue")
+I18N_MSG(MSG_PAL_6,                  "Klarblå",                             "Bright Blue")
+I18N_MSG(MSG_PAL_7,                  "Ljusblå (Frost)",                     "Light Blue (Frost)")
+I18N_MSG(MSG_PAL_8,                  "Cyan (Turkos)",                       "Cyan (Turquoise)")
+I18N_MSG(MSG_PAL_9,                  "Elcyan (Neon)",                       "Electric Cyan")
+I18N_MSG(MSG_PAL_10,                 "Fosforgrön",                          "Phosphor Green")
+I18N_MSG(MSG_PAL_11,                 "Skogsgrön",                           "Forest Green")
+I18N_MSG(MSG_PAL_12,                 "Fältgrön (Oliv)",                     "Field Green (Olive)")
+I18N_MSG(MSG_PAL_13,                 "Bärnsten / Guld",                     "Amber / Gold")
+I18N_MSG(MSG_PAL_14,                 "Solgul (Klar)",                       "Sun Yellow (Bright)")
+I18N_MSG(MSG_PAL_15,                 "Orange (Varm)",                       "Orange (Warm)")
+I18N_MSG(MSG_PAL_16,                 "Tegelröd",                            "Brick Red")
+I18N_MSG(MSG_PAL_17,                 "Klar röd",                            "Bright Red")
+I18N_MSG(MSG_PAL_18,                 "Korallrosa",                          "Coral Pink")
+I18N_MSG(MSG_PAL_19,                 "Neonlila / Violett",                  "Neon Purple / Violet")
+I18N_MSG(MSG_PAL_20,                 "Plommon / Mauve",                     "Plum / Mauve")
+I18N_MSG(MSG_PAL_21,                 "Vintage Brun",                        "Vintage Brown")
+I18N_MSG(MSG_SLOT_0,                 "Huvudbakgrund",                       "Main background")
+I18N_MSG(MSG_SLOT_1,                 "Normal text",                         "Normal text")
+I18N_MSG(MSG_SLOT_2,                 "Normala ramar",                       "Normal borders")
+I18N_MSG(MSG_SLOT_3,                 "Aktiv ram (Fokus)",                   "Active border (Focus)")
+I18N_MSG(MSG_SLOT_4,                 "Titlar & rubriker",                   "Titles & headers")
+I18N_MSG(MSG_SLOT_5,                 "Fältetiketter",                       "Field labels")
+I18N_MSG(MSG_SLOT_6,                 "Aktivt fält (Bakgrund)",              "Active field (Bg)")
+I18N_MSG(MSG_SLOT_7,                 "Aktivt fält (Text)",                  "Active field (Text)")
+I18N_MSG(MSG_SLOT_8,                 "Vald loggrad (Bakgrund)",             "Selected row (Bg)")
+I18N_MSG(MSG_SLOT_9,                 "Vald loggrad (Text)",                 "Selected row (Text)")
+I18N_MSG(MSG_SLOT_10,                "Titelrad (Bakgrund)",                 "Top bar (Bg)")
+I18N_MSG(MSG_SLOT_11,                "Titelrad (Text)",                     "Top bar (Text)")
+I18N_MSG(MSG_SLOT_12,                "Status OK / bock",                    "Status OK / check")
+I18N_MSG(MSG_SLOT_13,                "Varning / Felmarkör",                 "Warning / Error mark")
+I18N_MSG(MSG_SLOT_14,                "Statusrad (Bakgrund)",                "Status bar (Bg)")
+I18N_MSG(MSG_SLOT_15,                "Statusrad (Text)",                    "Status bar (Text)")
+I18N_MSG(MSG_SLOT_16,                "Grön QSO-rad (Bakgrund)",             "Green QSO row (Bg)")
+I18N_MSG(MSG_SLOT_17,                "Gul QSO-rad (Bakgrund)",              "Yellow QSO row (Bg)")
+I18N_MSG(MSG_SLOT_18,                "Röd QSO-rad (Bakgrund)",              "Red QSO row (Bg)")
+I18N_MSG(MSG_TE_PREV_INPUT,          "QSO-inmatning (Aktiv)",               "QSO Entry (Active)")
+I18N_MSG(MSG_TE_PREV_LOG,            "Loggtabell",                          "Log Table")
+I18N_MSG(MSG_TE_PREV_HDR,            "#   Datum  Signal   Band  RST  Ny",   "#   Date   Call     Band  RST  Ok")
+I18N_MSG(MSG_TE_PREV_GREEN,          " 3  261114  SA5GRN   80m   59  Grön", " 3  261114  SA5GRN   80m   59  Green")
+I18N_MSG(MSG_TE_PREV_YELLOW,         " 4  261114  OH2GUL   20m   59  Gul",  " 4  261114  OH2GUL   20m   59  Yellow")
+I18N_MSG(MSG_TE_PREV_RED,            " 5  261114  LA1ROD   40m   59  Röd",  " 5  261114  LA1ROD   40m   59  Red")
+I18N_MSG(MSG_TE_PREV_OK,             "Status OK: Signal uppslagen [OK]",    "Status OK: Callsign found [OK]")
+I18N_MSG(MSG_TE_PREV_BAR,            " Statusrad: Inställningar sparade ",  " Status bar: Settings saved ")
+I18N_MSG(MSG_TE_TITLE,               "Egen Färgprofilseditor",              "Custom Color Profile Editor")
+I18N_MSG(MSG_TE_SUB_FMT,             "Utgår från: %s – Pilar Vänster/Höger byter färg live ([P] Basmall)",
+				     "Based on: %s – Left/Right arrows change color live ([P] Preset)")
+I18N_MSG(MSG_TE_FOOTER,              "Pilar Upp/Ned/Mus: Välj element  |  Pilar Vänster/Höger: Byt färg direkt",
+				     "Up/Down/Mouse: Select item  |  Left/Right arrows: Change color live")
+I18N_MSG(MSG_TE_PRESET_TITLE,        "Välj basmall",                        "Select preset")
+
+/* Utökad statistikvy och Markdown-rapport (stats_view.c) */
+I18N_MSG(MSG_ST_OTHER,               "Övrigt",                              "Other")
+I18N_MSG(MSG_ST_DAY_0,               "Måndag",                              "Monday")
+I18N_MSG(MSG_ST_DAY_1,               "Tisdag",                              "Tuesday")
+I18N_MSG(MSG_ST_DAY_2,               "Onsdag",                              "Wednesday")
+I18N_MSG(MSG_ST_DAY_3,               "Torsdag",                             "Thursday")
+I18N_MSG(MSG_ST_DAY_4,               "Fredag",                              "Friday")
+I18N_MSG(MSG_ST_DAY_5,               "Lördag",                              "Saturday")
+I18N_MSG(MSG_ST_DAY_6,               "Söndag",                              "Sunday")
+I18N_MSG(MSG_ST_WAC_0,               "EU (Europa)",                         "EU (Europe)")
+I18N_MSG(MSG_ST_WAC_1,               "NA (Nordamerika)",                    "NA (North America)")
+I18N_MSG(MSG_ST_WAC_2,               "SA (Sydamerika)",                     "SA (South America)")
+I18N_MSG(MSG_ST_WAC_3,               "AF (Afrika)",                         "AF (Africa)")
+I18N_MSG(MSG_ST_WAC_4,               "AS (Asien)",                          "AS (Asia)")
+I18N_MSG(MSG_ST_WAC_5,               "OC (Oceanien)",                       "OC (Oceania)")
+I18N_MSG(MSG_ST_ALL,                 "Alla",                                "All")
+I18N_MSG(MSG_ST_MD_TITLE,            "# %s – Statistikrapport\n\n",         "# %s – Statistics Report\n\n")
+I18N_MSG(MSG_ST_MD_GENERATED,        "- **Genererad**: %04d-%02d-%02d %02d:%02d UTC\n",
+				     "- **Generated**: %04d-%02d-%02d %02d:%02d UTC\n")
+I18N_MSG(MSG_ST_MD_DB,               "- **Databas**: `%s`\n",               "- **Database**: `%s`\n")
+I18N_MSG(MSG_ST_MD_FILTER,           "- **Filter**: År = %s, Band = %s\n\n",
+				     "- **Filter**: Year = %s, Band = %s\n\n")
+I18N_MSG(MSG_ST_MD_SEC1,             "## 1. Översikt & Band/Mode\n\n",      "## 1. Overview & Band/Mode\n\n")
+I18N_MSG(MSG_ST_MD_SUMMARY,
+	 "- **Totalt QSO**: %d | **Stationer**: %d | **DXCC**: %d | **Lokatorer**: %d | **Bandland**: %d\n",
+	 "- **Total QSOs**: %d | **Stations**: %d | **DXCC**: %d | **Locators**: %d | **Band/DX**: %d\n")
+I18N_MSG(MSG_ST_MD_QRB,              "- **Medel-QRB**: %d km | **Längsta QRB**: %d km (%s, %s %s)\n",
+				     "- **Avg QRB**: %d km | **Longest QRB**: %d km (%s, %s %s)\n")
+I18N_MSG(MSG_ST_MD_BAND_HDR,         "\n| Band | QSO | DXCC | SSB | CW | AM | FM | FT8 | FT4 | RTTY | Övr |\n",
+				     "\n| Band | QSO | DXCC | SSB | CW | AM | FM | FT8 | FT4 | RTTY | Oth |\n")
+I18N_MSG(MSG_ST_MD_TOTAL_ROW,
+	 "| **Totalt** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** |\n\n",
+	 "| **Total** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** | **%d** |\n\n")
+I18N_MSG(MSG_ST_MD_SEC2,             "## 2. Veckodagar\n\n",                "## 2. Weekdays\n\n")
+I18N_MSG(MSG_ST_MD_WD_HDR,           "| Veckodag | QSO | Andel |\n|---|---:|---:|\n",
+				     "| Weekday | QSO | Share |\n|---|---:|---:|\n")
+I18N_MSG(MSG_ST_MD_SEC3,             "## 3. Per år, månad & ISO-vecka\n\n", "## 3. By Year, Month & ISO Week\n\n")
+I18N_MSG(MSG_ST_MD_BY_YR,            "### Per år\n\n| År | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n",
+				     "### By Year\n\n| Year | QSO | Stations | DXCC |\n|---|---:|---:|---:|\n")
+I18N_MSG(MSG_ST_MD_BY_MO,            "### Per månad\n\n| Månad | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n",
+				     "### By Month\n\n| Month | QSO | Stations | DXCC |\n|---|---:|---:|---:|\n")
+I18N_MSG(MSG_ST_MD_BY_WK,            "### Per ISO-vecka\n\n| Vecka | QSO | Stationer | DXCC |\n|---|---:|---:|---:|\n",
+				     "### By ISO Week\n\n| Week | QSO | Stations | DXCC |\n|---|---:|---:|---:|\n")
+I18N_MSG(MSG_ST_MD_SEC4,             "## 4. Aktivitetsrekord & Streaks\n\n",
+				     "## 4. Activity Records & Streaks\n\n")
+I18N_MSG(MSG_ST_MD_ACT_DAYS,         "- **Aktiva dagar**: %d (snitt %.1f QSO/aktiv dag)\n",
+				     "- **Active days**: %d (avg %.1f QSOs/active day)\n")
+I18N_MSG(MSG_ST_MD_BEST_DAY,         "- **Bästa dagen**: %d QSO (%s)\n",    "- **Best day**: %d QSOs (%s)\n")
+I18N_MSG(MSG_ST_MD_LONG_STREAK,      "- **Längsta svit (streak)**: %d dagar i rad (%s – %s)\n",
+				     "- **Longest streak**: %d consecutive days (%s – %s)\n")
+I18N_MSG(MSG_ST_MD_CUR_STREAK,       "- **Pågående svit**: %d dagar\n\n",   "- **Current streak**: %d days\n\n")
+I18N_MSG(MSG_ST_MD_SEC5,             "## 5. Diplom & Loggstatus\n\n",       "## 5. Awards & Log Status\n\n")
+I18N_MSG(MSG_ST_MD_DXCC,             "- **DXCC**: %d / 100 (band med >= 100 DXCC: %d)\n",
+				     "- **DXCC**: %d / 100 (bands with >= 100 DXCC: %d)\n")
+I18N_MSG(MSG_ST_MD_WAZ,              "- **WAZ (CQ-zoner)**: %d / 40\n",     "- **WAZ (CQ zones)**: %d / 40\n")
+I18N_MSG(MSG_ST_MD_WAC,              "- **WAC (Kontinenter)**: %d / 6\n",   "- **WAC (Continents)**: %d / 6\n")
+I18N_MSG(MSG_ST_MD_SM,               "- **Svenska SM-distrikt (SM0–SM7)**: %d / 8\n",
+				     "- **Swedish SM districts (SM0–SM7)**: %d / 8\n")
+I18N_MSG(MSG_ST_MD_QRZ,              "- **QRZ-synkade**: %d / %d (%.1f%%)\n",
+				     "- **QRZ synced**: %d / %d (%.1f%%)\n")
+I18N_MSG(MSG_ST_MD_HANDLED,          "- **Hanterade**: %d / %d (ohanterade: %d)\n",
+				     "- **Handled**: %d / %d (unhandled: %d)\n")
+I18N_MSG(MSG_ST_MD_MISSING,          "- **Saknar lokator**: %d | **Saknar QRB**: %d | **Saknar DXCC**: %d\n",
+				     "- **Missing locator**: %d | **Missing QRB**: %d | **Missing DXCC**: %d\n")
+I18N_MSG(MSG_ST_NO_MATCH,
+	 "Inga QSO matchar nuvarande filter (tryck 'r' för att återställa filter).",
+	 "No QSOs match current filter (press 'r' to reset filter).")
+I18N_MSG(MSG_ST_T1_SUMMARY,
+	 "Totalt: %d QSO   Stationer: %d   DXCC: %d   Lokatorer: %d   Bandland: %d",
+	 "Total: %d QSOs   Stations: %d   DXCC: %d   Locators: %d   Band/DX: %d")
+I18N_MSG(MSG_ST_T1_QRB,              "Medel-QRB: %d km   Längsta QRB: %d km (%s, %s %s)",
+				     "Avg QRB: %d km   Longest QRB: %d km (%s, %s %s)")
+I18N_MSG(MSG_ST_T1_HDR,
+	 "Band     QSO  DXCC   SSB    CW    AM    FM   FT8   FT4  RTTY   Övr",
+	 "Band     QSO  DXCC   SSB    CW    AM    FM   FT8   FT4  RTTY   Oth")
+I18N_MSG(MSG_ST_TOTAL,               "Totalt",                              "Total")
+I18N_MSG(MSG_ST_T2_BEST_WD,          "Mest aktiv veckodag: %s (%d QSO, %.1f%%)",
+				     "Most active weekday: %s (%d QSOs, %.1f%%)")
+I18N_MSG(MSG_ST_T2_HDR,              "Veckodag     QSO   Andel  Fördelning",
+				     "Weekday      QSO   Share  Distribution")
+I18N_MSG(MSG_ST_T2_HOURS_SEC,        "Aktivitet per UTC-timme (00–23 UTC):",
+				     "Activity per UTC hour (00–23 UTC):")
+I18N_MSG(MSG_ST_T3_MO_SEC,           "Per månad (YYYY-MM, nyaste överst):", "By month (YYYY-MM, newest first):")
+I18N_MSG(MSG_ST_T3_MO_HDR,           "Månad       QSO  Sign.  DXCC  Fördelning",
+				     "Month       QSO  Calls  DXCC  Distribution")
+I18N_MSG(MSG_ST_T3_WK_SEC,           "Per ISO-vecka (YYYY-Www, nyaste överst):",
+				     "By ISO week (YYYY-Www, newest first):")
+I18N_MSG(MSG_ST_T3_WK_HDR,           "Vecka       QSO  Sign.  DXCC  Fördelning",
+				     "Week        QSO  Calls  DXCC  Distribution")
+I18N_MSG(MSG_ST_T4_YR_SEC,           "Per år (nyaste överst):",             "By year (newest first):")
+I18N_MSG(MSG_ST_T4_YR_HDR,           "År          QSO  Sign.  DXCC  Fördelning",
+				     "Year        QSO  Calls  DXCC  Distribution")
+I18N_MSG(MSG_ST_T4_RECORDS_SEC,      "Aktivitetsrekord & Streaks:",         "Activity Records & Streaks:")
+I18N_MSG(MSG_ST_T4_ACT_DAYS,         "  Aktiva dagar:   %d dagar   (snitt %.1f QSO / aktiv dag)",
+				     "  Active days:    %d days    (avg %.1f QSOs / active day)")
+I18N_MSG(MSG_ST_T4_BEST_DAY,         "  Bästa dagen:    %d QSO (%s)",       "  Best day:       %d QSOs (%s)")
+I18N_MSG(MSG_ST_T4_LONG_STREAK,      "  Längsta svit:   %d dagar i rad (%s – %s)",
+				     "  Longest streak: %d days in a row (%s – %s)")
+I18N_MSG(MSG_ST_T4_CUR_STREAK,       "  Pågående svit:  %d dagar i rad",    "  Current streak: %d days in a row")
+I18N_MSG(MSG_ST_T4_QRB_SEC,          "Avståndsrekord (QRB):",               "Distance Records (QRB):")
+I18N_MSG(MSG_ST_T4_QRB_LINE,         "  Längsta QSO: %d km – %s (%s %s%s%s)   Medel-QRB: %d km",
+				     "  Longest QSO: %d km – %s (%s %s%s%s)   Avg QRB: %d km")
+I18N_MSG(MSG_ST_T4_TOP_DXCC_SEC,     "Mest körda DXCC-länder (Topp 10):",   "Most worked DXCC entities (Top 10):")
+I18N_MSG(MSG_ST_T5_AWARDS_SEC,       "Diplom & utmärkelser:",               "Awards & Progress:")
+I18N_MSG(MSG_ST_T5_DXCC_LINE,        "  DXCC (100):     %3d / 100  %s  (band med >=100 DXCC: %d)",
+				     "  DXCC (100):     %3d / 100  %s  (bands with >=100 DXCC: %d)")
+I18N_MSG(MSG_ST_T5_WAZ_LINE,         "  WAZ (CQ-zoner):  %2d /  40  %s",    "  WAZ (CQ zones):  %2d /  40  %s")
+I18N_MSG(MSG_ST_T5_WAC_LINE,         "  WAC (Kont.):      %d /   6  %s",    "  WAC (Cont.):      %d /   6  %s")
+I18N_MSG(MSG_ST_T5_SM_LINE,          "  SM-distrikt:      %d /   8  %s",    "  SM districts:     %d /   8  %s")
+I18N_MSG(MSG_ST_T5_CONT_LINE,        "  Kontinenter:  %s:%d  %s:%d  %s:%d  %s:%d  %s:%d  %s:%d",
+				     "  Continents:   %s:%d  %s:%d  %s:%d  %s:%d  %s:%d  %s:%d")
+I18N_MSG(MSG_ST_T5_SM_DET_LINE,      "  SM-distrikt:  SM0:%d  SM1:%d  SM2:%d  SM3:%d  SM4:%d  SM5:%d  SM6:%d  SM7:%d",
+				     "  SM districts: SM0:%d  SM1:%d  SM2:%d  SM3:%d  SM4:%d  SM5:%d  SM6:%d  SM7:%d")
+I18N_MSG(MSG_ST_T5_WAZ_MAP_SEC,
+	 "WAZ-zonkarta (körda CQ-zoner markeras med nummer, '..' = saknas):",
+	 "WAZ zone map (worked CQ zones shown by number, '..' = needed):")
+I18N_MSG(MSG_ST_T5_STATUS_SEC,       "Logg- & synkstatus:",                 "Log & Sync Status:")
+I18N_MSG(MSG_ST_T5_QRZ_LINE,         "  QRZ.COM-synkade:  %5d / %d  (%5.1f%%)",
+				     "  QRZ.COM synced:   %5d / %d  (%5.1f%%)")
+I18N_MSG(MSG_ST_T5_HND_LINE,         "  Hanterade QSO:    %5d / %d  (%5.1f%%)   Ohanterade (Ny): %d",
+				     "  Handled QSOs:     %5d / %d  (%5.1f%%)   Unhandled (New): %d")
+I18N_MSG(MSG_ST_T5_MISS_LINE,        "  Saknar lokator:   %5d     Saknar QRB: %d     Saknar DXCC: %d",
+				     "  Missing locator:  %5d     Missing QRB: %d     Missing DXCC: %d")
+I18N_MSG(MSG_ST_T5_OP_SEC,           "QSO per operatör (OP):",              "QSOs per operator (OP):")
+I18N_MSG(MSG_ST_TAB_0,               "[1] Band",                            "[1] Band")
+I18N_MSG(MSG_ST_TAB_1,               "[2] Dagar",                           "[2] Days")
+I18N_MSG(MSG_ST_TAB_2,               "[3] Vecka/Mån",                       "[3] Wk/Mon")
+I18N_MSG(MSG_ST_TAB_3,               "[4] År/Rekord",                       "[4] Yr/Rec")
+I18N_MSG(MSG_ST_TAB_4,               "[5] Diplom",                          "[5] Awards")
+I18N_MSG(MSG_ST_TITLE_0,             "Statistik per band – QSO, DXCC & trafiksätt",
+				     "Statistics by band – QSOs, DXCC & modes")
+I18N_MSG(MSG_ST_TITLE_1,             "Aktivitet per veckodag & UTC-timme",  "Activity by weekday & UTC hour")
+I18N_MSG(MSG_ST_TITLE_2,             "Statistik per månad och ISO-vecka",   "Statistics by month & ISO week")
+I18N_MSG(MSG_ST_TITLE_3,             "Statistik per år, aktivitetsrekord, streaks & Topp-DXCC",
+				     "Statistics by year, activity records, streaks & Top DXCC")
+I18N_MSG(MSG_ST_TITLE_4,             "Diplom (DXCC, WAZ, WAC, SM0–SM7) & Logg-/QRZ-status",
+				     "Awards (DXCC, WAZ, WAC, SM0–SM7) & Log/QRZ status")
+I18N_MSG(MSG_ST_TOO_SMALL,           "Fönstret för litet (%dx%d). Förstora eller Esc.",
+				     "Window too small (%dx%d). Resize or Esc.")
+I18N_MSG(MSG_ST_BOX_FLT,             "%s – Statistik [År:%s Band:%s]",      "%s – Statistics [Yr:%s Band:%s]")
+I18N_MSG(MSG_ST_BOX_DB,              "%s – Utökad statistik (%.64s)",       "%s – Extended Statistics (%.64s)")
+I18N_MSG(MSG_ST_BOX_PLAIN,           "%s – Utökad statistik",               "%s – Extended Statistics")
+I18N_MSG(MSG_ST_FOOTER,
+	 "1-5/Tab: Flik  y: År  b: Band  r: Nollställ  e: Exportera  Esc/^A: Stäng",
+	 "1-5/Tab: Tab  y: Year  b: Band  r: Reset  e: Export  Esc/^A: Close")
+I18N_MSG(MSG_ST_FLT_YEAR,            "Årsfilter: %s",                       "Year filter: %s")
+I18N_MSG(MSG_ST_ALL_YEARS,           "Alla år",                             "All years")
+I18N_MSG(MSG_ST_FLT_BAND,            "Bandfilter: %s",                      "Band filter: %s")
+I18N_MSG(MSG_ST_ALL_BANDS,           "Alla band",                           "All bands")
+I18N_MSG(MSG_ST_FLT_RESET,           "Filter återställt (Alla år, Alla band).",
+				     "Filter reset (All years, All bands).")
+I18N_MSG(MSG_ST_EXP_TITLE,           "Exportera statistikrapport (Markdown/Text)",
+				     "Export statistics report (Markdown/Text)")
+I18N_MSG(MSG_ST_EXP_OK,              "Exporterade rapport till %s!",        "Exported report to %s!")
+I18N_MSG(MSG_ST_EXP_ERR,             "Fel: Kunde inte spara statistikrapport!",
+				     "Error: Could not save statistics report!")
+
+/* Huvudloop, inmatning, logg och contest (Fas 6a) */
+I18N_MSG(MSG_MAIN_CFG_RESTORED,      "Konfiguration återställd från tidigare backup.",
+				     "Configuration restored from previous backup.")
+I18N_MSG(MSG_MAIN_CFG_ACCEPTED,      "Konfigurationsfil accepterad – ny checksumma sparad.",
+				     "Configuration file accepted – new checksum saved.")
+I18N_MSG(MSG_MAIN_CFG_RB_BAD_SUM,    "Rollback utförd, men återställd fil har också ogiltig checksumma.",
+				     "Rollback completed, but restored file also has an invalid checksum.")
+I18N_MSG(MSG_MAIN_CFG_RB_FAIL,       "Kunde inte utföra rollback till tidigare version.",
+				     "Could not roll back to previous version.")
+I18N_MSG(MSG_MAIN_DB_LOADED,         "Databas: %.*s (%zu QSO inlästa).",
+				     "Database: %.*s (%zu QSOs loaded).")
+I18N_MSG(MSG_MAIN_CLU_SPOT_REJECTED, "Klustret tog inte emot spotten (%s).",
+				     "Cluster rejected the spot (%s).")
+I18N_MSG(MSG_MAIN_SP_VFO_WIPE,       "S&P VFO-wipe: Signal rensad.",
+				     "S&P VFO wipe: Callsign cleared.")
+I18N_MSG(MSG_MAIN_INVALID_BAND,      "OGILTIGT BAND (%s) i %s!",
+				     "INVALID BAND (%s) in %s!")
+I18N_MSG(MSG_MAIN_INVALID_MODE,      "OGILTIGT MODE (%s) i %s!",
+				     "INVALID MODE (%s) in %s!")
+I18N_MSG(MSG_MAIN_CAT_LOCKED_PID,    "CAT upptagen av annan UEI-Logg (PID %ld) – väntar tills den släpps.",
+				     "CAT busy by another UEI-Logg (PID %ld) – waiting for release.")
+I18N_MSG(MSG_MAIN_CAT_LOCKED,        "CAT upptagen av annan UEI-Logg – väntar tills den släpps.",
+				     "CAT busy by another UEI-Logg – waiting for release.")
+I18N_MSG(MSG_MAIN_CAT_TAKEN_OVER,    "CAT-anslutning övertagen – radion är nu ansluten.",
+				     "CAT connection taken over – radio is now connected.")
+
+I18N_MSG(MSG_IN_CLU_QSO_IN_PROGRESS, "Pågående QSO påbörjat – tryck Esc för att rensa innan ny klusterspot väljs.",
+				     "QSO in progress – press Esc to clear before selecting a new cluster spot.")
+I18N_MSG(MSG_IN_CLU_QSY_SPOT,        "QSY -> %s (%.1f kHz) från klustret.",
+				     "QSY -> %s (%.1f kHz) from cluster.")
+I18N_MSG(MSG_IN_CLU_SEL_SPOT,        "Valde %s (%.1f kHz) från klustret.",
+				     "Selected %s (%.1f kHz) from cluster.")
+
+I18N_MSG(MSG_IN_CT_INPUT_MODE,       "Inmatningsläge: %s",
+				     "Input mode: %s")
+I18N_MSG(MSG_IN_CT_OVR,              "Överskrivning (OVR)",
+				     "Overwrite (OVR)")
+I18N_MSG(MSG_IN_CT_INS,              "Infoga (INS)",
+				     "Insert (INS)")
+I18N_MSG(MSG_IN_CT_QUICK_EDIT,       "Snabbredigerar senaste QSO #%d (%s) – Enter sparar.",
+				     "Quick-editing last QSO #%d (%s) – Enter saves.")
+I18N_MSG(MSG_IN_OP_RESET,            "Aktiv operatör återställd till stationssignal: %s",
+				     "Active operator reset to station callsign: %s")
+I18N_MSG(MSG_IN_OP_CHANGED,          "Aktiv operatör ändrad till: %s",
+				     "Active operator changed to: %s")
+I18N_MSG(MSG_IN_CT_NEED_CALL,        "Ange anropssignal innan du loggar.",
+				     "Enter a callsign before logging.")
+I18N_MSG(MSG_IN_CT_DUPE_LINE,        "%s är redan körd på %s (%s)!",
+				     "%s has already been worked on %s (%s)!")
+I18N_MSG(MSG_IN_CT_DUPE_TITLE,       "DUPE-varning",
+				     "DUPE warning")
+I18N_MSG(MSG_IN_CT_DUPE_PROMPT,      "Logga dubblett ändå? [J]=Ja  [N/Esc]=Avbryt",
+				     "Log duplicate anyway? [Y]=Yes  [N/Esc]=Cancel")
+I18N_MSG(MSG_IN_CT_DUPE_CANCELLED,   "DUPE avbruten.",
+				     "DUPE cancelled.")
+
+I18N_MSG(MSG_IN_FREQ_STEP,           "Frekvens %+d kHz -> %s MHz%s",
+				     "Frequency %+d kHz -> %s MHz%s")
+I18N_MSG(MSG_IN_CAT_NOT_ENABLED,     "CAT-radiostyrning är inte aktiverad (F12 -> F4).",
+				     "CAT radio control is not enabled (F12 -> F4).")
+I18N_MSG(MSG_IN_CAT_LOCKED_OTHER,    "CAT är låst av annan UEI-Logg-instans – väntar på att den släpps.",
+				     "CAT is locked by another UEI-Logg instance – waiting for release.")
+I18N_MSG(MSG_IN_CAT_NOT_CONNECTED,   "Radion är inte ansluten (CAT).",
+				     "Radio is not connected (CAT).")
+I18N_MSG(MSG_IN_ATU_SENT,            "Skickade ATU Tune-kommando till radion (Ctrl+T).",
+				     "Sent ATU Tune command to radio (Ctrl+T).")
+I18N_MSG(MSG_IN_ATU_ERR,             "Fel: Kunde inte skicka ATU Tune-kommando.",
+				     "Error: Could not send ATU Tune command.")
+I18N_MSG(MSG_IN_UTC_STARTED,         "UTC-klockan startad – tickar live.",
+				     "UTC clock started – running live.")
+I18N_MSG(MSG_IN_QRB_FROM_GRID,       "QRB/QUJ beräknat från lokator (%s): %s, %s",
+				     "QRB/QUJ calculated from locator (%s): %s, %s")
+I18N_MSG(MSG_IN_QRB_GRID_ERR,        "Fel: Kan ej beräkna QRB/QUJ (kontrollera egen lokator/QTH i F12).",
+				     "Error: Cannot calculate QRB/QUJ (check own locator/QTH in F12).")
+I18N_MSG(MSG_IN_QRB_CALC_QTH,        "Beräknar QRB/QUJ från QTH...",
+				     "Calculating QRB/QUJ from QTH...")
+I18N_MSG(MSG_IN_QRB_FROM_QTH,        "QRB/QUJ beräknat från QTH (%s): %s, %s",
+				     "QRB/QUJ calculated from QTH (%s): %s, %s")
+I18N_MSG(MSG_IN_QRB_QTH_ERR,         "Fel: Kunde inte beräkna QRB/QUJ för QTH '%s'.",
+				     "Error: Could not calculate QRB/QUJ for QTH '%s'.")
+I18N_MSG(MSG_IN_QRB_BAD_GRID,        "Fel: Ogiltig lokator '%s' (och QTH saknas).",
+				     "Error: Invalid locator '%s' (and QTH is missing).")
+I18N_MSG(MSG_IN_QRB_NEED_INPUT,      "Ange lokator eller QTH först för att beräkna QRB och bäring.",
+				     "Enter a locator or QTH first to calculate QRB and bearing.")
+I18N_MSG(MSG_IN_QRZ_DIRECT_OFF,      "Direktlogg mot QRZ.COM är avslagen i inställningarna (F12).",
+				     "Direct logging to QRZ.COM is disabled in settings (F12).")
+I18N_MSG(MSG_IN_TIME_LOCKED,         "Tid & datum låsta för QSO.",
+				     "Time & date locked for QSO.")
+
+I18N_MSG(MSG_IN_BACK_NORMAL_MODE,    "Åter i normalt loggläge (Ctrl+V för visningsläge).",
+				     "Back in normal logging mode (Ctrl+V for display mode).")
+I18N_MSG(MSG_IN_RING_OFF,            "Ringläge av: hela loggen visas.",
+				     "Ring mode off: full log shown.")
+I18N_MSG(MSG_IN_RING_ERR,            "Fel: kunde inte slå på ringläget.",
+				     "Error: could not enable ring mode.")
+I18N_MSG(MSG_IN_RING_ON_NONE,        "Ringläge på: inga tidigare hanterade QSO att dölja. Ctrl+G visar hela loggen.",
+				     "Ring mode on: no previous handled QSOs to hide. Ctrl+G shows full log.")
+I18N_MSG(MSG_IN_RING_ON_HIDDEN,      "Ringläge på: %d tidigare hanterade QSO dolda. Ctrl+G visar hela loggen.",
+				     "Ring mode on: %d previous handled QSOs hidden. Ctrl+G shows full log.")
+I18N_MSG(MSG_IN_FILTER_LOG_STATE,    "Filtrera logg: %s",
+				     "Filter log: %s")
+I18N_MSG(MSG_IN_BACK_TO_LOG,         "Tillbaka till loggraderna.",
+				     "Back to log rows.")
+I18N_MSG(MSG_IN_BACK_TO_FORM,        "Tillbaka till inmatningsfälten.",
+				     "Back to entry fields.")
+I18N_MSG(MSG_IN_SEARCH_RESET,        "Sökning återställd.",
+				     "Search reset.")
+I18N_MSG(MSG_IN_SEARCH_RESET_FULL,   "Sökning återställd – hela loggen visas.",
+				     "Search reset – full log shown.")
+I18N_MSG(MSG_IN_IN_FORM,             "Åter i inmatningsfälten.",
+				     "Back in entry fields.")
+I18N_MSG(MSG_IN_FORM_CLEARED,        "Formulär rensat – UTC-klockan tickar igen.",
+				     "Form cleared – UTC clock running again.")
+I18N_MSG(MSG_IN_SEARCH_HITS,         "Sökning '%s': %d träffar. (Esc återställer)",
+				     "Search '%s': %d matches. (Esc resets)")
+I18N_MSG(MSG_IN_LOG_HELP_BAR,
+	 "Loggrader: w/s=Flytta, c=Färg, r=Rensa färg/märk, Ins=Märk, ^L=QRZ, F5=Hant/Ny, F6=Noter, F7=Alla, F8=Radera, Enter=Redigera.",
+	 "Log rows: w/s=Move, c=Color, r=Clear color/marks, Ins=Mark, ^L=QRZ, F5=Done/New, F6=Notes, F7=All, F8=Delete, Enter=Edit.")
+I18N_MSG(MSG_IN_LOG_NO_ROWS,         "Inga loggrader att välja ännu.",
+				     "No log rows to select yet.")
+I18N_MSG(MSG_IN_NOTES_STATE,         "Noteringar i loggen: %s",
+				     "Notes in log: %s")
+I18N_MSG(MSG_IN_CLU_PANEL_ON,        "DX-klusterpanel på. F1/^D=Dölj, ^B=Filter, ^S=Spotta.",
+				     "DX cluster panel on. F1/^D=Hide, ^B=Filter, ^S=Spot.")
+I18N_MSG(MSG_IN_CLU_PANEL_OFF,       "DX-klusterpanel av.",
+				     "DX cluster panel off.")
+I18N_MSG(MSG_IN_CLU_BAND_ONLY,       "DX-Kluster: Visar endast inställt band (%s).",
+				     "DX Cluster: Showing selected band only (%s).")
+I18N_MSG(MSG_IN_CLU_BAND_ALL,        "DX-Kluster: Visar alla band oavsett inställning.",
+				     "DX Cluster: Showing all bands regardless of setting.")
+I18N_MSG(MSG_IN_CLU_TOO_NARROW,      "Fönstret är för smalt för DX-Kluster (minst 74 kolumner).",
+				     "Window is too narrow for DX Cluster (minimum 74 columns).")
+I18N_MSG(MSG_IN_CLU_FOCUS_HINT,      "DX-Kluster fokus: Pilar=Bläddra, Enter=Välj signal, Esc/^K=Återgå.",
+				     "DX Cluster focus: Arrows=Browse, Enter=Select call, Esc/^K=Back.")
+I18N_MSG(MSG_IN_SPOT_NEED_CALL,      "Ange en anropssignal först för att spotta.",
+				     "Enter a callsign first to spot.")
+I18N_MSG(MSG_IN_SPOT_NEED_FREQ,      "Ange en giltig frekvens först för att spotta.",
+				     "Enter a valid frequency first to spot.")
+I18N_MSG(MSG_IN_SPOT_SENT,           "Spottade %s på %.1f kHz på klustret (%s)!",
+				     "Spotted %s on %.1f kHz on cluster (%s)!")
+I18N_MSG(MSG_IN_SPOT_NOT_CONN,       "Kunde inte spotta (klustret ej anslutet – F11/^D för att ansluta).",
+				     "Could not spot (cluster not connected – F11/^D to connect).")
+I18N_MSG(MSG_IN_SPOT_SENT_LAN,       "Skickade spot av %s på %.1f kHz via LAN.",
+				     "Sent spot of %s on %.1f kHz via LAN.")
+I18N_MSG(MSG_IN_SWITCH_DX_MODE,      "Växlade till DX-läge (Ctrl+W för att återgå till %s).",
+				     "Switched to DX mode (Ctrl+W to return to %s).")
+I18N_MSG(MSG_IN_NO_CONTEST_PROFILE,  "Ingen tävlingsprofil hittades – välj i F12 -> Tävling.",
+				     "No contest profile found – select in F12 -> Contest.")
+I18N_MSG(MSG_IN_LOAD_RULE_ERR,       "Kunde inte ladda %s: %s",
+				     "Could not load %s: %s")
+I18N_MSG(MSG_IN_SWITCH_CT_MODE,      "Växlade till Contest-läge (%s). Ctrl+W för DX-läge.",
+				     "Switched to Contest mode (%s). Ctrl+W for DX mode.")
+I18N_MSG(MSG_IN_CT_WORK_MODE,        "Contest-läge: %s%s",
+				     "Contest mode: %s%s")
+I18N_MSG(MSG_IN_CT_VFO_WIPE_TAG,     " (VFO-wipe aktiv)",
+				     " (VFO wipe active)")
+I18N_MSG(MSG_IN_LAN_START_ERR,       "Fel: Kunde inte starta Multi-op LAN-synk (kontrollera port/NIC i F12).",
+				     "Error: Could not start Multi-op LAN sync (check port/NIC in F12).")
+
+I18N_MSG(MSG_LOG_QRZ_SENDING,        "Loggar %s (%s %s) till QRZ.COM...",
+				     "Logging %s (%s %s) to QRZ.COM...")
+I18N_MSG(MSG_LOG_QRZ_OK,             "Loggade %s (%s %s) – QRZ.COM OK (✓)",
+				     "Logged %s (%s %s) – QRZ.COM OK (✓)")
+I18N_MSG(MSG_LOG_QRZ_FAIL,           "Fel: QRZ.COM (%s): %s (kvar som ny ✗)",
+				     "Error: QRZ.COM (%s): %s (kept as new ✗)")
+I18N_MSG(MSG_LOG_FAILED_WORD,        "Misslyckades",
+				     "Failed")
+I18N_MSG(MSG_LOG_MOVED_UP,           "Flyttade QSO med %s uppåt.",
+				     "Moved QSO with %s up.")
+I18N_MSG(MSG_LOG_MOVED_DOWN,         "Flyttade QSO med %s nedåt.",
+				     "Moved QSO with %s down.")
+I18N_MSG(MSG_LOG_COLOR_0,            "Standard",                            "Default")
+I18N_MSG(MSG_LOG_COLOR_1,            "Grön",                                "Green")
+I18N_MSG(MSG_LOG_COLOR_2,            "Gul",                                 "Yellow")
+I18N_MSG(MSG_LOG_COLOR_3,            "Röd",                                 "Red")
+I18N_MSG(MSG_LOG_COLOR_MARKED,       "Bakgrundsfärg för %d markerade QSO: %s.",
+				     "Background color for %d marked QSOs: %s.")
+I18N_MSG(MSG_LOG_COLOR_ONE,          "Bakgrundsfärg för QSO med %s: %s.",
+				     "Background color for QSO with %s: %s.")
+I18N_MSG(MSG_LOG_CLEARED_CM,         "Rensade %d färgmarkeringar och %d markeringar.",
+				     "Cleared %d color highlights and %d marks.")
+I18N_MSG(MSG_LOG_NO_CM_TO_CLEAR,     "Inga färg- eller radmarkeringar att rensa.",
+				     "No color highlights or row marks to clear.")
+I18N_MSG(MSG_LOG_ROW_MARKED,         "Markerade rad (QSO med %s) [%d markerade]",
+				     "Marked row (QSO with %s) [%d marked]")
+I18N_MSG(MSG_LOG_ROW_UNMARKED,       "Avmarkerade rad (QSO med %s) [%d markerade]",
+				     "Unmarked row (QSO with %s) [%d marked]")
+I18N_MSG(MSG_LOG_MARKED_HANDLED,     "Markerade %d rader som hanterade (✓).",
+				     "Marked %d rows as handled (✓).")
+I18N_MSG(MSG_LOG_MARKED_NEW,         "Markerade %d rader som nya (✗).",
+				     "Marked %d rows as new (✗).")
+I18N_MSG(MSG_LOG_ONE_HANDLED,        "Markerade QSO med %s som hanterat (✓).",
+				     "Marked QSO with %s as handled (✓).")
+I18N_MSG(MSG_LOG_ONE_NEW,            "Markerade QSO med %s som nytt (✗).",
+				     "Marked QSO with %s as new (✗).")
+I18N_MSG(MSG_LOG_ALL_HANDLED,        "Markerade alla %zu rader som hanterade (✓).",
+				     "Marked all %zu rows as handled (✓).")
+I18N_MSG(MSG_LOG_DEL_MARKED_ASK,     "Radera %d markerade QSO:n?",
+				     "Delete %d marked QSOs?")
+I18N_MSG(MSG_LOG_DEL_MARKED_QRZ,     "OBS! %zu av %d raderas ÄVEN permanent på QRZ.COM!",
+				     "NOTE: %zu of %d will ALSO be permanently deleted on QRZ.COM!")
+I18N_MSG(MSG_LOG_DEL_NO_LOGID,       "Saknar QRZ LOGID (äldre QSO) – raderas endast lokalt.",
+				     "Missing QRZ LOGID (older QSO) – deleting locally only.")
+I18N_MSG(MSG_LOG_DEL_TITLE_QRZ,      "Bekräfta radering (+ QRZ.COM)",
+				     "Confirm deletion (+ QRZ.COM)")
+I18N_MSG(MSG_LOG_DEL_CANCELLED,      "Radering avbruten.",
+				     "Deletion cancelled.")
+I18N_MSG(MSG_LOG_DEL_QRZ_PROG_MULTI, "Raderar markerade QSO på QRZ.COM...",
+				     "Deleting marked QSOs on QRZ.COM...")
+I18N_MSG(MSG_LOG_DEL_QRZ_PROG_ONE,   "Raderar QSO på QRZ.COM...",
+				     "Deleting QSO on QRZ.COM...")
+I18N_MSG(MSG_LOG_DEL_QRZ_FAIL,       "QRZ.COM radering misslyckades (%s) – inget raderades (F8 -> [L] för endast lokalt).",
+				     "QRZ.COM deletion failed (%s) – nothing deleted (F8 -> [L] for local only).")
+I18N_MSG(MSG_LOG_ERR_LOWER,          "fel",
+				     "error")
+I18N_MSG(MSG_LOG_DEL_MARKED_QRZ_OK,  "Raderade %d markerade QSO:n (även %d på QRZ.COM).",
+				     "Deleted %d marked QSOs (also %d on QRZ.COM).")
+I18N_MSG(MSG_LOG_DEL_MARKED_LOC_OK,  "Raderade %d markerade QSO:n lokalt.",
+				     "Deleted %d marked QSOs locally.")
+I18N_MSG(MSG_LOG_DEL_ONE_ASK,        "Radera QSO med %s (%s %s, %s %s)?",
+				     "Delete QSO with %s (%s %s, %s %s)?")
+I18N_MSG(MSG_LOG_DEL_ONE_QRZ,        "OBS! Raderas ÄVEN permanent på QRZ.COM (LOGID: %s)!",
+				     "NOTE: Will ALSO be permanently deleted on QRZ.COM (LOGID: %s)!")
+I18N_MSG(MSG_LOG_DEL_ONE_QRZ_OK,     "Raderade QSO med %s (även på QRZ.COM).",
+				     "Deleted QSO with %s (also on QRZ.COM).")
+I18N_MSG(MSG_LOG_DEL_ONE_LOC_OK,     "Raderade QSO med %s lokalt.",
+				     "Deleted QSO with %s locally.")
+I18N_MSG(MSG_LOG_NOW_EMPTY,          "Loggen är nu tom.",
+				     "Log is now empty.")
+I18N_MSG(MSG_LOG_EDITING_ROW,        "Redigerar QSO #%d (%s) – Enter sparar ändring.",
+				     "Editing QSO #%d (%s) – Enter saves changes.")
+I18N_MSG(MSG_LOG_QRZ_BATCH_PROG,     "Loggar %d/%d (%s) till QRZ.COM...",
+				     "Logging %d/%d (%s) to QRZ.COM...")
+I18N_MSG(MSG_LOG_QRZ_BATCH_OK,       "QRZ.COM: Loggade %d markerade QSO OK (✓).",
+				     "QRZ.COM: Logged %d marked QSOs OK (✓).")
+I18N_MSG(MSG_LOG_QRZ_BATCH_PART,     "Fel: QRZ.COM (%d/%d OK): %s",
+				     "Error: QRZ.COM (%d/%d OK): %s")
+
+I18N_MSG(MSG_LOGG_NEED_CALL,         "Ange anropssignal först!",
+				     "Enter a callsign first!")
+I18N_MSG(MSG_LOGG_UPDATED_QSO,       "Uppdaterade QSO #%d med %s",
+				     "Updated QSO #%d with %s")
+I18N_MSG(MSG_LOGG_SAVE_EDIT_ERR,     "Fel: Kunde inte spara ändring!",
+				     "Error: Could not save changes!")
+I18N_MSG(MSG_LOGG_LOGGED_QSO,        "Loggade %s (%s %s)",
+				     "Logged %s (%s %s)")
+I18N_MSG(MSG_LOGG_SAVE_NEW_ERR,      "Fel: Kunde inte spara till loggen!",
+				     "Error: Could not save to log!")
+I18N_MSG(MSG_ADIF_READING_TITLE,     "Läser ADIF",
+				     "Reading ADIF")
+
+I18N_MSG(MSG_LKUP_LOG_SK,            "Från logg: SILENT KEY (-SK-)",
+				     "From log: SILENT KEY (-SK-)")
+I18N_MSG(MSG_LKUP_LOG_NAME_QTH,      "Från logg: %s%s%s",
+				     "From log: %s%s%s")
+I18N_MSG(MSG_LKUP_LOG_NAME_QTH_GRID, "Från logg: %s%s%s (%s)",
+				     "From log: %s%s%s (%s)")
+I18N_MSG(MSG_LKUP_LOG_GRID_ONLY,     "Från logg: %s",
+				     "From log: %s")
+I18N_MSG(MSG_LKUP_QRZ_SK,            "QRZ: SILENT KEY (-SK-)",
+				     "QRZ: SILENT KEY (-SK-)")
+I18N_MSG(MSG_LKUP_QRZ_NO_MATCH,      "QRZ.COM: Ingen träff för %s",
+				     "QRZ.COM: No match for %s")
+I18N_MSG(MSG_LKUP_QRZ_SEARCHING,     "QRZ: Slår upp %s...",
+				     "QRZ: Looking up %s...")
+I18N_MSG(MSG_LKUP_NEED_CALL,         "Ange en anropssignal först.",
+				     "Enter a callsign first.")
+I18N_MSG(MSG_LKUP_MANUAL_QRZ,        "Söker %s i QRZ.COM...",
+				     "Searching %s on QRZ.COM...")
+I18N_MSG(MSG_LKUP_NO_MATCH_QRZ_CFG,  "Ingen träff i loggen för %s (QRZ.COM saknar inloggning i F12).",
+				     "No match in log for %s (QRZ.COM login missing in F12).")
+I18N_MSG(MSG_LKUP_NO_MATCH,          "Ingen träff i loggen för %s.",
+				     "No match in log for %s.")
+
+I18N_MSG(MSG_CT_ERR_BAD_PATH,        "Ogiltig sökväg till regelfil",
+				     "Invalid rule file path")
+I18N_MSG(MSG_CT_ERR_OPEN_FILE,       "Kunde inte öppna '%s'",
+				     "Could not open '%s'")
+I18N_MSG(MSG_CT_ERR_MISSING_EQ,      "%s:%d: saknar '='",
+				     "%s:%d: missing '='")
+I18N_MSG(MSG_CT_ERR_BAD_DUPE,        "%s:%d: okänd DUPE '%s'",
+				     "%s:%d: unknown DUPE '%s'")
+I18N_MSG(MSG_CT_ERR_BAD_MULT,        "%s:%d: okänd MULT '%s'",
+				     "%s:%d: unknown MULT '%s'")
+I18N_MSG(MSG_CT_ERR_BAD_SCORE,       "%s:%d: okänd SCORE '%s'",
+				     "%s:%d: unknown SCORE '%s'")
+
+/* Bakgrundstjänster – QRZ (Fas 6b) */
+I18N_MSG(MSG_QRZ_ERR_MISSING_CREDS,  "Användarnamn eller lösenord saknas.",
+				     "Username or password is missing.")
+I18N_MSG(MSG_QRZ_ERR_LOGIN_NET,      "Nätverksfel vid inloggning till QRZ.",
+				     "Network error logging in to QRZ.")
+I18N_MSG(MSG_QRZ_NO_MATCH_BOTH,      "Ingen träff i QRZ.COM eller loggen för %s",
+				     "No match on QRZ.COM or in log for %s")
+I18N_MSG(MSG_QRZ_ERR_EMPTY_RESP,     "Tomt svar från QRZ.COM",
+				     "Empty response from QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_AUTH,           "Ogiltig API-nyckel eller behörighet saknas",
+				     "Invalid API key or missing permissions")
+I18N_MSG(MSG_QRZ_ERR_FAILED,         "Misslyckades hos QRZ.COM",
+				     "Failed on QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_DEL_FAILED,     "Radering misslyckades hos QRZ.COM",
+				     "Deletion failed on QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_NO_API_KEY,     "QRZ Logbook API-nyckel saknas i inställningar (F12)",
+				     "QRZ Logbook API key is missing in settings (F12)")
+I18N_MSG(MSG_QRZ_ERR_NO_CALL,        "Anropssignal saknas",
+				     "Callsign is missing")
+I18N_MSG(MSG_QRZ_ERR_CURL_INIT,      "Kunde inte initiera cURL",
+				     "Could not initialize cURL")
+I18N_MSG(MSG_QRZ_ERR_OOM_UPLOAD,     "Minnesbrist vid QRZ-uppladdning",
+				     "Out of memory during QRZ upload")
+I18N_MSG(MSG_QRZ_ERR_NET,            "Nätverksfel vid kontakt med QRZ.COM",
+				     "Network error contacting QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_NO_LOGIDS,      "Inga QRZ LOGID att radera",
+				     "No QRZ LOGIDs to delete")
+I18N_MSG(MSG_QRZ_ERR_MEM,            "Minnesfel",
+				     "Memory error")
+I18N_MSG(MSG_QRZ_ERR_NO_VALID_IDS,   "Inga giltiga QRZ LOGID att radera",
+				     "No valid QRZ LOGIDs to delete")
+I18N_MSG(MSG_QRZ_ERR_HTTP,           "HTTP-fel %ld från QRZ.COM",
+				     "HTTP error %ld from QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_OOM,            "Minnesbrist",
+				     "Out of memory")
+I18N_MSG(MSG_QRZ_ERR_NO_ADIF,        "Inget giltigt ADIF-svar från QRZ.COM",
+				     "No valid ADIF response from QRZ.COM")
+I18N_MSG(MSG_QRZ_ERR_OOM_ADIF,       "Minnesbrist vid ADIF-inläsning",
+				     "Out of memory reading ADIF")
+
+/* Bakgrundstjänster – Multi-op LAN-synk (Fas 6b) */
+I18N_MSG(MSG_NET_WARN_LOG_BEACON,    "LAN-synk: Fel loggnamn hos %s (din: '%s', peer: '%s')!",
+				     "LAN sync: Wrong log name on %s (yours: '%s', peer: '%s')!")
+I18N_MSG(MSG_NET_WARN_PIN_PEER_MISS, "LAN-synk: Fel PIN mot %s — du har PIN satt, men peer saknar PIN!",
+				     "LAN sync: Wrong PIN to %s — you have a PIN set, but peer has no PIN!")
+I18N_MSG(MSG_NET_WARN_PIN_LOC_EMPTY, "LAN-synk: Fel PIN mot %s — peer kräver PIN, men din PIN är tom!",
+				     "LAN sync: Wrong PIN to %s — peer requires a PIN, but your PIN is empty!")
+I18N_MSG(MSG_NET_WARN_PIN_MISMATCH,  "LAN-synk: Fel PIN mot %s — delad PIN stämmer inte!",
+				     "LAN sync: Wrong PIN to %s — shared PIN does not match!")
+I18N_MSG(MSG_NET_WARN_LOG_OUT,       "LAN-synk: Fel loggnamn mot %s (din: '%s', peer: '%s')!",
+				     "LAN sync: Wrong log name to %s (yours: '%s', peer: '%s')!")
+I18N_MSG(MSG_NET_WARN_LOG_OUT_DIFF,  "LAN-synk: Fel loggnamn mot %s (olika databasnamn)!",
+				     "LAN sync: Wrong log name to %s (different database names)!")
+I18N_MSG(MSG_NET_WARN_OTHER_CT,      "Varning: Peer %s kör annan tävling (%s vs %s).",
+				     "Warning: Peer %s is running a different contest (%s vs %s).")
+I18N_MSG(MSG_NET_WARN_LOG_IN,        "LAN-synk: Fel loggnamn från %s (din: '%s', peer: '%s')!",
+				     "LAN sync: Wrong log name from %s (yours: '%s', peer: '%s')!")
+I18N_MSG(MSG_NET_WARN_PIN_IN_MISS,   "LAN-synk: Fel PIN från %s — du har PIN satt, men peer saknar PIN!",
+				     "LAN sync: Wrong PIN from %s — you have a PIN set, but peer has no PIN!")
+I18N_MSG(MSG_NET_WARN_PIN_IN_MIS,    "LAN-synk: Fel PIN från %s — delad PIN stämmer inte!",
+				     "LAN sync: Wrong PIN from %s — shared PIN does not match!")
+I18N_MSG(MSG_NET_WARN_PIN_IN_EMPTY,  "LAN-synk: Fel PIN från %s — peer har PIN satt, men din PIN är tom!",
+				     "LAN sync: Wrong PIN from %s — peer has a PIN set, but your PIN is empty!")
+I18N_MSG(MSG_NET_WARN_NO_CLU_SHARE,
+	 "LAN-synk: %s saknar klustersynk. Egen klusterpanel där kan kasta ut den delade inloggningen.",
+	 "LAN sync: %s lacks cluster sharing. An own cluster panel there may kick out the shared login.")
+I18N_MSG(MSG_NET_WARN_CONNECT_ERR,   "LAN-synk: Kunde inte ansluta till %s:%d (%s).",
+				     "LAN sync: Could not connect to %s:%d (%s).")
+I18N_MSG(MSG_NET_WARN_BIND_RESOLVE,  "LAN-synk: Kunde inte lösa upp NIC/IP '%s' — använder alla gränssnitt (0.0.0.0).",
+				     "LAN sync: Could not resolve NIC/IP '%s' — using all interfaces (0.0.0.0).")
+I18N_MSG(MSG_NET_WARN_BIND_UNAVAIL,  "LAN-synk: Bind-IP %s ej tillgänglig — lyssnar på alla gränssnitt (0.0.0.0).",
+				     "LAN sync: Bind IP %s unavailable — listening on all interfaces (0.0.0.0).")
+I18N_MSG(MSG_NET_WARN_UDP_BIND,      "LAN-synk: Kunde inte binda UDP-port %d (%s) — auto-upptäckt inaktiv.",
+				     "LAN sync: Could not bind UDP port %d (%s) — auto-discovery inactive.")
+I18N_MSG(MSG_NET_WARN_INCOMPAT,
+	 "Inkompatibel peer (%s): protokoll v%d (UEI-Logg %s), denna nod kör v%d — ansluter ej förrän omstart.",
+	 "Incompatible peer (%s): protocol v%d (UEI-Logg %s), this node runs v%d — will not connect until restart.")
+I18N_MSG(MSG_NET_WARN_UNKNOWN_VER,   "okänd",
+				     "unknown")
+I18N_MSG(MSG_NET_WARN_RESOLVE_HOST,  "LAN-synk: Kunde inte lösa upp värdnamnet '%s'.",
+				     "LAN sync: Could not resolve hostname '%s'.")
+I18N_MSG(MSG_NET_WARN_CONNECT_FAIL,  "LAN-synk: Anslutning till %s:%d misslyckades (%s).",
+				     "LAN sync: Connection to %s:%d failed (%s).")
+
+/* Bakgrundstjänster – CAT / Hamlib (Fas 6b) */
+I18N_MSG(MSG_RIG_HL_MISSING,         "saknas",                              "missing")
+I18N_MSG(MSG_RIG_HL_NOT_COMPILED,    "ej inkompilerad",                     "not compiled in")
+I18N_MSG(MSG_RIG_STAT_NO_HAMLIB,     "Hamlib saknas",                       "Hamlib missing")
+I18N_MSG(MSG_RIG_STAT_USB_DISC,      "USB bortkopplad – väntar på radio...",
+				     "USB disconnected – waiting for radio...")
+I18N_MSG(MSG_RIG_STAT_LOCKED_PID,    "Upptagen av annan UEI-Logg (PID %ld) – väntar",
+				     "Busy by another UEI-Logg (PID %ld) – waiting")
+I18N_MSG(MSG_RIG_STAT_LOCKED,        "Upptagen av annan UEI-Logg – väntar",
+				     "Busy by another UEI-Logg – waiting")
+I18N_MSG(MSG_RIG_STAT_WAIT_SERIAL,   "Väntar på USB/serieport...",
+				     "Waiting for USB/serial port...")
+I18N_MSG(MSG_RIG_STAT_CONNECTING,    "Ansluter till %s...",
+				     "Connecting to %s...")
+I18N_MSG(MSG_RIG_STAT_CONNECTED,     "Ansluten (%s)",
+				     "Connected (%s)")
+I18N_MSG(MSG_RIG_STAT_LOST_CONN,     "Tappade kontakt – återansluter...",
+				     "Lost connection – reconnecting...")
+I18N_MSG(MSG_RIG_STAT_ERR_ACCESS,    "Åtkomst nekad (%.32s). Kör: sudo usermod -aG dialout %.24s && newgrp dialout",
+				     "Access denied (%.32s). Run: sudo usermod -aG dialout %.24s && newgrp dialout")
+I18N_MSG(MSG_RIG_STAT_ERR_INIT,      "rig_init misslyckades för modell %ld",
+				     "rig_init failed for model %ld")
+I18N_MSG(MSG_RIG_STAT_ERR_BUSY,      "Serieporten är upptagen av annat program (%.40s)",
+				     "Serial port is busy by another program (%.40s)")
+I18N_MSG(MSG_RIG_STAT_ERR_OPEN,      "Kunde inte öppna radio (%.40s): %.56s",
+				     "Could not open radio (%.40s): %.56s")
+
+/* F9-hjälpdialog (Fas 7) */
+I18N_MSG(MSG_HELP_TITLE_LONG,        "Hjälp & Dokumentation (F9) – %s (%s)",
+				     "Help & Documentation (F9) – %s (%s)")
+I18N_MSG(MSG_HELP_TITLE_SHORT,       "Hjälp (F9) – %s (%s)",
+				     "Help (F9) – %s (%s)")
+I18N_MSG(MSG_HELP_FOOTER,            "1-9 / Pilar V-H: Byt flik   U-N / PgUp-Dn: Rulla   Esc: Stäng",
+				     "1-9 / Left-Right: Tab   Up-Down / PgUp-Dn: Scroll   Esc: Close")
+
+/* Databasfel (src/db.c) */
+I18N_MSG(MSG_DB_ERR_OPEN,            "Kunde inte öppna SQLite3-databasen '%s': %s\n",
+				     "Could not open SQLite3 database '%s': %s\n")
+I18N_MSG(MSG_DB_ERR_SCHEMA,          "Fel vid initiering av databasschema: %s\n",
+				     "Error initializing database schema: %s\n")
+I18N_MSG(MSG_DB_ERR_UNKNOWN,         "okänt fel",
+				     "unknown error")

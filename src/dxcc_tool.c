@@ -13,6 +13,7 @@
 #define _XOPEN_SOURCE 700
 #endif
 
+#include "i18n.h"
 #include "util.h"
 #include "version.h"
 #include <ctype.h>
@@ -331,7 +332,7 @@ static char *fetch_content(const char *source, size_t *out_size)
 		/* Ladda ner via libcurl */
 		CURL *curl = curl_easy_init();
 		if (!curl) {
-			fprintf(stderr, "Fel: Kunde inte initialisera cURL.\n");
+			fprintf(stderr, "%s", i18n(MSG_DXCC_ERR_CURL_INIT));
 			return NULL;
 		}
 		CurlBuf mem = {NULL, 0};
@@ -349,12 +350,12 @@ static char *fetch_content(const char *source, size_t *out_size)
 		curl_easy_cleanup(curl);
 
 		if (res != CURLE_OK) {
-			fprintf(stderr, "Nätverksfel vid hämtning av %s:\n  %s\n", source, curl_easy_strerror(res));
+			fprintf(stderr, i18n(MSG_DXCC_ERR_NET), source, curl_easy_strerror(res));
 			if (mem.data) free(mem.data);
 			return NULL;
 		}
 		if (http_code != 200) {
-			fprintf(stderr, "HTTP-fel vid hämtning av %s: Kod %ld\n", source, http_code);
+			fprintf(stderr, i18n(MSG_DXCC_ERR_HTTP), source, http_code);
 			if (mem.data) free(mem.data);
 			return NULL;
 		}
@@ -364,7 +365,7 @@ static char *fetch_content(const char *source, size_t *out_size)
 		/* Läs från lokal fil */
 		FILE *fp = fopen(source, "rb");
 		if (!fp) {
-			fprintf(stderr, "Fel: Kunde inte öppna lokal källfil '%s': %s\n", source, strerror(errno));
+			fprintf(stderr, i18n(MSG_DXCC_ERR_OPEN_SRC), source, strerror(errno));
 			return NULL;
 		}
 		fseek(fp, 0, SEEK_END);
@@ -418,14 +419,14 @@ static int cmd_update(const char *source_url)
 	const char *url = (source_url && source_url[0]) ? source_url : DEFAULT_CTY_URL;
 	ensure_dxcc_file_seeded();
 	const char *dxcc_file = DEFAULT_DXCC_FILE;
-	printf("DXCC-uppdatering startar...\n");
-	printf("Källa: %s\n", url);
+	printf("%s", i18n(MSG_DXCC_UPD_START));
+	printf(i18n(MSG_DXCC_UPD_SOURCE), url);
 
 	/* 1. Läs in existerande dxcc.txt för att bevara svenska landsnamn */
 	RuleList existing_dict;
 	rule_list_init(&existing_dict);
 	load_existing_swedish_names(dxcc_file, &existing_dict);
-	printf("Inläst existerande namnminne: %zu nycklar från %s\n", existing_dict.count, dxcc_file);
+	printf(i18n(MSG_DXCC_UPD_EXISTING), existing_dict.count, dxcc_file);
 
 	/* 2. Hämta cty-data från källa */
 	size_t raw_sz = 0;
@@ -434,7 +435,7 @@ static int cmd_update(const char *source_url)
 		rule_list_free(&existing_dict);
 		return 1;
 	}
-	printf("Hämtade %zu bytes rådata.\n", raw_sz);
+	printf(i18n(MSG_DXCC_UPD_FETCHED), raw_sz);
 
 	/* 3. Tolka cty.csv rader */
 	RuleList prefixes;
@@ -585,11 +586,11 @@ static int cmd_update(const char *source_url)
 	free(raw);
 	rule_list_free(&existing_dict);
 
-	printf("Hittade %d DXCC-entiteter.\n", entity_count);
-	printf("Extraherade %zu prefixregler och %zu signalundantag.\n", prefixes.count, exacts.count);
+	printf(i18n(MSG_DXCC_UPD_FOUND_ENT), entity_count);
+	printf(i18n(MSG_DXCC_UPD_EXTRACTED), prefixes.count, exacts.count);
 
 	if (entity_count <= 0 || prefixes.count == 0) {
-		fprintf(stderr, "Fel: Inga giltiga DXCC-entiteter kunde tolkas från källan. Avbryter utan att röra %s.\n", dxcc_file);
+		fprintf(stderr, i18n(MSG_DXCC_UPD_NO_ENTITIES), dxcc_file);
 		rule_list_free(&prefixes);
 		rule_list_free(&exacts);
 		return 1;
@@ -608,7 +609,7 @@ static int cmd_update(const char *source_url)
 	snprintf(tmp_name, sizeof(tmp_name), "%s.tmp.%ld", dxcc_file, (long)getpid());
 	FILE *fp = fopen(tmp_name, "w");
 	if (!fp) {
-		fprintf(stderr, "Fel: Kunde inte öppna '%s' för skrivning: %s\n", tmp_name, strerror(errno));
+		fprintf(stderr, i18n(MSG_DXCC_UPD_OPEN_TMP), tmp_name, strerror(errno));
 		rule_list_free(&prefixes);
 		rule_list_free(&exacts);
 		return 1;
@@ -701,7 +702,7 @@ static int cmd_update(const char *source_url)
 	int write_err = ferror(fp);
 	if (fclose(fp) != 0 || write_err) {
 		unlink(tmp_name);
-		fprintf(stderr, "Fel: Skrivfel till '%s'. Befintlig %s är orörd.\n", tmp_name, dxcc_file);
+		fprintf(stderr, i18n(MSG_DXCC_UPD_WRITE_ERR), tmp_name, dxcc_file);
 		rule_list_free(&prefixes);
 		rule_list_free(&exacts);
 		return 1;
@@ -740,13 +741,13 @@ static int cmd_update(const char *source_url)
 				}
 			}
 			if (bak_ok) {
-				printf("Skapade backup: %s -> %s\n", dxcc_file, bak_name);
+				printf(i18n(MSG_DXCC_UPD_BACKUP), dxcc_file, bak_name);
 			}
 		}
 	}
 	if (rename(tmp_name, dxcc_file) != 0) {
 		unlink(tmp_name);
-		fprintf(stderr, "Fel: Kunde inte aktivera ny '%s': %s\n", dxcc_file, strerror(errno));
+		fprintf(stderr, i18n(MSG_DXCC_UPD_RENAME_ERR), dxcc_file, strerror(errno));
 		rule_list_free(&prefixes);
 		rule_list_free(&exacts);
 		return 1;
@@ -755,13 +756,13 @@ static int cmd_update(const char *source_url)
 	rule_list_free(&prefixes);
 	rule_list_free(&exacts);
 
-	printf("\n\033[1;32m✓ DXCC-uppdatering slutförd framgångsrikt!\033[0m\n");
-	printf("  Sparad fil:        %s\n", dxcc_file);
-	printf("  DXCC-entiteter:    %d\n", entity_count);
-	printf("  Prefixregler:      %zu\n", written_pfx);
-	printf("  Signalundantag:    %zu\n", written_exact);
-	printf("  Totalt antal rader:%zu\n", written_pfx + written_exact);
-	printf("  Tidsstämpel:       %s\n", time_str);
+	printf("%s", i18n(MSG_DXCC_UPD_DONE));
+	printf(i18n(MSG_DXCC_UPD_SUM_FILE), dxcc_file);
+	printf(i18n(MSG_DXCC_UPD_SUM_ENT), entity_count);
+	printf(i18n(MSG_DXCC_UPD_SUM_PFX), written_pfx);
+	printf(i18n(MSG_DXCC_UPD_SUM_EXACT), written_exact);
+	printf(i18n(MSG_DXCC_UPD_SUM_TOTAL), written_pfx + written_exact);
+	printf(i18n(MSG_DXCC_UPD_SUM_TIME), time_str);
 
 	return 0;
 }
@@ -799,22 +800,23 @@ static int cmd_stat(const char *target_file)
 
 	struct stat st;
 	if (stat(file_path, &st) != 0) {
-		fprintf(stderr, "Fel: Kunde inte läsa '%s': %s\n", file_path, strerror(errno));
-		fprintf(stderr, "Tips: Kör 'dxcc update' för att ladda ner och generera dxcc.txt.\n");
+		fprintf(stderr, i18n(MSG_DXCC_ERR_READ), file_path, strerror(errno));
+		fprintf(stderr, "%s", i18n(MSG_DXCC_TIP_UPDATE));
 		return 1;
 	}
 
 	FILE *fp = fopen(file_path, "r");
 	if (!fp) {
-		fprintf(stderr, "Fel: Kunde inte öppna '%s': %s\n", file_path, strerror(errno));
+		fprintf(stderr, i18n(MSG_DXCC_ERR_OPEN), file_path, strerror(errno));
 		return 1;
 	}
 
-	char update_time[64] = "Okänd";
-	char source_info[128] = "Okänd";
+	char update_time[64] = "";
+	char source_info[128] = "";
 
 	typedef struct {
-		char name[64];
+		char name_sv[64];
+		char name_en[64];
 		char cont[8];
 		int pfx_count;
 		int exact_count;
@@ -834,19 +836,19 @@ static int cmd_stat(const char *target_file)
 	/* Kontinenter: EU, AS, NA, SA, AF, OC, AN */
 	struct {
 		const char *code;
-		const char *name;
+		MsgId name_id;
 		int entities;
 		int pfx;
 		int exact;
 	} continents[] = {
-		{"EU", "Europa", 0, 0, 0},
-		{"AS", "Asien", 0, 0, 0},
-		{"NA", "Nordamerika", 0, 0, 0},
-		{"SA", "Sydamerika", 0, 0, 0},
-		{"AF", "Afrika", 0, 0, 0},
-		{"OC", "Oceanien", 0, 0, 0},
-		{"AN", "Antarktis", 0, 0, 0},
-		{NULL, NULL, 0, 0, 0}
+		{"EU", MSG_DXCC_CONT_EU, 0, 0, 0},
+		{"AS", MSG_DXCC_CONT_AS, 0, 0, 0},
+		{"NA", MSG_DXCC_CONT_NA, 0, 0, 0},
+		{"SA", MSG_DXCC_CONT_SA, 0, 0, 0},
+		{"AF", MSG_DXCC_CONT_AF, 0, 0, 0},
+		{"OC", MSG_DXCC_CONT_OC, 0, 0, 0},
+		{"AN", MSG_DXCC_CONT_AN, 0, 0, 0},
+		{NULL, MSG_COUNT, 0, 0, 0}
 	};
 
 	char line[512];
@@ -884,8 +886,9 @@ static int cmd_stat(const char *target_file)
 			}
 			tokens[9] = toks_ok ? cur : NULL;
 			const char *cont = tokens[1];
-			const char *swe  = (tokens[9] && tokens[9][0]) ? tokens[9] : tokens[8];
-			if (toks_ok && cont && swe) {
+			const char *eng  = (tokens[8] && tokens[8][0]) ? tokens[8] : "";
+			const char *swe  = (tokens[9] && tokens[9][0]) ? tokens[9] : eng;
+			if (toks_ok && cont && swe && swe[0]) {
 				for (int c = 0; continents[c].code != NULL; ++c) {
 					if (strcasecmp(continents[c].code, cont) == 0) {
 						continents[c].entities++;
@@ -895,7 +898,7 @@ static int cmd_stat(const char *target_file)
 				/* Registrera land i cstats */
 				int found = -1;
 				for (size_t i = 0; i < cstat_count; ++i) {
-					if (strcmp(cstats[i].name, swe) == 0) {
+					if (strcmp(cstats[i].name_sv, swe) == 0) {
 						found = (int)i;
 						break;
 					}
@@ -910,7 +913,8 @@ static int cmd_stat(const char *target_file)
 						}
 					}
 					if (cstat_count < cstat_cap) {
-						copy_str(cstats[cstat_count].name, sizeof(cstats[0].name), swe);
+						copy_str(cstats[cstat_count].name_sv, sizeof(cstats[0].name_sv), swe);
+						copy_str(cstats[cstat_count].name_en, sizeof(cstats[0].name_en), eng);
 						copy_str(cstats[cstat_count].cont, sizeof(cstats[0].cont), cont);
 						cstats[cstat_count].pfx_count = 0;
 						cstats[cstat_count].exact_count = 0;
@@ -936,7 +940,7 @@ static int cmd_stat(const char *target_file)
 		/* Sök eller lägg till land i cstats */
 		int c_idx = -1;
 		for (size_t i = 0; i < cstat_count; ++i) {
-			if (strcmp(cstats[i].name, country) == 0) {
+			if (strcmp(cstats[i].name_sv, country) == 0) {
 				c_idx = (int)i;
 				break;
 			}
@@ -951,7 +955,8 @@ static int cmd_stat(const char *target_file)
 				}
 			}
 			if (cstat_count < cstat_cap) {
-				copy_str(cstats[cstat_count].name, sizeof(cstats[0].name), country);
+				copy_str(cstats[cstat_count].name_sv, sizeof(cstats[0].name_sv), country);
+				cstats[cstat_count].name_en[0] = '\0';
 				cstats[cstat_count].cont[0] = '\0';
 				cstats[cstat_count].pfx_count = 0;
 				cstats[cstat_count].exact_count = 0;
@@ -1011,65 +1016,114 @@ static int cmd_stat(const char *target_file)
 	format_thousands(total_lines, num_lines, sizeof(num_lines));
 
 	char src_disp[128];
-	copy_str(src_disp, sizeof(src_disp), source_info);
+	copy_str(src_disp, sizeof(src_disp), source_info[0] ? source_info : i18n(MSG_DXCC_UNKNOWN));
 	if (utf8_display_width(src_disp) > 56) {
 		if (strstr(src_disp, "https://www.country-files.com/cty/cty.csv")) {
 			copy_str(src_disp, sizeof(src_disp), "Country Files (AD1C) - country-files.com/cty/cty.csv");
 		}
 	}
-	int src_w = utf8_display_width(src_disp);
-	int pad_src = 56 - src_w;
-	if (pad_src < 0) pad_src = 0;
-
-	int fn_w = utf8_display_width(file_path);
-	int pad_fn = 56 - fn_w;
-	if (pad_fn < 0) pad_fn = 0;
 
 	char sz_line[128];
-	snprintf(sz_line, sizeof(sz_line), "%s (%s rader)", str_sz, num_lines);
-	int sz_w = utf8_display_width(sz_line);
-	int pad_sz = 56 - sz_w;
-	if (pad_sz < 0) pad_sz = 0;
+	snprintf(sz_line, sizeof(sz_line), i18n(MSG_DXCC_STAT_SIZE_LINES), str_sz, num_lines);
 
-	int tm_w = utf8_display_width(time_buf);
-	int pad_tm = 56 - tm_w;
-	if (pad_tm < 0) pad_tm = 0;
+	/* RITA TABELL 1: Allmän databasöversikt (inre bredd 78) */
+	const char *st_title = i18n(MSG_DXCC_STAT_TITLE);
+	int st_tw = utf8_display_width(st_title);
+	int st_lpad = (78 - st_tw) / 2;
+	if (st_lpad < 0) st_lpad = 0;
+	int st_rpad = 78 - st_lpad - st_tw;
+	if (st_rpad < 0) st_rpad = 0;
 
-	int ut_w = utf8_display_width(update_time);
-	int pad_ut = 56 - ut_w;
-	if (pad_ut < 0) pad_ut = 0;
-
-	/* RITA TABELL 1: Allmän databasöversikt */
 	printf("\n\033[1;36m┌──────────────────────────────────────────────────────────────────────────────┐\033[0m\n");
-	printf("\033[1;36m│\033[0m                        \033[1;37mDXCC DATABASSTATISTIK\033[0m                                 \033[1;36m│\033[0m\n");
+	printf("\033[1;36m│\033[0m%*s\033[1;37m%s\033[0m%*s\033[1;36m│\033[0m\n",
+	       st_lpad, "", st_title, st_rpad, "");
 	printf("\033[1;36m├──────────────────────────────────────────────────────────────────────────────┤\033[0m\n");
-	printf("\033[1;36m│\033[0m  Filnamn:            %s%*s\033[1;36m│\033[0m\n", file_path, pad_fn, "");
-	printf("\033[1;36m│\033[0m  Filstorlek:         %s%*s\033[1;36m│\033[0m\n", sz_line, pad_sz, "");
-	printf("\033[1;36m│\033[0m  Senast ändrad:      %s%*s\033[1;36m│\033[0m\n", time_buf, pad_tm, "");
-	if (strcmp(update_time, "Okänd") != 0) {
-		printf("\033[1;36m│\033[0m  Databas uppdaterad: %s%*s\033[1;36m│\033[0m\n", update_time, pad_ut, "");
+
+	struct {
+		const char *lbl;
+		const char *val;
+	} meta_rows[] = {
+		{ i18n(MSG_DXCC_STAT_LBL_FILE), file_path },
+		{ i18n(MSG_DXCC_STAT_LBL_SIZE), sz_line },
+		{ i18n(MSG_DXCC_STAT_LBL_MOD),  time_buf },
+		{ i18n(MSG_DXCC_STAT_LBL_UPD),  update_time[0] ? update_time : NULL },
+		{ i18n(MSG_DXCC_STAT_LBL_SRC),  src_disp }
+	};
+	for (size_t i = 0; i < sizeof(meta_rows) / sizeof(meta_rows[0]); ++i) {
+		if (meta_rows[i].val == NULL) continue;
+		int lw = utf8_display_width(meta_rows[i].lbl);
+		int lpad = 20 - lw;
+		if (lpad < 1) lpad = 1;
+		int vw = utf8_display_width(meta_rows[i].val);
+		int vpad = 76 - (lw + lpad) - vw;
+		if (vpad < 0) vpad = 0;
+		printf("\033[1;36m│\033[0m  %s%*s%s%*s\033[1;36m│\033[0m\n",
+		       meta_rows[i].lbl, lpad, "", meta_rows[i].val, vpad, "");
 	}
-	printf("\033[1;36m│\033[0m  Datakälla:          %s%*s\033[1;36m│\033[0m\n", src_disp, pad_src, "");
 	printf("\033[1;36m├──────────────────────────────────────────────────────────────────────────────┤\033[0m\n");
-	printf("\033[1;36m│\033[0m  \033[1mAktiva DXCC-entiteter:\033[0m      \033[1;32m%5zu\033[0m                                             \033[1;36m│\033[0m\n", cstat_count);
-	printf("\033[1;36m│\033[0m  \033[1mPrefixregler:\033[0m               \033[1;33m%7s\033[0m                                           \033[1;36m│\033[0m\n", num_pfx);
-	printf("\033[1;36m│\033[0m  \033[1mExakta signalundantag:\033[0m      \033[1;33m%7s\033[0m                                           \033[1;36m│\033[0m\n", num_exact);
-	printf("\033[1;36m│\033[0m  \033[1mTotalt antal regler:\033[0m        \033[1;32m%7s\033[0m                                           \033[1;36m│\033[0m\n", num_tot);
+
+	char num_ent[16];
+	snprintf(num_ent, sizeof(num_ent), "%5zu", cstat_count);
+	struct {
+		const char *lbl;
+		const char *val;
+		const char *color;
+		int val_w;
+	} count_rows[] = {
+		{ i18n(MSG_DXCC_STAT_LBL_ENT),   num_ent,   "\033[1;32m", 5 },
+		{ i18n(MSG_DXCC_STAT_LBL_PFX),   num_pfx,   "\033[1;33m", 7 },
+		{ i18n(MSG_DXCC_STAT_LBL_EXACT), num_exact, "\033[1;33m", 7 },
+		{ i18n(MSG_DXCC_STAT_LBL_TOTAL), num_tot,   "\033[1;32m", 7 }
+	};
+	for (size_t i = 0; i < sizeof(count_rows) / sizeof(count_rows[0]); ++i) {
+		int lw = utf8_display_width(count_rows[i].lbl);
+		int lpad = 28 - lw;
+		if (lpad < 1) lpad = 1;
+		int rpad = 76 - (lw + lpad) - count_rows[i].val_w;
+		if (rpad < 0) rpad = 0;
+		printf("\033[1;36m│\033[0m  \033[1m%s\033[0m%*s%s%*s\033[0m%*s\033[1;36m│\033[0m\n",
+		       count_rows[i].lbl, lpad, "",
+		       count_rows[i].color, count_rows[i].val_w, count_rows[i].val,
+		       rpad, "");
+	}
 	if (total_pfx > 0) {
 		double avg = (double)sum_pfx_len / (double)total_pfx;
 		char pfx_stat_str[128];
-		snprintf(pfx_stat_str, sizeof(pfx_stat_str), "%zu min / %zu max (snitt %.1f tecken)", min_pfx_len, max_pfx_len, avg);
-		int pfx_w = utf8_display_width(pfx_stat_str);
-		int pad_pfx = 56 - pfx_w;
-		if (pad_pfx < 0) pad_pfx = 0;
-		printf("\033[1;36m│\033[0m  Prefixlängder:      %s%*s\033[1;36m│\033[0m\n", pfx_stat_str, pad_pfx, "");
+		snprintf(pfx_stat_str, sizeof(pfx_stat_str), i18n(MSG_DXCC_STAT_PFXLEN_VAL),
+			 min_pfx_len, max_pfx_len, avg);
+		const char *lbl = i18n(MSG_DXCC_STAT_LBL_PFXLEN);
+		int lw = utf8_display_width(lbl);
+		int lpad = 20 - lw;
+		if (lpad < 1) lpad = 1;
+		int vw = utf8_display_width(pfx_stat_str);
+		int vpad = 76 - (lw + lpad) - vw;
+		if (vpad < 0) vpad = 0;
+		printf("\033[1;36m│\033[0m  %s%*s%s%*s\033[1;36m│\033[0m\n",
+		       lbl, lpad, "", pfx_stat_str, vpad, "");
 	}
 	printf("\033[1;36m└──────────────────────────────────────────────────────────────────────────────┘\033[0m\n");
 
 	/* RITA TABELL 2: Fördelning per kontinent om geodata finns */
 	if (has_catalog) {
+		const char *c_cont = i18n(MSG_DXCC_STAT_COL_CONT);
+		const char *c_pfx  = i18n(MSG_DXCC_STAT_COL_PFX);
+		const char *c_ex   = i18n(MSG_DXCC_STAT_COL_EXACT);
+		const char *c_tot  = i18n(MSG_DXCC_STAT_COL_TOTAL);
+		int p_cont = 33 - utf8_display_width(c_cont);
+		int p_pfx  = 8 - utf8_display_width(c_pfx);
+		int p_ex   = 9 - utf8_display_width(c_ex);
+		int p_tot  = 7 - utf8_display_width(c_tot);
+		if (p_cont < 0) p_cont = 0;
+		if (p_pfx < 0) p_pfx = 0;
+		if (p_ex < 0) p_ex = 0;
+		if (p_tot < 0) p_tot = 0;
+
 		printf("\n\033[1;36m┌──────────────────────────────────┬──────────┬──────────┬───────────┬─────────┐\033[0m\n");
-		printf("\033[1;36m│\033[0m \033[1mKontinent                        \033[0m\033[1;36m│\033[0m \033[1m  DXCC   \033[0m\033[1;36m│\033[0m \033[1m  Prefix \033[0m\033[1;36m│\033[0m \033[1m Undantag \033[0m\033[1;36m│\033[0m \033[1m  Totalt \033[0m\033[1;36m│\033[0m\n");
+		printf("\033[1;36m│\033[0m \033[1m%s%*s\033[0m\033[1;36m│\033[0m \033[1m  DXCC   \033[0m\033[1;36m│\033[0m \033[1m%*s%s \033[0m\033[1;36m│\033[0m \033[1m%*s%s \033[0m\033[1;36m│\033[0m \033[1m%*s%s \033[0m\033[1;36m│\033[0m\n",
+		       c_cont, p_cont, "",
+		       p_pfx, "", c_pfx,
+		       p_ex, "", c_ex,
+		       p_tot, "", c_tot);
 		printf("\033[1;36m├──────────────────────────────────┼──────────┼──────────┼───────────┼─────────┤\033[0m\n");
 		size_t sum_c_ent = 0, sum_c_pfx = 0, sum_c_ex = 0;
 		for (int c = 0; continents[c].code != NULL; ++c) {
@@ -1078,7 +1132,7 @@ static int cmd_stat(const char *target_file)
 			format_thousands((size_t)continents[c].exact, ex_fmt, sizeof(ex_fmt));
 			format_thousands((size_t)(continents[c].pfx + continents[c].exact), tot_fmt, sizeof(tot_fmt));
 			char title[64];
-			snprintf(title, sizeof(title), "%s (%s)", continents[c].name, continents[c].code);
+			snprintf(title, sizeof(title), "%s (%s)", i18n(continents[c].name_id), continents[c].code);
 			int tw = utf8_display_width(title);
 			int pad = 32 - tw;
 			if (pad < 0) pad = 0;
@@ -1094,8 +1148,10 @@ static int cmd_stat(const char *target_file)
 		format_thousands(sum_c_pfx, stot_pfx, sizeof(stot_pfx));
 		format_thousands(sum_c_ex, stot_ex, sizeof(stot_ex));
 		format_thousands(sum_c_pfx + sum_c_ex, stot_all, sizeof(stot_all));
-		printf("\033[1;36m│\033[0m \033[1mTotalt                            \033[0m\033[1;36m│\033[0m \033[1;32m  %4zu   \033[0m\033[1;36m│\033[0m \033[1;32m %7s \033[0m\033[1;36m│\033[0m \033[1;32m  %7s \033[0m\033[1;36m│\033[0m \033[1;32m%7s \033[0m\033[1;36m│\033[0m\n",
-		       sum_c_ent, stot_pfx, stot_ex, stot_all);
+		int pt_tot = 33 - utf8_display_width(c_tot);
+		if (pt_tot < 0) pt_tot = 0;
+		printf("\033[1;36m│\033[0m \033[1m%s%*s\033[0m\033[1;36m│\033[0m \033[1;32m  %4zu   \033[0m\033[1;36m│\033[0m \033[1;32m %7s \033[0m\033[1;36m│\033[0m \033[1;32m  %7s \033[0m\033[1;36m│\033[0m \033[1;32m%7s \033[0m\033[1;36m│\033[0m\n",
+		       c_tot, pt_tot, "", sum_c_ent, stot_pfx, stot_ex, stot_all);
 		printf("\033[1;36m└──────────────────────────────────┴──────────┴──────────┴───────────┴─────────┘\033[0m\n");
 	}
 
@@ -1114,8 +1170,25 @@ static int cmd_stat(const char *target_file)
 			}
 		}
 
+		const char *t_ent = i18n(MSG_DXCC_STAT_TOP10_COL);
+		const char *t_pfx = i18n(MSG_DXCC_STAT_COL_PFX);
+		const char *t_ex  = i18n(MSG_DXCC_STAT_COL_EXACT);
+		const char *t_tot = i18n(MSG_DXCC_STAT_COL_TOTAL);
+		int pe = 41 - utf8_display_width(t_ent);
+		int pp = 8 - utf8_display_width(t_pfx);
+		int px = 9 - utf8_display_width(t_ex);
+		int pt = 9 - utf8_display_width(t_tot);
+		if (pe < 0) pe = 0;
+		if (pp < 0) pp = 0;
+		if (px < 0) px = 0;
+		if (pt < 0) pt = 0;
+
 		printf("\n\033[1;36m┌──────────────────────────────────────────┬──────────┬───────────┬────────────┐\033[0m\n");
-		printf("\033[1;36m│\033[0m \033[1mDXCC-entitet (Topp 10 flest regler)      \033[0m\033[1;36m│\033[0m \033[1m  Prefix \033[0m\033[1;36m│\033[0m \033[1m Undantag  \033[0m\033[1;36m│\033[0m \033[1m   Totalt  \033[0m\033[1;36m│\033[0m\n");
+		printf("\033[1;36m│\033[0m \033[1m%s%*s\033[0m\033[1;36m│\033[0m \033[1m%*s%s \033[0m\033[1;36m│\033[0m \033[1m%*s%s \033[0m\033[1;36m│\033[0m \033[1m%*s%s  \033[0m\033[1;36m│\033[0m\n",
+		       t_ent, pe, "",
+		       pp, "", t_pfx,
+		       px, "", t_ex,
+		       pt, "", t_tot);
 		printf("\033[1;36m├──────────────────────────────────────────┼──────────┼───────────┼────────────┤\033[0m\n");
 		size_t limit = cstat_count < 10 ? cstat_count : 10;
 		for (size_t i = 0; i < limit; ++i) {
@@ -1124,11 +1197,14 @@ static int cmd_stat(const char *target_file)
 			format_thousands((size_t)cstats[i].exact_count, sex, sizeof(sex));
 			format_thousands((size_t)(cstats[i].pfx_count + cstats[i].exact_count), stot, sizeof(stot));
 
-			int nw = utf8_display_width(cstats[i].name);
+			const char *disp_name = (i18n_lang() != I18N_SV && cstats[i].name_en[0] != '\0')
+						? cstats[i].name_en
+						: cstats[i].name_sv;
+			int nw = utf8_display_width(disp_name);
 			int pad = 40 - nw;
 			if (pad < 0) pad = 0;
 			printf("\033[1;36m│\033[0m %s%*s \033[1;36m│\033[0m  %7s \033[1;36m│\033[0m   %7s \033[1;36m│\033[0m  %8s  \033[1;36m│\033[0m\n",
-			       cstats[i].name, pad, "", spfx, sex, stot);
+			       disp_name, pad, "", spfx, sex, stot);
 		}
 		printf("\033[1;36m└──────────────────────────────────────────┴──────────┴───────────┴────────────┘\033[0m\n\n");
 	}
@@ -1144,7 +1220,7 @@ static int cmd_stat(const char *target_file)
 static int cmd_lookup(const char *target_file, const char *call_in)
 {
 	if (!call_in || !call_in[0]) {
-		fprintf(stderr, "Användning: dxcc lookup <signal>\n");
+		fprintf(stderr, "%s", i18n(MSG_DXCC_LOOKUP_USAGE));
 		return 1;
 	}
 
@@ -1154,7 +1230,7 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 	const char *file_path = (target_file && target_file[0]) ? target_file : DEFAULT_DXCC_FILE;
 	FILE *fp = fopen(file_path, "r");
 	if (!fp) {
-		fprintf(stderr, "Fel: Kunde inte öppna '%s': %s\n", file_path, strerror(errno));
+		fprintf(stderr, i18n(MSG_DXCC_ERR_OPEN), file_path, strerror(errno));
 		return 1;
 	}
 
@@ -1168,11 +1244,53 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 	RuleList rules;
 	rule_list_init(&rules);
 
+	typedef struct {
+		char name_sv[64];
+		char name_en[64];
+	} NamePair;
+	NamePair *name_pairs = NULL;
+	size_t name_pair_count = 0;
+	size_t name_pair_cap = 0;
+
 	char line[512];
 	while (fgets(line, sizeof(line), fp)) {
 		trim_newline(line);
 		char *p = line;
 		while (*p == ' ' || *p == '\t') p++;
+		if (strncmp(p, "# @E:", 5) == 0) {
+			char *tokens[10] = {0};
+			char *cur = p + 5;
+			int toks_ok = 1;
+			for (int i = 0; i < 9; ++i) {
+				tokens[i] = cur;
+				char *col = strchr(cur, ':');
+				if (!col) {
+					toks_ok = 0;
+					break;
+				}
+				*col = '\0';
+				cur = col + 1;
+			}
+			tokens[9] = toks_ok ? cur : NULL;
+			if (toks_ok && tokens[8] && tokens[8][0] && tokens[9] && tokens[9][0]) {
+				if (name_pair_count >= name_pair_cap) {
+					size_t nc = (name_pair_cap == 0) ? 512 : name_pair_cap * 2;
+					NamePair *tmp = realloc(name_pairs, nc * sizeof(NamePair));
+					if (tmp) {
+						name_pairs = tmp;
+						name_pair_cap = nc;
+					}
+				}
+				if (name_pair_count < name_pair_cap) {
+					copy_str(name_pairs[name_pair_count].name_en,
+						 sizeof(name_pairs[0].name_en), tokens[8]);
+					copy_str(name_pairs[name_pair_count].name_sv,
+						 sizeof(name_pairs[0].name_sv), tokens[9]);
+					name_pair_count++;
+				}
+			}
+			continue;
+		}
 		if (*p == '\0' || *p == '#') continue;
 		char *sep = strchr(p, ';');
 		if (!sep) continue;
@@ -1270,47 +1388,84 @@ static int cmd_lookup(const char *target_file, const char *call_in)
 		}
 	}
 
-	if (hit_country) {
-		char type_str[64];
-		snprintf(type_str, sizeof(type_str), "%s (%s)", hit_exact ? "Exakt signalundantag" : "Prefixmatch", hit_rule);
+	const char *l_title = i18n(MSG_DXCC_LOOKUP_TITLE);
+	int lt_w = utf8_display_width(l_title);
+	int lt_lpad = (56 - lt_w) / 2;
+	if (lt_lpad < 0) lt_lpad = 0;
+	int lt_rpad = 56 - lt_lpad - lt_w;
+	if (lt_rpad < 0) lt_rpad = 0;
 
-		int call_w = utf8_display_width(call);
-		int pad_call = 39 - call_w;
+	const char *lbl_call = i18n(MSG_DXCC_LOOKUP_CALL);
+	int lc_pad = 15 - utf8_display_width(lbl_call);
+	if (lc_pad < 1) lc_pad = 1;
+
+	if (hit_country) {
+		const char *disp_country = hit_country;
+		if (i18n_lang() != I18N_SV) {
+			for (size_t i = 0; i < name_pair_count; ++i) {
+				if (strcasecmp(name_pairs[i].name_sv, hit_country) == 0) {
+					disp_country = name_pairs[i].name_en;
+					break;
+				}
+			}
+		}
+
+		char type_str[64];
+		snprintf(type_str, sizeof(type_str), "%s (%s)",
+			 hit_exact ? i18n(MSG_DXCC_LOOKUP_EXACT) : i18n(MSG_DXCC_LOOKUP_PREFIX),
+			 hit_rule);
+
+		const char *lbl_ctry = i18n(MSG_DXCC_LOOKUP_COUNTRY);
+		const char *lbl_match = i18n(MSG_DXCC_LOOKUP_MATCH);
+		int lct_pad = 15 - utf8_display_width(lbl_ctry);
+		int lm_pad = 15 - utf8_display_width(lbl_match);
+		if (lct_pad < 1) lct_pad = 1;
+		if (lm_pad < 1) lm_pad = 1;
+
+		int pad_call = 54 - (utf8_display_width(lbl_call) + lc_pad) - utf8_display_width(call);
 		if (pad_call < 0) pad_call = 0;
 
-		int country_w = utf8_display_width(hit_country);
-		int pad_country = 39 - country_w;
+		int pad_country = 54 - (utf8_display_width(lbl_ctry) + lct_pad) - utf8_display_width(disp_country);
 		if (pad_country < 0) pad_country = 0;
 
-		int type_w = utf8_display_width(type_str);
-		int pad_type = 39 - type_w;
+		int pad_type = 54 - (utf8_display_width(lbl_match) + lm_pad) - utf8_display_width(type_str);
 		if (pad_type < 0) pad_type = 0;
 
 		printf("\n\033[1;36m┌────────────────────────────────────────────────────────┐\033[0m\n");
-		printf("\033[1;36m│\033[0m                      \033[1;37mDXCC-UPPSLAG                      \033[0m\033[1;36m│\033[0m\n");
+		printf("\033[1;36m│\033[0m%*s\033[1;37m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lt_lpad, "", l_title, lt_rpad, "");
 		printf("\033[1;36m├────────────────────────────────────────────────────────┤\033[0m\n");
-		printf("\033[1;36m│\033[0m  Signal:        \033[1;32m%s\033[0m%*s\033[1;36m│\033[0m\n", call, pad_call, "");
-		printf("\033[1;36m│\033[0m  DXCC-land:     \033[1;33m%s\033[0m%*s\033[1;36m│\033[0m\n", hit_country, pad_country, "");
-		printf("\033[1;36m│\033[0m  Matchning:     %s%*s\033[1;36m│\033[0m\n", type_str, pad_type, "");
+		printf("\033[1;36m│\033[0m  %s%*s\033[1;32m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lbl_call, lc_pad, "", call, pad_call, "");
+		printf("\033[1;36m│\033[0m  %s%*s\033[1;33m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lbl_ctry, lct_pad, "", disp_country, pad_country, "");
+		printf("\033[1;36m│\033[0m  %s%*s%s%*s\033[1;36m│\033[0m\n",
+		       lbl_match, lm_pad, "", type_str, pad_type, "");
 		printf("\033[1;36m└────────────────────────────────────────────────────────┘\033[0m\n\n");
 	} else {
-		int call_w = utf8_display_width(call);
-		int pad_call = 39 - call_w;
+		const char *lbl_st = i18n(MSG_DXCC_LOOKUP_STATUS);
+		int ls_pad = 15 - utf8_display_width(lbl_st);
+		if (ls_pad < 1) ls_pad = 1;
+
+		int pad_call = 54 - (utf8_display_width(lbl_call) + lc_pad) - utf8_display_width(call);
 		if (pad_call < 0) pad_call = 0;
 
-		const char *not_found = "Ingen DXCC-matchning hittades";
-		int nf_w = utf8_display_width(not_found);
-		int pad_nf = 39 - nf_w;
+		const char *not_found = i18n(MSG_DXCC_LOOKUP_NOT_FOUND);
+		int pad_nf = 54 - (utf8_display_width(lbl_st) + ls_pad) - utf8_display_width(not_found);
 		if (pad_nf < 0) pad_nf = 0;
 
 		printf("\n\033[1;36m┌────────────────────────────────────────────────────────┐\033[0m\n");
-		printf("\033[1;36m│\033[0m                      \033[1;37mDXCC-UPPSLAG                      \033[0m\033[1;36m│\033[0m\n");
+		printf("\033[1;36m│\033[0m%*s\033[1;37m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lt_lpad, "", l_title, lt_rpad, "");
 		printf("\033[1;36m├────────────────────────────────────────────────────────┤\033[0m\n");
-		printf("\033[1;36m│\033[0m  Signal:        \033[1;32m%s\033[0m%*s\033[1;36m│\033[0m\n", call, pad_call, "");
-		printf("\033[1;36m│\033[0m  Status:        \033[1;31m%s\033[0m%*s\033[1;36m│\033[0m\n", not_found, pad_nf, "");
+		printf("\033[1;36m│\033[0m  %s%*s\033[1;32m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lbl_call, lc_pad, "", call, pad_call, "");
+		printf("\033[1;36m│\033[0m  %s%*s\033[1;31m%s\033[0m%*s\033[1;36m│\033[0m\n",
+		       lbl_st, ls_pad, "", not_found, pad_nf, "");
 		printf("\033[1;36m└────────────────────────────────────────────────────────┘\033[0m\n\n");
 	}
 
+	free(name_pairs);
 	rule_list_free(&rules);
 	return hit_country ? 0 : 2;
 }
@@ -1320,21 +1475,22 @@ static int cmd_lookup(const char *target_file, const char *call_in)
  */
 static void show_help(const char *prog_name)
 {
-	printf("\033[1;37m%s DXCC-verktyg (dxcc) version %s (%s)\033[0m\n", APP_FULL_NAME, APP_VERSION, APP_BUILD_DATE);
-	printf("Hantering, uppdatering och statistikanalys av DXCC-databasen (%s)\n\n", DEFAULT_DXCC_FILE);
-	printf("\033[1mAnvändning:\033[0m\n");
-	printf("  %s help                         Visa denna hjälptext\n", prog_name);
-	printf("  %s version                      Visa versionsinformation (version %s)\n", prog_name, APP_VERSION);
-	printf("  %s update [källa / URL / fil]   Ladda ner och uppdatera %s från nätet\n", prog_name, DEFAULT_DXCC_FILE);
-	printf("  %s stat [filnamn]               Visa utförlig statistik och tabeller för %s\n", prog_name, DEFAULT_DXCC_FILE);
-	printf("  %s lookup <signal>              Slå upp DXCC-land för en anropssignal\n\n", prog_name);
-	printf("\033[1mExempel:\033[0m\n");
-	printf("  %s help                         Visa hjälptext och tillgängliga kommandon\n", prog_name);
-	printf("  %s version                      Visa version (version %s)\n", prog_name, APP_VERSION);
-	printf("  %s update                       Uppdatera med senaste data från Country Files (AD1C)\n", prog_name);
-	printf("  %s stat                         Presentera tabeller över länder, prefix och zoner\n", prog_name);
-	printf("  %s lookup SM5UEI                Visa DXCC-tillhörighet för SM5UEI\n\n", prog_name);
-	printf("\033[1mStandardkälla för uppdatering:\033[0m\n");
+	printf(i18n(MSG_DXCC_HELP_HEADER), APP_FULL_NAME, APP_VERSION, APP_BUILD_DATE);
+	printf(i18n(MSG_DXCC_HELP_DESC), DEFAULT_DXCC_FILE);
+	printf("%s", i18n(MSG_DXCC_HELP_USAGE));
+	printf(i18n(MSG_DXCC_HELP_CMD_HELP), prog_name);
+	printf(i18n(MSG_DXCC_HELP_CMD_VER), prog_name, APP_VERSION);
+	printf(i18n(MSG_DXCC_HELP_CMD_UPD), prog_name, DEFAULT_DXCC_FILE);
+	printf(i18n(MSG_DXCC_HELP_CMD_STAT), prog_name, DEFAULT_DXCC_FILE);
+	printf(i18n(MSG_DXCC_HELP_CMD_LOOKUP), prog_name);
+	printf(i18n(MSG_DXCC_HELP_OPT_LANG), prog_name);
+	printf("%s", i18n(MSG_DXCC_HELP_EXAMPLES));
+	printf(i18n(MSG_DXCC_HELP_EX_HELP), prog_name);
+	printf(i18n(MSG_DXCC_HELP_EX_VER), prog_name, APP_VERSION);
+	printf(i18n(MSG_DXCC_HELP_EX_UPD), prog_name);
+	printf(i18n(MSG_DXCC_HELP_EX_STAT), prog_name);
+	printf(i18n(MSG_DXCC_HELP_EX_LOOKUP), prog_name);
+	printf("%s", i18n(MSG_DXCC_HELP_DEF_SRC));
 	printf("  %s\n", DEFAULT_CTY_URL);
 }
 
@@ -1344,37 +1500,73 @@ static void show_help(const char *prog_name)
 int main(int argc, char **argv)
 {
 	setlocale(LC_ALL, "");
+
+	I18nLang startup_lang = I18N_SV;
+	const char *cli_lang_err_arg = NULL;
+	int cli_lang_err = i18n_resolve_cli_lang(argc, argv, get_config_file_path(),
+						 &startup_lang, NULL, &cli_lang_err_arg);
+	i18n_set_lang(startup_lang);
+
+	if (cli_lang_err == 1) {
+		fprintf(stderr, i18n(MSG_CLI_LANG_MISSING_ARG), cli_lang_err_arg);
+		return 1;
+	} else if (cli_lang_err == 2) {
+		fprintf(stderr, i18n(MSG_CLI_LANG_INVALID), cli_lang_err_arg);
+		return 1;
+	}
+
+	char **pos_argv = calloc((size_t)argc + 1, sizeof(char *));
+	int pos_argc = 0;
+	if (pos_argv == NULL) {
+		return 1;
+	}
+	if (argc > 0) {
+		pos_argv[pos_argc++] = argv[0];
+	}
+	for (int i = 1; i < argc; ++i) {
+		if (strcmp(argv[i], "--lang") == 0) {
+			if (i + 1 < argc) {
+				++i;
+			}
+		} else if (strncmp(argv[i], "--lang=", 7) == 0) {
+			/* redan hanterad */
+		} else {
+			pos_argv[pos_argc++] = argv[i];
+		}
+	}
+
 	curl_global_init(CURL_GLOBAL_DEFAULT);
 
 	int ret = 0;
-	if (argc < 2) {
-		show_help(argv[0]);
+	if (pos_argc < 2) {
+		show_help(pos_argv[0]);
 		ret = 0;
-	} else if (strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
-		show_help(argv[0]);
+	} else if (strcmp(pos_argv[1], "help") == 0 || strcmp(pos_argv[1], "--help") == 0 || strcmp(pos_argv[1], "-h") == 0) {
+		show_help(pos_argv[0]);
 		ret = 0;
-	} else if (strcmp(argv[1], "version") == 0 || strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
+	} else if (strcmp(pos_argv[1], "version") == 0 || strcmp(pos_argv[1], "--version") == 0 || strcmp(pos_argv[1], "-v") == 0) {
 		printf("dxcc version %s (%s)\n", APP_VERSION, APP_BUILD_DATE);
 		ret = 0;
-	} else if (strcmp(argv[1], "update") == 0 || strcmp(argv[1], "--update") == 0) {
-		const char *src = (argc >= 3) ? argv[2] : NULL;
+	} else if (strcmp(pos_argv[1], "update") == 0 || strcmp(pos_argv[1], "--update") == 0) {
+		const char *src = (pos_argc >= 3) ? pos_argv[2] : NULL;
 		ret = cmd_update(src);
-	} else if (strcmp(argv[1], "stat") == 0 || strcmp(argv[1], "stats") == 0 || strcmp(argv[1], "--stat") == 0) {
-		const char *f = (argc >= 3) ? argv[2] : NULL;
+	} else if (strcmp(pos_argv[1], "stat") == 0 || strcmp(pos_argv[1], "stats") == 0 || strcmp(pos_argv[1], "--stat") == 0) {
+		const char *f = (pos_argc >= 3) ? pos_argv[2] : NULL;
 		ret = cmd_stat(f);
-	} else if (strcmp(argv[1], "lookup") == 0) {
-		if (argc < 3) {
-			fprintf(stderr, "Ange signal att slå upp, t.ex.: %s lookup SM5UEI\n", argv[0]);
+	} else if (strcmp(pos_argv[1], "lookup") == 0) {
+		if (pos_argc < 3) {
+			fprintf(stderr, i18n(MSG_DXCC_ERR_NEED_CALL), pos_argv[0]);
 			ret = 1;
 		} else {
-			ret = cmd_lookup(NULL, argv[2]);
+			ret = cmd_lookup(NULL, pos_argv[2]);
 		}
 	} else {
-		fprintf(stderr, "Okänt kommando: '%s'\n\n", argv[1]);
-		show_help(argv[0]);
+		fprintf(stderr, i18n(MSG_DXCC_ERR_UNKNOWN_CMD), pos_argv[1]);
+		show_help(pos_argv[0]);
 		ret = 1;
 	}
 
 	curl_global_cleanup();
+	free(pos_argv);
 	return ret;
 }

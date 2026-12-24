@@ -6,6 +6,7 @@
 #include "settings.h"
 #include "contest.h"
 #include "db.h"
+#include "i18n.h"
 #include "tui.h"
 #include "util.h"
 #include "file_dialog.h"
@@ -89,7 +90,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 	char rule_files[32][128];
 	int rule_count = contest_list_rule_files(rule_files, 32);
 	if (rule_count == 0) {
-		copy_str(status_msg, status_sz, "Hittade inga .contest-filer i ~/.ueilogg/contests/.");
+		copy_str(status_msg, status_sz, i18n(MSG_CTSET_NO_RULES));
 		return 0;
 	}
 
@@ -144,11 +145,11 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 		int ty = (LINES - dh) / 2;
 		int lx = (COLS - dw) / 2;
 
-		draw_box_with_title(ty, lx, dh, dw, "Tävling / Contest Mode", 1);
+		draw_box_with_title(ty, lx, dh, dw, i18n(MSG_CTSET_TITLE), 1);
 
 		attron(COLOR_PAIR(CP_TITLE) | A_BOLD);
-		mvprintw(ty + 1, lx + 3, "Nuvarande läge: %s%s",
-			 cur_cs.enabled ? "CONTEST-MODE " : "DX-MODE (normal)",
+		mvprintw(ty + 1, lx + 3, i18n(MSG_CTSET_CUR_MODE),
+			 cur_cs.enabled ? "CONTEST-MODE " : i18n(MSG_CTSET_MODE_DX),
 			 cur_cs.enabled ? cur_cs.rule.id : "");
 		attroff(COLOR_PAIR(CP_TITLE) | A_BOLD);
 
@@ -159,28 +160,28 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 
 		char rule_disp[96];
 		snprintf(rule_disp, sizeof(rule_disp), "< %s >", rule_files[rule_idx]);
-		draw_settings_action_row(ty + 3, colon_x, colon_x + 2, fw, "Tävlingsprofil",
+		draw_settings_action_row(ty + 3, colon_x, colon_x + 2, fw, i18n(MSG_CTSET_LBL_PROFILE),
 					 rule_disp, (active == CS_RULE), 0, &cy, &cx);
 
 		attron(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
 		if (load_err[0]) {
-			mvprintw(ty + 4, lx + 3, "Fel i regelfil: %.*s", dw - 22, load_err);
+			mvprintw(ty + 4, lx + 3, i18n(MSG_CTSET_RULE_ERR), dw - 22, load_err);
 		} else {
-			mvprintw(ty + 4, lx + 3, "%.*s  (Sänt: %s | Mott: %s)",
+			mvprintw(ty + 4, lx + 3, i18n(MSG_CTSET_RULE_INFO),
 				 dw - 32, sel_rule.name, sel_rule.sent_tpl, sel_rule.rcvd_tpl);
 		}
 		attroff(COLOR_PAIR(load_err[0] ? CP_STATUS_WARN : CP_LABEL));
 
-		draw_field_aligned(ty + 6,  colon_x, "Databas (.sq3)",   db_name, fw, active == CS_DB,   cursor_pos, &cy, &cx);
-		draw_field_aligned(ty + 7,  colon_x, "Eget utbyte",      my_exch, fw, active == CS_EXCH, cursor_pos, &cy, &cx);
-		draw_field_aligned(ty + 8,  colon_x, "Portabel signal",  my_call, fw, active == CS_CALL, cursor_pos, &cy, &cx);
-		draw_field_aligned(ty + 9,  colon_x, "Portabel lokator", my_grid, fw, active == CS_GRID, cursor_pos, &cy, &cx);
-		draw_field_aligned(ty + 10, colon_x, "Portabelt QTH",    my_qth,  fw, active == CS_QTH,  cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 6,  colon_x, i18n(MSG_CTSET_LBL_DB),    db_name, fw, active == CS_DB,   cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 7,  colon_x, i18n(MSG_CTSET_LBL_EXCH),  my_exch, fw, active == CS_EXCH, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 8,  colon_x, i18n(MSG_CTSET_LBL_PCALL), my_call, fw, active == CS_CALL, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 9,  colon_x, i18n(MSG_CTSET_LBL_PGRID), my_grid, fw, active == CS_GRID, cursor_pos, &cy, &cx);
+		draw_field_aligned(ty + 10, colon_x, i18n(MSG_CTSET_LBL_PQTH),  my_qth,  fw, active == CS_QTH,  cursor_pos, &cy, &cx);
 
-		draw_settings_action_row(ty + 12, colon_x, colon_x + 2, fw, "Starta Contest",
-					 "Aktivera & öppna tävlingsdatabas", active == CS_START, 0, &cy, &cx);
-		draw_settings_action_row(ty + 13, colon_x, colon_x + 2, fw, "DX-mode",
-					 "Byt tillbaka till normal DX-vy", active == CS_DX, 0, &cy, &cx);
+		draw_settings_action_row(ty + 12, colon_x, colon_x + 2, fw, i18n(MSG_CTSET_LBL_START),
+					 i18n(MSG_CTSET_HINT_START), active == CS_START, 0, &cy, &cx);
+		draw_settings_action_row(ty + 13, colon_x, colon_x + 2, fw, i18n(MSG_CTSET_LBL_DX),
+					 i18n(MSG_CTSET_HINT_DX), active == CS_DX, 0, &cy, &cx);
 
 		if (modal_note[0]) {
 			attron(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
@@ -188,7 +189,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			attroff(COLOR_PAIR(CP_STATUS_OK) | A_BOLD);
 		}
 		attron(COLOR_PAIR(CP_LABEL));
-		mvprintw(ty + dh - 2, lx + 3, "V/H: Byt profil  E: Redigera fil  N: Ny från mall  Esc: Avbryt");
+		mvprintw(ty + dh - 2, lx + 3, "%s", i18n(MSG_CTSET_FOOTER));
 		attroff(COLOR_PAIR(CP_LABEL));
 
 		int is_text = (active >= CS_DB && active <= CS_QTH);
@@ -234,7 +235,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
 			contest_open_in_editor(full_p);
 			if (contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err)) == 0) {
-				snprintf(modal_note, sizeof(modal_note), "Laddade om %s.", rule_files[rule_idx]);
+				snprintf(modal_note, sizeof(modal_note), i18n(MSG_CTSET_RELOADED), rule_files[rule_idx]);
 			}
 		} else if (active == CS_RULE && (ch == 'n' || ch == 'N')) {
 			char new_name[64];
@@ -256,7 +257,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				contest_open_in_editor(dst_new);
 				rule_count = contest_list_rule_files(rule_files, 32);
 				if (rule_count <= 0) {
-					copy_str(modal_note, sizeof(modal_note), "Inga regelfiler hittades.");
+					copy_str(modal_note, sizeof(modal_note), i18n(MSG_CTSET_NO_RULES_SHORT));
 					continue;
 				}
 				if (rule_idx >= rule_count) rule_idx = 0;
@@ -270,7 +271,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
 				suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
 				copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
-				snprintf(modal_note, sizeof(modal_note), "Skapade & laddade %s.", new_name);
+				snprintf(modal_note, sizeof(modal_note), i18n(MSG_CTSET_CREATED), new_name);
 			} else {
 				if (in) fclose(in);
 				if (out) fclose(out);
@@ -282,7 +283,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				continue;
 			}
 			if (rule_count <= 0 || load_err[0] != '\0') {
-				snprintf(modal_note, sizeof(modal_note), "Åtgärda fel i regelfilen först.");
+				copy_str(modal_note, sizeof(modal_note), i18n(MSG_CTSET_FIX_RULE_FIRST));
 				continue;
 			}
 			trim_str(db_name);
@@ -292,7 +293,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			if (save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
 						    log_list, selected_log_pos, log_scroll_offset,
 						    status_msg, status_sz) != 0) {
-				snprintf(modal_note, sizeof(modal_note), "Kunde inte byta till databas %.80s.", edit->db_name);
+				snprintf(modal_note, sizeof(modal_note), i18n(MSG_CTSET_DB_ERR), edit->db_name);
 				continue;
 			}
 			ContestState new_cs;
@@ -307,7 +308,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			copy_str(new_cs.my_grid, sizeof(new_cs.my_grid), my_grid);
 			copy_str(new_cs.my_qth, sizeof(new_cs.my_qth), my_qth);
 			contest_state_save_to_db(&new_cs);
-			snprintf(status_msg, status_sz, "Contest Mode aktiverat: %s (%s)",
+			snprintf(status_msg, status_sz, i18n(MSG_CTSET_ACTIVATED),
 				 sel_rule.id, st->db_name);
 			return 1;
 		} else if (active == CS_DX && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
@@ -316,7 +317,7 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 						status_msg, status_sz);
 			cur_cs.enabled = 0;
 			contest_state_save_to_db(&cur_cs);
-			copy_str(status_msg, status_sz, "Växlade tillbaka till DX-mode.");
+			copy_str(status_msg, status_sz, i18n(MSG_CTSET_BACK_TO_DX));
 			return 1;
 		} else if (is_text) {
 			char *buf = (active == CS_DB) ? db_name :
@@ -350,7 +351,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 				      char *status_msg, size_t status_sz)
 {
 	if (log_list == NULL || log_list->count == 0) {
-		copy_str(status_msg, status_sz, "Loggen är tom – inget att exportera till Cabrillo.");
+		copy_str(status_msg, status_sz, i18n(MSG_CAB_EMPTY_LOG));
 		return;
 	}
 
@@ -404,7 +405,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 
 		erase();
 		draw_top_bar(edit);
-		draw_box_with_title(1, 0, LINES - 2, COLS, "Exportera Cabrillo 3.0", 1);
+		draw_box_with_title(1, 0, LINES - 2, COLS, i18n(MSG_CAB_TITLE), 1);
 
 		int cur_y = 3, cur_x = 20;
 		int two_cols = (COLS >= 90);
@@ -437,8 +438,10 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 
 		/* Vänster: Stations- & tävlingsuppgifter (0..9) */
 		const char *l_labels[10] = {
-			"Tävling", "Signal", "Namn", "Ort", "Lokator",
-			"E-post", "Klubb", "Operatörer", "Poäng", "Kommentar"
+			i18n(MSG_CAB_LBL_CONTEST), i18n(MSG_FLD_CALL), i18n(MSG_FLD_NAME),
+			i18n(MSG_CAB_LBL_CITY), i18n(MSG_FLD_LOCATOR), i18n(MSG_SET_LBL_EMAIL),
+			i18n(MSG_SET_LBL_CLUB), i18n(MSG_CAB_LBL_OPERATORS),
+			i18n(MSG_CAB_LBL_SCORE), i18n(MSG_CAB_LBL_SOAPBOX)
 		};
 		char *l_ptrs[10] = {
 			meta.contest, meta.callsign, meta.name, meta.address_city, meta.grid_locator,
@@ -453,7 +456,8 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 
 		/* Höger: Cabrillo-kategorier (10..16) + Exportknapp (17) */
 		const char *r_labels[7] = {
-			"Operatör", "Band", "Effekt", "Mode", "Assistans", "Station", "Sändare"
+			i18n(MSG_KB_OPERATOR), "Band", i18n(MSG_CAB_LBL_POWER), "Mode",
+			i18n(MSG_CAB_LBL_ASSISTED), "Station", i18n(MSG_CAB_LBL_TX)
 		};
 		char *r_ptrs[7] = {
 			meta.cat_operator, meta.cat_band, meta.cat_power, meta.cat_mode,
@@ -461,7 +465,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 		};
 
 		if (two_cols) {
-			draw_settings_group_header(content_top, lx, lw, "Station & Tävling");
+			draw_settings_group_header(content_top, lx, lw, i18n(MSG_CAB_GRP_STATION));
 			for (int i = 0; i < 10 && (content_top + 1 + i) <= content_bottom; ++i) {
 				int y = content_top + 1 + i;
 				hits[i] = (UiBoxRect){ y, y, lx, lx + lw - 1 };
@@ -469,7 +473,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 						   active == i, cursor_pos, &cur_y, &cur_x);
 			}
 
-			draw_settings_group_header(content_top, rx, rw, "Cabrillo-kategorier");
+			draw_settings_group_header(content_top, rx, rw, i18n(MSG_CAB_GRP_CATS));
 			for (int i = 0; i < 7 && (content_top + 1 + i) <= content_bottom; ++i) {
 				int idx = CAB_CAT_OP + i;
 				int y = content_top + 1 + i;
@@ -480,8 +484,8 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 			int btn_y = content_top + 9;
 			if (btn_y <= content_bottom) {
 				hits[CAB_EXPORT_BTN] = (UiBoxRect){ btn_y, btn_y, rx, rx + rw - 1 };
-				draw_settings_action_row(btn_y, r_colon, r_fcol, r_fw, "Exportera",
-							 "Spara Cabrillo 3.0...",
+				draw_settings_action_row(btn_y, r_colon, r_fcol, r_fw, i18n(MSG_KB_EXPORT),
+							 i18n(MSG_CAB_BTN_SAVE),
 							 active == CAB_EXPORT_BTN, 0, &cur_y, &cur_x);
 			}
 		} else {
@@ -499,8 +503,8 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 								 r_ptrs[idx - CAB_CAT_OP],
 								 active == idx, &cur_y, &cur_x);
 				} else {
-					draw_settings_action_row(y, l_colon, l_fcol, l_fw, "Exportera",
-								 "Spara Cabrillo 3.0...",
+					draw_settings_action_row(y, l_colon, l_fcol, l_fw, i18n(MSG_KB_EXPORT),
+								 i18n(MSG_CAB_BTN_SAVE),
 								 active == idx, 0, &cur_y, &cur_x);
 				}
 			}
@@ -509,7 +513,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 		{
 			char fclip[160];
 			utf8_pad_or_clip(fclip, sizeof(fclip),
-					 "Pilar/Tab/Mus: Välj fält  |  Vänster/Höger/Space: Byt kategori  |  F12: Exportera  |  Esc: Avbryt",
+					 i18n(MSG_CAB_FOOTER),
 					 (COLS > 6) ? (COLS - 6) : 1, 0);
 			mvprintw(LINES - 3, 3, "%s", fclip);
 		}
@@ -568,7 +572,7 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 		}
 
 		if (ch == 27) {
-			copy_str(status_msg, status_sz, "Cabrillo-export avbröts.");
+			copy_str(status_msg, status_sz, i18n(MSG_CAB_CANCELLED));
 			return;
 		} else if (ch == KEY_F(12) || (active == CAB_EXPORT_BTN && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' '))) {
 			to_upper_str(meta.contest);
@@ -588,19 +592,19 @@ void run_cabrillo_export_modal(const StationSettings *edit, const QSOList *log_l
 			}
 
 			char chosen_path[PATH_MAX] = {0};
-			int chosen = run_file_dialog("Exportera Cabrillo 3.0", ".", ".cbr;.log",
+			int chosen = run_file_dialog(i18n(MSG_CAB_TITLE), ".", ".cbr;.log",
 						     chosen_path, sizeof(chosen_path), 1, def_name);
 			if (!chosen || chosen_path[0] == '\0') {
-				copy_str(status_msg, status_sz, "Cabrillo-export avbröts.");
+				copy_str(status_msg, status_sz, i18n(MSG_CAB_CANCELLED));
 				return;
 			}
 
 			int exported = export_qsos_cabrillo(chosen_path, log_list, edit, &meta);
 			if (exported < 0) {
-				snprintf(status_msg, status_sz, "Kunde inte spara Cabrillo-fil: %s",
+				snprintf(status_msg, status_sz, i18n(MSG_CAB_SAVE_ERR),
 					 get_path_basename(chosen_path));
 			} else {
-				snprintf(status_msg, status_sz, "Exporterade %d QSO till Cabrillo 3.0 (%s)!",
+				snprintf(status_msg, status_sz, i18n(MSG_CAB_EXPORTED),
 					 exported, get_path_basename(chosen_path));
 			}
 			return;

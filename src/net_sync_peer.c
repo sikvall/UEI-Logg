@@ -92,14 +92,14 @@ void mark_incompat_locked(NetSyncNode *node, const char *node_id, const char *ip
 		ic->proto_ver = peer_proto;
 		copy_str(ic->app_ver, sizeof(ic->app_ver), peer_app ? peer_app : "");
 	}
-	char warn[256];
-	snprintf(warn, sizeof(warn),
-		 "Inkompatibel peer (%s): protokoll v%d (UEI-Logg %s), denna nod kör v%d — ansluter ej förrän omstart.",
-		 (ip && ip[0]) ? ip : (node_id ? node_id : "?"),
-		 peer_proto,
-		 (peer_app && peer_app[0]) ? peer_app : "okänd",
-		 NET_SYNC_PROTO_VERSION);
-	push_warning_locked(node, warn);
+	NetSyncWarnRecord wr;
+	memset(&wr, 0, sizeof(wr));
+	wr.kind = NET_WARN_INCOMPAT_PEER;
+	copy_str(wr.s1, sizeof(wr.s1), (ip && ip[0]) ? ip : (node_id ? node_id : "?"));
+	wr.i1 = peer_proto;
+	copy_str(wr.s2, sizeof(wr.s2), (peer_app && peer_app[0]) ? peer_app : "");
+	wr.i2 = NET_SYNC_PROTO_VERSION;
+	set_warning_rec_locked(node, &wr, 1);
 }
 
 static int ro_db_qso_count(sqlite3 *ro_db)
@@ -510,9 +510,11 @@ void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port
 		hints.ai_family = AF_INET;
 		hints.ai_socktype = SOCK_STREAM;
 		if (getaddrinfo(ip, NULL, &hints, &res) != 0 || !res) {
-			char w[256];
-			snprintf(w, sizeof(w), "LAN-synk: Kunde inte lösa upp värdnamnet '%s'.", ip);
-			push_warning_locked(node, w);
+			NetSyncWarnRecord wr;
+			memset(&wr, 0, sizeof(wr));
+			wr.kind = NET_WARN_RESOLVE_HOST;
+			copy_str(wr.s1, sizeof(wr.s1), ip);
+			set_warning_rec_locked(node, &wr, 1);
 			close(fd);
 			return;
 		}
@@ -522,10 +524,13 @@ void initiate_tcp_connect_locked(NetSyncNode *node, const char *ip, int tcp_port
 
 	int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
 	if (rc < 0 && errno != EINPROGRESS) {
-		char w[256];
-		snprintf(w, sizeof(w), "LAN-synk: Anslutning till %s:%d misslyckades (%s).",
-			 ip, tcp_port, strerror(errno));
-		push_warning_locked(node, w);
+		NetSyncWarnRecord wr;
+		memset(&wr, 0, sizeof(wr));
+		wr.kind = NET_WARN_CONNECT_FAIL;
+		copy_str(wr.s1, sizeof(wr.s1), ip);
+		wr.i1 = tcp_port;
+		copy_str(wr.s2, sizeof(wr.s2), strerror(errno));
+		set_warning_rec_locked(node, &wr, 1);
 		close(fd);
 		return;
 	}

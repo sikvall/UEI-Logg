@@ -46,6 +46,92 @@ static int             g_rig_reconfigure = 0;
 
 static RigConfig       g_rig_cfg;
 static RigSnapshot     g_rig_snap;
+
+typedef enum {
+	RIG_STAT_DISABLED = 0,
+	RIG_STAT_NO_HAMLIB,
+	RIG_STAT_USB_DISCONNECTED,
+	RIG_STAT_LOCKED_PID,
+	RIG_STAT_LOCKED,
+	RIG_STAT_WAIT_SERIAL,
+	RIG_STAT_CONNECTING,
+	RIG_STAT_CONNECTED,
+	RIG_STAT_LOST_CONN,
+	RIG_STAT_ERR_ACCESS,
+	RIG_STAT_ERR_INIT,
+	RIG_STAT_ERR_BUSY,
+	RIG_STAT_ERR_OPEN
+} RigStatusKind;
+
+typedef struct {
+	RigStatusKind kind;
+	char s1[64];
+	char s2[64];
+	long l1;
+} RigStatusRecord;
+
+static RigStatusRecord g_rig_status_rec;
+
+static void rig_set_status_rec_locked(RigStatusKind kind, const char *s1, const char *s2, long l1)
+{
+	memset(&g_rig_status_rec, 0, sizeof(g_rig_status_rec));
+	g_rig_status_rec.kind = kind;
+	if (s1) copy_str(g_rig_status_rec.s1, sizeof(g_rig_status_rec.s1), s1);
+	if (s2) copy_str(g_rig_status_rec.s2, sizeof(g_rig_status_rec.s2), s2);
+	g_rig_status_rec.l1 = l1;
+}
+
+static void rig_format_status_rec(const RigStatusRecord *rec, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!rec) return;
+
+	switch (rec->kind) {
+	case RIG_STAT_DISABLED:
+		copy_str(out, out_sz, i18n(MSG_RIG_DBG_OFF));
+		break;
+	case RIG_STAT_NO_HAMLIB:
+		copy_str(out, out_sz, i18n(MSG_RIG_STAT_NO_HAMLIB));
+		break;
+	case RIG_STAT_USB_DISCONNECTED:
+		copy_str(out, out_sz, i18n(MSG_RIG_STAT_USB_DISC));
+		break;
+	case RIG_STAT_LOCKED_PID:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_LOCKED_PID), rec->l1);
+		break;
+	case RIG_STAT_LOCKED:
+		copy_str(out, out_sz, i18n(MSG_RIG_STAT_LOCKED));
+		break;
+	case RIG_STAT_WAIT_SERIAL:
+		copy_str(out, out_sz, i18n(MSG_RIG_STAT_WAIT_SERIAL));
+		break;
+	case RIG_STAT_CONNECTING:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_CONNECTING), rec->s1);
+		break;
+	case RIG_STAT_CONNECTED:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_CONNECTED), rec->s1);
+		break;
+	case RIG_STAT_LOST_CONN:
+		copy_str(out, out_sz, i18n(MSG_RIG_STAT_LOST_CONN));
+		break;
+	case RIG_STAT_ERR_ACCESS:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_ERR_ACCESS), rec->s1, rec->s2);
+		break;
+	case RIG_STAT_ERR_INIT:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_ERR_INIT), rec->l1);
+		break;
+	case RIG_STAT_ERR_BUSY:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_ERR_BUSY), rec->s1);
+		break;
+	case RIG_STAT_ERR_OPEN:
+		snprintf(out, out_sz, i18n(MSG_RIG_STAT_ERR_OPEN), rec->s1, rec->s2);
+		break;
+	default:
+		copy_str(out, out_sz, i18n(MSG_RIG_DBG_OFF));
+		break;
+	}
+}
 static int64_t         g_smeter_peak_hold_until_ms = 0;
 static int64_t         g_smeter_peak_last_decay_ms = 0;
 static int64_t         g_tx_peak_hold_until_ms = 0;
@@ -168,11 +254,12 @@ static void apply_extra_conf(RIG *rig, const char *extra)
 /**
  * @brief Initierar, konfigurerar (serieport, baudrate, CI-V, DTR/RTS) och öppnar en Hamlib-radio.
  */
-static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err_sz, int *perm_denied_out)
+static RIG *open_rig_from_config(const RigConfig *cfg, RigStatusRecord *err_rec, int *perm_denied_out)
 {
 	if (perm_denied_out) *perm_denied_out = 0;
+	if (err_rec) memset(err_rec, 0, sizeof(*err_rec));
 	if (!g_hl.loaded || !cfg) {
-		copy_str(err_buf, err_sz, "Hamlib saknas");
+		if (err_rec) err_rec->kind = RIG_STAT_NO_HAMLIB;
 		return NULL;
 	}
 
@@ -190,15 +277,21 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
 		if (access(cfg->port, F_OK) == 0 && access(cfg->port, R_OK | W_OK) != 0 && errno == EACCES) {
 			if (perm_denied_out) *perm_denied_out = 1;
 			const char *usr = getenv("USER");
-			snprintf(err_buf, err_sz, "Åtkomst nekad (%.32s). Kör: sudo usermod -aG dialout %.24s && newgrp dialout",
-				 cfg->port, (usr && usr[0]) ? usr : "USERNAME");
+			if (err_rec) {
+				err_rec->kind = RIG_STAT_ERR_ACCESS;
+				copy_str(err_rec->s1, sizeof(err_rec->s1), cfg->port);
+				copy_str(err_rec->s2, sizeof(err_rec->s2), (usr && usr[0]) ? usr : "USERNAME");
+			}
 			return NULL;
 		}
 	}
 
 	RIG *rig = g_hl.rig_init((rig_model_t)eff_model);
 	if (!rig) {
-		snprintf(err_buf, err_sz, "rig_init misslyckades för modell %d", eff_model);
+		if (err_rec) {
+			err_rec->kind = RIG_STAT_ERR_INIT;
+			err_rec->l1 = eff_model;
+		}
 		return NULL;
 	}
 
@@ -272,21 +365,24 @@ static RIG *open_rig_from_config(const RigConfig *cfg, char *err_buf, size_t err
 	int rc = g_hl.rig_open(rig);
 	int saved_errno = errno;
 	if (rc != RIG_OK) {
-		const char *hl_err = g_hl.rigerror ? g_hl.rigerror(rc) : "rig_open fel";
+		const char *hl_err = g_hl.rigerror ? g_hl.rigerror(rc) : "rig_open";
 		if (rc == -RIG_EIO &&
 		    (saved_errno == EACCES ||
 		     (cfg->conn_type == RIG_CONN_TYPE_SERIAL && cfg->port[0] == '/' &&
 		      access(cfg->port, R_OK | W_OK) != 0 && errno == EACCES))) {
 			if (perm_denied_out) *perm_denied_out = 1;
 		}
-		if (saved_errno == EBUSY) {
-			snprintf(err_buf, err_sz, "Serieporten är upptagen av annat program (%.40s)",
-				 cfg->port[0] ? cfg->port : "-");
-		} else {
-			snprintf(err_buf, err_sz, "Kunde inte öppna radio (%.40s): %.56s",
-				 cfg->port[0] ? cfg->port : "-", hl_err);
+		if (err_rec) {
+			if (saved_errno == EBUSY) {
+				err_rec->kind = RIG_STAT_ERR_BUSY;
+				copy_str(err_rec->s1, sizeof(err_rec->s1), cfg->port[0] ? cfg->port : "-");
+			} else {
+				err_rec->kind = RIG_STAT_ERR_OPEN;
+				copy_str(err_rec->s1, sizeof(err_rec->s1), cfg->port[0] ? cfg->port : "-");
+				copy_str(err_rec->s2, sizeof(err_rec->s2), hl_err);
+				trim_newline(err_rec->s2);
+			}
 		}
-		trim_newline(err_buf);
 		g_hl.rig_cleanup(rig);
 		return NULL;
 	}
@@ -580,8 +676,8 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_snap.lock_owner_pid = 0;
 			if (!local_cfg.enabled || !g_hl.loaded) {
 				g_rig_snap.state = RIG_CONN_DISABLED;
-				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-					 g_hl.loaded ? "Avstängd" : "Hamlib saknas");
+				rig_set_status_rec_locked(g_hl.loaded ? RIG_STAT_DISABLED : RIG_STAT_NO_HAMLIB,
+							  NULL, NULL, 0);
 			}
 			g_rig_snap.seq++;
 			pthread_mutex_unlock(&g_rig_mutex);
@@ -629,8 +725,7 @@ static void *rig_cat_thread_fn(void *arg)
 				g_tx_peak_hold_until_ms = 0;
 				g_tx_peak_last_decay_ms = 0;
 				g_rig_snap.seq++;
-				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-					 "USB bortkopplad – väntar på radio...");
+				rig_set_status_rec_locked(RIG_STAT_USB_DISCONNECTED, NULL, NULL, 0);
 				pthread_mutex_unlock(&g_rig_mutex);
 			}
 		}
@@ -656,16 +751,13 @@ static void *rig_cat_thread_fn(void *arg)
 							      &held_dev_fd, held_dev_key, sizeof(held_dev_key),
 							      &owner_pid);
 			if (is_locked) {
-				char lock_msg[128];
-				if (owner_pid > 0) {
-					snprintf(lock_msg, sizeof(lock_msg),
-						 "Upptagen av annan UEI-Logg (PID %ld) – väntar",
-						 owner_pid);
-				} else {
-					copy_str(lock_msg, sizeof(lock_msg),
-						 "Upptagen av annan UEI-Logg – väntar");
-				}
+				RigStatusRecord lrec;
+				memset(&lrec, 0, sizeof(lrec));
+				lrec.kind = (owner_pid > 0) ? RIG_STAT_LOCKED_PID : RIG_STAT_LOCKED;
+				lrec.l1 = owner_pid;
 				if (!logged_locked || logged_lock_pid != owner_pid) {
+					char lock_msg[128];
+					rig_format_status_rec(&lrec, lock_msg, sizeof(lock_msg));
 					debug_log(RIG_DIR_ERROR, "%s", lock_msg);
 					logged_locked = 1;
 					logged_lock_pid = owner_pid;
@@ -676,7 +768,7 @@ static void *rig_cat_thread_fn(void *arg)
 				g_rig_snap.state = RIG_CONN_LOCKED;
 				g_rig_snap.perm_denied = 0;
 				g_rig_snap.lock_owner_pid = owner_pid;
-				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), lock_msg);
+				g_rig_status_rec = lrec;
 				if (changed) {
 					g_rig_snap.seq++;
 				}
@@ -693,8 +785,7 @@ static void *rig_cat_thread_fn(void *arg)
 				g_rig_snap.state = RIG_CONN_ERROR;
 				g_rig_snap.perm_denied = 0;
 				g_rig_snap.lock_owner_pid = 0;
-				copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-					 "Väntar på USB/serieport...");
+				rig_set_status_rec_locked(RIG_STAT_WAIT_SERIAL, NULL, NULL, 0);
 				pthread_mutex_unlock(&g_rig_mutex);
 			} else {
 				logged_locked = 0;
@@ -712,8 +803,7 @@ static void *rig_cat_thread_fn(void *arg)
 				pthread_mutex_lock(&g_rig_mutex);
 				g_rig_snap.state = RIG_CONN_CONNECTING;
 				g_rig_snap.lock_owner_pid = 0;
-				snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-					 "Ansluter till %s...", cached_model_name);
+				rig_set_status_rec_locked(RIG_STAT_CONNECTING, cached_model_name, NULL, 0);
 				pthread_mutex_unlock(&g_rig_mutex);
 
 				RigConfig open_cfg = local_cfg;
@@ -721,9 +811,10 @@ static void *rig_cat_thread_fn(void *arg)
 					copy_str(open_cfg.port, sizeof(open_cfg.port), try_port);
 				}
 
-				char err_buf[128] = "";
+				RigStatusRecord err_rec;
+				memset(&err_rec, 0, sizeof(err_rec));
 				int perm_denied = 0;
-				rig = open_rig_from_config(&open_cfg, err_buf, sizeof(err_buf), &perm_denied);
+				rig = open_rig_from_config(&open_cfg, &err_rec, &perm_denied);
 				if (rig) {
 					consec_errors = 0;
 					logged_port_missing = 0;
@@ -775,17 +866,18 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.perm_denied = 0;
 					g_rig_snap.lock_owner_pid = 0;
 					g_rig_snap.seq++;
-					snprintf(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-						 "Ansluten (%s)", cached_model_name);
+					rig_set_status_rec_locked(RIG_STAT_CONNECTED, cached_model_name, NULL, 0);
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
+					char err_buf[128];
+					rig_format_status_rec(&err_rec, err_buf, sizeof(err_buf));
 					debug_log(RIG_DIR_ERROR, "%s", err_buf);
 					pthread_mutex_lock(&g_rig_mutex);
 					g_rig_snap.state = RIG_CONN_ERROR;
 					g_rig_snap.perm_denied = perm_denied;
 					g_rig_snap.lock_owner_pid = 0;
 					g_rig_snap.seq++;
-					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), err_buf);
+					g_rig_status_rec = err_rec;
 					pthread_mutex_unlock(&g_rig_mutex);
 				}
 			}
@@ -985,8 +1077,7 @@ static void *rig_cat_thread_fn(void *arg)
 					g_tx_peak_hold_until_ms = 0;
 					g_tx_peak_last_decay_ms = 0;
 					g_rig_snap.seq++;
-					copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg),
-						 "Tappade kontakt – återansluter...");
+					rig_set_status_rec_locked(RIG_STAT_LOST_CONN, NULL, NULL, 0);
 					pthread_mutex_unlock(&g_rig_mutex);
 				}
 			}
@@ -1265,18 +1356,19 @@ void rig_cat_init(void)
 	g_smeter_peak_last_decay_ms = 0;
 	g_rig_snap.smeter_floor_valid = 0;
 	rig_cat_smeter_floor_reset(&g_smeter_floor);
+	rig_set_status_rec_locked(RIG_STAT_DISABLED, NULL, NULL, 0);
 	pthread_mutex_unlock(&g_rig_mutex);
 
 #ifdef HAVE_HAMLIB
 	load_hamlib_runtime();
 	if (!g_hl.loaded) {
 		pthread_mutex_lock(&g_rig_mutex);
-		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+		rig_set_status_rec_locked(RIG_STAT_NO_HAMLIB, NULL, NULL, 0);
 		pthread_mutex_unlock(&g_rig_mutex);
 	}
 #else
 	pthread_mutex_lock(&g_rig_mutex);
-	copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+	rig_set_status_rec_locked(RIG_STAT_NO_HAMLIB, NULL, NULL, 0);
 	pthread_mutex_unlock(&g_rig_mutex);
 #endif
 }
@@ -1296,7 +1388,7 @@ void rig_cat_start(const RigConfig *cfg)
 		g_rig_cfg = *cfg;
 		g_rig_cfg.enabled = 0;
 		g_rig_snap.state = RIG_CONN_DISABLED;
-		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Hamlib saknas");
+		rig_set_status_rec_locked(RIG_STAT_NO_HAMLIB, NULL, NULL, 0);
 		pthread_mutex_unlock(&g_rig_mutex);
 		return;
 	}
@@ -1379,7 +1471,7 @@ void rig_cat_stop(void)
 		g_tx_peak_last_decay_ms = 0;
 		g_rig_snap.lock_owner_pid = 0;
 		g_rig_snap.seq++;
-		copy_str(g_rig_snap.status_msg, sizeof(g_rig_snap.status_msg), "Avstängd");
+		rig_set_status_rec_locked(RIG_STAT_DISABLED, NULL, NULL, 0);
 		pthread_mutex_unlock(&g_rig_mutex);
 	}
 }
@@ -1445,7 +1537,9 @@ void rig_cat_get_snapshot(RigSnapshot *out)
 		}
 	}
 	*out = g_rig_snap;
+	RigStatusRecord srec = g_rig_status_rec;
 	pthread_mutex_unlock(&g_rig_mutex);
+	rig_format_status_rec(&srec, out->status_msg, sizeof(out->status_msg));
 }
 
 /**

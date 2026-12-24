@@ -11,6 +11,7 @@
 #endif
 #include "file_dialog.h"
 #include "help.h"
+#include "i18n.h"
 #include "qsolog.h"
 #include "util.h"
 #include "tui.h"
@@ -298,7 +299,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 
 		/* Katalograd */
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-		mvprintw(top_y + 1, left_x + 2, "Katalog: ");
+		mvprintw(top_y + 1, left_x + 2, "%s", i18n(MSG_FD_DIR));
 		attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 		int max_dir_disp = dialog_w - 14;
@@ -326,7 +327,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		if (is_save_mode) {
 			int fn_y = top_y + 2;
 			attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-			mvprintw(fn_y, left_x + 2, "Filnamn: ");
+			mvprintw(fn_y, left_x + 2, "%s", i18n(MSG_FD_FILENAME));
 			attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 
 			int fn_w = dialog_w - 14;
@@ -400,7 +401,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 					utf8_pad_or_clip(nclip, sizeof(nclip), item->name, name_max, 0);
 					trim_str(nclip);
 					mvprintw(r, left_x + 3, "[%s]", nclip);
-					mvprintw(r, left_x + dialog_w - 10, "<Mapp>");
+					mvprintw(r, left_x + dialog_w - 10, "%s", i18n(MSG_FD_DIR_TAG));
 				} else {
 					utf8_pad_or_clip(nclip, sizeof(nclip), item->name, name_max, 0);
 					mvprintw(r, left_x + 3, "%s", nclip);
@@ -419,7 +420,7 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 			} else {
 				if (count == 0 && i == 0) {
 					attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-					mvprintw(r, left_x + 3, "(Katalogen är tom eller matchar inte filtret)");
+					mvprintw(r, left_x + 3, "%s", i18n(MSG_FD_EMPTY));
 					attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
 				}
 			}
@@ -434,8 +435,8 @@ int run_file_dialog(const char *title, const char *start_dir, const char *ext_fi
 		int hint_max = dialog_w - 4 - (filter_w > 0 ? filter_w + 1 : 0);
 		if (hint_max < 10) hint_max = dialog_w - 4;
 		const char *hint_txt = is_save_mode
-			? "Tab/Pilar=Växla fält  Enter=Spara  Esc=Avbryt"
-			: "Pilar=Bläddra  Enter=Välj  Backspace=Uppåt  Esc=Avbryt";
+			? i18n(MSG_FD_HINT_SAVE)
+			: i18n(MSG_FD_HINT_OPEN);
 		char hclip[128];
 		utf8_pad_or_clip(hclip, sizeof(hclip), hint_txt, hint_max, 0);
 		attron(COLOR_PAIR(CP_LABEL) | A_BOLD);

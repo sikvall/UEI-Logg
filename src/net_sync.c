@@ -80,15 +80,96 @@ void push_event_locked(NetSyncNode *node, const NetSyncEvent *ev)
 	atomic_fetch_add(&node->gen, 1);
 }
 
-void push_warning_locked(NetSyncNode *node, const char *msg)
+void net_sync_format_warning(const NetSyncWarnRecord *rec, char *out, size_t out_sz)
 {
-	if (!msg || !msg[0]) return;
-	copy_str(node->last_warning, sizeof(node->last_warning), msg);
-	NetSyncEvent ev;
-	memset(&ev, 0, sizeof(ev));
-	ev.kind = NET_EVT_WARNING;
-	copy_str(ev.warning, sizeof(ev.warning), msg);
-	push_event_locked(node, &ev);
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!rec || rec->kind == NET_WARN_NONE) return;
+
+	switch (rec->kind) {
+	case NET_WARN_LOG_BEACON:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_LOG_BEACON), rec->s1, rec->s2, rec->s3);
+		break;
+	case NET_WARN_PIN_PEER_MISSING:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_PEER_MISS), rec->s1);
+		break;
+	case NET_WARN_PIN_LOCAL_EMPTY:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_LOC_EMPTY), rec->s1);
+		break;
+	case NET_WARN_PIN_MISMATCH:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_MISMATCH), rec->s1);
+		break;
+	case NET_WARN_LOG_OUT:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_LOG_OUT), rec->s1, rec->s2, rec->s3);
+		break;
+	case NET_WARN_LOG_OUT_DIFF:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_LOG_OUT_DIFF), rec->s1);
+		break;
+	case NET_WARN_OTHER_CONTEST:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_OTHER_CT), rec->s1, rec->s2, rec->s3);
+		break;
+	case NET_WARN_LOG_IN:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_LOG_IN), rec->s1, rec->s2, rec->s3);
+		break;
+	case NET_WARN_PIN_IN_PEER_MISSING:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_IN_MISS), rec->s1);
+		break;
+	case NET_WARN_PIN_IN_MISMATCH:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_IN_MIS), rec->s1);
+		break;
+	case NET_WARN_PIN_IN_LOCAL_EMPTY:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_PIN_IN_EMPTY), rec->s1);
+		break;
+	case NET_WARN_NO_CLUSTER_SHARE:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_NO_CLU_SHARE), rec->s1);
+		break;
+	case NET_WARN_CONNECT_ERR:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_CONNECT_ERR), rec->s1, rec->i1, rec->s2);
+		break;
+	case NET_WARN_BIND_RESOLVE:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_BIND_RESOLVE), rec->s1);
+		break;
+	case NET_WARN_BIND_UNAVAIL:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_BIND_UNAVAIL), rec->s1);
+		break;
+	case NET_WARN_UDP_BIND:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_UDP_BIND), rec->i1, rec->s1);
+		break;
+	case NET_WARN_INCOMPAT_PEER:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_INCOMPAT),
+			 rec->s1, rec->i1,
+			 rec->s2[0] ? rec->s2 : i18n(MSG_NET_WARN_UNKNOWN_VER),
+			 rec->i2);
+		break;
+	case NET_WARN_RESOLVE_HOST:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_RESOLVE_HOST), rec->s1);
+		break;
+	case NET_WARN_CONNECT_FAIL:
+		snprintf(out, out_sz, i18n(MSG_NET_WARN_CONNECT_FAIL), rec->s1, rec->i1, rec->s2);
+		break;
+	case NET_WARN_NONE:
+	default:
+		break;
+	}
+}
+
+void set_warning_rec_locked(NetSyncNode *node, const NetSyncWarnRecord *rec, int push_evt)
+{
+	if (!node || !rec || rec->kind == NET_WARN_NONE) return;
+	node->last_warn = *rec;
+	if (push_evt) {
+		NetSyncEvent ev;
+		memset(&ev, 0, sizeof(ev));
+		ev.kind = NET_EVT_WARNING;
+		net_sync_format_warning(rec, ev.warning, sizeof(ev.warning));
+		push_event_locked(node, &ev);
+	}
+}
+
+void clear_warning_locked(NetSyncNode *node)
+{
+	if (!node) return;
+	memset(&node->last_warn, 0, sizeof(node->last_warn));
 }
 
 
@@ -261,11 +342,13 @@ static void *net_sync_thread_fn(void *arg)
 						if (node->last_beacon_warn_ms == 0 ||
 						    (now - node->last_beacon_warn_ms) >= 10000) {
 							node->last_beacon_warn_ms = now;
-							char w[256];
-							snprintf(w, sizeof(w),
-								 "LAN-synk: Fel loggnamn hos %s (din: '%s', peer: '%s')!",
-								 ip_str, node->cfg.log_name, b.log_name);
-							push_warning_locked(node, w);
+							NetSyncWarnRecord wr;
+							memset(&wr, 0, sizeof(wr));
+							wr.kind = NET_WARN_LOG_BEACON;
+							copy_str(wr.s1, sizeof(wr.s1), ip_str);
+							copy_str(wr.s2, sizeof(wr.s2), node->cfg.log_name);
+							copy_str(wr.s3, sizeof(wr.s3), b.log_name);
+							set_warning_rec_locked(node, &wr, 1);
 						}
 						pthread_mutex_unlock(&node->mu);
 						continue;
@@ -275,17 +358,11 @@ static void *net_sync_thread_fn(void *arg)
 						if (node->last_beacon_warn_ms == 0 ||
 						    (now - node->last_beacon_warn_ms) >= 10000) {
 							node->last_beacon_warn_ms = now;
-							char w[256];
-							if (local_has_pin) {
-								snprintf(w, sizeof(w),
-									 "LAN-synk: Fel PIN mot %s — du har PIN satt, men peer saknar PIN!",
-									 ip_str);
-							} else {
-								snprintf(w, sizeof(w),
-									 "LAN-synk: Fel PIN mot %s — peer kräver PIN, men din PIN är tom!",
-									 ip_str);
-							}
-							push_warning_locked(node, w);
+							NetSyncWarnRecord wr;
+							memset(&wr, 0, sizeof(wr));
+							wr.kind = local_has_pin ? NET_WARN_PIN_PEER_MISSING : NET_WARN_PIN_LOCAL_EMPTY;
+							copy_str(wr.s1, sizeof(wr.s1), ip_str);
+							set_warning_rec_locked(node, &wr, 1);
 						}
 						pthread_mutex_unlock(&node->mu);
 						continue;
@@ -375,10 +452,13 @@ static void *net_sync_thread_fn(void *arg)
 				int so_err = 0;
 				socklen_t sl = sizeof(so_err);
 				if (getsockopt(p->fd, SOL_SOCKET, SO_ERROR, &so_err, &sl) != 0 || so_err != 0) {
-					char w[256];
-					snprintf(w, sizeof(w), "LAN-synk: Kunde inte ansluta till %s:%d (%s).",
-						 p->ip, p->tcp_port, strerror(so_err ? so_err : errno));
-					push_warning_locked(node, w);
+					NetSyncWarnRecord wr;
+					memset(&wr, 0, sizeof(wr));
+					wr.kind = NET_WARN_CONNECT_ERR;
+					copy_str(wr.s1, sizeof(wr.s1), p->ip);
+					wr.i1 = p->tcp_port;
+					copy_str(wr.s2, sizeof(wr.s2), strerror(so_err ? so_err : errno));
+					set_warning_rec_locked(node, &wr, 1);
 					drop = 1;
 				} else {
 					p->connecting = 0;
@@ -527,9 +607,11 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 		if (bres == 1) {
 			node->has_specific_bind = 1;
 		} else if (bres < 0) {
-			snprintf(node->last_warning, sizeof(node->last_warning),
-				 "LAN-synk: Kunde inte lösa upp NIC/IP '%s' — använder alla gränssnitt (0.0.0.0).",
-				 node->cfg.bind_addr);
+			NetSyncWarnRecord wr;
+			memset(&wr, 0, sizeof(wr));
+			wr.kind = NET_WARN_BIND_RESOLVE;
+			copy_str(wr.s1, sizeof(wr.s1), node->cfg.bind_addr);
+			node->last_warn = wr;
 		}
 	}
 
@@ -568,9 +650,11 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 	if (bind(node->tcp_listen_fd, (struct sockaddr *)&taddr, sizeof(taddr)) != 0) {
 		int first_err = errno;
 		if (node->has_specific_bind && first_err == EADDRNOTAVAIL) {
-			snprintf(node->last_warning, sizeof(node->last_warning),
-				 "LAN-synk: Bind-IP %s ej tillgänglig — lyssnar på alla gränssnitt (0.0.0.0).",
-				 node->bind_ip);
+			NetSyncWarnRecord wr;
+			memset(&wr, 0, sizeof(wr));
+			wr.kind = NET_WARN_BIND_UNAVAIL;
+			copy_str(wr.s1, sizeof(wr.s1), node->bind_ip);
+			node->last_warn = wr;
 			taddr.sin_addr.s_addr = htonl(INADDR_ANY);
 			copy_str(node->bind_ip, sizeof(node->bind_ip), "0.0.0.0");
 			node->has_specific_bind = 0;
@@ -608,9 +692,12 @@ NetSyncNode *net_sync_node_start(const NetSyncStartParams *params)
 			uaddr.sin_addr.s_addr = htonl(INADDR_ANY);
 			uaddr.sin_port = htons((uint16_t)node->cfg.udp_port);
 			if (bind(node->udp_fd, (struct sockaddr *)&uaddr, sizeof(uaddr)) != 0) {
-				snprintf(node->last_warning, sizeof(node->last_warning),
-					 "LAN-synk: Kunde inte binda UDP-port %d (%s) — auto-upptäckt inaktiv.",
-					 node->cfg.udp_port, strerror(errno));
+				NetSyncWarnRecord wr;
+				memset(&wr, 0, sizeof(wr));
+				wr.kind = NET_WARN_UDP_BIND;
+				wr.i1 = node->cfg.udp_port;
+				copy_str(wr.s1, sizeof(wr.s1), strerror(errno));
+				node->last_warn = wr;
 				close(node->udp_fd);
 				node->udp_fd = -1;
 			}
@@ -951,7 +1038,7 @@ void net_sync_node_get_status(NetSyncNode *node, NetSyncStatus *out)
 	out->is_coordinator = node->is_coordinator;
 	copy_str(out->coordinator_node, sizeof(out->coordinator_node), node->coordinator_node);
 	out->incompat_count = node->incompat_count;
-	copy_str(out->last_warning, sizeof(out->last_warning), node->last_warning);
+	NetSyncWarnRecord warn_copy = node->last_warn;
 
 	int cnt = 0;
 	for (int i = 0; i < node->peer_count && cnt < NET_SYNC_MAX_PEERS; ++i) {
@@ -972,6 +1059,7 @@ void net_sync_node_get_status(NetSyncNode *node, NetSyncStatus *out)
 	}
 	out->peer_count = cnt;
 	pthread_mutex_unlock(&node->mu);
+	net_sync_format_warning(&warn_copy, out->last_warning, sizeof(out->last_warning));
 }
 
 unsigned int net_sync_node_get_generation(NetSyncNode *node)

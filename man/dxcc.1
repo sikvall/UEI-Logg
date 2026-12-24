@@ -4,6 +4,7 @@
 dxcc \- hantera DXCC-databas och slå upp anropssignaler
 .SH SYNOPSIS
 .B dxcc
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
 \fBhelp\fR | \fB\-h\fR | \fB\-\-help\fR
 .br
 .B dxcc
@@ -26,6 +27,10 @@ offline-gissning av CQ/ITU-zon i \fBueilogg\fR(1)), visa sammanfattande
 statistik över DXCC-entiteter och prefix samt slå upp enskilda
 anropssignaler direkt i terminalen.
 .SH COMMANDS
+.TP
+.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+Välj språk för utskrifter och visade DXCC-landnamn under denna körning.
+Utan flaggan läses \fBLANGUAGE\fR från \fI~/.ueilogg/station.conf\fR (standard svenska).
 .TP
 .BR help ", " \-h ", " \-\-help
 Visa kommandoradshjälp och avsluta.

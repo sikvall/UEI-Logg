@@ -7,6 +7,7 @@
  */
 
 #include "tui.h"
+#include "i18n.h"
 #include "logg.h"
 #include "help.h"
 #include "util.h"
@@ -265,8 +266,8 @@ int run_search_bar(const StationSettings *st, char *search_filter, size_t filter
 	while (1) {
 		int y = LINES - 2;
 		const char *prompt = (COLS >= 76)
-			? "Sök i loggen (signal/namn/QTH/band): "
-			: "Sök i loggen: ";
+			? i18n(MSG_SEARCH_PROMPT_FULL)
+			: i18n(MSG_SEARCH_PROMPT_SHORT);
 		int prompt_len = 2 + utf8_display_width(prompt);
 
 		attron(COLOR_PAIR(CP_TOPBAR) | A_BOLD);
@@ -564,25 +565,25 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 
 		if (ch == 27) {
 			/* Avbryt bandval utan att ändra något */
-			copy_str(status_msg, status_sz, "Bandval avbrutet.");
+			copy_str(status_msg, status_sz, i18n(MSG_BAND_SELECT_CANCELLED));
 			curs_set(1);
 			return 0;
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
 			/* Bekräfta val (bandbyte fryser inte UTC-klockan och räknas inte som påbörjat QSO) */
 			set_band_choice(qso, st, sel_idx);
-			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
+			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 1;
 		} else if (ch == '\t') {
 			/* Bekräfta och gå framåt */
 			set_band_choice(qso, st, sel_idx);
-			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
+			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 2;
 		} else if (ch == KEY_BTAB) {
 			/* Bekräfta och gå bakåt */
 			set_band_choice(qso, st, sel_idx);
-			snprintf(status_msg, status_sz, "Band valt: %s (%s MHz)", qso->band, qso->freq);
+			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 3;
 		} else if (ch == KEY_UP || ch == 'k') {

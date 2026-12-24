@@ -1,0 +1,395 @@
+.\" Manpage for ueilogg(1)
+.TH UEILOGG 1 "2026-12-24" "UEI-Logg 1.7.0" "User Manual"
+.SH NAME
+ueilogg \- text-based amateur radio logbook (TUI)
+.SH SYNOPSIS
+.B ueilogg
+[\fB\-l\fR \fIfilename\fR | \fB\-\-logfile\fR \fIfilename\fR | \fB\-\-logfile=\fR\fIfilename\fR]
+[\fB\-d\fR | \fB\-\-display\fR]
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
+.br
+.B ueilogg
+[\fB\-h\fR | \fB\-\-help\fR]
+.br
+.B ueilogg
+[\fB\-v\fR | \fB\-\-version\fR]
+.SH DESCRIPTION
+.B ueilogg
+is a fast, terminal-based (ncursesw with full UTF-8 support) logbook
+application for amateur radio operators.
+It handles real-time QSO logging with a local SQLite3 database (WAL mode)
+and automatic backup rotation, full \fBContest Mode\fR,
+automatic distance and bearing calculation (QRB/QUJ) via Maidenhead locator,
+DXCC lookup and offline CQ/ITU zone guessing from a local prefix database
+(\fIdxcc.txt\fR), space weather fetching (SFI, A-index, K-index and band
+conditions), radio control (CAT) via Hamlib, customizable color themes, and
+import/export in ADIF 3.1.8, CSV and Cabrillo 3.0. \fBCtrl+G\fR toggles a
+session-only ring mode that temporarily hides already handled log rows.
+.PP
+Optional QRZ.COM integration (XML callsign lookup and Logbook API) is
+available in Settings.
+.SH OPTIONS
+.TP
+.BR \-l " " \fIfilename\fR ", " \-\-logfile " " \fIfilename\fR ", " \-\-logfile= \fIfilename\fR
+Use the specified SQLite3 database instead of the default database.
+If only a filename is given (without path separators), the file is opened or
+created in \fI~/.ueilogg/\fR.
+If the database does not exist, it is created automatically.
+.TP
+.BR \-d ", " \-\-display
+Start in read-only \fBDisplay Mode\fR for a LAN-connected screen.
+Hides the DX cluster and input form, showing statistics (DX or Contest),
+the log list (with 1-minute highlight on newly arrived QSOs), the \fBOn Air\fR
+box with connected peers' operator and band, and space weather at the bottom.
+Automatically follows active Contest Mode announced over LAN. Can also be
+toggled at runtime with \fBCtrl+V\fR.
+.TP
+.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+Select language for the interface and command-line output for this run
+(\fBsv\fR for Swedish, \fBen\fR for English). Does not overwrite
+\fBLANGUAGE\fR in \fI~/.ueilogg/station.conf\fR.
+.TP
+.BR \-h ", " \-\-help
+Show brief command-line help and exit.
+.TP
+.BR \-v ", " \-\-version
+Show application name, version number and build date and exit.
+.SH KEYBINDINGS
+The following keys are available in the interactive terminal interface:
+.TP
+.BR F1 " / " Ctrl+D
+Toggle the DX Cluster (vertical side panel on the left). Connects when opened
+and disconnects when closed.
+The top bar shows \fB● CLU\fR: green dot for own telnet, yellow when spots
+arrive via LAN from another node, and gray when disconnected.
+Clicking \fB● CLU\fR toggles the panel.
+.TP
+.B Esc
+Clear the input form and restart the UTC clock, reset an active search, or
+exit log focus.
+.TP
+.B F2
+In input mode: restart the live UTC clock.
+.TP
+.B Enter
+In input mode: save and log the current QSO to the active SQLite3 database
+(and upload directly to QRZ.COM when automatic direct logging is enabled).
+In log mode: load the selected QSO into the form for editing.
+.TP
+.B Ctrl+L
+Upload the current form or selected/marked log rows directly to QRZ.COM.
+.TP
+.BR w " / " s
+In log mode: reorder the selected log row up (\fBw\fR) or down (\fBs\fR).
+.TP
+.B c
+In log mode: cycle row background color
+(Default \-> Green \-> Yellow \-> Red \-> Default).
+.TP
+.BR F3 " / " Ctrl+F
+Search and filter the log history by callsign or free text.
+In ring mode, search applies only to visible ring rows.
+.TP
+.B Ctrl+E
+Toggle \fBFilter log\fR on or off. Same setting as
+\fBF12\fR \(-> \fBFilter log\fR (\fBFILTER_LOG\fR). In DX mode,
+only log rows matching the callsign in the form are shown.
+In ring mode, this filter searches the full log, including QSOs hidden by ring
+mode. An active \fBF3\fR search takes precedence.
+In Contest mode this filter is not used. The choice is saved in
+\fIstation.conf\fR.
+.TP
+.BR F4 " / " Ctrl+O
+Switch keyboard focus between the input form and log rows.
+.TP
+.B F5
+In input mode: manual lookup against QRZ.COM (if active), otherwise previous
+log rows.
+In log mode: toggle status between Handled and New.
+.TP
+.B F6
+Toggle display of comment/note rows in the log table (on/off for compact view).
+.TP
+.B F7
+In input mode: recalculate QRB and bearing (QUJ) for the entered locator or QTH.
+In log mode: mark all log rows as Handled.
+.TP
+.B F8
+In log mode: delete selected or marked rows after confirmation. When QRZ.COM
+direct logging is set to \fBAutomatic\fR or \fBManual\fR, deletion on QRZ.COM
+is also offered (with \fB[L]\fR for local only).
+.TP
+.B Ctrl+P
+Open quick modal to change active operator callsign (\fBOPERATOR\fR) with a
+list of previous operators in the log plus free input. Also reachable by
+clicking the callsign/\fBOP:\fR in the top bar or typing \fBOP <call>\fR in
+the input field.
+.TP
+.B Ctrl+A
+Open the dedicated 5-tab statistics screen (Band/Mode matrix, Weekdays & UTC
+hours, Week/Month, Year/Records/Streaks, and Awards DXCC/WAZ/WAC/SM0\-SM7 &
+Log/QRZ status). See
+.BR STATISTICS .
+.TP
+.B Ctrl+W
+In the input form: switch seamlessly between DX mode and Contest mode for the
+active database (saved in database \fBcontest_meta\fR). See
+.BR "CONTEST MODE" .
+.TP
+.B Ctrl+V
+Toggle read-only \fBDisplay Mode\fR (LAN information display).
+Hides DX cluster and input form, shows statistics (DX or Contest),
+the log list with 1-minute highlight on newly arrived QSOs, the \fBOn Air\fR
+box and space weather at the bottom, and automatically follows active Contest
+Mode announced over LAN. Can also be started with \fB\-d\fR / \fB\-\-display\fR.
+.TP
+.B Ctrl+G
+Toggle \fBring mode\fR. Hides log rows that were already handled when enabled.
+Rows that were New and QSOs logged afterwards stay visible even once marked
+handled. Column # starts at 1 for visible rows. Pressing \fBCtrl+G\fR again
+restores the full log and normal numbering. Nothing is deleted and the mode is
+not persisted. \fBF3\fR search applies only to visible ring rows, while
+\fBFilter log\fR (\fBCtrl+E\fR) searches the entire log. Switching database
+disables ring mode. Top bar shows \fB[RING]\fR while active.
+.TP
+.B Ctrl+R
+In Contest Mode: toggle between \fBRUN\fR and \fBS&P\fR (Search & Pounce).
+.TP
+.B F9
+Open the built-in bilingual help dialog (9 tabs, follows selected language).
+Available everywhere: in the main screen, in Settings (\fBF12\fR, opens tab
+\fI[6] Settings\fR), in Radio/CAT settings (opens tab \fI[8] Radio\fR),
+and in the Contest wizard (opens tab \fI[9] Contest\fR).
+.TP
+.B Ctrl+B
+Toggle DX Cluster band filter between all bands and current band only.
+.TP
+.B Ctrl+K
+Jump to the DX Cluster panel to browse spots with arrow keys, or press again
+to return.
+.TP
+.B Enter
+In the cluster panel: transfer selected callsign and frequency to the form and
+place the cursor in RST S.
+.TP
+.B Ctrl+S
+Spot the current callsign and frequency to the DX Cluster.
+With Multi-op LAN, the coordinator holds the cluster login and other nodes
+forward spots via LAN.
+.TP
+.B Ctrl+T
+In input mode: send ATU Tune command (\fBRIG_OP_TUNE\fR) to the radio when CAT
+is enabled and connected. If the radio supports calibrated signal strength
+(\fBRIG_LEVEL_STRENGTH\fR), a dynamic 2-row S-meter is displayed (S0\(enS9 plus
+red +10/+20/+40/+60 dB, unfiltered live bar, 2.0 s peak-hold with selectable
+3/6 dB/s decay, 30 s noise-floor marker and dBm + S-unit readout) that
+automatically switches on TX/PTT to TX output power in watts and dBm.
+Configured via \fBF12\fR \(-> \fBS-meter\fR (\fBSHOW_SMETER\fR) and calibrated
+in \fBF12\fR \(-> \fBRadio Control\fR. Multiple \fBueilogg\fR instances on the
+same host share an exclusive CAT lock in \fI~/.ueilogg/locks/\fR; waiting
+clients show \fB● CAT!\fR and take over automatically when CAT is released.
+.TP
+.BR Ctrl+Left " / " Ctrl+Right " / " Ctrl+Up " / " Ctrl+Down
+In input mode: step frequency \fB-1 kHz\fR / \fB+1 kHz\fR (Left/Right) or
+\fB+5 kHz\fR / \fB-5 kHz\fR (Up/Down) and send QSY to the radio when CAT is
+connected.
+.TP
+.B F12
+Open the 2-column Settings screen with clear groups and full mouse support:
+My Station (incl. CQ/ITU zone, state, district, county, club and email),
+Radio Control (CAT), Database & Backup (\fBBackup DB\fR),
+\fBContest Settings\fR (\fBContest\fR and \fBMulti-op LAN\fR),
+QRZ.COM, Appearance & Interface (16 color themes, 19-zone custom theme editor,
+\fBLanguage\fR \fBSvenska\fR/\fBEnglish\fR without restart, Auto RST, Filter
+log, S-meter, mouse), Import/Export (ADIF, CSV, Cabrillo 3.0) and build info.
+Empty \fBCQ zone\fR and \fBITU zone\fR fields are auto-guessed offline from
+\fB@E:\fR metadata in \fIdxcc.txt\fR and your Maidenhead locator without
+overwriting manual entries.
+.TP
+.BR F10 " / " Ctrl+Q
+Exit safely (works everywhere).
+.TP
+.BR Tab " / " Shift+Tab
+Step forward or backward between input fields.
+.TP
+.BR Insert " (" INS )
+Mark or unmark a row in the log for batch operations.
+.TP
+.BR c " / " r " (in log mode)"
+\fBc\fR cycles background color on selected or marked rows (Default, Green,
+Yellow, Red). \fBr\fR clears \fBall\fR color highlights and \fBINS\fR marks in
+the logbook.
+.TP
+.BR Delete " (" DEL )
+Clear the entire active input field.
+.TP
+.BR "Page Up" " / " "Page Down"
+Scroll one page up or down in the log history.
+.TP
+.BR Home " / " End
+Jump to the first (Call) or last (Comment) field in the form.
+.TP
+.BR Ctrl+Home " / " Ctrl+End
+Jump to the first or last entry in the log.
+.TP
+.B Mouse Control
+Can be toggled in \fBF12\fR (enabled by default). The bottom key bar is
+context-sensitive (1 or 2 rows depending on terminal width) and all shown
+buttons are clickable. Click fields, \fB● CAT\fR, \fB● CLU\fR,
+\fB● LAN (N)\fR and \fBOP:\fR in the top bar; single-click a DX cluster spot
+to select and QSY; single-click a log row to select, double-click to edit, and
+\fBright-click\fR to toggle New/Handled. Scroll wheel scrolls log, cluster,
+file dialog and help.
+.SH FILES
+All user configuration and database files are stored under \fI~/.ueilogg/\fR:
+.TP
+.I ~/.ueilogg/station.conf
+Station configuration (incl. CQ/ITU zone, state, district, county, club and
+email), timezone, active database, QRZ settings, CAT/Hamlib parameters
+(\fBRIG_*\fR), operator callsign (\fBOPERATOR_CALL\fR), Multi-op LAN sync
+(\fBNET_SYNC_*\fR), \fBFilter log\fR (\fBFILTER_LOG\fR), \fBLANGUAGE\fR
+(\fBsv\fR or \fBen\fR), and color theme. Saved atomically with mode \fB0600\fR
+and up to 5 rotated backups (\fIstation.conf.1\fR\-\fI.5\fR), with checksum
+verification against external edits.
+.TP
+.I ~/.ueilogg/qsolog.sq3
+Default SQLite3 database (WAL mode, tables \fBqsos\fR and \fBcontest_meta\fR).
+A WAL-safe backup with 5 rotated versions (\fIqsolog.sq3.1\fR\-\fI.5\fR) is
+taken on every start. Additional databases can be created or selected in
+\fBF12\fR or via \fB\-l\fR.
+.TP
+.I ~/.ueilogg/qsolog.adi
+ADIF file for automatic one-time migration when the default database is absent.
+.TP
+.I ~/.ueilogg/dxcc.txt
+Local DXCC prefix database (seeded on first start from system \fIdxcc.txt\fR
+and updated with \fBdxcc\fR(1)).
+.TP
+.I ~/.ueilogg/contests/*.contest
+Contest Mode rule files (\fBKEY=VALUE\fR format). Bundled files are seeded on
+first start; existing files are never overwritten.
+.TP
+.I <prefix>/share/ueilogg/contests/
+System-wide bundled contest rule files (am-testen, cq-ww-ssb, cq-ww-cw, nac,
+sac-ssb, sac-cw, ssa-portabel and \fITEMPLATE.contest\fR).
+.SH STATISTICS
+\fBCtrl+A\fR opens a dedicated statistics screen computed from the active database:
+.TP
+.B [1] Band
+Band/mode matrix with QSOs, unique DXCC entities and modes per band.
+.TP
+.B [2] Days
+Activity by weekday and by UTC hour with bar charts.
+.TP
+.B [3] Week/Mon
+Statistics per month (YYYY-MM) and ISO week (YYYY-Www).
+.TP
+.B [4] Year/Rec
+Statistics per year, activity records, streaks, QRB records and Top 10 DXCC.
+.TP
+.B [5] Awards
+DXCC, WAZ (40 CQ zones with zone map), WAC (6 continents), SM0\-SM7 and
+log/QRZ status.
+.PP
+Use \fB1\fR\-\fB5\fR, \fBTab\fR and Left/Right arrows to switch tabs; Up/Down,
+\fBPage Up\fR/\fBPage Down\fR and \fBHome\fR/\fBEnd\fR to scroll. \fBy\fR
+cycles year filter, \fBb\fR cycles band filter, \fBr\fR (or \fB0\fR) resets
+filters, and \fBe\fR exports a Markdown/text report. \fBEsc\fR, \fBq\fR or
+\fBCtrl+A\fR closes the screen.
+.SH CONTEST MODE
+Contest Mode is bound per database and started via \fBF12\fR \-> \fBContest\fR
+or toggled directly with \fBCtrl+W\fR in the input form.
+.PP
+Input fields consist of \fBCall\fR, \fBSent\fR and \fBRcvd\fR, a row with
+\fBBand\fR, \fBFreq\fR, \fBMode\fR, \fBDate\fR and \fBTime\fR (UTC, HH:MM or
+HHMM), plus \fBNote\fR and QRB/DXCC. \fBSpace\fR in Call jumps to Rcvd (with
+Auto-fill), \fBUp\fR arrow in empty Call opens the last QSO, and entering a
+frequency in Call + \fBEnter\fR performs quick QSY. Serial numbers (\fBNR\fR)
+auto-increment and zero-pad to 3 digits. Live scoring follows the rule file's
+\fBSCORE\fR model (e.g. \fBCQWW\fR, \fBSAC_SCAND\fR) and displays a right-aligned
+\fBPts\fR column (duplicates shown as \fBDUPE\fR).
+.SH MODES
+The Mode field accepts \fBSSB\fR, \fBLSB\fR, \fBUSB\fR, \fBR-SSB\fR, \fBCW\fR,
+\fBAM\fR, \fBFM\fR, \fBRTTY\fR, \fBFT8\fR, \fBFT4\fR, etc. On ADIF 3.1.8
+export, \fBLSB\fR/\fBUSB\fR are written as \fBMODE=SSB\fR +
+\fBSUBMODE=LSB\fR/\fBUSB\fR and restored on import. In CAT \fBSmart\fR mode,
+manually entered \fBLSB\fR, \fBUSB\fR, \fBR-SSB\fR and \fBFT8\fR/\fBFT4\fR are
+preserved across band changes.
+.SH MULTI-OP LAN SYNC
+Multi-op LAN sync (\fBF12\fR \-> \fBContest Settings\fR \-> \fBMulti-op LAN\fR)
+connects multiple \fBueilogg\fR instances on a local network in a peer-to-peer
+mesh (protocol version 1):
+.TP
+.B Discovery & matching
+UDP beacons are sent every 30 s (default port \fB17373\fR, \fBNET_SYNC_PORT\fR)
+and TCP sync uses a separate port (\fBNET_SYNC_TCP_PORT\fR, default \fB17374\fR).
+\fBFor sync to work, PIN (\fBNET_SYNC_PIN\fP) and DATABASE NAME (\fBLOG\fP) must
+match on all computers (station callsigns may differ).\fR
+.TP
+.B Manual peers (VLAN / WSL2)
+When UDP broadcast cannot reach peers, enter a comma-separated list of
+\fBIP:TCP-port\fR in \fBManual peers\fR (\fBNET_SYNC_PEERS\fR), e.g.
+\fB192.168.34.17:17374, 192.168.34.25:17374\fR (always use TCP port
+\fB17374\fR and leave \fBBind NIC/IP\fR blank).
+.TP
+.B Full sync, live sync & coordinator
+A forced full sync runs on every connect/reconnect (or via \fBS\fR in the
+\fB● LAN (N)\fR modal). QSOs, handled flags (\fBF5\fR/\fBF7\fR) and row colors
+(\fBc\fR/\fBr\fR) sync in real time while \fBINS\fR marks stay local. An
+automatic serial number (\fBSTX\fR) coordinator is elected deterministically
+with failover.
+.TP
+.B Display Mode
+Start a dedicated read-only LAN display with \fBueilogg \-d\fR (\fB\-\-display\fR)
+or toggle with \fBCtrl+V\fR.
+.SH RADIO CONTROL (CAT)
+Configured under \fBF12\fR \-> \fBRadio Control\fR (or by clicking \fB● CAT\fR
+in the top bar). Supports over 400 radio models via Hamlib (dynamically loaded
+via \fBdlopen\fR; if \fIlibhamlib4\fR is missing, \fBueilogg\fR still starts
+with CAT disabled) plus \fBrigctld\fR and \fBflrig\fR. Includes searchable model
+picker (\fBF3\fR), port scanner (\fBF3\fR), polling down to 20 ms, optional ATU
+tune on band change, manual ATU tune (\fBCtrl+T\fR), USB hotplug reconnect with
+\fI/dev/serial/by-id/\fR fallback, and a live hexdump debug window.
+.PP
+Direct USB/serial access on Linux requires membership in the \fBdialout\fR group:
+.PP
+.RS
+.EX
+sudo usermod \-aG dialout USERNAME
+newgrp dialout
+.EE
+.RE
+.SH EXAMPLES
+Start with the default database in English:
+.PP
+.RS
+.EX
+ueilogg \-\-lang en
+.EE
+.RE
+.PP
+Use a separate database for a contest (created in \fI~/.ueilogg/contest2026.sq3\fR):
+.PP
+.RS
+.EX
+ueilogg \-l contest2026.sq3
+.EE
+.RE
+.PP
+Start a read-only LAN display screen:
+.PP
+.RS
+.EX
+ueilogg \-\-display \-l contest2026.sq3
+.EE
+.RE
+.SH EXIT STATUS
+Returns \fB0\fR on normal exit and non-zero if initialization or argument
+parsing fails.
+.SH SEE ALSO
+.BR dxcc (1),
+.BR sqlite3 (1)
+.SH AUTHOR
+Anders Sikvall (SM5UEI) <sm5uei@avitec.se>
+.SH COPYRIGHT
+Distributed freely under the MIT license.

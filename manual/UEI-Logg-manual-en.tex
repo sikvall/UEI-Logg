@@ -1,0 +1,938 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\DeclareUnicodeCharacter{2713}{\ensuremath{\checkmark}}
+\DeclareUnicodeCharacter{2717}{\ding{55}}
+\DeclareUnicodeCharacter{25CF}{\ensuremath{\bullet}}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{newpxtext,newpxmath}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue!60!black,
+    citecolor=black
+]{hyperref}
+
+\setlist{itemsep=2pt, topsep=3pt}
+
+\title{
+    \vspace{-1cm}
+    \LARGE\textbf{UEI-Logg v1.7.0}\\[0.3cm]
+    \large User Manual and Technical Reference
+}
+\author{Täpp Anders Sikvall\\ SM5UEI}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent\textbf{UEI-Logg} is a text-based (TUI) amateur radio logbook designed for fast, distraction-free real-time logging. Running in the Linux terminal via \texttt{ncurses}, it combines classic ergonomics from Turbo Pascal and Midnight Commander with modern capabilities: real-time automatic DXCC identification, asynchronous callsign lookups as well as direct logging, two-way synchronization and safe deletion with QRZ.COM, distance and bearing calculation (QRB/QUJ), real-time space weather, HF propagation conditions and optimal bands (DX/NVIS) from \texttt{hf.avitec.se}, automatic backup rotation for both the SQLite database and configuration, flexible color themes, bilingual Swedish/English UI, full support for ADIF 3.1.8, CSV and Cabrillo 3.0, and a standalone utility for maintaining the DXCC database.
+\end{abstract}
+
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+\label{sec:intro}
+
+UEI-Logg is developed for radio amateurs who want a lightweight, blazingly fast, and fully keyboard-driven logbook application. The interface is built on GNU \texttt{ncursesw} with full UTF-8 and box-drawing support.
+
+Key strengths of the application:
+\begin{itemize}
+    \item \textbf{Fast input:} Four-row form optimized for minimal keystrokes with automatic cursor handling and flexible time entry (both \texttt{HH:MM} and \texttt{HHMM}).
+    \item \textbf{Smart field handling:} Typing in a prefilled field automatically clears old text; \texttt{Delete} empties the entire field immediately.
+    \item \textbf{Automatic DXCC, zone guessing and QRB:} Immediately identifies the DXCC entity as well as CQ/ITU zones completely offline (via \texttt{@E:} metadata in \texttt{dxcc.txt} and Maidenhead locator) and calculates distance (km) and compass bearing from the remote station's locator.
+    \item \textbf{QRZ.COM integration:} Instant DXCC entity lookup directly from the prefix database, background lookup via QRZ.COM XML Data Service, real-time direct QSO logging, two-way synchronization via QRZ.COM Logbook API, and safe deletion with confirmation (\texttt{F8}) including online deletion when direct logging is active.
+    \item \textbf{Space weather panel:} Continuously displays solar and geomagnetic data, HF conditions and best bands for DX and NVIS from \texttt{hf.avitec.se}. Can be hidden when needed to give more space to the log.
+    \item \textbf{Flexible log management:} Reorder log rows directly with \texttt{w}/\texttt{s}, cycle row colors with \texttt{c}, and automatically return to the log list after saving an edit.
+    \item \textbf{Top bar and statistics box:} Displays \texttt{UEI-Logg}, version number and centered station info; full build details (build date and compiler) are shown in the Settings screen (\texttt{F12}). The statistics panel shows total QSOs, unique stations, DXCC entities, locators, band/DXCC combinations (\emph{Band/DX}) and QSO rate.
+    \item \textbf{Mouse control (On/Off in \texttt{F12}, default On):} Click directly on fields in the input form, key-bar buttons at the bottom, \texttt{● CAT}, \texttt{● CLU} or \texttt{● LAN} in the top status bar, or on a spot in the DX Cluster (single click immediately selects the spot and QSYs the radio). Clicking \texttt{● CLU} toggles the cluster panel. In the log list, single click selects a row, double click opens it for editing, and right click toggles between New and Handled. The scroll wheel scrolls log, cluster, file dialog and help.
+    \item \textbf{Radio control (CAT/CI-V) via Hamlib:} Supports over 400 radio models (with Icom IC-7300 as the default reference model) as well as \texttt{rigctld} and \texttt{flrig}. Syncs frequency (strictly \texttt{MMMM.KKK}), band and mode in real time in the background (polling down to 20\,ms), tunes the radio on click/\texttt{Enter} in the DX Cluster and on manual form edits, and provides a dedicated settings page (\texttt{F12} $\rightarrow$ \emph{Radio Control}) with a live debug window (\texttt{>} sent, \texttt{<} received) and robust USB hotplug. Soft-loaded via \texttt{dlopen}.
+    \item \textbf{Built-in DX Cluster (DXSpider / W3LPL):} Vertical side panel (12 characters inner width) with asynchronous telnet connection to W3LPL. Displays received spots sorted by frequency with the lowest frequency at the top. Supports fast browsing and direct selection with \texttt{Enter} (transfers callsign and frequency and places the cursor in RST S), band filtering and spotting. With Multi-op LAN, the coordinator holds the single login and other nodes share spots.
+    \item \textbf{ADIF 3.1.8, CSV and Cabrillo 3.0:} Smooth import/export for LoTW, eQSL, ClubLog and Excel/LibreOffice, plus interactive contest export in Cabrillo 3.0 format (\texttt{.cbr}/\texttt{.log}).
+    \item \textbf{Automatic backup \& integrity protection:} WAL-safe database backup on every startup (\texttt{.1}--\texttt{.5}) plus 5-version backup with checksum and rollback for \texttt{station.conf}.
+    \item \textbf{DXCC utility:} Standalone command-line tool (\texttt{dxcc}) for database updates, lookups and statistics.
+\end{itemize}
+
+\section{Installation and Building}
+\label{sec:install}
+
+UEI-Logg is written in standard C (C11) and compiles with GCC or Clang on Linux.
+
+\subsection{System Requirements and Required Packages}
+Compiling and running the application requires the following tools and development libraries (all versions are checked automatically by \texttt{./configure}):
+\begin{itemize}
+    \item \textbf{Compiler and Make:} GCC ($\ge 4.9$) or Clang ($\ge 3.6$) with C11 support and \texttt{<stdatomic.h>}, plus GNU Make ($\ge 3.81$).
+    \item \textbf{ncursesw ($\ge 5.9$, recommended $\ge 6.0$):} Terminal UI with wide-character/UTF-8 support and ABI 6 mouse support (\texttt{libncurses-dev}).
+    \item \textbf{libcurl ($\ge 7.32.0$ with SSL/HTTPS):} cURL client library for HTTPS requests plus \texttt{ca-certificates} (\texttt{libcurl4-openssl-dev}).
+    \item \textbf{sqlite3 ($\ge 3.7.0$):} Database engine for local log storage in WAL mode and Online Backup API (\texttt{libsqlite3-dev}).
+    \item \textbf{Hamlib $4.x$ ($\ge 4.0$, $< 5.0$; optional, recommended):} Radio control (CAT) via \texttt{libhamlib-dev} / \texttt{libhamlib4} (\texttt{libhamlib.so.4}).
+    \item \textbf{pthread, libm and libdl:} Standard POSIX threads, math library and dynamic loader (\texttt{dlopen}).
+    \item \textbf{pdfLaTeX (optional):} TeX Live including \texttt{babel} and \texttt{newpxtext}/\texttt{newpxmath} (\texttt{texlive-fonts-extra}) to build the PDF manuals.
+\end{itemize}
+
+\subsection{Automatic Installation via Helper Script}
+The project includes a ready-to-use bash script, \texttt{install\_dependencies.sh}, that automatically detects your Linux distribution, installs all required packages and verifies versions, headers and linking:
+
+\begin{verbatim}
+# Run the installation script (interactive)
+./install_dependencies.sh
+
+# Install everything automatically incl. LaTeX for PDF manuals:
+./install_dependencies.sh --latex -y
+
+# Also install extra packages for partially static builds (--static),
+# or everything (--all):
+./install_dependencies.sh --all -y
+
+# Check the current build environment without installing (no sudo):
+./install_dependencies.sh --check
+\end{verbatim}
+
+\subsection{Manual Installation Commands for Ubuntu / Debian}
+Alternatively, packages can be installed manually with \texttt{apt}:
+
+\begin{verbatim}
+# 1. Update package lists
+sudo apt update
+
+# 2. Install compiler, build tools and development libraries
+sudo apt install -y build-essential pkg-config ca-certificates \
+    libncurses-dev libcurl4-openssl-dev libsqlite3-dev libhamlib-dev
+
+# 3. (Optional) Install LaTeX packages to build the PDF manuals
+sudo apt install -y texlive-latex-base texlive-latex-recommended \
+    texlive-latex-extra texlive-lang-european \
+    texlive-fonts-recommended texlive-fonts-extra
+\end{verbatim}
+
+\subsection{Configuring and Compiling with Make}
+The project provides a GNU-compatible \texttt{./configure} script with thorough version, SSL/HTTPS and ABI checks, along with a \texttt{Makefile} that places built binaries in \texttt{bin/}:
+
+\begin{verbatim}
+# Standard configuration (checks all tools and library versions)
+./configure --prefix=/usr/local
+
+# Partially static linking (links ncurses/curl/sqlite3 statically,
+# while keeping glibc/libdl dynamic so Hamlib dlopen works):
+./configure --enable-partial-static
+
+# Hardened and LTO-optimized build, or debug build with sanitizers:
+./configure --enable-hardening --enable-lto
+./configure --enable-debug --enable-sanitize --enable-werror
+
+# Custom path to a newer Hamlib/library (see ./configure --help):
+./configure --with-hamlib=/opt/hamlib-4.5
+
+# Build all targets (bin/ueilogg, bin/dxcc, bin/testing and manuals)
+make
+# or
+make all
+
+# Build only the main application (bin/ueilogg)
+make ueilogg
+
+# Build only the dxcc CLI utility (bin/dxcc)
+make dxcc
+
+# Build and run the automated test suite (make test or make check)
+make check
+
+# Build the PDF user manuals (Swedish and English) via pdflatex
+make manual
+# or individually: make manual-en / make manual-sv
+
+# Install / uninstall locally (default: /usr/local or chosen --prefix)
+# Installs English man pages in $(MANDIR)/man1/ and Swedish in sv/man1/
+sudo make install
+sudo make uninstall
+
+# Build a package for your Linux distribution automatically in dist/
+# (deb/rpm/arch/apk/tarball)
+make package
+
+# Specific package formats in dist/:
+make deb        # Debian / Ubuntu / Mint (.deb)
+make rpm        # RHEL / Fedora / Rocky / Alma / openSUSE (.rpm)
+make archpkg    # Arch Linux / Manjaro (.pkg.tar.*)
+make apk        # Alpine Linux (.apk)
+make tarball    # Portable binary tarball (.tar.gz)
+make dist       # Source tarball (.tar.gz)
+
+# Clean compiled files, bin/, build/, dist/ and built binaries
+make clean
+# Also remove generated configuration files
+# (config.mk, config.log, config.status)
+make distclean
+\end{verbatim}
+
+\subsection{Launching the Application}
+Run the program directly from the terminal (configuration, database and \texttt{dxcc.txt} are managed automatically in \texttt{\textasciitilde/.ueilogg/}):
+\begin{verbatim}
+./bin/ueilogg --lang en
+\end{verbatim}
+Once you save \textbf{Language = English} in \texttt{F12}, running \texttt{./bin/ueilogg} (or \texttt{ueilogg} after \texttt{make install}) opens directly in English.
+
+\textbf{Terminal size tip:} The minimum recommended terminal size is $80 \times 25$ characters. When the terminal has at least 30 rows, the statistics box is also displayed at the top. In smaller windows, the layout adapts automatically so that input fields and log rows remain readable.
+
+\section{User Interface Layout}
+\label{sec:layout}
+
+The main screen of UEI-Logg is divided into five clear components from top to bottom:
+
+\subsection{Title Bar (Top Bar)}
+Displays the application name and version number from \texttt{src/version.h} (\texttt{UEI-Logg v1.7.0}), the operator's station callsign, home QTH and Maidenhead locator centered (e.g.\ \texttt{SM5UEI Linköping JO88fk}), and the current UTC date and time at the far right (\texttt{YYYY-MM-DD HH:MM UTC}). Status dots \texttt{● CAT}, \texttt{● CLU} and \texttt{● LAN (N)} appear after the version number. \texttt{● CLU} is green for own telnet to the DX Cluster, yellow when spots arrive via LAN from another node, and gray when the cluster is disconnected. Clicking \texttt{● CLU} toggles the cluster panel. In ring mode, the badge \texttt{[RING]} is displayed.
+
+\subsection{Statistics Box (Real-Time Statistics)}
+When the terminal has at least 30 rows and the feature is enabled in Settings, a compact summary panel is displayed:
+\begin{itemize}
+    \item \textbf{QSO:} Total number of logged contacts in the active logbook.
+    \item \textbf{Stations:} Number of unique callsigns worked.
+    \item \textbf{DXCC:} Number of unique DXCC entities in the log.
+    \item \textbf{Locators:} Number of unique 4-character Maidenhead grid squares (e.g.\ \texttt{JO89}).
+    \item \textbf{Band/DX:} Number of unique combinations of DXCC entity and amateur band.
+    \item \textbf{Rate:} Rolling QSO rate (number of contacts logged in the last 60 minutes).
+\end{itemize}
+
+For deeper analysis, a dedicated extended statistics screen is available; see Section~\ref{sec:statsview}.
+
+\subsection{Extended Statistics Screen (\texttt{Ctrl+A})}
+\label{sec:statsview}
+A dedicated, tabbed full-screen view can be opened globally with \texttt{Ctrl+A} (or by clicking \texttt{\^{}A Stat}/\texttt{\^{}A Stats} in the bottom key bar). Statistics are computed directly from the active database across five tabs:
+\begin{itemize}
+    \item \textbf{[1] Band:} Band/mode matrix showing QSO counts, unique DXCC entities and mode distribution (\texttt{SSB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{FT8}, \texttt{FT4}, \texttt{RTTY}, other) per band.
+    \item \textbf{[2] Days:} Activity by weekday (Monday--Sunday) and by UTC hour with horizontal bar charts.
+    \item \textbf{[3] Week/Mon:} Statistics per month (\texttt{YYYY-MM}) and per ISO week (\texttt{YYYY-Www}).
+    \item \textbf{[4] Year/Rec:} Statistics per year, activity records (best day/week/month), streaks (most consecutive active days), QRB records and Top 10 DXCC.
+    \item \textbf{[5] Awards:} Progress toward \texttt{DXCC}, \texttt{WAZ} (40 CQ zones with zone map), \texttt{WAC} (6 continents) and Swedish districts \texttt{SM0}--\texttt{SM7}, plus log and QRZ upload status.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Key} & \textbf{Function in the Statistics Screen} \\
+\midrule
+\texttt{1}--\texttt{5}, \texttt{Tab}/\texttt{Shift+Tab}, \texttt{Left/Right} & Switch tab (mouse click on the tab bar also works) \\
+\texttt{Up/Down}, \texttt{PgUp/PgDn}, \texttt{Home/End} & Scroll content (scroll wheel also works) \\
+\texttt{y} & Cycle year filter (all years $\rightarrow$ each year in log $\rightarrow$ all years) \\
+\texttt{b} & Cycle band filter (all bands $\rightarrow$ each band $\rightarrow$ all bands) \\
+\texttt{r} / \texttt{0} & Reset filters (all years, all bands) \\
+\texttt{e} & Export report in Markdown/text via file dialog (suggested \texttt{ueilogg\_stats\_<year>.md} or \texttt{ueilogg\_stats\_YYYY-MM-DD.md}); active filters are included \\
+\texttt{Esc} / \texttt{q} / \texttt{Ctrl+A} & Close the statistics screen \\
+\bottomrule
+\end{tabularx}
+\caption{Keys in the extended statistics screen.}
+\end{table}
+
+\subsection{Input Form (QSO Registration)}
+The input form is arranged across four rows:
+\begin{itemize}
+    \item \textbf{Row 1:}
+    \begin{itemize}
+        \item \texttt{Call}: Remote station's callsign (automatically converted to uppercase).
+        \item \texttt{RST S}: Sent signal report (left blank by default when \emph{Auto RST 59/59} is off; saved blank if nothing is entered).
+        \item \texttt{RST R}: Received signal report (likewise saved blank if empty).
+        \item \texttt{Name}: Operator's name (filled automatically on match in local log or QRZ.COM).
+    \end{itemize}
+    \item \textbf{Row 2:}
+    \begin{itemize}
+        \item \texttt{DXCC}: Identified DXCC entity from prefix database or lookup (displayed in active language, stored unchanged).
+        \item \texttt{Locator}: 4- or 6-character Maidenhead grid locator (e.g.\ \texttt{JO89we}).
+        \item \texttt{QRB}: Calculated distance in kilometers (shown as a green indicator). Pressing \texttt{F7} in input mode immediately recalculates QRB and bearing (QUJ) using the entered locator first, or QTH second (QTH coordinates are looked up via OpenStreetMap if internet is available).
+        \item \texttt{QTH}: Remote station's city or location.
+    \end{itemize}
+    \item \textbf{Row 3:}
+    \begin{itemize}
+        \item \texttt{Frequency}: Frequency in MHz (e.g.\ \texttt{14.225} or \texttt{7.074}).
+        \item \texttt{Band}: Amateur radio band (computed automatically from frequency or picked via interactive dropdown).
+        \item \texttt{Mode}: Operating mode (\texttt{SSB}, \texttt{CW}, \texttt{FT8}, \texttt{RTTY}, \texttt{FM}, etc.).
+        \item \texttt{QUJ}: Calculated bearing in degrees (shown as a green indicator, e.g.\ \texttt{145°}). Computed automatically alongside QRB.
+    \end{itemize}
+    \item \textbf{Row 4:}
+    \begin{itemize}
+        \item \texttt{Date}: Date of contact (\texttt{YYYY-MM-DD}, defaults to current UTC date).
+        \item \texttt{UTC}: Time (\texttt{HH:MM} or \texttt{HHMM}, defaults to current UTC time). The clock ticks live until input begins in the form. Pressing \texttt{F2} restarts the live clock even while editing. Both \texttt{21:58} and \texttt{2158} are accepted equivalently.
+        \item \texttt{Comment}: Free-text field for rig, power, antenna, QSL notes or contest exchange.
+    \end{itemize}
+\end{itemize}
+The active input field is always highlighted with a distinct accent color and a visible text cursor for effortless orientation.
+
+\subsection{Log Table (Previous QSOs)}
+The middle section of the screen lists logged contacts. Each row presents:
+\begin{itemize}
+    \item Row number (\texttt{\#}), compact date (\texttt{YYMMDD}), UTC time (\texttt{HHMM}), Callsign, Frequency (\texttt{Freq}, right-aligned with fixed decimal point), Band, Mode, combined signal report (\texttt{RST}, e.g.\ \texttt{599/599} or \texttt{59+20/59+5}), Name, QTH, QRB (distance as a plain number, e.g.\ \texttt{344}), QUJ (bearing in degrees, e.g.\ \texttt{145°}), Locator, DXCC and status flag (\texttt{Ok}).
+    \item \textbf{Dynamic column priority and QTH expansion:} As terminal width decreases, columns are hidden automatically in order: \textbf{DXCC}, then \textbf{Locator}, then \textbf{QRB} and \textbf{QUJ} together, and finally \textbf{QTH} (below 80 columns). \textbf{QTH} has a minimum width of 10 characters and dynamically expands up to 30 characters when space permits. Below 90 columns, the QSO number column (\texttt{\#}) is hidden so QTH stays visible down to 80 columns. Core fields (date, time, callsign, frequency, band, mode and RST) always remain visible.
+    \item \textbf{Reordering and color coding:} Log row order can be adjusted directly with \texttt{w} (move row up) and \texttt{s} (move row down). Row background color cycles with \texttt{c} through Default $\rightarrow$ Green $\rightarrow$ Yellow $\rightarrow$ Red $\rightarrow$ Default. Row colors are persisted in SQLite3 (\texttt{color}) and exported to ADIF as \texttt{<APP\_QSOLOG\_COLOR>}.
+    \item \textbf{Automatic return to log mode after editing:} Pressing \texttt{Enter} on a log row loads it into the input form. Saving the edit with \texttt{Enter} automatically returns focus to the log table at the exact same row position.
+    \item \textbf{Clear comments:} If a QSO has a saved comment that does not fit inline, it is displayed indented directly beneath the contact row.
+    \item \textbf{Status markers:} A green check (\texttt{✓}) or red cross (\texttt{✗}) indicates whether the QSO is handled or new. An asterisk (\texttt{*}) next to the row number marks rows selected with \texttt{Insert} for batch operations (export, direct logging, status toggle or deletion).
+    \item \textbf{Ring mode (\texttt{Ctrl+G}):} Session view for an amateur radio net/ring. When enabled, rows already marked handled are hidden. Rows that were New and QSOs logged afterwards stay visible even once marked handled. Pressing \texttt{Ctrl+G} again restores the full log. Nothing is deleted and the mode is not persisted in \texttt{station.conf} or SQLite. \texttt{F3} search applies only to visible ring rows, while \emph{Filter log} (\texttt{Ctrl+E}) searches the full log so earlier QSOs with the typed station still appear (with column \texttt{\#} following the full log while active). Switching databases disables ring mode. Statistics, duplicate checks, exports, QRZ and LAN sync always read the full log.
+    \item \textbf{Filter log (\texttt{Ctrl+E}):} Toggles the same On/Off setting as \texttt{F12} $\rightarrow$ \emph{Filter log} and saves it in \texttt{station.conf}. In DX mode, only rows matching the callsign in the form are shown. In ring mode, this filter searches the full log. An active \texttt{F3} search takes precedence. Not used in Contest mode.
+\end{itemize}
+
+\subsection{Space Weather Panel}
+When the terminal has at least 25 rows and the panel is enabled in Settings, live propagation data from \texttt{hf.avitec.se} is shown, with the last fetch timestamp right-aligned in the panel border:
+\begin{itemize}
+    \item \textbf{K/Kp:} Local and planetary geomagnetic K-index ($K \le 2$ indicates quiet conditions).
+    \item \textbf{DX/NVIS:} Best amateur bands right now for DX and near-vertical NVIS propagation (e.g.\ \texttt{15m/80m}) fetched directly from HF Avitec.
+    \item \textbf{MUF and LUF:} Maximum and Lowest Usable Frequency for ionospheric propagation.
+    \item \textbf{CME:} Coronal Mass Ejections directed toward Earth.
+    \item \textbf{Flare:} X-ray flux and recent solar flares (classes A, B, C, M, X).
+    \item \textbf{Wind:} Solar wind speed in km/s and particle density.
+    \item \textbf{Aurora:} Auroral activity and VHF auroral propagation prospects.
+\end{itemize}
+
+\subsection{Context-Sensitive Key Bar}
+At the bottom of the screen, a context-sensitive function-key bar is displayed:
+\begin{itemize}
+    \item Shows primary actions (\texttt{Enter}, \texttt{Esc}), function keys (\texttt{F1}--\texttt{F12}) and contextual log row tools (\texttt{Ins}, \texttt{c}, \texttt{r}, \texttt{w/s}).
+    \item In input mode, also displays \texttt{\^{}W}, \texttt{\^{}G}, \texttt{\^{}E} (DX mode), \texttt{\^{}A}, \texttt{\^{}P} and \texttt{\^{}V}. Uses one row when everything fits and two rows on narrower terminals (such as 80 or 60 columns). Log, cluster, Display Mode and dialogs stay on one row.
+\end{itemize}
+The bar adapts dynamically to focus, contest mode, search filters, ring mode, CAT and cluster state (active toggles are marked with \texttt{*}). On narrower terminals, labels compress gracefully and critical buttons are prioritized. All shown buttons are clickable with the mouse. Behavior is identical on Wayland, Xorg, SSH and WSL.
+
+\section{Keyboard Navigation and Shortcuts}
+\label{sec:keys}
+
+All interaction in UEI-Logg can be driven entirely from the keyboard.
+
+\subsection{Shortcut Reference}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Key} & \textbf{Mode} & \textbf{Action} \\
+\midrule
+\texttt{Tab} / \texttt{Shift+Tab} & Input & Move to next / previous input field \\
+\texttt{Left/Right Arrows} & Input & Move text cursor within the active field \\
+\texttt{Up/Down Arrows} & Input & Switch input row / field \\
+\texttt{Delete (DEL)} & Input & \textbf{Clear the entire active field immediately} \\
+\texttt{F1} / \texttt{Ctrl+D} & General & \textbf{Toggle DX Cluster}: Open or close the vertical cluster panel \\
+\texttt{Ctrl+K} & General & \textbf{Jump to DX Cluster}: Switch focus to browse spots, or return \\
+\texttt{Enter} & DX Cluster & \textbf{Transfer spot}: Copy selected callsign \& frequency to QSO and focus RST S \\
+\texttt{Ctrl+B} & Cluster/Gen. & \textbf{Toggle band filter}: Show current amateur band only or all bands \\
+\texttt{Ctrl+S} & General & \textbf{Spot callsign}: Send current callsign and frequency to the cluster (via coordinator on Multi-op LAN) \\
+\texttt{F2} & Input & \textbf{Restart UTC clock} in the form (ticks live even after editing started) \\
+\texttt{Enter} & Input & \textbf{Save QSO} to the logbook (also uploads to QRZ.COM if Automatic) \\
+\texttt{Ctrl+L} & General & \textbf{Direct-log to QRZ.COM} (from form or selected/marked log rows) \\
+\texttt{F3} / \texttt{Ctrl+F} & General & Search and filter log rows (in ring mode, visible ring rows only) \\
+\texttt{Ctrl+E} & General & \textbf{Filter log}: same On/Off as \texttt{F12}. In ring mode searches full log \\
+\texttt{F4} / \texttt{Ctrl+O} & General & Switch focus between input form and log table \\
+\texttt{F5} & Input & Manual lookup: QRZ.COM first (if active), otherwise previous log rows \\
+\texttt{F5} & Log & Toggle status between Handled (\texttt{✓}) and New (\texttt{✗}) \\
+\texttt{F6} & General & \textbf{Toggle comments in log rows (on/off)} \\
+\texttt{F7} & Input & Recalculate QRB and bearing (QUJ) from locator (preferred) or QTH \\
+\texttt{F7} & Log & Mark all log rows as Handled (\texttt{✓}) \\
+\texttt{F8} & Log & Delete selected / marked rows after confirmation (also on QRZ if Auto/Manual) \\
+\texttt{Ctrl+A} & General & Extended statistics screen (5 tabs, \texttt{y}=Year, \texttt{b}=Band, \texttt{r}=Reset, \texttt{e}=Export) \\
+\texttt{Ctrl+W} & Input & Switch seamlessly between DX mode and Contest mode \\
+\texttt{Ctrl+V} & General & Toggle read-only \textbf{Display Mode} (LAN screen with stats, log, 60\,s highlight and space weather) \\
+\texttt{Ctrl+G} & General & \textbf{Ring mode}: hide already handled QSOs. Call filter searches full log \\
+\texttt{Enter} & Log & Load selected QSO into input form for editing (saving with Enter returns to log) \\
+\texttt{w} / \texttt{s} & Log & \textbf{Reorder rows}: Move active log row up (\texttt{w}) or down (\texttt{s}) \\
+\texttt{c} & Log & \textbf{Cycle background color}: Default $\rightarrow$ Green $\rightarrow$ Yellow $\rightarrow$ Red \\
+\texttt{r} & Log & \textbf{Clear colors \& marks}: Reset all color highlights and \texttt{INS} marks \\
+\texttt{Insert (INS)} & Log & Toggle selection mark (\texttt{*}) on active row \\
+\texttt{Page Up / Down} & Log & Scroll log rows one page at a time \\
+\texttt{Home / End} & Log & Jump to top (newest) / bottom (oldest) of log list \\
+\texttt{Ctrl+T} & Input & Send ATU Tune command (\texttt{RIG\_OP\_TUNE}) to radio (with CAT) \\
+\texttt{Ctrl+Left/Right} & Input & Step frequency $-1$/$+1$\,kHz (updates radio via CAT) \\
+\texttt{Ctrl+Up/Down} & Input & Step frequency $+5$/$-5$\,kHz (updates radio via CAT) \\
+\texttt{F9} & Global & Built-in bilingual help dialog (main screen, Settings \texttt{F12}, Radio/CAT, Contest) \\
+\texttt{F10} / \texttt{Ctrl+Q} & Global & Exit application safely \\
+\texttt{Esc} & General & Reset active search, return from log mode to form, or clear form \\
+\texttt{F12} & Global & Open 2-column Settings screen (station, DB/backup, CAT, QRZ, themes, language, ADIF/CSV/Cabrillo) \\
+\bottomrule
+\end{tabularx}
+\caption{Keyboard shortcuts in UEI-Logg.}
+\end{table}
+
+\subsection{Ergonomic Input Behavior}
+\begin{itemize}
+    \item \textbf{Clear on new typing:} When a field already contains text and you press a letter or digit immediately upon entering it, the field is cleared before the new character is inserted. Press an arrow key first if you want to edit existing text in place.
+    \item \textbf{DEL key:} Press \texttt{Delete} to clear the entire active field immediately.
+    \item \textbf{Uppercase:} Callsign and locator are automatically converted to uppercase.
+    \item \textbf{Flexible time entry:} The UTC field accepts both colon format (\texttt{21:58}) and 4-digit format (\texttt{2158}) equivalently and normalizes to \texttt{HH:MM}.
+    \item \textbf{Restarting the clock with F2:} As soon as you start typing, the live UTC clock pauses so the timestamp does not drift mid-QSO. Press \texttt{F2} anytime to resume live clock updates. Logging is confirmed exclusively with \texttt{Enter}.
+    \item \textbf{Automatic frequency, band and wavelength mapping:} Entering a frequency (e.g.\ \texttt{1936 kHz}, \texttt{14,200}, \texttt{14.074}) automatically sets the matching amateur band (\texttt{160 m}, \texttt{20 m}). Frequencies outside standard amateur bands compute wavelength automatically ($\lambda = 300 / f_{\text{MHz}}$, e.g.\ \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
+    \item \textbf{Editing QSOs and returning to the log:} Pressing \texttt{Enter} on a log row loads all fields into the form and marks the contact as new (\texttt{handled = 0}, red \texttt{✗}). Saving with \texttt{Enter} updates the database and returns focus directly to the same row in the log list.
+    \item \textbf{Ordering and color coding (\texttt{w}/\texttt{s} and \texttt{c}):} Reorder log entries quickly with \texttt{w}/\texttt{s} and highlight important contacts with \texttt{c} (Default, Green, Yellow, Red), persisted in both SQLite and ADIF.
+    \item \textbf{Manual QRB and QUJ calculation (\texttt{F7}):} Pressing \texttt{F7} in input mode triggers an immediate recalculation of QRB and bearing (QUJ), preferring the entered locator and falling back to QTH if no locator is set.
+\end{itemize}
+
+\section{Settings (\texttt{F12})}
+\label{sec:settings}
+
+Press \texttt{F12} to open the Settings screen. It is arranged in \textbf{two clear columns} (with automatic single-column fallback in narrow terminals) and organized into logical groups, supporting both keyboard (\texttt{Arrows}, \texttt{Tab}, \texttt{Enter}, \texttt{Space}) and mouse (clicking fields in both columns and dropdown menus). All changes are saved atomically to \texttt{\textasciitilde/.ueilogg/station.conf} with \texttt{F12} (or cancelled with \texttt{Esc}).
+
+\subsection{Backup and Checksum for \texttt{station.conf}}
+Every time settings are modified, up to 5 previous versions are automatically rotated (\texttt{station.conf.1}--\texttt{.5}, permissions \texttt{0600}). The file also includes a 64-bit checksum: if \texttt{station.conf} was edited or damaged outside the application, you are warned on startup with the choice to accept the change (writing a fresh checksum), cancel, or roll back (\texttt{R}) to the previous backup.
+
+\subsection{Configuration Groups}
+
+\textbf{Left Column -- My Station:}
+\begin{itemize}
+    \item \textbf{My Call, My Name, My QTH, My Locator, Timezone:} Core station details (locator is used for QRB/QUJ; timezone e.g.\ \texttt{Europe/Stockholm}).
+    \item \textbf{Extended station data:} \textbf{CQ zone} (\texttt{MY\_CQ\_ZONE}), \textbf{ITU zone} (\texttt{MY\_ITU\_ZONE}), \textbf{State} (\texttt{MY\_STATE}), \textbf{District} (SM district \texttt{0}--\texttt{7}), \textbf{County} (\texttt{MY\_CNTY}), \textbf{Club} (\texttt{CLUB}) and \textbf{Email}. Exported automatically to ADIF/QRZ and used to prefill the Cabrillo 3.0 export dialog.
+    \item \textbf{Automatic offline CQ/ITU zone guessing:} When \textbf{CQ zone} or \textbf{ITU zone} is empty in \texttt{F12}, UEI-Logg reads zone and coordinate metadata (\texttt{\# @E:}) from \texttt{dxcc.txt} completely offline. Single-zone entities are resolved directly from your callsign; multi-zone entities (US, Canada, Russia, Australia, China, Brazil, etc.), portable operations abroad, or empty callsigns are refined automatically via \texttt{locator\_to\_latlon()} from your Maidenhead locator. A status notice reports the guess, and manually entered values are never overwritten.
+    \item \textbf{Automatic uppercasing:} \textbf{My Call}, \textbf{My Locator}, \textbf{State} and \textbf{Club} (e.g.\ \texttt{sk5lw} $\rightarrow$ \texttt{SK5LW}) are automatically uppercased in \texttt{F12}, \texttt{station.conf} and Cabrillo 3.0 exports.
+\end{itemize}
+
+\textbf{Left Column -- Database, Radio \& Contest Settings:}
+\begin{itemize}
+    \item \textbf{Database (\textasciitilde/.ueilogg) \& Switch DB:} Pressing \texttt{Enter} or clicking \emph{Active database} or \emph{Switch DB} opens the file dialog in \texttt{\textasciitilde/.ueilogg/}. Select an existing \texttt{.sq3} file or type a new filename.
+    \item \textbf{Contest:} Opens the contest wizard to launch \emph{Contest Mode} with a \texttt{.contest} rule file or switch back to DX mode.
+    \item \textbf{Multi-op LAN:} Configures peer-to-peer LAN synchronization (UDP/TCP ports, NIC/IP bind, coordinator priority, manual peers and shared PIN).
+    \item \textbf{Backup DB:} Immediately creates a WAL-safe SQLite backup of the active database (\texttt{.1}--\texttt{.5}).
+    \item \textbf{Radio Control (CAT):} Opens the full-screen Hamlib/CAT configuration page and live debug window.
+\end{itemize}
+
+\textbf{Right Column -- QRZ.COM:}
+\begin{itemize}
+    \item \textbf{QRZ Username, QRZ Password \& QRZ API Key:} Credentials and Logbook API key (automatically masked as \texttt{**********} until focused).
+    \item \textbf{Auto QRZ.COM:} \texttt{< Off >} / \texttt{< Auto >} / \texttt{< Manual >}. In \texttt{Auto}, remote station data is looked up in the background; in \texttt{Manual}, lookups happen only when pressing \texttt{F5}.
+    \item \textbf{Direct log QRZ.COM:} \texttt{< Off >} / \texttt{< Automatic >} / \texttt{< Manual >}. In \emph{Automatic}, every QSO is uploaded immediately on \texttt{Enter} (and \texttt{F8} deletion also offers online deletion on QRZ.COM); in \emph{Manual}, use \texttt{Ctrl+L}. Successfully uploaded QSOs are marked as handled (\texttt{✓}).
+\end{itemize}
+
+\textbf{Right Column -- Appearance \& Interface:}
+\begin{itemize}
+    \item \textbf{Language (\texttt{LANGUAGE=sv|en}):} Switches between \emph{Svenska} (default) and \emph{English} immediately at runtime without restarting (including active CAT and LAN status messages and displayed DXCC entity names; stored QSOs and ADIF exports always retain unchanged names). Can also be overridden per run with \texttt{--lang sv} or \texttt{--lang en} on both \texttt{ueilogg} and \texttt{dxcc}.
+    \item \textbf{Color Theme (Dropdown) \& Custom Profile:} 16 built-in color themes (including \emph{UEI theme} default, \emph{Turbo Pascal}, \emph{MC Darkfar}, \emph{MC Matrix}, \emph{Amber CRT}, \emph{Arctic Night}, \emph{Field Day}, \emph{Dark Mode}, \emph{Solarized Dark}, \emph{Dracula}, \emph{Military Radio}, etc.) with real-time preview, plus the \emph{Custom profile} button opening the built-in 19-zone color editor.
+    \item \textbf{Auto RST 59/59, Filter log, Statistics box, Space weather box, S-meter \& Mouse:} Toggles for input behavior, band filtering, panels and mouse support. \textbf{Filter log} (\texttt{FILTER\_LOG}) can also be toggled with \texttt{Ctrl+E}. \textbf{S-meter} (\texttt{SHOW\_SMETER}) cycles between \emph{Off}, \emph{On for DX} (default), \emph{On for Contest} and \emph{On for both}; the meter is shown only when CAT is connected and the radio reports S-meter data via Hamlib.
+\end{itemize}
+
+\textbf{Right Column -- Import, Export \& Log:}
+\begin{itemize}
+    \item \textbf{Imp. ADIF / Exp. ADIF:} Import ADIF files or export all, marked, or only new (unexported) QSOs.
+    \item \textbf{Exp. CSV:} Exports spreadsheet-ready CSV with UTF-8 BOM so international characters render properly in Excel, Google Sheets and LibreOffice Calc.
+    \item \textbf{Exp. Cabrillo:} Opens the \textbf{Cabrillo 3.0} export dialog (\texttt{.cbr}/\texttt{.log}), prefilled with station data and saved contest categories.
+    \item \textbf{Sync $\rightarrow$ QRZ / Sync $\leftarrow$ QRZ:} Two-way synchronization with the QRZ.COM Logbook API.
+    \item \textbf{Clear logbook:} Empties all QSOs in the active database after double confirmation.
+\end{itemize}
+
+\subsection{Build Information in the Settings Screen}
+\label{sec:build_info}
+At the bottom of the Settings screen (above the key hints), full build information is always displayed: version number, build date, compiler and compiler version (e.g.\ \texttt{GCC 11.4.0} or \texttt{Clang}). This keeps the top title bar clean and focused on station details and UTC time while keeping full build metadata accessible for support and version checks.
+
+\subsection{Built-in DX Cluster (DXSpider / W3LPL)}
+\label{sec:dxcluster}
+UEI-Logg includes a fully integrated telnet client for DX Cluster (DXSpider) running in a dedicated background thread:
+\begin{itemize}
+    \item \textbf{Vertical side panel:} Displayed as a 12-character inner-width panel to the left of the log and input form. Toggled with \texttt{F1} or \texttt{Ctrl+D}. Telnet stays active while any node wants the panel visible. An empty panel displays \emph{Listening...} for own telnet, \emph{Via LAN} when spots arrive from the coordinator, \emph{Switching...} during coordinator handoff, and \emph{Disconnected} otherwise. The top bar shows \texttt{● CLU}: green dot for own telnet, yellow via LAN, gray when disconnected. Clicking the indicator toggles the panel.
+    \item \textbf{Automatic connection and login:} Connects asynchronously via telnet to W3LPL (\texttt{dxc.w3lpl.net:7373}, with automatic fallback to port 23) and logs in with your station callsign. If locator and DXCC are configured in Settings, \texttt{set/qra <locator>} and \texttt{set/dxcc <dxcc>} are sent automatically.
+    \item \textbf{Focus switching with \texttt{Ctrl+K}:} Press \texttt{Ctrl+K} to move keyboard focus to the cluster panel. Browse received spots with arrow keys (\texttt{Up}/\texttt{Down}, \texttt{j}/\texttt{k}, \texttt{Page Up}/\texttt{Page Down}, \texttt{Home}/\texttt{End}). Pressing \texttt{Ctrl+K} again (or \texttt{Esc}/\texttt{F4}) returns to the form or log rows.
+    \item \textbf{Direct selection with \texttt{Enter}:} Pressing \texttt{Enter} on a highlighted spot immediately transfers the callsign and frequency (in MHz) to the input form, updates band and DXCC lookup in real time, switches focus to input and places the cursor in \textbf{RST S}.
+    \item \textbf{Color coding:} Three clear visual tiers: new spots (including on initial load, for up to 3 minutes) are highlighted brightly; spots older than 3 minutes use normal (non-bold) text; stations already present in the log are dimmed in gray.
+    \item \textbf{Band filtering (\texttt{Ctrl+B}):} Toggles between showing only spots on the currently selected amateur band or all received spots across all bands.
+    \item \textbf{Spotting (\texttt{Ctrl+S}):} Sends the current callsign and frequency directly to the DX Cluster. Terminal software flow control (\texttt{XON/XOFF}) is disabled so \texttt{Ctrl+S} never freezes terminal output.
+    \item \textbf{Shared cluster on Multi-op LAN:} DXSpider allows only one login per callsign. When LAN sync is enabled and the coordinator advertises \texttt{cluster\_share}, only that node holds the telnet session. Other nodes receive spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator. If the coordinator lacks this capability, each node keeps its own login. Display Mode never opens telnet.
+\end{itemize}
+
+\subsection{QRZ.COM Integration: Lookup, Direct Logging and Sync}
+\label{sec:qrz_integration}
+UEI-Logg provides seamless integration with QRZ.COM at three levels:
+\begin{itemize}
+    \item \textbf{Callsign lookup (XML Data Service):} As you type a callsign, station details are fetched in the background without blocking the UI. Name, QTH and Maidenhead locator are filled automatically, and QRB/QUJ are calculated immediately.
+    \item \textbf{Real-time direct logging (\texttt{ACTION=INSERT}):} Every completed QSO can be uploaded directly to your QRZ.COM online logbook via HTTPS API. In \emph{Automatic} mode this occurs immediately on \texttt{Enter}; in \emph{Manual} mode press \texttt{Ctrl+L}. The status bar provides instant feedback.
+    \item \textbf{Two-way synchronization (\texttt{ACTION=FETCH}):} Using \emph{Sync $\leftarrow$ QRZ} in \texttt{F12} downloads your entire online logbook. HTML-entity-encoded ADIF responses are decoded, existing QSOs are deduplicated, and all new contacts (including \texttt{qrz\_logid}) are saved directly to the active SQLite3 database in \texttt{\textasciitilde/.ueilogg/}.
+    \item \textbf{Safe online deletion (\texttt{ACTION=DELETE}):} Deleting one or more QSOs with \texttt{F8} always requires explicit confirmation. When direct logging is set to Automatic or Manual, corresponding deletion on QRZ.COM via stored \texttt{LOGID} is also offered.
+\end{itemize}
+
+\subsection{Custom Color Profile Editor}
+\label{sec:theme_editor}
+UEI-Logg includes a built-in color profile editor where you can design and save a personal color scheme. Open it via \emph{Custom profile} in \texttt{F12}:
+\begin{itemize}
+    \item \textbf{19 customizable elements:} Adjust colors for main background, normal text, borders, active focus border, titles, field labels, active input field (text and background), selected log row (text and background), top bar, status/warning indicators, status bar (background and text) as well as green, yellow and red QSO rows.
+    \item \textbf{Isolated real-time preview:} The editor itself always keeps your active readable theme while the live preview pane on the right updates in real time (including colored QSO rows and status bar) using separate color pairs.
+    \item \textbf{Color palette:} Browse 22 carefully chosen colors with \texttt{Left} and \texttt{Right} arrow keys.
+    \item \textbf{Load base preset (\texttt{P}):} Press \texttt{P} to copy colors from any built-in theme (e.g.\ Turbo Pascal, Solarized, Dracula, Military Radio) as a starting point, then fine-tune individual zones.
+    \item \textbf{Save and activate:} Confirm with \texttt{Enter} or \texttt{F2}. The profile is stored in \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak station.conf} under \texttt{CUSTOM\_THEME} and activated immediately.
+\end{itemize}
+
+\section{Local Database (SQLite3), ADIF, CSV and Cabrillo 3.0}
+\label{sec:adif}
+
+UEI-Logg uses a local relational \textbf{SQLite3} database (default \texttt{\textasciitilde/.ueilogg/qsolog.sq3}) for all persistent storage, while maintaining full support for \textbf{ADIF 3.1.8}, \textbf{CSV} and \textbf{Cabrillo 3.0} for log exchange and contest submission.
+
+\subsection{Local Database in \textasciitilde/.ueilogg/ and Automatic Backup}
+All log data is stored locally under \texttt{\textasciitilde/.ueilogg/}, with \texttt{qsolog.sq3} as the default database. Selecting \textbf{Active database} / \textbf{Switch DB} in \texttt{F12} opens the file dialog to pick an existing \texttt{.sq3} file or create a new one. Key benefits:
+\begin{itemize}
+    \item \textbf{ACID safety:} Transactions and Write-Ahead Logging (WAL) prevent corruption in case of power loss or unexpected termination.
+    \item \textbf{Automatic backup rotation (\texttt{.1}--\texttt{.5}):} On every startup (when the database has at least one QSO), a WAL-safe copy is taken via the SQLite Online Backup API with 5 rotated versions (\texttt{.1}--\texttt{.5}, permissions \texttt{0600}; older \texttt{.6} removed). Manual backups can also be triggered anytime via \emph{Backup DB} in \texttt{F12}.
+    \item \textbf{Real-time performance:} Keystrokes (\texttt{F5}/\texttt{F7} for handled status or \texttt{F8} for deletion) update SQLite immediately without rewriting tens of thousands of lines to disk.
+    \item \textbf{Compact view with \texttt{F6}:} Quickly toggle comment rows on or off. With comments hidden, each QSO occupies exactly one line, maximizing visible log history.
+    \item \textbf{Seamless migration:} If \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} is missing but \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} exists, all contacts are migrated automatically on first launch.
+\end{itemize}
+
+\subsection{Exporting the Logbook (ADIF and CSV)}
+Exports are launched via \textbf{Exp. ADIF} or \textbf{Exp. CSV} in \texttt{F12}. Three export scopes are available:
+\begin{itemize}
+    \item \textbf{New (unexported) QSOs only:} Exports contacts not yet exported. After ADIF export, exported rows are marked as handled (\texttt{✓}).
+    \item \textbf{Marked QSOs only:} Exports rows manually marked in the log table with \texttt{Insert}.
+    \item \textbf{Entire logbook:} Exports all QSOs as a complete backup.
+\end{itemize}
+The built-in file chooser suggests a filename based on callsign and timestamp, e.g.\ \texttt{SM0XYZ\_20261114\_120000.adi} or \texttt{.csv}, and lets you browse directories freely.
+
+\subsection{Export in Cabrillo 3.0 Format (\texttt{.cbr} / \texttt{.log})}
+\textbf{Exp. Cabrillo} in \texttt{F12} opens an interactive 2-column contest export dialog conforming to \textbf{Cabrillo 3.0} (\texttt{START-OF-LOG: 3.0}):
+\begin{itemize}
+    \item \textbf{Prefilled station data:} Callsign, name, email, club (\texttt{CLUB}), locator and address are loaded automatically from \texttt{station.conf} and can be adjusted before submission. \emph{Call}, \emph{Locator} and \emph{Club} are automatically uppercased in the dialog, \texttt{contest\_meta} and the exported \texttt{.cbr} file.
+    \item \textbf{Categories saved per database:} Contest name (\texttt{CONTEST}), \texttt{CATEGORY-OPERATOR}, \texttt{BAND}, \texttt{POWER}, \texttt{MODE}, \texttt{ASSISTED}, \texttt{STATION}, \texttt{TRANSMITTER}, \texttt{CLAIMED-SCORE} and \texttt{SOAPBOX} are stored in the active database's \texttt{contest\_meta} table so they persist across exports.
+    \item \textbf{Accurate frequency and mode mapping:} HF frequencies are written in whole kHz, VHF/UHF/SHF use standard Cabrillo band codes (\texttt{50}, \texttt{144}, \texttt{432}, \texttt{1.2G}, etc.), and modes map to \texttt{CW}, \texttt{PH}, \texttt{FM}, \texttt{RY} or \texttt{DG}. Suggested filename: \texttt{<CALL>\_<CONTEST>.cbr}.
+\end{itemize}
+
+\subsection{Importing ADIF}
+Via \textbf{Imp. ADIF} in \texttt{F12}, you can import external ADIF files from WSJT-X, N1MM, Log4OM, MacLoggerDX or other loggers. Callsign, frequency, band, mode, date, time, signal reports, name, QTH and locator are imported, deduplicated and saved directly into the active SQLite3 database.
+
+\subsection{Sidebands and Submodes in ADIF (\texttt{SSB}, \texttt{LSB}, \texttt{USB}, \texttt{R-SSB})}
+ADIF 3.1.8 defines \texttt{MODE=SSB} with the sideband in \texttt{SUBMODE}. UEI-Logg handles sidebands losslessly:
+\begin{itemize}
+    \item \textbf{Export:} A QSO logged as \texttt{LSB} or \texttt{USB} is written as \texttt{<MODE>SSB} + \texttt{<SUBMODE>LSB}/\texttt{USB}. \texttt{R-SSB} (reverse sideband) is written as \texttt{SSB} with the actual sideband used, i.e.\ \texttt{USB} below 9\,MHz and \texttt{LSB} from 9\,MHz (60\,m counts as a USB band). Digital submodes (\texttt{FT4}, \texttt{JS8}, \texttt{Q65}, \texttt{FST4}, \texttt{FST4W} and \texttt{PSK31}/\texttt{63}/\texttt{125}) are written as \texttt{MODE=MFSK}/\texttt{PSK} + matching \texttt{SUBMODE}. Plain \texttt{SSB} is exported unchanged.
+    \item \textbf{Import:} \texttt{MODE=SSB} with \texttt{SUBMODE=LSB}/\texttt{USB} is read back as \texttt{LSB}/\texttt{USB} regardless of tag order in the ADIF record (same as \texttt{MFSK}/\texttt{FT4}).
+\end{itemize}
+
+\subsection{Calculation and Storage of QRB and QUJ}
+UEI-Logg converts 4- or 6-character Maidenhead locators to latitude and longitude, then computes great-circle distance ($d$) and compass bearing ($\theta$) using spherical trigonometry based on Earth's mean radius ($R \approx 6371\,\text{km}$).
+
+The result is persisted in SQLite3 under \texttt{distance} as soon as calculated. In the UI, distance is displayed in the form's \texttt{QRB} field and bearing in \texttt{QUJ}, as well as in dedicated \texttt{QRB} (plain number, e.g.\ \texttt{344}) and \texttt{QUJ} (degrees, e.g.\ \texttt{145°}) columns in the log table between \texttt{QTH} and \texttt{Locator}. Missing distances are calculated and saved automatically on startup and whenever station settings change.
+
+\section{Contest Mode and Custom Rule Files (\texttt{.contest})}
+\label{sec:contest}
+
+UEI-Logg features a complete, data-driven \textbf{Contest Mode} bound per SQLite database (\texttt{.sq3}). Your regular logbook (\texttt{qsolog.sq3}) stays in normal \textbf{DX mode}, while contest databases (e.g.\ \texttt{nac\_2026-12.sq3}) automatically open in Contest Mode with the right contest profile, exchange template and serial numbering.
+
+\subsection{Starting a Contest and Switching Between Contest Mode and DX Mode}
+Open \texttt{F12} $\rightarrow$ \textbf{Contest} to launch the contest setup wizard:
+\begin{itemize}
+    \item \textbf{Choose contest profile:} Browse available \texttt{.contest} files in \texttt{\textasciitilde/.ueilogg/contests/} with \texttt{Left}/\texttt{Right}. The program automatically suggests a database filename (e.g.\ \texttt{sac-ssb\_2026-12.sq3}) and prefills \texttt{MY\_EXCH} if applicable.
+    \item \textbf{Temporary portable overrides:} \emph{Portable call} (e.g.\ \texttt{SM5UEI/P}), \emph{Portable locator} and \emph{Portable QTH} are stored only in that database's \texttt{contest\_meta} table so your regular \texttt{station.conf} never needs to be edited for field operations.
+    \item \textbf{Edit or create rule files directly:} Pressing \texttt{E} on the profile row suspends the TUI and opens the rule file in \texttt{\$EDITOR} (\texttt{nano}/\texttt{vi}); when the editor closes, the file is reloaded and validated automatically. Pressing \texttt{N} copies \texttt{TEMPLATE.contest} to a new file and opens it immediately for editing.
+    \item \textbf{Quick toggle with \texttt{Ctrl+W}:} In the input form, \texttt{Ctrl+W} toggles directly between DX mode and Contest mode for the active database without opening \texttt{F12}. The choice is saved in \texttt{contest\_meta}. If the database has no profile yet, the first available \texttt{.contest} file is picked; if none exists, you are prompted to pick one in \texttt{F12} $\rightarrow$ \emph{Contest}. Switching to Contest mode prefills \texttt{Sent} with the next serial number (or reformats the QSO currently being edited).
+    \item \textbf{Seamless return to DX mode:} Pick \emph{DX mode} in the dialog, press \texttt{Ctrl+W}, or switch back to \texttt{qsolog.sq3} to view all QSOs in the standard DX layout. Extra contest fields (\texttt{stx}, \texttt{srx}, \texttt{cqz}, \texttt{ituz}, \texttt{contest\_id}) remain intact in the database and export properly to ADIF 3.1.8 and Cabrillo 3.0.
+\end{itemize}
+
+\subsection{Workflow and Shortcuts in Contest Mode}
+The screen consists of a 2-row \textbf{Contest statistics box} (QSOs, Mults, live Score, 10\,m/60\,m Rate, \texttt{[OVR]}/\texttt{[INS]}, \texttt{[RUN]}/\texttt{[S\&P]} and band breakdown), a compact input form with \textbf{3 primary fields} (\texttt{Call}, \texttt{Sent}, \texttt{Rcvd}), a row for \texttt{Band}, \texttt{Freq}, \texttt{Mode}, \texttt{Date} and \texttt{Time} (UTC), a row for \texttt{Note} and QRB/DXCC, a Check Partial/format-hint strip, and a streamlined \textbf{1-row log table} with the latest QSO at top. The \texttt{Sent} and \texttt{Rcvd} columns auto-size to their content; \texttt{QRB} appears whenever the template includes \texttt{GRID}; and a right-aligned \textbf{Pts} column shows per-QSO points calculated from \texttt{SCORE} and \texttt{DUPE} rules (duplicates highlighted in red as \texttt{DUPE}):
+\begin{itemize}
+    \item \textbf{Overwrite mode (\texttt{OVR}) by default:} In Contest Mode, \texttt{Left}/\texttt{Right} arrows move inside the active field and overwrite characters directly (\texttt{Insert} toggles \texttt{INS}; \texttt{Home}/\texttt{End} jump to start/end of the field). On \texttt{Band}, \texttt{Left}/\texttt{Right} step directly between bands.
+    \item \textbf{\texttt{Space}, \texttt{Tab} and \texttt{Backspace}:} \texttt{Space} in \texttt{Call} jumps directly to \texttt{Rcvd} (skipping prefilled \texttt{Sent}) and runs Auto-fill if the station was worked on another band. \texttt{Tab}/\texttt{Shift+Tab} step through all 9 fields: \texttt{Call} $\rightarrow$ \texttt{Sent} $\rightarrow$ \texttt{Rcvd} $\rightarrow$ \texttt{Band} $\rightarrow$ \texttt{Freq} $\rightarrow$ \texttt{Mode} $\rightarrow$ \texttt{Date} $\rightarrow$ \texttt{Time} $\rightarrow$ \texttt{Note}. \texttt{Backspace} in an empty \texttt{Rcvd} field jumps directly back to the end of \texttt{Call}.
+    \item \textbf{Editable Date, Time and Note:} All fields can be edited directly in Contest Mode --- date (\texttt{YYYY-MM-DD}), UTC time (\texttt{21:58} or \texttt{2158}) and free-text note (\texttt{Note}) --- useful for post-contest paper-log entry.
+    \item \textbf{Normalization on field leave:} Whether you leave a field via \texttt{Tab}, arrows, \texttt{Space} or mouse click, its content is normalized immediately: \texttt{Call} looks up DXCC and runs Auto-fill for \texttt{Rcvd}; \texttt{Freq} formats to \texttt{MMMM.KKK} and sets \texttt{Band}; \texttt{Mode} uppercases and updates \texttt{RST} in \texttt{Sent} (\texttt{59}/\texttt{599}); \texttt{Date} and \texttt{Time} format to \texttt{YYYY-MM-DD} and \texttt{HH:MM}. Manually changed frequency, band or mode is sent to the radio via CAT when \emph{QSY from form} is enabled.
+    \item \textbf{3-digit serial numbers (\texttt{NR}) and manual override:} Both sent and received serial numbers zero-pad automatically to three digits (\texttt{001}--\texttt{999}, four digits from \texttt{1000}). When \texttt{NR} is first in \texttt{SENT}, tabbing into \texttt{Sent} places the cursor \emph{after} the serial number. You can manually change the serial number anytime (e.g.\ jump up to \texttt{050} or down to \texttt{012}) --- the next QSO always computes from the last logged QSO's serial number $+ 1$.
+    \item \textbf{Quick edit (\texttt{Up} arrow):} When \texttt{Call} is empty, pressing \texttt{Up} immediately loads the most recently logged QSO for rapid correction.
+    \item \textbf{Frequency entry in \texttt{Call}:} Type a bare frequency in kHz or MHz (e.g.\ \texttt{3650} or \texttt{14.215}) in \texttt{Call} and press \texttt{Enter} for instant QSY (including CAT).
+    \item \textbf{\texttt{RUN} and \texttt{S\&P} (\texttt{Ctrl+R}):} Toggle anytime between the two classic contesting modes (saved per contest database):
+    \begin{itemize}
+        \item \textbf{\texttt{RUN}} (green \texttt{[RUN]}): Used when holding a run frequency calling \emph{CQ Contest}. VFO-wipe is disabled so fine-tuning the VFO never clears current input.
+        \item \textbf{\texttt{S\&P} -- Search \& Pounce} (yellow \texttt{[S\&P]}): Used when tuning across the band (or clicking DX cluster spots). If you entered a callsign without logging it and then tune the VFO more than 500\,Hz via CAT, \texttt{Call} and \texttt{Rcvd} are cleared automatically (\emph{VFO-wipe}) and focus returns to \texttt{Call}.
+    \end{itemize}
+    \item \textbf{Warnings \& DX Cluster:} Tuning to a band or mode outside the contest triggers a \textbf{beep} and \textbf{flashing red badge} (\texttt{[INVALID BAND!]}). In the DX Cluster, DUPE spots are dimmed and new multipliers glow green; QRZ auto-lookup and auto-log are paused automatically during contests.
+\end{itemize}
+
+\subsection{Bundled Standard Rule Files}
+On first startup, 8 ready-to-use rule files are copied automatically to \texttt{\textasciitilde/.ueilogg/contests/} (user edits are never overwritten). They are also bundled in source/release tarballs and all packages, and installed system-wide in \texttt{<prefix>/share/ueilogg/contests/}:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{llllX}
+\toprule
+\textbf{Filename} & \textbf{Bands} & \textbf{Mode} & \textbf{SENT / RCVD} & \textbf{Scoring Model} \\
+\midrule
+\texttt{am-testen.contest} & 80m & AM & \texttt{RST NAME QTH} & \texttt{AM\_TEST} (1\,pt fixed, 2\,pts \texttt{/P}, $\times 2$ if own \texttt{/P}) \\
+\texttt{cq-ww-ssb.contest} & 160--10m & SSB & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ zone/band) \\
+\texttt{cq-ww-cw.contest} & 160--10m & CW & \texttt{RST CQZ} & \texttt{CQWW} (DXCC/band + CQ zone/band) \\
+\texttt{nac.contest} & 6m--23cm & SSB/CW/FM & \texttt{RST GRID} & \texttt{NAC\_KM\_GRID4} (1\,pt/km + 500\,pts/new 4-char grid) \\
+\texttt{sac-ssb.contest} & 80--10m & SSB & \texttt{NR RST} & \texttt{SAC\_SCAND} (0\,pts Nordic, 2\,pts EU, 3\,pts DX $\times$ DXCC/band) \\
+\texttt{sac-cw.contest} & 80--10m & CW & \texttt{NR RST} & \texttt{SAC\_SCAND} (0\,pts Nordic, 2\,pts EU, 3\,pts DX $\times$ DXCC/band) \\
+\texttt{ssa-portabel.contest} & 80m, 40m & CW/SSB & \texttt{RST EXCH GRID} & \texttt{SMP\_10KM\_PWR} (1\,pt per started 10\,km $\times$ class) \\
+\texttt{TEMPLATE.contest} & 80--10m & SSB/CW & \texttt{NR RST} & Template and cheat sheet for custom contests \\
+\bottomrule
+\end{tabularx}
+\caption{Bundled rule files in \texttt{\textasciitilde/.ueilogg/contests/}.}
+\end{table}
+
+\subsection{Creating Your Own Rule File (\texttt{.contest})}
+Each contest is defined by a plain UTF-8 text file with the \texttt{.contest} extension in \texttt{\textasciitilde/.ueilogg/contests/}, using the same simple \texttt{KEY=VALUE} syntax as \texttt{station.conf}.
+
+\subsubsection{Basic Syntax Rules}
+\begin{itemize}
+    \item One key per line in \texttt{KEY=VALUE} format. Leading and trailing whitespace around both key and value is trimmed automatically.
+    \item Empty lines and lines starting with \texttt{\#} or \texttt{;} are ignored as comments.
+    \item Key names and keywords are \textbf{case-insensitive} (\texttt{SENT=nr rst} and \texttt{SENT=NR RST} are equivalent).
+    \item Files are validated on load. Misspelled values (e.g.\ unknown \texttt{DUPE}, \texttt{MULT} or \texttt{SCORE} value, or missing \texttt{=}) produce a clear warning with \textbf{filename and line number} (e.g.\ \texttt{my-test.contest:14: unknown DUPE 'ALL'}) without crashing.
+    \item \texttt{TEMPLATE.contest} is hidden from the runnable contest list and serves as the template for \texttt{[N]}.
+\end{itemize}
+
+\subsubsection{Complete Key Reference for \texttt{.contest} Files}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Key} & \textbf{Example} & \textbf{Meaning and Default} \\
+\midrule
+\texttt{ID} & \texttt{SSA-MT} & Short contest ID. Written to \texttt{<CONTEST\_ID>} in ADIF and prefills \texttt{CONTEST:} in Cabrillo 3.0. Defaults to uppercase filename stem. \\
+\texttt{NAME} & \texttt{SSA Monthly} & Full display name in the contest wizard. Defaults to \texttt{ID}. \\
+\texttt{BANDS} & \texttt{80m,40m} & Comma-separated list of allowed bands (max 16). Empty allows all bands. Tuning outside triggers beep + flashing warning. \\
+\texttt{MODES} & \texttt{CW,SSB,LSB} & Comma-separated list of allowed modes (max 16). \texttt{USB}/\texttt{LSB} also match \texttt{SSB}. Empty allows all modes. \\
+\texttt{DEFAULT\_BAND} & \texttt{80m} & Initial band when activated (default: \texttt{20 m}). \\
+\texttt{DEFAULT\_MODE} & \texttt{SSB} & Initial mode when activated (default: \texttt{SSB}). \\
+\texttt{SENT} & \texttt{NR RST} & Space-separated template for \textbf{Sent} (default: \texttt{NR RST}). \\
+\texttt{RCVD} & \texttt{NR RST} & Space-separated template for \textbf{Rcvd} (default: \texttt{NR RST}). \\
+\texttt{MY\_EXCH} & \texttt{02} & Fixed own exchange substituted where \texttt{EXCH} is used (can be overridden in the \texttt{F12} dialog). \\
+\texttt{DUPE} & \texttt{BAND} & Duplicate rule: \texttt{BAND\_MODE}, \texttt{BAND} or \texttt{ONCE} (default: \texttt{BAND}). \\
+\texttt{MULT} & \texttt{DXCC\_BAND} & Multiplier rule (see below; default: \texttt{NONE}). \\
+\texttt{SCORE} & \texttt{QSO\_X\_MULT} & Live scoring model (see below; default: \texttt{QSO\_ONLY}). \\
+\bottomrule
+\end{tabularx}
+\caption{Complete key reference for \texttt{.contest} rule files.}
+\end{table}
+
+\subsubsection{Keywords for \texttt{SENT} and \texttt{RCVD}}
+In both \texttt{SENT=} and \texttt{RCVD=}, list tokens separated by spaces. UEI-Logg prefills \texttt{Sent} automatically from your station settings and parses \texttt{Rcvd} into the matching database and ADIF fields:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Keyword} & \textbf{Prefilled in \texttt{Sent}} & \textbf{Parsed from \texttt{Rcvd} into} \\
+\midrule
+\texttt{RST} & \texttt{59} (SSB/AM/FM) or \texttt{599} (CW/RTTY/DIGI) & \texttt{rst\_rcvd}. Optional to type: omitted RST auto-fills \texttt{59}/\texttt{599}. \\
+\texttt{NR} & Next 3-digit serial (\texttt{001}, \texttt{002}, \dots) & \texttt{srx} (zero-padded to 3 digits, e.g.\ \texttt{14} $\rightarrow$ \texttt{014}). \\
+\texttt{GRID} / \texttt{LOC} & Own locator (or portable override) & \texttt{gridsquare} (uppercase) + auto \textbf{QRB/QUJ} and \texttt{srx}. Enables \texttt{QRB} log column. \\
+\texttt{QTH} & Own QTH (or \texttt{MY\_EXCH}) & \texttt{qth} and \texttt{srx}. \\
+\texttt{NAME} & Own name from \texttt{station.conf} & \texttt{name} and \texttt{srx}. \\
+\texttt{CQZ} & Own CQ zone (or \texttt{MY\_EXCH}) & \texttt{cqz} (\texttt{<CQZ>}) and \texttt{srx}. \\
+\texttt{ITUZ} & Own ITU zone (or \texttt{MY\_EXCH}) & \texttt{ituz} (\texttt{<ITUZ>}) and \texttt{srx}. \\
+\texttt{EXCH} & Fixed own exchange from \texttt{MY\_EXCH} & \texttt{srx} (e.g.\ power class \texttt{02}, state \texttt{E}, section \texttt{1E}). \\
+\texttt{LAN} & Own state/county from \texttt{station.conf} & \texttt{srx} (e.g.\ Swedish county letter). \\
+\texttt{KOMMUN} & Own municipality from \texttt{station.conf} & \texttt{srx}. \\
+\texttt{NOTE} & Empty & \texttt{comment} (logbook note). \\
+\emph{Other word} & Kept verbatim as fixed literal text & Stored losslessly in \texttt{srx}. \\
+\bottomrule
+\end{tabularx}
+\caption{Keywords in \texttt{SENT} and \texttt{RCVD}.}
+\end{table}
+
+\textbf{Key parsing rules for fast, lossless logging:}
+\begin{enumerate}
+    \item \textbf{Put \texttt{NR} first} (e.g.\ \texttt{SENT=NR RST}) when using serial numbers: the cursor lands automatically after the serial number in \texttt{Sent} so you do not accidentally overwrite it.
+    \item \textbf{Omitted signal report (\texttt{RST}):} With \texttt{RCVD=RST CQZ}, typing only \texttt{14} automatically fills \texttt{59} (or \texttt{599} on CW) and stores \texttt{14} as the CQ zone. Likewise, with \texttt{RCVD=NR RST}, typing \texttt{88} produces \texttt{088} + \texttt{59}/\texttt{599}.
+    \item \textbf{Multi-word final field:} If the template ends with \texttt{QTH}, \texttt{NAME}, \texttt{EXCH} or \texttt{NOTE}, that field captures the \emph{entire rest of the line}. In \texttt{RCVD=RST NAME QTH}, \texttt{59 Kalle West Coast} parses as \texttt{Name=Kalle} and \texttt{QTH=West Coast}.
+    \item \textbf{Fixed text in \texttt{SENT}:} Non-keyword tokens remain verbatim, e.g.\ \texttt{SENT=NR RST SM5} $\rightarrow$ \texttt{001 59 SM5}.
+    \item \textbf{Nothing is dropped:} Any extra words typed in \texttt{Rcvd} beyond the template are always preserved in \texttt{srx}.
+\end{enumerate}
+
+\subsubsection{Allowed Values for \texttt{DUPE}, \texttt{MULT} and \texttt{SCORE}}
+\begin{itemize}
+    \item \textbf{\texttt{DUPE} (duplicate rule; \texttt{/P} stations always count as distinct calls):}
+    \begin{itemize}
+        \item \texttt{BAND\_MODE} -- same station may be worked once per band \emph{and} mode (e.g.\ both CW and SSB on 80\,m).
+        \item \texttt{BAND} -- same station may be worked once per band regardless of mode.
+        \item \texttt{ONCE} -- same station may be worked only once in the entire contest.
+    \end{itemize}
+    \item \textbf{\texttt{MULT} (multiplier rule):}
+    \begin{itemize}
+        \item \texttt{NONE} -- no multipliers.
+        \item \texttt{DXCC\_BAND} -- unique DXCC entities per band.
+        \item \texttt{GRID4} -- unique 4-character Maidenhead grid squares (e.g.\ \texttt{JO89}).
+        \item \texttt{EXCH\_BAND} -- unique received exchange (\texttt{srx}) per band.
+        \item \texttt{CQZ\_BAND} -- unique CQ zones per band.
+        \item \texttt{DXCC\_BAND+CQZ\_BAND} -- combined multiplier (DXCC/band + CQ zone/band, for CQ WW).
+    \end{itemize}
+    \item \textbf{\texttt{SCORE} (live scoring model):}
+    \begin{itemize}
+        \item \texttt{NONE} -- no score shown (0).
+        \item \texttt{QSO\_ONLY} -- 1 point per valid QSO.
+        \item \texttt{QSO\_X\_MULT} -- QSO count $\times$ multiplier count.
+        \item \texttt{AM\_TEST} -- 1\,pt fixed station, 2\,pts \texttt{/P} station, total $\times 2$ if own call is \texttt{/P}.
+        \item \texttt{CQWW} -- 0\,pts own country, 1\,pt same continent (2\,pts within North America), 3\,pts other continent $\times$ (DXCC/band + CQ zone/band). Own country/continent is resolved dynamically from your callsign, CQ zone and locator; remote continent is determined from received CQ zone or inferred via \texttt{dxcc.txt}/locator.
+        \item \texttt{NAC\_KM\_GRID4} -- 1\,pt per km distance (QRB) $+ 500$\,pts per new 4-character grid square.
+        \item \texttt{SAC\_SCAND} -- 0\,pts Nordic (SM, LA, OZ, OH, OH0, OJ0, JW, JX, TF, OY, OX), 2\,pts other Europe, 3\,pts DX $\times$ DXCC/band. Missing CQ zone/continent is inferred via \texttt{dxcc.txt} and locator.
+        \item \texttt{SMP\_10KM\_PWR} -- 1\,pt per started 10\,km $\times$ power class (\texttt{MY\_EXCH} 1--4).
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Example 1: Custom HF State/County Contest (\texttt{county-test.contest})}
+\begin{verbatim}
+# Custom HF contest (save in ~/.ueilogg/contests/county-test.contest)
+ID=COUNTY-TEST
+NAME=HF County Contest
+BANDS=80m,40m
+MODES=SSB,CW
+DEFAULT_BAND=80m
+DEFAULT_MODE=SSB
+
+# Serial number first -> cursor lands right after NR in Sent
+SENT=NR RST LAN
+RCVD=NR RST EXCH
+MY_EXCH=
+
+DUPE=BAND_MODE
+MULT=EXCH_BAND
+SCORE=QSO_X_MULT
+\end{verbatim}
+
+\subsubsection{Example 2: Local 2\,m Club Contest with Grid Locator (\texttt{club-2m.contest})}
+\begin{verbatim}
+# Local 2m club contest (save in ~/.ueilogg/contests/club-2m.contest)
+ID=CLUB-2M
+NAME=Club Contest 2m (FM/SSB)
+BANDS=2m
+MODES=FM,SSB
+DEFAULT_BAND=2m
+DEFAULT_MODE=FM
+
+# "SK5LW" is not a keyword and stays verbatim in Sent
+SENT=RST GRID SK5LW
+RCVD=RST GRID NOTE
+MY_EXCH=
+
+DUPE=BAND
+MULT=GRID4
+SCORE=NAC_KM_GRID4
+\end{verbatim}
+
+\subsubsection{Quick Checklist When Testing a New Rule File}
+\begin{enumerate}
+    \item Save the file in \texttt{\textasciitilde/.ueilogg/contests/<name>.contest} (or press \texttt{N} in \texttt{F12} $\rightarrow$ \emph{Contest}).
+    \item Select the file in \texttt{F12} $\rightarrow$ \emph{Contest} and check the preview line: any syntax error is reported with exact line number immediately.
+    \item Open a test database (e.g.\ \texttt{test\_my.sq3}), log 2--3 sample QSOs and verify that \texttt{Sent} prefills as intended, \texttt{Rcvd} parses accurately (also test omitting \texttt{59}), and \texttt{Exp. Cabrillo} / \texttt{Exp. ADIF} write the expected exchange.
+\end{enumerate}
+
+\section{Radio Control (CAT) via Hamlib}
+\label{sec:cat}
+
+UEI-Logg provides built-in radio control (CAT) via \textbf{Hamlib}, supporting over 400 radio models (Icom, Yaesu, Kenwood, Elecraft, FlexRadio, etc.) as well as network daemons \texttt{rigctld} and \texttt{flrig}. To ensure UEI-Logg always starts cleanly even on hosts without Hamlib installed, \texttt{libhamlib.so.4} is loaded dynamically at runtime via \texttt{dlopen()}. If missing, \emph{Radio Control} in \texttt{F12} appears grayed out with \emph{Hamlib missing}.
+
+\subsection{Synchronization Between Radio, Log and DX Cluster}
+\begin{itemize}
+	\item \textbf{Radio $\rightarrow$ Log:} A dedicated background thread continuously reads frequency, amateur band and (optionally) mode without freezing the terminal, with selectable poll intervals down to \texttt{20\,ms (Realtime)} and \texttt{50\,ms (Ultra-fast)}. Frequency in the form is always rounded strictly to \texttt{MMMM.KKK} (3 decimals). Editing an existing QSO is never overwritten; once editing finishes, live radio frequency resumes immediately.
+	\item \textbf{DX Cluster $\rightarrow$ Radio:} Single-clicking or pressing \texttt{Enter} on a DX Cluster spot sends an asynchronous frequency QSY (exact Hz to the radio, \texttt{MMMM.KKK} in the form) without altering mode. As long as you have not started typing in the form, you can click freely between spots.
+	\item \textbf{Dynamic S-meter, TX Output Power \& Calibration (CAT):} When a connected radio supports calibrated signal strength via Hamlib (\texttt{RIG\_LEVEL\_STRENGTH}), a 2-row S-meter is displayed in the input form (live even while typing and with frozen clock) showing \texttt{S0--S9} plus \texttt{+10}, \texttt{+20}, \texttt{+40} and \texttt{+60\,dB} in red, unfiltered real-time bar, peak-hold (2.0\,s hold, selectable 3 or 6\,dB/s decay, reset on QSY), a \textbf{noise-floor marker} (\texttt{|}) tracking the lowest level over the last 30\,s (protected during S0/TX/ATU pauses and reset on QSY), and right-aligned numeric readout in \textbf{dBm followed by S-unit}, e.g.\ \texttt{-73 dBm S9} or \texttt{-61 dBm S9+12} (5-sample moving average on row 1 and unfiltered peak on row 2). During transmission (PTT active via \texttt{rig\_get\_ptt}), the meter switches automatically to \textbf{TX output power} in watts and dBm, e.g.\ \texttt{TX 100 W 50 dBm} (\texttt{RIG\_LEVEL\_RFPOWER\_METER\_WATTS} or \texttt{RIG\_LEVEL\_RFPOWER\_METER} + \texttt{rig\_power2mW}) with auto-scaling, 5-sample average and PEP peak-hold. Visibility is controlled via \texttt{F12} $\rightarrow$ \textbf{S-meter}. Calibration in Radio Control supports \textbf{6\,dB/S} (IARU standard) or \textbf{3\,dB/S}, plus S9 reference levels for \textbf{HF ($<30$\,MHz, default $-73$\,dBm)} and \textbf{VHF/UHF ($\ge 30$\,MHz, default $-93$\,dBm)} (press \texttt{r} or \texttt{Backspace} to reset to IARU defaults).
+	\item \textbf{Form $\rightarrow$ Radio, ATU, Frequency Stepping \& Spotting:} Manual frequency, band or mode edits in the form tune the radio when enabled (never while editing an existing QSO, and never spreading \texttt{USB-D}/\texttt{DATA} on band changes). In the input form, \texttt{Ctrl+Right}/\texttt{Ctrl+Left} step frequency $+1$/$-1$\,kHz and \texttt{Ctrl+Up}/\texttt{Ctrl+Down} step $+5$/$-5$\,kHz (updating the radio via CAT). Optional automatic antenna tuning (\textbf{ATU on band change} via \texttt{RIG\_OP\_TUNE}, default \emph{Off}, with 300\,ms settle delay and up to 3 retries) can be enabled in Radio Control, and \texttt{Ctrl+T} triggers manual ATU tune. Spotting with \texttt{Ctrl+S} uses the radio's exact 0.1\,kHz frequency when CAT is connected.
+	\item \textbf{Mode Rules:} Explicit modes (\texttt{LSB}, \texttt{USB}, \texttt{CW}, \texttt{AM}, \texttt{FM}, \texttt{RTTY}) command the radio directly. \texttt{SSB} selects \texttt{LSB} below 9\,MHz and \texttt{USB} from 9\,MHz, except \textbf{60\,m (5.25--5.45\,MHz)} which always defaults to \texttt{USB}. \textbf{\texttt{R-SSB}} reverses sideband. Digital modes such as \texttt{FT8}/\texttt{FT4} use \texttt{PKTUSB} with \texttt{USB} fallback.
+	\item \textbf{Smart Mode Sync Preserves Sideband Choice:} In \emph{Smart} mode, radio \texttt{USB}/\texttt{LSB} reports as \texttt{SSB}, but explicitly entered \texttt{LSB}, \texttt{USB} or \texttt{R-SSB} (as well as \texttt{FT8}/\texttt{FT4}) are preserved across band changes. In \emph{Direct} mode, the radio always overwrites Mode.
+	\item \textbf{Status Indicator, Exclusive Multi-Instance Lock \& Robust USB Hotplug:} The top bar always shows \texttt{● CAT} (green = connected, gray = disconnected, \texttt{● CAT!} = held by another local UEI-Logg instance; click opens Radio Control). Unplugging a USB cable releases the device immediately (gray dot) and reconnects every second with \texttt{/dev/serial/by-id/} fallback even if Linux renumbers \texttt{/dev/ttyUSB0} $\rightarrow$ \texttt{/dev/ttyUSB1}. Multiple local instances sharing a serial port or \texttt{rigctld}/\texttt{flrig} endpoint coordinate via an exclusive \texttt{flock} in \texttt{\textasciitilde/.ueilogg/locks/}; waiting instances show \texttt{● CAT!} and take over automatically within ~1\,s when the active instance exits (\texttt{F10}), enters Display Mode (\texttt{Ctrl+V}) or disables CAT in \texttt{F12}.
+\end{itemize}
+
+\subsection{Settings Page (\texttt{F12} $\rightarrow$ Radio Control) and Live Debug Window}
+Radio control has its own full-screen configuration page under \texttt{F12} $\rightarrow$ \emph{Radio Control} (or clicking \texttt{● CAT}) where changes apply and save immediately. It features a searchable model picker (\texttt{F3}), automatic device/port scanner (\texttt{F3} on \emph{Device/Address}) for \texttt{/dev/serial/by-id/*}, \texttt{/dev/ttyUSB*} and \texttt{/dev/ttyACM*}, serial port parameters (baud rate, data/parity/stop bits, handshake, DTR/RTS defaulting safely to \emph{Off}, hex CI-V address such as \texttt{94}, \texttt{94h} or \texttt{0x94}) and a flicker-free \textbf{live debug window}:
+\begin{itemize}
+	\item \texttt{>} shows commands sent to the radio in width-adaptive \textbf{hexdump format} (hex bytes on the left, aligned \texttt{|ASCII|} column on the right).
+	\item \texttt{<} shows responses received from the radio in the same hexdump format.
+	\item \texttt{F5} reconnects live, \texttt{F6} pauses/resumes log output, \texttt{F7} clears the debug buffer, and \texttt{F9} opens online help directly on tab \emph{[8] Radio}.
+\end{itemize}
+
+\subsection{Icom IC-7300 (USB) and Serial Port Permissions (\texttt{dialout})}
+The reference transceiver \textbf{Icom IC-7300} (model \texttt{3073}) connects directly over USB. Select the stable path under \texttt{/dev/serial/by-id/usb-Silicon\_Labs\_...}, CI-V address \texttt{94h} / \texttt{0x94} (or blank for model default), baud rate \texttt{Auto} / \texttt{19200} / \texttt{115200} (matching the radio's \emph{CI-V USB Baud Rate} menu), and \texttt{DTR = Off}, \texttt{RTS = Off}.
+
+Opening serial ports on Linux without \texttt{root} requires membership in the \texttt{dialout} group:
+\begin{verbatim}
+	sudo usermod -aG dialout USERNAME
+	newgrp dialout
+\end{verbatim}
+Replace \texttt{USERNAME} with your login name. \texttt{newgrp dialout} activates the group in the current shell; log out and back in for it to apply across all terminals and windows.
+
+\section{Mouse Control}
+\label{sec:mouse}
+
+UEI-Logg provides built-in terminal mouse support via \texttt{ncursesw} (toggleable in \texttt{F12} $\rightarrow$ \emph{Mouse control}, default \emph{On}, saved as \texttt{MOUSE\_ENABLED} in \texttt{station.conf}):
+\begin{itemize}
+	\item \textbf{QSO Input, Key Bar \& Top Bar:} Clicking any field focuses it (clicking \emph{Band} opens the band picker; clicking \texttt{[TIME FROZEN]}/\texttt{[LIVE UTC]} restarts the live clock). Clicking \texttt{● CAT} opens Radio Control, \texttt{● CLU} toggles the DX Cluster, \texttt{● LAN} opens the LAN modal, and any key-bar button triggers its command.
+	\item \textbf{DX Cluster:} Single-clicking a spot transfers callsign/frequency and QSYs the radio; clicking the cluster title toggles the band filter (\texttt{Ctrl+B}); scroll wheel scrolls spots.
+	\item \textbf{Previous QSOs:} Single-click selects a row, double-click loads it into the form for editing, \textbf{right-click} toggles New (\ding{55}) vs.\ Handled ($\checkmark$), and scroll wheel scrolls the log.
+	\item \textbf{Modals \& Dialogs:} Full click and scroll-wheel support in the band picker, 2-column Settings (\texttt{F12}) including dropdowns, Cabrillo export dialog, Radio Control including model picker/port scanner, help dialog (\texttt{F9}, clickable tabs) and file dialog. Hold \texttt{Shift} for standard terminal copy/paste.
+\end{itemize}
+
+\section{The \texttt{dxcc} Utility}
+\label{sec:dxcc}
+
+Bundled with UEI-Logg is the standalone CLI utility \texttt{dxcc}, used to maintain and inspect the local prefix database \texttt{\textasciitilde/.ueilogg/dxcc.txt} (automatically seeded from the bundled \texttt{dxcc.txt} on first run). Its \texttt{\# @E:} metadata (CQ/ITU zones and coordinates) is also used by \texttt{ueilogg} for offline zone guessing in \texttt{F12}.
+
+\subsection{Command Reference}
+Invoke \texttt{dxcc} as:
+\begin{verbatim}
+./bin/dxcc [--lang sv|en] <command> [argument]
+\end{verbatim}
+Without \texttt{--lang}, the \texttt{LANGUAGE} setting from \texttt{\textasciitilde/.ueilogg/station.conf} is used (default Swedish).
+
+\subsubsection{\texttt{dxcc update}}
+Downloads the latest official AD1C Country Files (\texttt{cty.csv}) over HTTPS and saves it to \texttt{\textasciitilde/.ueilogg/dxcc.txt} (after backing up to \texttt{dxcc.txt.bak}):
+\begin{verbatim}
+$ ./bin/dxcc --lang en update
+Starting DXCC update...
+  Saved file:        /home/user/.ueilogg/dxcc.txt
+\end{verbatim}
+
+\subsubsection{\texttt{dxcc stat}}
+Analyzes \texttt{\textasciitilde/.ueilogg/dxcc.txt} and prints a structured summary of entities, prefixes, continents, CQ zones and ITU zones.
+
+\subsubsection{\texttt{dxcc lookup <callsign>}}
+Looks up a callsign and prints its DXCC entity (localized to the active language) and matching rule:
+\begin{verbatim}
+$ ./bin/dxcc --lang en lookup SM5UEI
+Callsign:      SM5UEI
+DXCC entity:   Sweden
+Match:         Prefix match (SM)
+\end{verbatim}
+
+\subsubsection{\texttt{dxcc version} and \texttt{dxcc help}}
+Prints version/build information and full command-line usage help respectively.
+
+\section{Space Weather and HF Conditions}
+\label{sec:spaceweather}
+
+HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetches live space weather data asynchronously in the background from \texttt{hf.avitec.se}.
+
+\subsection{Meaning of the Parameters}
+\begin{itemize}
+    \item \textbf{SFI (Solar Flux Index):} 10.7\,cm solar radio flux. Values above 120--150 indicate strong ionization favoring higher bands (20m, 17m, 15m, 12m, 10m).
+    \item \textbf{SSN (Sunspot Number):} Higher SSN increases the F2-layer Maximum Usable Frequency (MUF).
+    \item \textbf{K-index:} Measure of geomagnetic disturbance ($0\dots 9$). $K \le 2$ means quiet, stable HF bands; $K \ge 5$ indicates a geomagnetic storm with heavy absorption and fading.
+    \item \textbf{A-index:} Daily average geomagnetic activity ($0\dots 400$).
+    \item \textbf{Solar Wind:} Speed in km/s and particle density. High speeds ($>600\,\text{km/s}$) from coronal holes frequently trigger geomagnetic storms.
+    \item \textbf{X-ray Flux (Flare):} C-, M- and X-class solar flares can cause sudden radio blackouts on sunlit HF paths (SID / D-layer absorption).
+    \item \textbf{DX/NVIS:} Estimated best amateur bands right now from \texttt{hf.avitec.se} for intercontinental DX and local/regional NVIS (Near Vertical Incidence Skywave, 0--600\,km without skip zone), e.g.\ \texttt{15m/80m}.
+\end{itemize}
+
+\section{Automated Unit Testing}
+\label{sec:testing}
+
+The project includes a standalone test binary, \texttt{bin/testing}, running 296 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
+\begin{itemize}
+    \item \textbf{Frequency and band parsing:} Units (kHz, MHz), decimal commas and automatic wavelength calculation ($\lambda = 300 / f$) outside amateur bands (e.g.\ \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
+    \item \textbf{ADIF import and memory parsing:} Ensures integer frequencies (e.g.\ \texttt{7}) parse as MHz, malformed scaling is corrected, and in-memory ADIF parsing works accurately.
+    \item \textbf{Log handling and \texttt{F7}:} Verifies \texttt{F7} marks all rows handled (\texttt{handled = 1}), invalidates the stats cache and preserves status in ADIF.
+    \item \textbf{Navigation and filtering:} \texttt{HOME} (newest), \texttt{END} (oldest), real-time search and band filtering.
+    \item \textbf{QRB, QUJ and locators:} Maidenhead validation, great-circle distance and bearing calculation.
+    \item \textbf{DXCC lookup:} Verified against \texttt{\textasciitilde/.ueilogg/dxcc.txt}.
+    \item \textbf{Station configuration:} Saving and loading \texttt{\textasciitilde/.ueilogg/station.conf} including masked passwords and QRZ API key.
+    \item \textbf{String and time utilities:} Trimming, uppercasing, UTF-8 display width and flexible \texttt{21:58}/\texttt{2158} time parsing.
+    \item \textbf{SQLite3 storage:} Schema init, WAL mode, indexes, autoincrement IDs, chronological ordering, SQL-injection safety, empty fields, updates, selective status, \texttt{F7}, deletions, clearing, transactional batches, persistence across restarts, closed-DB error handling and ADIF migration.
+    \item \textbf{UTF-8 and international characters:} Round-trip persistence in SQLite and ADIF, Latin-1 sanitization, exact UTF-8 cursor stepping, safe TUI clipping and case-insensitive filtering.
+    \item \textbf{QRZ.COM direct logging \& sync:} Operating modes (Off, Automatic, Manual/\texttt{Ctrl+L}), API key checks, ADIF building, HTML entity decoding, deduplication and chronological merging.
+    \item \textbf{Log row features:} Reordering (\texttt{w}/\texttt{s}), color cycling (\texttt{c}), persistence in SQLite/ADIF and returning to log mode after editing.
+    \item \textbf{CSV export, version macros \& blank RST:} Filename generation, UTF-8 BOM, headers, quoting, version macros and blank RST preservation.
+    \item \textbf{DX Cluster (DXSpider / W3LPL):} Spot parsing (portable, skimmer, \texttt{sh/dx}), frequency sorting, band filtering, login commands, worked dimming, 3-minute new-spot highlight, and LAN shared cluster (\texttt{cluster\_share} CAPS token, \texttt{CLUSTER\_*} round-trip, session ownership and \texttt{● CLU} states).
+    \item \textbf{Radio control (CAT / Hamlib):} Defaults, strict \texttt{MMMM.KKK} rounding, all 20 \texttt{RIG\_*} keys in \texttt{station.conf}, two-way mode mapping (9\,MHz boundary, 60\,m=\texttt{USB}, \texttt{R-SSB}, \texttt{FT8}), debug ring buffer and live integration test against Hamlib's \texttt{RIG\_MODEL\_DUMMY}.
+    \item \textbf{Mouse control \& hitboxes:} \texttt{MOUSE\_ENABLED} persistence and \texttt{tui\_hit\_test\_main} hit testing across indicators, fields, cluster spots and log rows.
+    \item \textbf{Regression, backups, extended station data \& Cabrillo 3.0:} Locale-independent decimals, atomic \texttt{station.conf} with 5-version backup and checksum/rollback, WAL-safe SQLite backups, extended ADIF tags, QRZ deletion via \texttt{LOGID}, \texttt{contest\_meta} and Cabrillo 3.0 export.
+    \item \textbf{Contest Mode:} Seeding, listing and validation of \texttt{.contest} files (with filename:line errors), template engine, 3-digit serials, omitted RST, DUPE/\texttt{/P}/band checks, Auto-fill, Check Partial, live scoring and ADIF 3.1.8 round-trip.
+    \item \textbf{Offline zone guessing \& Club uppercasing:} \texttt{\# @E:} parsing, single-zone and locator-refined multi-zone lookups, non-destructive autofill in \texttt{F12} and automatic \texttt{CLUB} uppercasing.
+    \item \textbf{Multilingual support (\texttt{i18n}) \& bilingual \texttt{F9} help:} Catalog completeness and printf format-string parity between Swedish and English, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 bilingual help tabs in \texttt{src/help.c}.
+\end{itemize}
+
+Run the test suite from the command line:
+\begin{verbatim}
+$ make check
+# or directly:
+$ ./bin/testing
+\end{verbatim}
+Each test prints \texttt{[OK]} or \texttt{[FEL]} and the binary exits with status code 0 when all tests pass.
+
+\section{Operator Callsign (\texttt{OPERATOR}) and Multi-op LAN Sync (P2P Mesh)}
+\label{sec:netsync}
+
+\subsection{Operator Callsign (\texttt{OPERATOR})}
+UEI-Logg distinguishes between \textbf{station callsign} (\texttt{STATION\_CALLSIGN}, e.g.\ club call \texttt{SK5AA}) and \textbf{operator callsign} (\texttt{OPERATOR}, e.g.\ \texttt{SM5UEI}):
+\begin{itemize}
+	\item \textbf{Quick operator switch:} Press \texttt{Ctrl+P}, click the callsign/\texttt{OP:} in the top bar, or type \texttt{OP <call>} in the Call field (in both DX and Contest mode; type bare \texttt{OP} to reset to the station callsign). Saved as \texttt{OPERATOR\_CALL=} in \texttt{station.conf} and defaults to \texttt{CALL} when unset.
+	\item \textbf{Display and storage:} Every new QSO records the active operator in SQLite column \texttt{operator} and displays it in a responsive \texttt{OP} column in both DX and Contest log tables. Editing preserves the QSO's original operator.
+	\item \textbf{Export and statistics:} ADIF exports/imports \texttt{<OPERATOR>}, CSV includes the \texttt{Operator} column, QRZ direct logging sends the QSO's \texttt{OPERATOR}, Cabrillo 3.0 collects unique operators into \texttt{OPERATORS:} (and suggests \texttt{MULTI-OP}), and the statistics screen (\texttt{Ctrl+A}) breaks down activity per operator.
+\end{itemize}
+
+\subsection{Multi-op LAN Sync (Protocol Version 1)}
+Enable under \texttt{F12} $\rightarrow$ \textbf{Contest Settings} $\rightarrow$ \texttt{Multi-op LAN} (\texttt{NET\_SYNC\_ENABLED=1}). Configure separate UDP discovery port (\texttt{NET\_SYNC\_PORT}, default \texttt{17373}), TCP sync port (\texttt{NET\_SYNC\_TCP\_PORT}, default \texttt{17374}), local NIC or IPv4 bind (\texttt{NET\_SYNC\_BIND}, e.g.\ \texttt{eth0}, \texttt{192.168.1.10} or blank for all interfaces), coordinator priority (\texttt{NET\_SYNC\_PRIO}), manual peers (\texttt{NET\_SYNC\_PEERS}) and shared PIN (\texttt{NET\_SYNC\_PIN}). When active, the top bar displays a clickable \texttt{● LAN (N)} indicator (with \texttt{*} if this node is the active serial coordinator).
+
+\begin{itemize}
+	\item \textbf{Ports and UDP discovery:} All nodes listen on the UDP base port (default \texttt{17373}, \texttt{SO\_REUSEADDR} + \texttt{SO\_REUSEPORT}) and open a TCP listener (default \texttt{17374}, or an automatically chosen free port). Every 30\,s, \texttt{UEILOGG\_BEACON} is broadcast to \texttt{255.255.255.255} and each active IPv4 interface broadcast address; on startup, \texttt{UEILOGG\_DISCOVER} is sent at $+0/2/5$\,s.
+	\item \textbf{Matching and deterministic TCP connections:} \textbf{For sync to work, PIN and DATABASE NAME (\texttt{LOG}) must match across all computers}, while local station callsigns (\texttt{CALL}) may differ. To prevent duplicate TCP connections, the node with the lexicographically lower \texttt{NODE} ID initiates the outbound TCP connection.
+	\item \textbf{Manual peers (multiple peers, subnets/VLAN and WSL2):} When UDP broadcast on port \texttt{17373} does not cross subnets/VLANs, VPNs or \textbf{WSL2 on Windows} in default NAT mode (\texttt{172.x.x.x}), enter a comma-separated list of TCP endpoints in \textbf{Manual peers} (\texttt{NET\_SYNC\_PEERS}), e.g.\ \texttt{192.168.34.17:17374, 192.168.34.25:17374} (always use TCP port \texttt{17374}, not UDP \texttt{17373}, and leave \textbf{Bind NIC/IP} blank). On Windows 11, setting \texttt{networkingMode=mirrored} under \texttt{[wsl2]} in \texttt{\%USERPROFILE\%\textbackslash.wslconfig} (followed by \texttt{wsl --shutdown}) also enables automatic UDP discovery (open UDP \texttt{17373} and TCP \texttt{17374} in Windows Firewall).
+	\item \textbf{TCP protocol (v1):} Line-oriented UTF-8 with tab-separated key=value fields, 5\,s \texttt{PING}/\texttt{PONG} keepalive (12\,s timeout) and \texttt{PEER\_STATUS} updates. Full wire specification is in \texttt{manual/protocol.tex} (\texttt{make protocol}).
+	\item \textbf{Conflict resolution and anti-entropy:} Every QSO carries a globally unique \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} and \texttt{sync\_origin}. Highest \texttt{sync\_rev} wins, then highest \texttt{sync\_updated\_ms}, then lowest \texttt{sync\_origin}. Synced QSOs never trigger automatic QRZ uploads on receiving nodes.
+	\item \textbf{Automatic serial number coordinator and failover:} Among all online nodes, the node with highest \texttt{PRIO} (tie-broken by lowest \texttt{NODE}) is elected deterministically as STX coordinator. If the coordinator drops offline, remaining nodes immediately elect the same successor continuing from $\max(\text{STX}) + 1$.
+	\item \textbf{Shared DX Cluster:} The coordinator holds the single telnet session when advertising \texttt{cluster\_share}; other nodes display spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator.
+	\item \textbf{Version compatibility:} Protocol version (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) is decoupled from app version. Unknown fields are ignored; incompatible protocol versions trigger a clear warning and block reconnect until restart.
+\end{itemize}
+
+\subsection{Display Mode (LAN-Connected Information Screen)}
+For an extra monitor on the same host or a dedicated club/field-day display on the LAN, launch read-only \textbf{Display Mode} with \texttt{ueilogg -d} (\texttt{--display}, even directly against the same database on the same host) or toggle at runtime with \texttt{Ctrl+V}:
+\begin{itemize}
+	\item \textbf{Clean display layout:} Hides the DX Cluster and input form (including S-meter) and never starts cluster or CAT threads. Shows the top bar with \texttt{[DISPLAY]} and clickable \texttt{● LAN (N)}, the \textbf{statistics box} (Contest or DX) at top, the \textbf{log list} across the freed height, an inset \textbf{On Air} box at bottom right listing connected peers' \texttt{OP} and active band (coordinator in bold), and \textbf{space weather} at the bottom.
+	\item \textbf{1-minute highlight on newly arrived QSOs:} Every QSO arriving over LAN (plus QSOs logged in the last minute when entering Display Mode) is highlighted in bold green (\texttt{+}) for \textbf{60 seconds} before returning to normal color. Historical QSOs synced on initial connect do not trigger false highlights.
+	\item \textbf{Automatic Contest following and read-only safety:} If LAN peers advertise an active \texttt{CONTEST} ID, Display Mode automatically switches to the matching Contest view (and back to DX mode when ended). Strictly read-only (\texttt{NET\_SYNC\_PRIO = 0}); scrolling, search (\texttt{F3}), notes (\texttt{F6}), extended statistics (\texttt{Ctrl+A}), LAN status, help (\texttt{F9}) and Settings (\texttt{F12}) all work normally.
+\end{itemize}
+
+\section{File Structure and Technical Overview}
+\label{sec:tech}
+
+\subsection{Key Files in the Project}
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabularx}{\textwidth}{lX}
+		\toprule
+		\textbf{File / Directory} & \textbf{Description} \\
+		\midrule
+		\texttt{src/version.h} & Central definition of application name, version and build date. \\
+		\texttt{src/main.c} & Main loop, event dispatcher and CLI startup. \\
+		\texttt{src/i18n.c} / \texttt{i18n.h} & Thread-safe language module (Swedish/English) with X-macro catalog in \texttt{src/i18n\_strings.def}. \\
+		\texttt{src/db.c} / \texttt{db.h} & SQLite3 database layer in \texttt{\textasciitilde/.ueilogg/} (schema, \texttt{contest\_meta}, WAL, backup rotation). \\
+		\texttt{src/tui.c} / \texttt{tui.h} & ncursesw UI, layout and mouse hitboxes (themes, S-meter, Contest view, key bar in \texttt{tui\_*.c}). \\
+		\texttt{src/theme\_editor.c} & Built-in 19-zone custom color profile editor (opened from \texttt{F12}). \\
+		\texttt{src/logg.c} / \texttt{logg.h} & QSO data structures, ADIF 3.1.8 import/export and CSV export. \\
+		\texttt{src/settings.c} & 2-column Settings (\texttt{F12}) and Contest wizard; \texttt{station.conf} in \texttt{settings\_store.c}, import/export/QRZ in \texttt{settings\_exchange.c}. \\
+		\texttt{src/contest.c} / \texttt{contest.h} & \texttt{ncurses}-free contest engine (\texttt{.contest} parser, templates, DUPE, Auto-fill, Check Partial and live scoring). \\
+		\texttt{src/stats\_view.c} / \texttt{stats\_view.h} & Extended 5-tab statistics screen (\texttt{Ctrl+A}) with year/band filters and Markdown export. \\
+		\texttt{src/util.c} / \texttt{util.h} & UTF-8, string utilities, frequency/band logic and \texttt{\textasciitilde/\allowbreak .ueilogg/} paths. \\
+		\texttt{src/space\_weather.c} & Asynchronous HTTP fetcher for space weather and DX/NVIS from \texttt{hf.avitec.se}. \\
+		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynchronous telnet client and spot manager for DX Cluster (DXSpider / W3LPL). \\
+		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Background thread, \texttt{dlopen} Hamlib loader, CAT control, S-meter and debug ring buffer. \\
+		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Full-screen Radio Control settings (\texttt{F12} $\rightarrow$ Radio Control) with live debug window. \\
+		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN sync (P2P mesh, anti-entropy and STX coordinator; wire protocol in \texttt{net\_sync\_proto.c}). \\
+		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefix lookup, localized display names, \texttt{\# @E:} metadata and offline CQ/ITU zone guessing. \\
+		\texttt{src/dxcc\_tool.c} & Source code for the standalone \texttt{dxcc} CLI utility. \\
+		\texttt{src/qrb.c} & Great-circle distance and bearing calculation from Maidenhead locators. \\
+		\texttt{src/qrz.c} & QRZ.COM XML/Logbook client (lookup, direct log, sync and deletion). \\
+		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
+		\texttt{src/help.c} / \texttt{help.h} & Bilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). \\
+		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
+		\texttt{tests/test\_main.c} & Standalone automated test suite (296 tests, isolated temporary \texttt{HOME}). \\
+		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\
+		\texttt{install\_dependencies.sh} & Cross-distribution dependency installer and environment checker. \\
+		\texttt{man/en/*.1}, \texttt{man/*.1} & English (installed to \texttt{man1/}) and Swedish (\texttt{sv/man1/}) man pages. \\
+		\texttt{manual/} & User manuals (\texttt{UEI-Logg-manual-\{en,sv\}.tex}, \texttt{make manual}) and LAN protocol (\texttt{protocol.tex}, \texttt{make protocol}). \\
+		\texttt{\textasciitilde/.ueilogg/qsolog.sq3} & Default SQLite3 logbook database (or any chosen \texttt{.sq3}). \\
+		\texttt{\textasciitilde/.ueilogg/station.conf} & Saved station and application configuration. \\
+		\texttt{\textasciitilde/.ueilogg/dxcc.txt} & Local DXCC entity and prefix database. \\
+		\bottomrule
+	\end{tabularx}
+	\caption{Project file structure.}
+\end{table}
+
+\end{document}

@@ -54,6 +54,18 @@ void free_dxcc_db(void);
 void lookup_dxcc(const char *call_in, char *out, size_t out_sz);
 
 /**
+ * @brief Returnerar lokaliserat visningsnamn för ett lagrat DXCC-land (nollkopierande).
+ *
+ * Lagrat och exporterat DXCC-namn (t.ex. "Sverige") ändras aldrig; denna funktion
+ * översätter enbart visningen efter aktivt språk (i18n_lang()) med hjälp av
+ * inläst @E:-metadata i DXCC-tabellen.
+ *
+ * @param stored Lagrat DXCC-namn (får vara NULL eller tomt).
+ * @return Pekare till namn i DXCC-tabellen eller till stored (aldrig NULL).
+ */
+const char *dxcc_display_name(const char *stored);
+
+/**
  * @brief Slår upp tvåbokstavskod för kontinent (EU, NA, SA, AF, AS, OC) via DXCC-databasen.
  * @param call_in Inkommande anropssignal.
  * @param cont_out Utdatabuffer för kontinentkod (minst 3 byte).

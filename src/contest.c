@@ -164,13 +164,13 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 {
 	if (err_buf && err_sz > 0) err_buf[0] = '\0';
 	if (!path || !rule) {
-		if (err_buf) copy_str(err_buf, err_sz, "Ogiltig sökväg till regelfil");
+		if (err_buf) copy_str(err_buf, err_sz, i18n(MSG_CT_ERR_BAD_PATH));
 		return -1;
 	}
 
 	FILE *fp = fopen(path, "r");
 	if (!fp) {
-		if (err_buf) snprintf(err_buf, err_sz, "Kunde inte öppna '%s'", get_path_basename(path));
+		if (err_buf) snprintf(err_buf, err_sz, i18n(MSG_CT_ERR_OPEN_FILE), get_path_basename(path));
 		return -1;
 	}
 
@@ -194,7 +194,7 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 		char *eq = strchr(line, '=');
 		if (!eq) {
 			if (err_buf) {
-				snprintf(err_buf, err_sz, "%s:%d: saknar '='", rule->filename, lineno);
+				snprintf(err_buf, err_sz, i18n(MSG_CT_ERR_MISSING_EQ), rule->filename, lineno);
 			}
 			fclose(fp);
 			return -1;
@@ -257,7 +257,7 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 			else if (strcasecmp(val, "ONCE") == 0) rule->dupe_rule = CONTEST_DUPE_ONCE;
 			else {
 				if (err_buf) {
-					snprintf(err_buf, err_sz, "%s:%d: okänd DUPE '%s'",
+					snprintf(err_buf, err_sz, i18n(MSG_CT_ERR_BAD_DUPE),
 						 rule->filename, lineno, val);
 				}
 				fclose(fp);
@@ -272,7 +272,7 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 			else if (strcasecmp(val, "DXCC_BAND+CQZ_BAND") == 0) rule->mult_rule = CONTEST_MULT_DXCC_CQZ_BAND;
 			else {
 				if (err_buf) {
-					snprintf(err_buf, err_sz, "%s:%d: okänd MULT '%s'",
+					snprintf(err_buf, err_sz, i18n(MSG_CT_ERR_BAD_MULT),
 						 rule->filename, lineno, val);
 				}
 				fclose(fp);
@@ -289,7 +289,7 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 			else if (strcasecmp(val, "SMP_10KM_PWR") == 0) rule->score_model = CONTEST_SCORE_SMP_10KM_PWR;
 			else {
 				if (err_buf) {
-					snprintf(err_buf, err_sz, "%s:%d: okänd SCORE '%s'",
+					snprintf(err_buf, err_sz, i18n(MSG_CT_ERR_BAD_SCORE),
 						 rule->filename, lineno, val);
 				}
 				fclose(fp);

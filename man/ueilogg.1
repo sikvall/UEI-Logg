@@ -6,6 +6,7 @@ ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .B ueilogg
 [\fB\-l\fR \fIfilnamn\fR | \fB\-\-logfile\fR \fIfilnamn\fR | \fB\-\-logfile=\fR\fIfilnamn\fR]
 [\fB\-d\fR | \fB\-\-display\fR]
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
 .br
 .B ueilogg
 [\fB\-h\fR | \fB\-\-help\fR]
@@ -41,6 +42,11 @@ Döljer DX-klustret och inmatningsrutan och visar statistik (DX eller Contest),
 logglistan (med 1 minuts highlight på nyanlända QSO), rutan \fBI luften\fR
 med anslutna peers operatör och band, samt rymdväder längst ned.
 Följer automatiskt aktivt Contest Mode annonserat över LAN. Kan även växlas under körning med \fBCtrl+V\fR.
+.TP
+.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+Välj språk för gränssnitt och kommandoradsutskrifter under denna körning
+(\fBsv\fR för svenska, \fBen\fR för engelska). Skriver inte över
+\fBLANGUAGE\fR i \fI~/.ueilogg/station.conf\fR.
 .TP
 .BR \-h ", " \-\-help
 Visa kortfattad kommandoradshjälp och avsluta.
@@ -150,9 +156,10 @@ läser hela loggen. Topplisten visar \fB[RING]\fR medan läget är på.
 I Contest Mode: växla mellan \fBRUN\fR och \fBS&P\fR (Search & Pounce).
 .TP
 .B F9
-Öppna den inbyggda hjälpdialogen. Tillgänglig överallt: i huvudfönstret, i
-Inställningar (\fBF12\fR, öppnar fliken \fI[6] Inställningar\fR) samt i
-Radio/CAT-inställningar (öppnar fliken \fI[8] Radio\fR).
+Öppna den inbyggda tvåspråkiga hjälpdialogen (9 flikar, följer valt språk).
+Tillgänglig överallt: i huvudfönstret, i Inställningar (\fBF12\fR, öppnar fliken
+\fI[6] Inställningar\fR), i Radio/CAT-inställningar (öppnar fliken \fI[8] Radio\fR)
+samt i tävlingsguiden (öppnar fliken \fI[9] Contest\fR).
 .TP
 .B Ctrl+B
 Toggla DX-Kluster filter mellan alla band och endast inställt band.

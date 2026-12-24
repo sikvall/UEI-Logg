@@ -100,8 +100,7 @@ int enter_log_focus_from_input(const QSOList *log_list, const StationSettings *s
 	*focus_mode = FOCUS_LOG;
 	*selected_log_pos = 0;
 	*log_scroll_offset = 0;
-	copy_str(status_msg, status_sz,
-		 "Loggrader: w/s=Flytta, c=Färg, r=Rensa färg/märk, Ins=Märk, ^L=QRZ, F5=Hant/Ny, F6=Noter, F7=Alla, F8=Radera, Enter=Redigera.");
+	copy_str(status_msg, status_sz, i18n(MSG_IN_LOG_HELP_BAR));
 	return 1;
 }
 
@@ -121,7 +120,7 @@ int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 	const StationSettings *station = view->st;
 	QSO *target = &log_list->items[qso_idx];
 
-	snprintf(status_msg, status_sz, "Loggar %s (%s %s) till QRZ.COM...",
+	snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_SENDING),
 		 target->call, target->band, target->mode);
 	int cur_y = 2, cur_x = 16;
 	MainScreenView draw_v = *view;
@@ -148,7 +147,7 @@ int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 		} else if (!db_is_open()) {
 			save_all_qsos_adif(LOG_FILE, log_list, station);
 		}
-		snprintf(status_msg, status_sz, "Loggade %s (%s %s) – QRZ.COM OK (✓)",
+		snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_OK),
 			 target->call, target->band, target->mode);
 		return 1;
 	} else {
@@ -159,8 +158,8 @@ int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 		} else if (!db_is_open()) {
 			save_all_qsos_adif(LOG_FILE, log_list, station);
 		}
-		snprintf(status_msg, status_sz, "Fel: QRZ.COM (%s): %s (kvar som ny ✗)",
-			 target->call, err_buf[0] ? err_buf : "Misslyckades");
+		snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_FAIL),
+			 target->call, err_buf[0] ? err_buf : i18n(MSG_LOG_FAILED_WORD));
 		return 0;
 	}
 }
@@ -187,7 +186,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				(*ctx->edit_from_log) = 0;
 				(*ctx->field_cursor_pos) = 0;
 				(*ctx->field_fresh) = 1;
-				copy_str((ctx->status_msg), ctx->status_sz, "Åter i inmatningsfälten.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_IN_FORM));
 			}
 		} else if ((*ctx->ch) == KEY_DOWN || (*ctx->ch) == KEY_RIGHT) {
 			if ((*ctx->selected_log_pos) + 1 < f_cnt) (*ctx->selected_log_pos)++;
@@ -252,7 +251,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				} else {
 					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 				}
-				snprintf((ctx->status_msg), ctx->status_sz, "Flyttade QSO med %s uppåt.", (*ctx->log_list).items[orig_above].call);
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_MOVED_UP), (*ctx->log_list).items[orig_above].call);
 			}
 		} else if ((*ctx->ch) == 's' || (*ctx->ch) == 'S') {
 			/* s: Flytta aktuell loggrad nedåt i listan */
@@ -276,13 +275,16 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				} else {
 					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 				}
-				snprintf((ctx->status_msg), ctx->status_sz, "Flyttade QSO med %s nedåt.", (*ctx->log_list).items[orig_below].call);
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_MOVED_DOWN), (*ctx->log_list).items[orig_below].call);
 			}
 		} else if ((*ctx->ch) == 'c' || (*ctx->ch) == 'C') {
 			/* c: Cykla bakgrundsfärgen på aktuell loggrad: Standard -> Grön -> Gul -> Röd -> Standard */
 			if (f_cnt > 0 && (*ctx->selected_log_pos) >= 0 && (*ctx->selected_log_pos) < f_cnt) {
 				int orig_idx = f_idx[(*ctx->selected_log_pos)];
-				static const char * const color_names[] = {"Standard", "Grön", "Gul", "Röd"};
+				static const MsgId color_ids[] = {
+					MSG_LOG_COLOR_0, MSG_LOG_COLOR_1,
+					MSG_LOG_COLOR_2, MSG_LOG_COLOR_3
+				};
 				int m_cnt = 0;
 				for (size_t mi = 0; mi < (*ctx->log_list).count; ++mi) {
 					if ((*ctx->log_list).items[mi].marked) m_cnt++;
@@ -306,7 +308,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 					}
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Bakgrundsfärg för %d markerade QSO: %s.", m_cnt, color_names[new_color]);
+						 i18n(MSG_LOG_COLOR_MARKED), m_cnt, i18n(color_ids[new_color]));
 				} else {
 					int new_color = ((*ctx->log_list).items[orig_idx].color + 1) % LOG_COLOR_COUNT;
 					(*ctx->log_list).items[orig_idx].color = new_color;
@@ -320,8 +322,8 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 					}
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Bakgrundsfärg för QSO med %s: %s.",
-						 (*ctx->log_list).items[orig_idx].call, color_names[new_color]);
+						 i18n(MSG_LOG_COLOR_ONE),
+						 (*ctx->log_list).items[orig_idx].call, i18n(color_ids[new_color]));
 				}
 			}
 		} else if ((*ctx->ch) == 'r' || (*ctx->ch) == 'R') {
@@ -356,11 +358,11 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 			}
 			if (cleared_colors > 0 || cleared_marks > 0) {
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Rensade %d färgmarkeringar och %d markeringar.",
+					 i18n(MSG_LOG_CLEARED_CM),
 					 cleared_colors, cleared_marks);
 			} else {
 				copy_str((ctx->status_msg), ctx->status_sz,
-					 "Inga färg- eller radmarkeringar att rensa.");
+					 i18n(MSG_LOG_NO_CM_TO_CLEAR));
 			}
 		} else if ((*ctx->ch) == KEY_IC) {
 			/* INS: Markera aktuell rad och flytta till nästa rad */
@@ -376,8 +378,8 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
 					 (*ctx->log_list).items[orig_idx].marked ?
-					 "Markerade rad (QSO med %s) [%d markerade]" :
-					 "Avmarkerade rad (QSO med %s) [%d markerade]",
+					 i18n(MSG_LOG_ROW_MARKED) :
+					 i18n(MSG_LOG_ROW_UNMARKED),
 					 (*ctx->log_list).items[orig_idx].call, m_cnt);
 			}
 		} else if ((*ctx->ch) == KEY_F(5)) {
@@ -419,7 +421,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 new_status ? "Markerade %d rader som hanterade (✓)." : "Markerade %d rader som nya (✗).", m_cnt);
+					 new_status ? i18n(MSG_LOG_MARKED_HANDLED) : i18n(MSG_LOG_MARKED_NEW), m_cnt);
 			} else if (f_cnt > 0 && (*ctx->selected_log_pos) >= 0 && (*ctx->selected_log_pos) < f_cnt) {
 				int orig_idx = f_idx[(*ctx->selected_log_pos)];
 				int new_status = !(*ctx->log_list).items[orig_idx].handled;
@@ -434,7 +436,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 new_status ? "Markerade QSO med %s som hanterat (✓)." : "Markerade QSO med %s som nytt (✗).",
+					 new_status ? i18n(MSG_LOG_ONE_HANDLED) : i18n(MSG_LOG_ONE_NEW),
 					 (*ctx->log_list).items[orig_idx].call);
 			}
 		} else if ((*ctx->ch) == KEY_F(7)) {
@@ -457,9 +459,9 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				} else {
 					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
 				}
-				snprintf((ctx->status_msg), ctx->status_sz, "Markerade alla %zu rader som hanterade (✓).", (*ctx->log_list).count);
+				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_ALL_HANDLED), (*ctx->log_list).count);
 			} else {
-				copy_str((ctx->status_msg), ctx->status_sz, "Loggen är tom.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_EXCH_LOG_EMPTY));
 			}
 		} else if ((*ctx->ch) == KEY_F(8)) {
 			/* F8: Radera markerade rader eller aktuell rad (alltid med bekräftelse,
@@ -484,22 +486,22 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 
 				int will_del_qrz = (qrz_auto && qrz_id_cnt > 0);
 				char line1[128], line2[128] = "";
-				snprintf(line1, sizeof(line1), "Radera %d markerade QSO:n?", m_cnt);
+				snprintf(line1, sizeof(line1), i18n(MSG_LOG_DEL_MARKED_ASK), m_cnt);
 				if (will_del_qrz) {
 					snprintf(line2, sizeof(line2),
-						 "OBS! %zu av %d raderas ÄVEN permanent på QRZ.COM!",
+						 i18n(MSG_LOG_DEL_MARKED_QRZ),
 						 qrz_id_cnt, m_cnt);
 				} else if (qrz_auto) {
 					copy_str(line2, sizeof(line2),
-						 "Saknar QRZ LOGID (äldre QSO) – raderas endast lokalt.");
+						 i18n(MSG_LOG_DEL_NO_LOGID));
 				}
 
 				ConfirmChoice choice = run_delete_confirm_modal(
-					will_del_qrz ? "Bekräfta radering (+ QRZ.COM)" : "Bekräfta radering",
+					will_del_qrz ? i18n(MSG_LOG_DEL_TITLE_QRZ) : i18n(MSG_MODAL_DEL_TITLE),
 					line1, line2, will_del_qrz);
 				if (choice == CONFIRM_CANCEL) {
 					free(qrz_ids);
-					copy_str((ctx->status_msg), ctx->status_sz, "Radering avbruten.");
+					copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_DEL_CANCELLED));
 					free(f_idx);
 					return APP_INPUT_CONTINUE;
 				}
@@ -507,14 +509,14 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				int did_qrz_del = 0;
 				int qrz_del_cnt = 0;
 				if (choice == CONFIRM_YES && will_del_qrz) {
-					draw_progress_modal("QRZ.COM", "Raderar markerade QSO på QRZ.COM...");
+					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_MULTI));
 					char qrz_err[192] = "";
 					if (!qrz_logbook_delete((*ctx->station).qrz_api_key, qrz_ids, qrz_id_cnt,
 								&qrz_del_cnt, qrz_err, sizeof(qrz_err))) {
 						free(qrz_ids);
 						snprintf((ctx->status_msg), ctx->status_sz,
-							 "QRZ.COM radering misslyckades (%s) – inget raderades (F8 -> [L] för endast lokalt).",
-							 qrz_err[0] ? qrz_err : "fel");
+							 i18n(MSG_LOG_DEL_QRZ_FAIL),
+							 qrz_err[0] ? qrz_err : i18n(MSG_LOG_ERR_LOWER));
 						free(f_idx);
 						return APP_INPUT_CONTINUE;
 					}
@@ -558,11 +560,11 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				}
 				if (did_qrz_del) {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Raderade %d markerade QSO:n (även %d på QRZ.COM).",
+						 i18n(MSG_LOG_DEL_MARKED_QRZ_OK),
 						 del_cnt, qrz_del_cnt);
 				} else {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Raderade %d markerade QSO:n lokalt.", del_cnt);
+						 i18n(MSG_LOG_DEL_MARKED_LOC_OK), del_cnt);
 				}
 			} else if (f_cnt > 0 && (*ctx->selected_log_pos) >= 0 && (*ctx->selected_log_pos) < f_cnt) {
 				int orig_idx = f_idx[(*ctx->selected_log_pos)];
@@ -573,37 +575,37 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				int will_del_qrz = (qrz_auto && has_logid);
 
 				char line1[128], line2[128] = "";
-				snprintf(line1, sizeof(line1), "Radera QSO med %s (%s %s, %s %s)?",
+				snprintf(line1, sizeof(line1), i18n(MSG_LOG_DEL_ONE_ASK),
 					 target->call, target->date, target->time_utc,
 					 target->band, target->mode);
 				if (will_del_qrz) {
 					snprintf(line2, sizeof(line2),
-						 "OBS! Raderas ÄVEN permanent på QRZ.COM (LOGID: %s)!",
+						 i18n(MSG_LOG_DEL_ONE_QRZ),
 						 target->qrz_logid);
 				} else if (qrz_auto) {
 					copy_str(line2, sizeof(line2),
-						 "Saknar QRZ LOGID (äldre QSO) – raderas endast lokalt.");
+						 i18n(MSG_LOG_DEL_NO_LOGID));
 				}
 
 				ConfirmChoice choice = run_delete_confirm_modal(
-					will_del_qrz ? "Bekräfta radering (+ QRZ.COM)" : "Bekräfta radering",
+					will_del_qrz ? i18n(MSG_LOG_DEL_TITLE_QRZ) : i18n(MSG_MODAL_DEL_TITLE),
 					line1, line2, will_del_qrz);
 				if (choice == CONFIRM_CANCEL) {
-					copy_str((ctx->status_msg), ctx->status_sz, "Radering avbruten.");
+					copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_DEL_CANCELLED));
 					free(f_idx);
 					return APP_INPUT_CONTINUE;
 				}
 
 				int did_qrz_del = 0;
 				if (choice == CONFIRM_YES && will_del_qrz) {
-					draw_progress_modal("QRZ.COM", "Raderar QSO på QRZ.COM...");
+					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_ONE));
 					const char *one_id[1] = { target->qrz_logid };
 					char qrz_err[192] = "";
 					if (!qrz_logbook_delete((*ctx->station).qrz_api_key, one_id, 1,
 								NULL, qrz_err, sizeof(qrz_err))) {
 						snprintf((ctx->status_msg), ctx->status_sz,
-							 "QRZ.COM radering misslyckades (%s) – inget raderades (F8 -> [L] för endast lokalt).",
-							 qrz_err[0] ? qrz_err : "fel");
+							 i18n(MSG_LOG_DEL_QRZ_FAIL),
+							 qrz_err[0] ? qrz_err : i18n(MSG_LOG_ERR_LOWER));
 						free(f_idx);
 						return APP_INPUT_CONTINUE;
 					}
@@ -634,17 +636,17 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				}
 				if (did_qrz_del) {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Raderade QSO med %s (även på QRZ.COM).", del_call);
+						 i18n(MSG_LOG_DEL_ONE_QRZ_OK), del_call);
 				} else {
 					snprintf((ctx->status_msg), ctx->status_sz,
-						 "Raderade QSO med %s lokalt.", del_call);
+						 i18n(MSG_LOG_DEL_ONE_LOC_OK), del_call);
 				}
 			}
 			if ((*ctx->log_list).count == 0) {
 				(*ctx->selected_log_pos) = 0;
 				(*ctx->log_scroll_offset) = 0;
 				(*ctx->focus_mode) = FOCUS_INPUT;
-				copy_str((ctx->status_msg), ctx->status_sz, "Loggen är nu tom.");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_NOW_EMPTY));
 			} else {
 				int max_f_new = (int)(*ctx->log_list).count;
 				int *tmp_f = malloc((size_t)max_f_new * sizeof(int));
@@ -691,13 +693,13 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					snprintf((ctx->current_qrb), ctx->qrb_sz, "%s km", (*ctx->current_qso).distance);
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
-					 "Redigerar QSO #%d (%s) – Enter sparar ändring.",
+					 i18n(MSG_LOG_EDITING_ROW),
 					 tui_qso_row_number(&(*ctx->log_list), orig_idx), (*ctx->current_qso).call);
 			}
 		} else if ((*ctx->ch) == 12) {
 			/* Ctrl+L: Logga markerade rader eller vald loggrad direkt mot QRZ.COM */
 			if ((*ctx->station).qrz_log_enabled == QRZ_LOG_OFF) {
-				copy_str((ctx->status_msg), ctx->status_sz, "Direktlogg mot QRZ.COM är avslagen i inställningarna (F12).");
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRZ_DIRECT_OFF));
 			} else {
 				int m_cnt = 0;
 				for (size_t mi = 0; mi < (*ctx->log_list).count; ++mi) {
@@ -710,7 +712,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					for (size_t mi = 0; mi < (*ctx->log_list).count; ++mi) {
 						if (!(*ctx->log_list).items[mi].marked) continue;
 						step++;
-						snprintf((ctx->status_msg), ctx->status_sz, "Loggar %d/%d (%s) till QRZ.COM...",
+						snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_QRZ_BATCH_PROG),
 							 step, m_cnt, (*ctx->log_list).items[mi].call);
 						(*ctx->view).search_filter = cur_filter;
 						draw_main_screen(&(*ctx->view), &(*ctx->cur_y), &(*ctx->cur_x));
@@ -751,11 +753,11 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					}
 					if (ok_cnt == m_cnt) {
 						snprintf((ctx->status_msg), ctx->status_sz,
-							 "QRZ.COM: Loggade %d markerade QSO OK (✓).", ok_cnt);
+							 i18n(MSG_LOG_QRZ_BATCH_OK), ok_cnt);
 					} else {
 						snprintf((ctx->status_msg), ctx->status_sz,
-							 "Fel: QRZ.COM (%d/%d OK): %s",
-							 ok_cnt, m_cnt, last_err[0] ? last_err : "Misslyckades");
+							 i18n(MSG_LOG_QRZ_BATCH_PART),
+							 ok_cnt, m_cnt, last_err[0] ? last_err : i18n(MSG_LOG_FAILED_WORD));
 					}
 				} else if (f_cnt > 0 && (*ctx->selected_log_pos) >= 0 && (*ctx->selected_log_pos) < f_cnt) {
 					int orig_idx = f_idx[(*ctx->selected_log_pos)];
