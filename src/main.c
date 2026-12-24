@@ -232,14 +232,20 @@ static void sync_cluster_session(const StationSettings *st, int display_mode)
 					       ns.is_coordinator, share, peers_want);
 	int running = dxcluster_is_running();
 
+	if (!net_on && (dxcluster_lan_is_up() || dxcluster_lan_is_handoff()))
+		dxcluster_clear_lan_link();
+
 	if (!own) {
 		if (was_own) {
 			if (running) dxcluster_stop();
-			if (net_on) net_sync_cluster_state(0, NULL, 0);
-			if (!display_mode && show && net_on && share && !ns.is_coordinator)
-				dxcluster_set_lan_handoff();
-			else
+			if (!net_on) {
 				dxcluster_clear_lan_link();
+			} else if (!display_mode && show && share && !ns.is_coordinator) {
+				if (!dxcluster_lan_is_up())
+					dxcluster_set_lan_handoff();
+			} else if (!dxcluster_lan_is_up()) {
+				dxcluster_clear_lan_link();
+			}
 		}
 		not_before = 0;
 	} else if (!running) {

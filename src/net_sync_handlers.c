@@ -19,6 +19,22 @@
 static void note_cluster_cap_locked(NetSyncNode *node, PeerConn *p)
 {
 	if (net_sync_caps_has(p->caps, "cluster_share")) {
+		/* Skicka aktuellt SHOW_CL direkt efter handskakning så koordinatorn vet om grannen vill ha kluster. */
+		if (node->local_show_cluster >= 0) {
+			char line[512];
+			size_t off = (size_t)snprintf(line, sizeof(line), "PEER_STATUS");
+			(void)net_sync_append_kv(line, sizeof(line), &off, "OP", node->local_op);
+			(void)net_sync_append_kv(line, sizeof(line), &off, "BAND", node->local_band);
+			(void)net_sync_append_kv(line, sizeof(line), &off, "FREQ", node->local_freq);
+			(void)net_sync_append_kv(line, sizeof(line), &off, "CONTEST", node->local_contest);
+			(void)net_sync_append_kv_int(line, sizeof(line), &off, "SHOW_CL",
+						     node->local_show_cluster ? 1 : 0);
+			if (off + 2 <= sizeof(line)) {
+				line[off++] = '\n';
+				line[off] = '\0';
+				peer_queue_str(p, line);
+			}
+		}
 		NetSyncEvent ev;
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_PEER;
@@ -476,6 +492,8 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 	}
 	/* 7. Delat DX-kluster (PROTO=1, okänt för äldre noder) */
 	if (strncmp(line, "CLUSTER_STATE\t", 14) == 0) {
+		if (node->is_coordinator) return;
+		if (node->coordinator_node[0] && strcmp(p->node_id, node->coordinator_node) != 0) return;
 		NetSyncEvent ev;
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_STATE;
@@ -484,6 +502,7 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		return;
 	}
 	if (strncmp(line, "CLUSTER_SPOT\t", 13) == 0) {
+		if (node->is_coordinator) return;
 		NetSyncEvent ev;
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_SPOT;
@@ -492,6 +511,8 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		return;
 	}
 	if (net_sync_parse_cluster_reset(line)) {
+		if (node->is_coordinator) return;
+		if (node->coordinator_node[0] && strcmp(p->node_id, node->coordinator_node) != 0) return;
 		NetSyncEvent ev;
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_RESET;

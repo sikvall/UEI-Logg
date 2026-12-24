@@ -3638,6 +3638,13 @@ static void run_dxcluster_tests(void)
 		record_result(off && lan && hand && !dxcluster_is_connected(),
 			      "tui_cluster_link_state skiljer LAN-följning från nere och övertagande", NULL);
 	}
+
+	/* 21. Uppstartsfördröjning för DX-kluster med LAN-synk > +5 s DISCOVER-fönster */
+	{
+		record_result(CLUSTER_SHARE_DISCOVERY_DELAY_MS >= 8000 &&
+			      CLUSTER_HANDOFF_DELAY_MS >= 3000,
+			      "CLUSTER_SHARE_DISCOVERY_DELAY_MS ger marginal efter +5 s LAN-discover", NULL);
+	}
 }
 
 /* ========================================================================= */

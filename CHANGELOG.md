@@ -2,6 +2,14 @@
 
 Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
+## [1.6.2] - 2026-12-24
+
+### Buggfixar
+- **DX-kluster vid uppstart med LAN-synk**: Klustret väntar nu ut LAN-upptäckten (8 s) innan första telnet-inloggningen, noder skickar sin klusterstatus direkt efter LAN-handskakning så att klustret inte fastnar i *Byter...*, och klusterstatus från icke-koordinatorer ignoreras.
+
+### Tester
+- Nytt test för klustrets uppstartsfördröjning mot LAN-upptäckten (totalt **279 tester**).
+
 ## [1.6.1] - 2026-12-24
 
 ### Nyheter

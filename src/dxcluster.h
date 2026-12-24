@@ -142,8 +142,8 @@ int dxcluster_is_running(void);
 int dxcluster_should_own_telnet(int display_mode, int show_cluster, int net_running,
 				int is_coordinator, int coord_has_share, int peers_want);
 
-/** @brief Väntan innan första inloggning när LAN-synk just startat, i ms. */
-#define CLUSTER_SHARE_DISCOVERY_DELAY_MS 5000
+/** @brief Väntan innan första inloggning när LAN-synk just startat, i ms (efter +5 s DISCOVER + handskakning). */
+#define CLUSTER_SHARE_DISCOVERY_DELAY_MS 8000
 /** @brief Väntan när noden just blivit koordinator, i ms. */
 #define CLUSTER_HANDOFF_DELAY_MS 3000
 
