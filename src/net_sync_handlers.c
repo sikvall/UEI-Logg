@@ -209,6 +209,13 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 				set_warning_rec_locked(node, &wr, 1);
 			}
 			note_cluster_cap_locked(node, p);
+			{
+				NetSyncEvent lev;
+				memset(&lev, 0, sizeof(lev));
+				lev.kind = NET_EVT_LOCAL_PEER;
+				copy_str(lev.peer_node, sizeof(lev.peer_node), p->node_id);
+				push_event_locked(node, &lev);
+			}
 			return;
 		}
 
@@ -285,6 +292,13 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		recompute_coordinator_locked(node, ro_db);
 		send_sync_inv_to_peer(p, ro_db);
 		note_cluster_cap_locked(node, p);
+		{
+			NetSyncEvent lev;
+			memset(&lev, 0, sizeof(lev));
+			lev.kind = NET_EVT_LOCAL_PEER;
+			copy_str(lev.peer_node, sizeof(lev.peer_node), p->node_id);
+			push_event_locked(node, &lev);
+		}
 		return;
 	}
 
@@ -526,6 +540,14 @@ void handle_peer_line_locked(NetSyncNode *node, int p_idx, const char *line, sql
 		memset(&ev, 0, sizeof(ev));
 		ev.kind = NET_EVT_CLUSTER_DX_NAK;
 		if (!net_sync_parse_cluster_dx_nak(line, ev.cl_err, sizeof(ev.cl_err))) return;
+		push_event_locked(node, &ev);
+		return;
+	}
+	if (strncmp(line, "LOCAL_SPOT\t", 11) == 0) {
+		NetSyncEvent ev;
+		memset(&ev, 0, sizeof(ev));
+		ev.kind = NET_EVT_LOCAL_SPOT;
+		if (!net_sync_parse_local_spot(line, &ev.spot)) return;
 		push_event_locked(node, &ev);
 		return;
 	}

@@ -145,6 +145,7 @@ SRCS = \
 	src/stats_view.c \
 	src/dxcc.c \
 	src/qrb.c \
+	src/greyline.c \
 	src/util.c \
 	src/util_freq.c \
 	src/util_path.c \
@@ -155,6 +156,7 @@ SRCS = \
 	src/help.c \
 	src/theme_editor.c \
 	src/dxcluster.c \
+	src/local_spot.c \
 	src/rig_cat.c \
 	src/rig_cat_smeter.c \
 	src/rig_cat_mode.c \

@@ -59,13 +59,14 @@ Key strengths of the application:
     \item \textbf{Fast input:} Four-row form optimized for minimal keystrokes with automatic cursor handling and flexible time entry (both \texttt{HH:MM} and \texttt{HHMM}).
     \item \textbf{Smart field handling:} Typing in a prefilled field automatically clears old text; \texttt{Delete} empties the entire field immediately.
     \item \textbf{Automatic DXCC, zone guessing and QRB:} Immediately identifies the DXCC entity as well as CQ/ITU zones completely offline (via \texttt{@E:} metadata in \texttt{dxcc.txt} and Maidenhead locator) and calculates distance (km) and compass bearing from the remote station's locator.
-    \item \textbf{QRZ.COM integration:} Instant DXCC entity lookup directly from the prefix database, background lookup via QRZ.COM XML Data Service, real-time direct QSO logging, two-way synchronization via QRZ.COM Logbook API, and safe deletion with confirmation (\texttt{F8}) including online deletion when direct logging is active.
-    \item \textbf{Space weather panel:} Continuously displays solar and geomagnetic data, HF conditions and best bands for DX and NVIS from \texttt{hf.avitec.se}. Can be hidden when needed to give more space to the log.
+    \item \textbf{QRZ.COM integration:} Instant DXCC entity lookup directly from the prefix database, background lookup via QRZ.COM XML Data Service, real-time direct QSO logging, two-way synchronization via QRZ.COM Logbook API, and safe deletion with confirmation (\texttt{Del}) including online deletion when direct logging is active.
+    \item \textbf{Space weather panel:} Continuously displays solar and geomagnetic data, HF conditions and best bands for DX and NVIS from \texttt{hf.avitec.se}. A local sun row shows greyline, solar elevation and Sunrise/Sunset from your locator. Can be hidden when needed to give more space to the log.
     \item \textbf{Flexible log management:} Reorder log rows directly with \texttt{w}/\texttt{s}, cycle row colors with \texttt{c}, and automatically return to the log list after saving an edit.
     \item \textbf{Top bar and statistics box:} Displays \texttt{UEI-Logg}, version number and centered station info; full build details (build date and compiler) are shown in the Settings screen (\texttt{F12}). The statistics panel shows total QSOs, unique stations, DXCC entities, locators, band/DXCC combinations (\emph{Band/DX}) and QSO rate.
     \item \textbf{Mouse control (On/Off in \texttt{F12}, default On):} Click directly on fields in the input form, key-bar buttons at the bottom, \texttt{● CAT}, \texttt{● CLU} or \texttt{● LAN} in the top status bar, or on a spot in the DX Cluster (single click immediately selects the spot and QSYs the radio). Clicking \texttt{● CLU} toggles the cluster panel. In the log list, single click selects a row, double click opens it for editing, and right click toggles between New and Handled. The scroll wheel scrolls log, cluster, file dialog and help.
     \item \textbf{Radio control (CAT/CI-V) via Hamlib:} Supports over 400 radio models (with Icom IC-7300 as the default reference model) as well as \texttt{rigctld} and \texttt{flrig}. Syncs frequency (strictly \texttt{MMMM.KKK}), band and mode in real time in the background (polling down to 20\,ms), tunes the radio on click/\texttt{Enter} in the DX Cluster and on manual form edits, and provides a dedicated settings page (\texttt{F12} $\rightarrow$ \emph{Radio Control}) with a live debug window (\texttt{>} sent, \texttt{<} received) and robust USB hotplug. Soft-loaded via \texttt{dlopen}.
     \item \textbf{Built-in DX Cluster (DXSpider / W3LPL):} Vertical side panel (12 characters inner width) with asynchronous telnet connection to W3LPL. Displays received spots sorted by frequency with the lowest frequency at the top. Supports fast browsing and direct selection with \texttt{Enter} (transfers callsign and frequency and places the cursor in RST S), band filtering and spotting. With Multi-op LAN, the coordinator holds the single login and other nodes share spots.
+    \item \textbf{Local spotting (\texttt{Ctrl+N}):} Same left-hand panel as the cluster. Spots are shared only over LAN and never go to a real DX cluster. In DX mode the spot stays until the station is worked on the same band after the spot. A station already worked on the same band is shown in gray. On another band the spot is shown normally. In Contest Mode the spot stays and is marked DUPE per band. New spots stay highlighted for 3 minutes and disappear after 30 minutes.
     \item \textbf{ADIF 3.1.8, CSV and Cabrillo 3.0:} Smooth import/export for LoTW, eQSL, ClubLog and Excel/LibreOffice, plus interactive contest export in Cabrillo 3.0 format (\texttt{.cbr}/\texttt{.log}).
     \item \textbf{Automatic backup \& integrity protection:} WAL-safe database backup on every startup (\texttt{.1}--\texttt{.5}) plus 5-version backup with checksum and rollback for \texttt{station.conf}.
     \item \textbf{DXCC utility:} Standalone command-line tool (\texttt{dxcc}) for database updates, lookups and statistics.
@@ -274,7 +275,7 @@ The input form is arranged across four rows:
         \item \texttt{Comment}: Free-text field for rig, power, antenna, QSL notes or contest exchange.
     \end{itemize}
 \end{itemize}
-The active input field is always highlighted with a distinct accent color and a visible text cursor for effortless orientation.
+The active input field is always highlighted with a distinct accent color and a visible text cursor for effortless orientation. When a field is unfocused and the value is longer than the field, the start of the text is shown, for example in \texttt{Name}, \texttt{QTH} and \texttt{DXCC}.
 
 \subsection{Log Table (Previous QSOs)}
 The middle section of the screen lists logged contacts. Each row presents:
@@ -290,7 +291,7 @@ The middle section of the screen lists logged contacts. Each row presents:
 \end{itemize}
 
 \subsection{Space Weather Panel}
-When the terminal has at least 25 rows and the panel is enabled in Settings, live propagation data from \texttt{hf.avitec.se} is shown, with the last fetch timestamp right-aligned in the panel border:
+When the terminal has at least 26 rows and the panel is enabled in Settings, live propagation data from \texttt{hf.avitec.se} is shown, with the last fetch timestamp right-aligned in the panel border. The same panel is shown in Contest Mode. Columns follow the panel width: the first column stays left, the right column follows the right edge, and the others spread between them. The sun row is computed locally, remains visible if the fetch is missing, and updates every UTC minute.
 \begin{itemize}
     \item \textbf{K/Kp:} Local and planetary geomagnetic K-index ($K \le 2$ indicates quiet conditions).
     \item \textbf{DX/NVIS:} Best amateur bands right now for DX and near-vertical NVIS propagation (e.g.\ \texttt{15m/80m}) fetched directly from HF Avitec.
@@ -299,6 +300,7 @@ When the terminal has at least 25 rows and the panel is enabled in Settings, liv
     \item \textbf{Flare:} X-ray flux and recent solar flares (classes A, B, C, M, X).
     \item \textbf{Wind:} Solar wind speed in km/s and particle density.
     \item \textbf{Aurora:} Auroral activity and VHF auroral propagation prospects.
+    \item \textbf{Sun / greyline:} Local calculation from your Maidenhead locator and UTC. Contest uses the portable locator when set. \texttt{Day} means the D layer at 80\,km is sunlit. \texttt{GL300} (green) means D80 is dark while the F layer at 300\,km is sunlit. \texttt{GL150} (yellow) means F at 150\,km is also sunlit. \texttt{Night} means F at 300\,km is dark. Day and night use a neutral colour. The time after the state is minutes until greyline ends, or until the next greyline if it is not active. \texttt{Sunrise} and \texttt{Sunset} are ground times in UTC and do not set the greyline state. Input-form labels, such as the callsign and comment, stay inside the frame in every language. The sun row updates every UTC minute. A missing or invalid locator is shown as \texttt{-}.
 \end{itemize}
 
 \subsection{Context-Sensitive Key Bar}
@@ -327,11 +329,13 @@ All interaction in UEI-Logg can be driven entirely from the keyboard.
 \texttt{Left/Right Arrows} & Input & Move text cursor within the active field \\
 \texttt{Up/Down Arrows} & Input & Switch input row / field \\
 \texttt{Delete (DEL)} & Input & \textbf{Clear the entire active field immediately} \\
-\texttt{F1} / \texttt{Ctrl+D} & General & \textbf{Toggle DX Cluster}: Open or close the vertical cluster panel \\
-\texttt{Ctrl+K} & General & \textbf{Jump to DX Cluster}: Switch focus to browse spots, or return \\
-\texttt{Enter} & DX Cluster & \textbf{Transfer spot}: Copy selected callsign \& frequency to QSO and focus RST S \\
-\texttt{Ctrl+B} & Cluster/Gen. & \textbf{Toggle band filter}: Show current amateur band only or all bands \\
-\texttt{Ctrl+S} & General & \textbf{Spot callsign}: Send current callsign and frequency to the cluster (via coordinator on Multi-op LAN) \\
+\texttt{Delete (DEL)} & Log & Delete selected / marked rows after confirmation (also on QRZ if Auto/Manual) \\
+\texttt{F1} / \texttt{Ctrl+D} & General & \textbf{Toggle DX Cluster}: Open or close the vertical cluster panel. In local mode, turns spotting off and the cluster on \\
+\texttt{Ctrl+N} & General & \textbf{Local spotting}: Show the same left-hand panel as the cluster and share spots only over LAN \\
+\texttt{Ctrl+K} & General & \textbf{Jump to the spot panel}: Switch focus to browse cluster or local spots, or return \\
+\texttt{Enter} & Spot panel & \textbf{Transfer spot}: Copy selected callsign \& frequency to QSO and focus RST S \\
+\texttt{Ctrl+B} & Spot panel/Gen. & \textbf{Toggle band filter}: Show current amateur band only or all bands \\
+\texttt{Ctrl+S} & General & \textbf{Spot callsign}: In local mode the spot is shared only over LAN. Otherwise it goes to the cluster (via coordinator on Multi-op LAN) \\
 \texttt{F2} & Input & \textbf{Restart UTC clock} in the form (ticks live even after editing started) \\
 \texttt{Enter} & Input & \textbf{Save QSO} to the logbook (also uploads to QRZ.COM if Automatic) \\
 \texttt{Ctrl+L} & General & \textbf{Direct-log to QRZ.COM} (from form or selected/marked log rows) \\
@@ -343,7 +347,6 @@ All interaction in UEI-Logg can be driven entirely from the keyboard.
 \texttt{F6} & General & \textbf{Toggle comments in log rows (on/off)} \\
 \texttt{F7} & Input & Recalculate QRB and bearing (QUJ) from locator (preferred) or QTH \\
 \texttt{F7} & Log & Mark all log rows as Handled (\texttt{✓}) \\
-\texttt{F8} & Log & Delete selected / marked rows after confirmation (also on QRZ if Auto/Manual) \\
 \texttt{Ctrl+A} & General & Extended statistics screen (5 tabs, \texttt{y}=Year, \texttt{b}=Band, \texttt{r}=Reset, \texttt{e}=Export) \\
 \texttt{Ctrl+W} & Input & Switch seamlessly between DX mode and Contest mode \\
 \texttt{Ctrl+V} & General & Toggle read-only \textbf{Display Mode} (LAN screen with stats, log, 60\,s highlight and space weather) \\
@@ -411,7 +414,7 @@ Every time settings are modified, up to 5 previous versions are automatically ro
 \begin{itemize}
     \item \textbf{QRZ Username, QRZ Password \& QRZ API Key:} Credentials and Logbook API key (automatically masked as \texttt{**********} until focused).
     \item \textbf{Auto QRZ.COM:} \texttt{< Off >} / \texttt{< Auto >} / \texttt{< Manual >}. In \texttt{Auto}, remote station data is looked up in the background; in \texttt{Manual}, lookups happen only when pressing \texttt{F5}.
-    \item \textbf{Direct log QRZ.COM:} \texttt{< Off >} / \texttt{< Automatic >} / \texttt{< Manual >}. In \emph{Automatic}, every QSO is uploaded immediately on \texttt{Enter} (and \texttt{F8} deletion also offers online deletion on QRZ.COM); in \emph{Manual}, use \texttt{Ctrl+L}. Successfully uploaded QSOs are marked as handled (\texttt{✓}).
+    \item \textbf{Direct log QRZ.COM:} \texttt{< Off >} / \texttt{< Automatic >} / \texttt{< Manual >}. In \emph{Automatic}, every QSO is uploaded immediately on \texttt{Enter} (and \texttt{Del} deletion also offers online deletion on QRZ.COM); in \emph{Manual}, use \texttt{Ctrl+L}. Successfully uploaded QSOs are marked as handled (\texttt{✓}).
 \end{itemize}
 
 \textbf{Right Column -- Appearance \& Interface:}
@@ -448,6 +451,16 @@ UEI-Logg includes a fully integrated telnet client for DX Cluster (DXSpider) run
     \item \textbf{Shared cluster on Multi-op LAN:} DXSpider allows only one login per callsign. When LAN sync is enabled and the coordinator advertises \texttt{cluster\_share}, only that node holds the telnet session. Other nodes receive spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator. If the coordinator lacks this capability, each node keeps its own login. Display Mode never opens telnet.
 \end{itemize}
 
+\subsection{Local spotting (\texttt{Ctrl+N})}
+\label{sec:localspot}
+Local spotting uses the same left-hand panel and layout as the DX Cluster, but spots never go to a real cluster:
+\begin{itemize}
+    \item \textbf{Toggle:} \texttt{Ctrl+N} turns the mode on or off. While it is on, the cluster panel is hidden. The cluster setting is unchanged, so turning the mode off restores the cluster to its previous state. \texttt{F1} turns local spotting off and turns the cluster on. The choice is saved as \texttt{SHOW\_LOCAL\_SPOT}.
+    \item \textbf{LAN:} \texttt{Ctrl+S} adds the spot to the local list and shares it with all connected LAN clients. Incoming spots are stored even if the panel is hidden. Display Mode does not show the panel.
+    \item \textbf{Lifetime:} In DX mode the spot stays until the station is worked on the same band after it was spotted. A station already worked on the same band is shown in gray. On another band the spot is shown normally. Working the station on the same band removes the spot. In Contest Mode the spot stays and is marked DUPE per band, the same as the cluster. New spots stay highlighted for 3 minutes and then use the theme's normal colour. After 30 minutes the spot disappears even if the station was not logged. Switching database clears the list.
+    \item \textbf{Same controls as the cluster:} \texttt{Ctrl+K}, \texttt{Ctrl+B}, \texttt{Enter} and click work as in the cluster panel.
+\end{itemize}
+
 \subsection{QRZ.COM Integration: Lookup, Direct Logging and Sync}
 \label{sec:qrz_integration}
 UEI-Logg provides seamless integration with QRZ.COM at three levels:
@@ -455,7 +468,7 @@ UEI-Logg provides seamless integration with QRZ.COM at three levels:
     \item \textbf{Callsign lookup (XML Data Service):} As you type a callsign, station details are fetched in the background without blocking the UI. Name, QTH and Maidenhead locator are filled automatically, and QRB/QUJ are calculated immediately.
     \item \textbf{Real-time direct logging (\texttt{ACTION=INSERT}):} Every completed QSO can be uploaded directly to your QRZ.COM online logbook via HTTPS API. In \emph{Automatic} mode this occurs immediately on \texttt{Enter}; in \emph{Manual} mode press \texttt{Ctrl+L}. The status bar provides instant feedback.
     \item \textbf{Two-way synchronization (\texttt{ACTION=FETCH}):} Using \emph{Sync $\leftarrow$ QRZ} in \texttt{F12} downloads your entire online logbook. HTML-entity-encoded ADIF responses are decoded, existing QSOs are deduplicated, and all new contacts (including \texttt{qrz\_logid}) are saved directly to the active SQLite3 database in \texttt{\textasciitilde/.ueilogg/}.
-    \item \textbf{Safe online deletion (\texttt{ACTION=DELETE}):} Deleting one or more QSOs with \texttt{F8} always requires explicit confirmation. When direct logging is set to Automatic or Manual, corresponding deletion on QRZ.COM via stored \texttt{LOGID} is also offered.
+    \item \textbf{Safe online deletion (\texttt{ACTION=DELETE}):} Deleting one or more QSOs with \texttt{Del} always requires explicit confirmation. When direct logging is set to Automatic or Manual, corresponding deletion on QRZ.COM via stored \texttt{LOGID} is also offered.
 \end{itemize}
 
 \subsection{Custom Color Profile Editor}
@@ -479,7 +492,7 @@ All log data is stored locally under \texttt{\textasciitilde/.ueilogg/}, with \t
 \begin{itemize}
     \item \textbf{ACID safety:} Transactions and Write-Ahead Logging (WAL) prevent corruption in case of power loss or unexpected termination.
     \item \textbf{Automatic backup rotation (\texttt{.1}--\texttt{.5}):} On every startup (when the database has at least one QSO), a WAL-safe copy is taken via the SQLite Online Backup API with 5 rotated versions (\texttt{.1}--\texttt{.5}, permissions \texttt{0600}; older \texttt{.6} removed). Manual backups can also be triggered anytime via \emph{Backup DB} in \texttt{F12}.
-    \item \textbf{Real-time performance:} Keystrokes (\texttt{F5}/\texttt{F7} for handled status or \texttt{F8} for deletion) update SQLite immediately without rewriting tens of thousands of lines to disk.
+    \item \textbf{Real-time performance:} Keystrokes (\texttt{F5}/\texttt{F7} for handled status or \texttt{Del} for deletion) update SQLite immediately without rewriting tens of thousands of lines to disk.
     \item \textbf{Compact view with \texttt{F6}:} Quickly toggle comment rows on or off. With comments hidden, each QSO occupies exactly one line, maximizing visible log history.
     \item \textbf{Seamless migration:} If \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} is missing but \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} exists, all contacts are migrated automatically on first launch.
 \end{itemize}
@@ -806,7 +819,7 @@ Prints version/build information and full command-line usage help respectively.
 \section{Space Weather and HF Conditions}
 \label{sec:spaceweather}
 
-HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetches live space weather data asynchronously in the background from \texttt{hf.avitec.se}.
+HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetches live space weather data asynchronously in the background from \texttt{hf.avitec.se}. Greyline is computed locally: the D layer at 80\,km must be in shadow while the F layer at 150--300\,km is still sunlit. A layer at height \(H\) is sunlit when solar elevation is greater than \(-\alpha(H)\), where \(\alpha(H)=\arccos((R+S)/(R+H))\) with Earth radius \(R=6371\)\,km and screening height \(S=30\)\,km. Ground sunrise and sunset are shown as clock times and do not set the greyline state.
 
 \subsection{Meaning of the Parameters}
 \begin{itemize}
@@ -822,7 +835,7 @@ HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetche
 \section{Automated Unit Testing}
 \label{sec:testing}
 
-The project includes a standalone test binary, \texttt{bin/testing}, running 300 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
+The project includes a standalone test binary, \texttt{bin/testing}, running 341 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frequency and band parsing:} Units (kHz, MHz), decimal commas and automatic wavelength calculation ($\lambda = 300 / f$) outside amateur bands (e.g.\ \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF import and memory parsing:} Ensures integer frequencies (e.g.\ \texttt{7}) parse as MHz, malformed scaling is corrected, and in-memory ADIF parsing works accurately.
@@ -844,6 +857,8 @@ The project includes a standalone test binary, \texttt{bin/testing}, running 300
     \item \textbf{Contest Mode:} Seeding, listing and validation of \texttt{.contest} files (with filename:line errors), template engine, 3-digit serials, omitted RST, DUPE/\texttt{/P}/band checks, Auto-fill, Check Partial, live scoring and ADIF 3.1.8 round-trip.
     \item \textbf{Offline zone guessing \& Club uppercasing:} \texttt{\# @E:} parsing, single-zone and locator-refined multi-zone lookups, non-destructive autofill in \texttt{F12} and automatic \texttt{CLUB} uppercasing.
     \item \textbf{Multilingual support (\texttt{i18n}) \& \texttt{F9} help:} Catalog completeness and printf format-string parity across Swedish, English, Finnish, Esperanto, Danish, Norwegian, Spanish, French and German, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 help tabs (text in \texttt{src/i18n\_helptext.def}).
+    \item \textbf{Greyline and local solar calculation:} Layer angles for 80, 150 and 300\,km, Day/GL150/GL300/Night states, Sunrise/Sunset, remaining time, polar cases, and Contest reserving the same space-weather height as DX.
+    \item \textbf{Local spotting:} Frequency sorting, band filter, 3-minute highlight, removal when the station is worked on the same band after the spot, a remaining spot when the station was already worked earlier, gray display on the same band, normal display on another band, Contest spots kept on another band, 30-minute lifetime, LAN spots not being forwarded, \texttt{LOCAL\_SPOT} round-trip, \texttt{SHOW\_LOCAL\_SPOT} persistence, \texttt{F1} label, clearing on database switch and Finnish DXCC width.
 \end{itemize}
 
 Run the test suite from the command line:
@@ -876,6 +891,7 @@ Enable under \texttt{F12} $\rightarrow$ \textbf{Contest Settings} $\rightarrow$ 
 	\item \textbf{Conflict resolution and anti-entropy:} Every QSO carries a globally unique \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} and \texttt{sync\_origin}. Highest \texttt{sync\_rev} wins, then highest \texttt{sync\_updated\_ms}, then lowest \texttt{sync\_origin}. Synced QSOs never trigger automatic QRZ uploads on receiving nodes.
 	\item \textbf{Automatic serial number coordinator and failover:} Among all online nodes, the node with highest \texttt{PRIO} (tie-broken by lowest \texttt{NODE}) is elected deterministically as STX coordinator. If the coordinator drops offline, remaining nodes immediately elect the same successor continuing from $\max(\text{STX}) + 1$.
 	\item \textbf{Shared DX Cluster:} The coordinator holds the single telnet session when advertising \texttt{cluster\_share}; other nodes display spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator.
+	\item \textbf{Local spotting:} \texttt{LOCAL\_SPOT} is shared with every handshaken neighbour on \texttt{PROTO=1}. The spot never goes to a DX cluster. Older nodes ignore the verb.
 	\item \textbf{Version compatibility:} Protocol version (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) is decoupled from app version. Unknown fields are ignored; incompatible protocol versions trigger a clear warning and block reconnect until restart.
 \end{itemize}
 
@@ -912,17 +928,19 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, string utilities, frequency/band logic and \texttt{\textasciitilde/\allowbreak .ueilogg/} paths. \\
 		\texttt{src/space\_weather.c} & Asynchronous HTTP fetcher for space weather and DX/NVIS from \texttt{hf.avitec.se}. \\
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynchronous telnet client and spot manager for DX Cluster (DXSpider / W3LPL). \\
+		\texttt{src/local\_spot.c} / \texttt{local\_spot.h} & Local spotting list with 3-minute highlight, 30-minute lifetime and LAN queue. \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Background thread, \texttt{dlopen} Hamlib loader, CAT control, S-meter and debug ring buffer. \\
 		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Full-screen Radio Control settings (\texttt{F12} $\rightarrow$ Radio Control) with live debug window. \\
 		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN sync (P2P mesh, anti-entropy and STX coordinator; wire protocol in \texttt{net\_sync\_proto.c}). \\
 		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefix lookup, localized display names, \texttt{\# @E:} metadata and offline CQ/ITU zone guessing. \\
 		\texttt{src/dxcc\_tool.c} & Source code for the standalone \texttt{dxcc} CLI utility. \\
 		\texttt{src/qrb.c} & Great-circle distance and bearing calculation from Maidenhead locators. \\
+		\texttt{src/greyline.c} / \texttt{greyline.h} & Local solar elevation, D/F layer illumination and greyline state from locator and UTC. \\
 		\texttt{src/qrz.c} & QRZ.COM XML/Logbook client (lookup, direct log, sync and deletion). \\
 		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
 		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Standalone automated test suite (310 tests, isolated temporary \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Standalone automated test suite (341 tests, isolated temporary \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\
 		\texttt{install\_dependencies.sh} & Cross-distribution dependency installer and environment checker. \\
 		\texttt{man/en/*.1}, \texttt{man/*.1} & English (installed to \texttt{man1/}) and Swedish (\texttt{sv/man1/}) man pages. \\

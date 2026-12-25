@@ -213,7 +213,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		}
 		int stat_h = (*ctx->contest).enabled ? ((LINES >= 24) ? 4 : 0)
 					     : (((*ctx->station).show_stats && LINES >= 30) ? 4 : 0);
-		int cluster_w = ((*ctx->station).show_cluster && COLS >= 74) ? 14 : 0;
+		int cluster_w = tui_side_panel_visible(&(*ctx->station), (*ctx->display_mode)) ? 14 : 0;
 		int main_w = COLS - cluster_w;
 		int band_row = (*ctx->contest).enabled ? (1 + stat_h + 2) : (1 + stat_h + 3);
 		int band_col = (*ctx->contest).enabled ? (cluster_w + 8)

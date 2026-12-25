@@ -112,7 +112,7 @@ int get_avail_log_rows_display(const StationSettings *st, int is_contest)
 	(void)st;
 	(void)is_contest;
 	int stats_reserved = (LINES >= 24) ? 4 : 0;
-	int sw_reserved    = (LINES >= 25) ? 4 : 0;
+	int sw_reserved    = (LINES >= 26) ? 5 : 0;
 	int top_reserved   = 1 + stats_reserved;
 	int bot_reserved   = TUI_MAIN_FKEY_ROWS;
 	int log_h          = LINES - top_reserved - bot_reserved - sw_reserved;

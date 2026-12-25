@@ -889,3 +889,61 @@ int net_sync_parse_cluster_dx_nak(const char *line, char *err, size_t err_sz)
 	}
 	return got;
 }
+
+int net_sync_format_local_spot(const DxSpot *spot, char *out, size_t out_sz)
+{
+	char freq[32];
+	char ts[32];
+	size_t off = 0;
+	int n;
+
+	if (!spot || !out || out_sz < 32 || spot->call[0] == '\0' || spot->freq_khz <= 0.0) return -1;
+	format_double_c(freq, sizeof(freq), spot->freq_khz, 1);
+	snprintf(ts, sizeof(ts), "%lld", (long long)spot->received_at);
+	n = snprintf(out, out_sz, "LOCAL_SPOT");
+	if (n < 0 || (size_t)n >= out_sz) return -1;
+	off = (size_t)n;
+	if (net_sync_append_kv(out, out_sz, &off, "CALL", spot->call) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "FREQ", freq) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "SPOTTER", spot->spotter) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "COMM", spot->comment) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "TIME", spot->time_str) != 0) return -1;
+	if (spot->band[0] && net_sync_append_kv(out, out_sz, &off, "BAND", spot->band) != 0) return -1;
+	if (net_sync_append_kv(out, out_sz, &off, "TS", ts) != 0) return -1;
+	if (off + 2 > out_sz) return -1;
+	out[off++] = '\n';
+	out[off] = '\0';
+	return (int)off;
+}
+
+int net_sync_parse_local_spot(const char *line, DxSpot *spot)
+{
+	char buf[512];
+	char *p;
+
+	if (!line || !spot || strncmp(line, "LOCAL_SPOT\t", 11) != 0) return 0;
+	memset(spot, 0, sizeof(*spot));
+	copy_str(buf, sizeof(buf), line + 11);
+	trim_newline(buf);
+	p = buf;
+	while (p && *p) {
+		char *tab = strchr(p, '\t');
+		if (tab) *tab = '\0';
+		char *eq = strchr(p, '=');
+		if (eq) {
+			char val[128];
+			*eq = '\0';
+			net_sync_unescape_val(eq + 1, val, sizeof(val));
+			if (strcmp(p, "CALL") == 0) copy_upper_str(spot->call, sizeof(spot->call), val);
+			else if (strcmp(p, "FREQ") == 0) spot->freq_khz = parse_double_c(val, NULL);
+			else if (strcmp(p, "SPOTTER") == 0) copy_str(spot->spotter, sizeof(spot->spotter), val);
+			else if (strcmp(p, "COMM") == 0) copy_str(spot->comment, sizeof(spot->comment), val);
+			else if (strcmp(p, "TIME") == 0) copy_str(spot->time_str, sizeof(spot->time_str), val);
+			else if (strcmp(p, "BAND") == 0) copy_str(spot->band, sizeof(spot->band), val);
+			else if (strcmp(p, "TS") == 0) spot->received_at = (time_t)atoll(val);
+		}
+		p = tab ? (tab + 1) : NULL;
+	}
+	if (spot->call[0] == '\0' || spot->freq_khz <= 0.0) return 0;
+	return 1;
+}

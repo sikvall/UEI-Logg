@@ -67,6 +67,39 @@ int is_call_in_log(const QSOList *log_list, const char *call_in)
 }
 
 /**
+ * @brief Jämför två bandnamn efter visningsnormalisering.
+ * @return 1 om banden är samma, annars 0.
+ */
+static int bands_equal(const char *a, const char *b)
+{
+	char na[16];
+	char nb[16];
+
+	if (!a || a[0] == '\0' || !b || b[0] == '\0')
+		return 0;
+	format_band_display(a, na, sizeof(na));
+	format_band_display(b, nb, sizeof(nb));
+	return strcasecmp(na, nb) == 0;
+}
+
+int is_call_in_log_on_band(const QSOList *log_list, const char *call_in, const char *band)
+{
+	size_t i;
+
+	if (log_list == NULL || call_in == NULL || call_in[0] == '\0')
+		return 0;
+	if (band == NULL || band[0] == '\0')
+		return 0;
+	for (i = 0; i < log_list->count; ++i) {
+		if (strcasecmp(log_list->items[i].call, call_in) != 0)
+			continue;
+		if (bands_equal(log_list->items[i].band, band))
+			return 1;
+	}
+	return 0;
+}
+
+/**
  * @brief Utför automatisk uppslagning av namn och QTH för en anropssignal:
  * 1. Kontrollerar först tidigare loggrader.
  * 2. Om inte i loggen och QRZ Auto är aktivt, kontrolleras QRZ-cachen och annars startas bakgrundsuppslag.

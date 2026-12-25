@@ -260,6 +260,19 @@ static void *net_sync_thread_fn(void *arg)
 			}
 			node->cl_cnt = 0;
 		}
+		if (node->ls_cnt > 0) {
+			for (size_t t = 0; t < node->ls_cnt; ++t) {
+				for (int i = 0; i < node->peer_count; ++i) {
+					PeerConn *cp = &node->peers[i];
+					if (!cp->handshake_done) continue;
+					if (node->ls_tx[t].node_id[0] &&
+					    strcmp(node->ls_tx[t].node_id, cp->node_id) != 0) continue;
+					peer_queue_str(cp, node->ls_tx[t].line);
+				}
+				free(node->ls_tx[t].line);
+			}
+			node->ls_cnt = 0;
+		}
 		/* Skicka ev. väntande forcerad fullsynk till alla anslutna peers */
 		if (node->force_resync_pending) {
 			node->force_resync_pending = 0;
@@ -784,6 +797,8 @@ void net_sync_node_stop(NetSyncNode *node)
 	free(node->tx_lines);
 	for (size_t i = 0; i < node->cl_cnt; ++i) free(node->cl_tx[i].line);
 	free(node->cl_tx);
+	for (size_t i = 0; i < node->ls_cnt; ++i) free(node->ls_tx[i].line);
+	free(node->ls_tx);
 	free(node->evt_q);
 	pthread_cond_destroy(&node->serial_cv);
 	pthread_mutex_destroy(&node->mu);
@@ -830,6 +845,31 @@ static void queue_cluster_line(NetSyncNode *node, const char *target, const char
 		node->cl_cap = ncap;
 	}
 	ClusterTx *slot = &node->cl_tx[node->cl_cnt++];
+	memset(slot, 0, sizeof(*slot));
+	if (target && target[0]) copy_str(slot->node_id, sizeof(slot->node_id), target);
+	slot->line = dup;
+	pthread_mutex_unlock(&node->mu);
+	wake_thread(node);
+}
+
+static void queue_local_line(NetSyncNode *node, const char *target, const char *line)
+{
+	if (!node || !line || !line[0] || !atomic_load(&node->running)) return;
+	char *dup = strdup(line);
+	if (!dup) return;
+	pthread_mutex_lock(&node->mu);
+	if (node->ls_cnt >= node->ls_cap) {
+		size_t ncap = (node->ls_cap == 0) ? 32 : node->ls_cap * 2;
+		ClusterTx *nl = (ClusterTx *)realloc(node->ls_tx, ncap * sizeof(ClusterTx));
+		if (!nl) {
+			pthread_mutex_unlock(&node->mu);
+			free(dup);
+			return;
+		}
+		node->ls_tx = nl;
+		node->ls_cap = ncap;
+	}
+	ClusterTx *slot = &node->ls_tx[node->ls_cnt++];
 	memset(slot, 0, sizeof(*slot));
 	if (target && target[0]) copy_str(slot->node_id, sizeof(slot->node_id), target);
 	slot->line = dup;
@@ -1323,5 +1363,26 @@ void net_sync_cluster_dx_nak(const char *node_id, const char *err)
 	if (!node_id || !node_id[0]) return;
 	if (net_sync_format_cluster_dx_nak(err, line, sizeof(line)) > 0) {
 		queue_cluster_line(g_net_node, node_id, line);
+	}
+}
+
+void net_sync_local_spot(const DxSpot *spot)
+{
+	char line[512];
+	if (net_sync_format_local_spot(spot, line, sizeof(line)) > 0) {
+		queue_local_line(g_net_node, NULL, line);
+	}
+}
+
+void net_sync_local_replay(const DxSpot *spots, int count, const char *only_node)
+{
+	char line[512];
+	int i;
+
+	if (!spots || count <= 0) return;
+	for (i = 0; i < count; ++i) {
+		if (net_sync_format_local_spot(&spots[i], line, sizeof(line)) > 0) {
+			queue_local_line(g_net_node, only_node, line);
+		}
 	}
 }

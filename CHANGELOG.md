@@ -5,13 +5,34 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ## [1.7.1] - 2026-12-25
 
 ### Nyheter
+- **Lokal spotting (`Ctrl+N`)**:
+  - Samma vänsterruta som DX-klustret. Läget döljer klustret utan att ändra klusterinställningen. `F1` slår av lokal spotting och slår på klustret.
+  - `Ctrl+S` spottar lokalt och delar spotten över LAN till alla anslutna klienter. Spotten går aldrig till ett riktigt DX-kluster.
+  - I DX-läge syns en spot tills stationen körs på samma band efter spotten, även om den redan finns i loggen. En redan körd station på samma band visas grå. På annat band visas spotten som vanligt. I Contest Mode ligger spotten kvar och färgas DUPE per band, samma som klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats.
+  - Valet sparas som `SHOW_LOCAL_SPOT` i `station.conf`. LAN-utbytet använder `LOCAL_SPOT` på `PROTO=1`.
+- **Grålinje i rymdvädersrutan**:
+  - Tredje dataraden visar lokal solinfo från operatörens lokator och UTC: tillstånd (`Dag`, `GL150`, `GL300`, `Natt`), tid kvar, solhöjd samt soluppgång och solnedgång.
+  - Grålinje är när D-skiktet på 80 km är mörkt medan F-skiktet på 150–300 km är belyst. `GL300` är grön, `GL150` gul, dag och natt neutrala. Soluppgång och solnedgång är markens tider och styr inte läget.
+  - Rutan är 5 rader, visas från 26 terminalrader och syns även i Contest Mode. Solraden räknas lokalt även utan hämtning från `hf.avitec.se` och uppdateras varje UTC-minut.
 - **Fler gränssnittsspråk**:
   - Gränssnittet, CLI (`ueilogg`/`dxcc`) och `F9`-hjälpen finns nu även på finska (`fi`/`Suomi`), esperanto (`eo`/`Esperanto`), danska (`da`/`Dansk`), norska (`no`/`Norsk`), spanska (`es`/`Español`), franska (`fr`/`Français`) och tyska (`de`/`Deutsch`).
   - Språkval i `F12` cyklar `Svenska` → `English` → `Suomi` → `Esperanto` → `Dansk` → `Norsk` → `Español` → `Français` → `Deutsch`. Sparas som `LANGUAGE=sv|en|fi|eo|da|no|es|fr|de`. `--lang` godtar samma koder.
   - Visade DXCC-landnamn är svenska på svenska och engelska på övriga språk. Lagrade QSO och ADIF är oförändrade.
   - Bekräftelsedialoger godtar `K`/`k` (Kyllä), `E`/`e` (Ei), `S`/`s` (Sí) och `O`/`o` (Oui). Esperanto, danska, norska och tyska använder `J`/`N`.
 
+### Buggfixar
+- **Inmatningsrutans etiketter** följer språkets längd. Tyska `Rufzeichen` och andra långa etiketter stannar innanför ramen. Franska kommentaretiketten är `Comment.`.
+- **Uppgång och nedgång** i rymdvädersrutan visas på aktivt språk.
+- **Lokal spotting i Contest Mode** behåller en spot även om stationen körts på ett annat band. DUPE färgas per band.
+- **Finska vid 80 kolumner** behåller DXCC-fältets bredd. Datumetiketten är `Pvm`.
+- **Långa fältvärden** i namn, QTH och DXCC visar början av texten när fältet saknar fokus.
+- **Lokal spotting i DX-läge** visar en station som spottas igen tills den körs på samma band efter spotten eller 30 minuter har gått. Redan körd på samma band visas grå. På annat band visas spotten.
+- **`F1` i bottenlisten** visar klusteretiketten när lokal spotting är på.
+- **Databasbyte** tömmer den lokala spottinglistan.
+
 ### Ändrat
+- **Radering av loggrad** görs med `Del` i loggläget. `F8` är ledigt.
+- **Rymdvädersrutans kolumner** följer fönsterbredden. Första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan.
 - **F9-hjälptexten** ligger i `src/i18n_helptext.def`. `src/help.c` behåller dialogen.
 - **Rymdväder via JSON-API (`hf.avitec.se/api/all`)**:
   - Rymdvädermodulen ([src/space_weather.c](src/space_weather.c)) har byggts om från HTML-skrapning till att hämta strukturerad JSON direkt från `https://hf.avitec.se/api/all`.
@@ -19,7 +40,9 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - Uppdaterat enhetstesterna i `tests/test_main.c` till `parse_space_weather_json()` inkl. kontroll av felsvar, `null`-värden och fallbacks.
 
 ### Tester
-- Katalog, `LANGUAGE`, `--lang`, DXCC-visning, bottenlist och `F9`-hjälp täcker nu även finska, esperanto, danska, norska, spanska, franska och tyska (totalt **310 tester**).
+- Katalog, `LANGUAGE`, `--lang`, DXCC-visning, bottenlist och `F9`-hjälp täcker nu även finska, esperanto, danska, norska, spanska, franska och tyska.
+- Grålinjeberäkning, skiktgränser, soluppgång/solnedgång, polarfall, tid kvar, minutuppdatering, contest-layout, kolumnfördelning i rymdvädersrutan och inmatningsetiketter.
+- Lokal spotting: sortering, bandfilter, 3 minuters highlight, borttagning när stationen körs på samma band efter spotten, kvarvarande spot när stationen redan körts tidigare, gråning på samma band, visning på annat band, Contest-spot på annat band, 30 minuters livstid, LAN utan vidaresändning, `LOCAL_SPOT`-rundtur, `SHOW_LOCAL_SPOT`, `F1`-etikett, databasbyte och finsk DXCC-bredd (totalt **341 tester**).
 
 ## [1.7.0] - 2026-12-24
 

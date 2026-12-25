@@ -86,9 +86,9 @@ AppInputAction main_input_mouse(AppLoopCtx *ctx)
 			    hit.kind == HIT_CLUSTER_TITLE) {
 				DxSpot cspots[MAX_CLUSTER_SPOTS];
 				int ccnt = 0;
-				dxcluster_get_spots(cspots, MAX_CLUSTER_SPOTS,
-						    (*ctx->station).cluster_band_filter ? (*ctx->current_qso).band : NULL,
-						    &ccnt);
+				tui_side_panel_get_spots(&(*ctx->station), &(*ctx->current_qso),
+							 &(*ctx->log_list), (*ctx->contest).enabled,
+							 cspots, MAX_CLUSTER_SPOTS, &ccnt);
 				(*ctx->selected_cluster_pos) += wheel_dir * 2;
 				if ((*ctx->selected_cluster_pos) < 0) (*ctx->selected_cluster_pos) = 0;
 				if ((*ctx->selected_cluster_pos) >= ccnt) (*ctx->selected_cluster_pos) = (ccnt > 0) ? ccnt - 1 : 0;

@@ -41,6 +41,7 @@ int tui_reserved_main_keybar_rows(const StationSettings *st, int is_contest)
 	ctx.show_notes         = (st == NULL || st->show_notes) ? 1 : 0;
 	ctx.filter_log         = (st != NULL && st->filter_log) ? 1 : 0;
 	ctx.show_cluster       = (st != NULL && st->show_cluster) ? 1 : 0;
+	ctx.show_local_spot    = (st != NULL && st->show_local_spot) ? 1 : 0;
 	ctx.qrz_lookup_enabled = (st != NULL && st->qrz_enabled != QRZ_MODE_OFF) ? 1 : 0;
 	ctx.cat_enabled        = (st != NULL && st->rig.enabled) ? 1 : 0;
 	ctx.log_has_rows       = 1;
@@ -118,6 +119,7 @@ void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView
 	ctx->has_call_input      = (qso != NULL && qso->call[0] != '\0') ? 1 : 0;
 	ctx->show_notes          = (st == NULL || st->show_notes) ? 1 : 0;
 	ctx->show_cluster        = (!view->display_mode && st != NULL && st->show_cluster) ? 1 : 0;
+	ctx->show_local_spot     = (!view->display_mode && st != NULL && st->show_local_spot) ? 1 : 0;
 	ctx->cat_enabled         = (st != NULL && st->rig.enabled) ? 1 : 0;
 	ctx->cat_connected       = (ctx->cat_enabled && rig_cat_is_connected()) ? 1 : 0;
 	ctx->qrz_lookup_enabled  = (st != NULL && st->qrz_enabled != QRZ_MODE_OFF) ? 1 : 0;
@@ -136,6 +138,26 @@ void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView
 			}
 		}
 	}
+}
+
+/**
+ * @brief F1-etikett: i lokalt läge slår tangenten på klustret, annars togglas klustret.
+ */
+static void keybar_f1_labels(const UiKeyBarContext *ctx, int hide_when_cluster,
+			     const char **full, const char **short_lbl)
+{
+	if (ctx->show_local_spot) {
+		*full = i18n(MSG_KB_CLUSTER);
+		*short_lbl = i18n(MSG_KB_CLUSTER_SHORT);
+		return;
+	}
+	if (hide_when_cluster) {
+		*full = i18n(MSG_KB_HIDE_CLUSTER);
+		*short_lbl = i18n(MSG_KB_CLUSTER_ON_SHORT);
+		return;
+	}
+	*full = ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON) : i18n(MSG_KB_CLUSTER);
+	*short_lbl = ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON_SHORT) : i18n(MSG_KB_CLUSTER_SHORT);
 }
 
 /**
@@ -244,12 +266,16 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 
 	/* === KEYBAR_VIEW_MAIN === */
 	if (ctx->focus_mode == FOCUS_CLUSTER) {
+		const char *f1_full;
+		const char *f1_short;
+
+		keybar_f1_labels(ctx, 1, &f1_full, &f1_short);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Enter",
 			    ctx->cat_connected ? i18n(MSG_KB_SELECT_QSY) : i18n(MSG_KB_SELECT_SPOT),
 			    i18n(MSG_KB_SELECT_SHORT), '\n');
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Esc",                   i18n(MSG_KB_BACK),         i18n(MSG_KB_BACK_SHORT),       27);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      i18n(MSG_KB_KEY_ARROWS), i18n(MSG_KB_SCROLL),       i18n(MSG_KB_SCROLL_SHORT),     ERR);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F1",                    i18n(MSG_KB_HIDE_CLUSTER), i18n(MSG_KB_CLUSTER_ON_SHORT), KEY_F(1));
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH,     "F1",                    f1_full,                   f1_short,                      KEY_F(1));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_NORMAL,   "F3",
 			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
 			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
@@ -273,9 +299,14 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 			    ctx->has_marked_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
 			    "r", i18n(MSG_KB_CLEAR_MARKS), i18n(MSG_KB_CLEAR), 'r');
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "w/s", i18n(MSG_KB_MOVE), i18n(MSG_KB_MOVE_SHORT), ERR);
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F1",
-			    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON)       : i18n(MSG_KB_CLUSTER),
-			    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON_SHORT) : i18n(MSG_KB_CLUSTER_SHORT), KEY_F(1));
+		{
+			const char *f1_full;
+			const char *f1_short;
+
+			keybar_f1_labels(ctx, 0, &f1_full, &f1_short);
+			keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW, "F1",
+				    f1_full, f1_short, KEY_F(1));
+		}
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F3",
 			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH),
 			    ctx->search_active ? i18n(MSG_KB_SEARCH_ON) : i18n(MSG_KB_SEARCH), KEY_F(3));
@@ -291,9 +322,9 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 		keybar_push(out, &n, max_items, 0,
 			    ctx->has_unhandled_rows ? FKEY_PRIO_NORMAL : FKEY_PRIO_LOW,
 			    "F7", i18n(MSG_KB_ALL_HANDLED), i18n(MSG_KB_ALL_HANDLED_SHORT), KEY_F(7));
-		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F8",
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "Del",
 			    ctx->has_marked_rows ? i18n(MSG_KB_DELETE_ON)       : i18n(MSG_KB_DELETE),
-			    ctx->has_marked_rows ? i18n(MSG_KB_DELETE_ON_SHORT) : i18n(MSG_KB_DELETE_SHORT), KEY_F(8));
+			    ctx->has_marked_rows ? i18n(MSG_KB_DELETE_ON_SHORT) : i18n(MSG_KB_DELETE_SHORT), KEY_DC);
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F9",  i18n(MSG_KB_HELP),     i18n(MSG_KB_HELP),           KEY_F(9));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_LOW,      "F10", i18n(MSG_KB_QUIT),     i18n(MSG_KB_QUIT_SHORT),     KEY_F(10));
 		keybar_push(out, &n, max_items, 0, FKEY_PRIO_CRITICAL, "F12", i18n(MSG_KB_SETTINGS), i18n(MSG_KB_SETTINGS_SHORT), KEY_F(12));
@@ -317,9 +348,14 @@ int tui_build_keybar_items(const UiKeyBarContext *ctx, UiKeyBarItem *out, int ma
 			    ctx->contest_ovr ? i18n(MSG_KB_MODE_OVR) : i18n(MSG_KB_MODE_INS),
 			    ctx->contest_ovr ? "OVR"                 : "INS", KEY_IC);
 	}
-	keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F1",
-		    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON)       : i18n(MSG_KB_CLUSTER),
-		    ctx->show_cluster ? i18n(MSG_KB_CLUSTER_ON_SHORT) : i18n(MSG_KB_CLUSTER_SHORT), KEY_F(1));
+	{
+		const char *f1_full;
+		const char *f1_short;
+
+		keybar_f1_labels(ctx, 0, &f1_full, &f1_short);
+		keybar_push(out, &n, max_items, 0, FKEY_PRIO_HIGH, "F1",
+			    f1_full, f1_short, KEY_F(1));
+	}
 	keybar_push(out, &n, max_items, 0,
 		    ctx->time_frozen ? FKEY_PRIO_HIGH : FKEY_PRIO_LOW, "F2",
 		    ctx->time_frozen ? i18n(MSG_KB_START_UTC) : i18n(MSG_KB_CLOCK),

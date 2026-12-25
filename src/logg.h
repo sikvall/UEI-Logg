@@ -129,6 +129,14 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val);
 int is_call_in_log(const QSOList *log_list, const char *call_in);
 
 /**
+ * @brief Returnerar 1 om signalen redan är körd på angivet band, annars 0.
+ * @param log_list Logglistan.
+ * @param call_in Anropssignal.
+ * @param band Band, till exempel "20 m". Tomt band ger 0.
+ */
+int is_call_in_log_on_band(const QSOList *log_list, const char *call_in, const char *band);
+
+/**
  * @brief Utför automatisk bakgrundsuppslagning vid inaktivitet eller fältbyte (Logg -> QRZ).
  * @param qso Aktuellt QSO.
  * @param log_list Loggbokslistan.

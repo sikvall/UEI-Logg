@@ -153,6 +153,11 @@ struct NetSyncNode {
 	size_t     cl_cnt;
 	size_t     cl_cap;
 
+	/* LOCAL_SPOT till alla handskakade peers (node_id tomt = alla) */
+	ClusterTx *ls_tx;
+	size_t     ls_cnt;
+	size_t     ls_cap;
+
 	/* Koordinator & löpnummer */
 	int  is_coordinator;
 	char coordinator_node[24];

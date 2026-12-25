@@ -11,10 +11,11 @@
 - **Snabb QSO-loggning, Operatör (`OPERATOR`) & Contest Mode**: Kompakt 4-raders DX-formulär med live UTC-klocka, DXCC, offline CQ/ITU-zongissning och QRB/QUJ, snabb byte av operatörssignal (`Ctrl+P` / `OP <signal>`) med responsiv `OP`-kolumn — samt komplett **Contest Mode** (`F12` → *Tävlingsinställningar*) med färdiga `.contest`-regelfiler, automatiska löpnummer, DUPE/Auto-fill/Check Partial och live-poäng.
 - **Multi-op LAN-synk (P2P-mesh) & Display Mode (`-d` / `Ctrl+V`)**: Nollkonfigurerad UDP-upptäckt + TCP-synk mellan flera datorer på lokalt nätverk (`F12` → *Tävlingsinställningar* → *Multi-op LAN*) med separat UDP-/TCP-port, val av NIC/IP-bindning, matchning på databasnamn + delad PIN (oberoende av huvudsignal), forcerad fullsynk vid återanslutning (`[S]` i `● LAN`-modalen), synk av hanterad-status och radfärg (lokal `INS`-markering) samt automatisk löpnummer-koordinator med failover. Koordinatorn kan också hålla den gemensamma DX-klusterinloggningen; övriga noder visar samma spots via LAN. Med **Display Mode** (`ueilogg -d` / `--display` eller `Ctrl+V`) förvandlas en LAN-ansluten klient till en skrivskyddad informationsskärm utan kluster eller inmatningsruta — visar statistik (Contest eller DX, följer automatiskt aktiv tävling över LAN), logglistan med **1 minuts highlight på nyanlända QSO**, en infälld ruta **I luften** med peers **OP** och **band**, samt rymdväder längst ned.
 - **Ringläge (`Ctrl+G`)**: Sessionsvy för en amatörradio-ring. Döljer loggrader som redan var hanterade när läget slogs på. Rader som var Ny och QSO som loggas därefter syns kvar. Kolumnen `#` börjar på 1 för de synliga raderna. `Ctrl+G` igen visar hela loggen. Inget raderas och läget sparas inte. Topplisten visar `[RING]`.
-- **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`F8`).
+- **QRZ.COM-integration**: Automatiskt eller manuellt signaluppslag (`F5`), direktloggning i realtid, tvåvägssynk (`F12`) och säker radering med bekräftelse (`Del`).
 - **Radiostyrning (CAT) & dynamisk S-meter / TX-effekt**: Stöd för över 400 radiomodeller (t.ex. Icom IC-7300) samt `rigctld`/`flrig` via Hamlib – läser frekvens/band/mode i realtid, QSY:ar direkt från formulär och DX-kluster samt visar en dynamisk 2-raders **S-meter** (`S0–S9` + röda `+10/+20/+40/+60 dB`, peak-hold, brusgolvsmarkör för lägsta nivå senaste 30 s och avläsning i dBm + S-enhet, t.ex. `-73 dBm S9`) som under sändning (PTT) växlar automatiskt till **TX-uteffekt** i watt och dBm med 5x medelvärde (valbar för DX/Contest i `F12` och kalibrerbar i `F12 -> Radiostyrning`).
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`). Topplisten visar `● CLU` (grön egen telnet, gul via LAN, grå nere).
-- **Live-statistik, utökad statistikvy (`Ctrl+A`) & rymdväder**: Löpande loggstatistik överst, separat 5-fliks statistikskärm med band-/mode-matris, veckodagar, vecka/månad/år, streaks, diplom (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filter (`y`/`b`) och Markdown-export (`e`), samt aktuella HF-konditioner längst ned.
+- **Lokal spotting (`Ctrl+N`)**: Samma vänsterruta som klustret, men spots delas bara över LAN. I DX-läge syns spotten tills stationen körs på samma band efteråt. Redan körd på samma band visas grå. På annat band visas spotten. I Contest Mode ligger spotten kvar och färgas DUPE per band. Nya spots framhävs i 3 minuter och tas bort efter 30 minuter.
+- **Live-statistik, utökad statistikvy (`Ctrl+A`) & rymdväder**: Löpande loggstatistik överst, separat 5-fliks statistikskärm med band-/mode-matris, veckodagar, vecka/månad/år, streaks, diplom (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filter (`y`/`b`) och Markdown-export (`e`), samt aktuella HF-konditioner längst ned. Rymdvädersrutan visar också lokal grålinje (`Dag`/`GL150`/`GL300`/`Natt`) från din lokator och UTC, med tid kvar, solhöjd och markens soluppgång och solnedgång. Solraden uppdateras varje minut. Samma ruta syns i Contest Mode.
 - **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/` (med automatisk backup), fullt stöd för ADIF 3.1.8, CSV (Excel/LibreOffice) och **Cabrillo 3.0** samt 16 färgteman och egen färgprofilseditor.
 - **Flerspråkigt gränssnitt (svenska, engelska, finska, esperanto, danska, norska, spanska, franska & tyska)**: Byt språk direkt utan omstart under **`F12` → Utseende & Gränssnitt → Språk** (sparas som `LANGUAGE=sv|en|fi|eo|da|no|es|fr|de` i `station.conf`, svenska är standard) eller tillfälligt per körning med `--lang sv` / `--lang en` / `--lang fi` / `--lang eo` / `--lang da` / `--lang no` / `--lang es` / `--lang fr` / `--lang de` på både `ueilogg` och `dxcc`. Visade DXCC-landnamn är svenska på svenska och engelska på övriga språk, medan lagrade QSO och ADIF behåller oförändrade värden.
 - **Mus & tangentbord**: Klicka på fält, spots och loggrader eller styr allt snabbt från tangentbordet. Inbyggd hjälp (9 flikar) på valt språk finns alltid på **`F9`**.
@@ -123,7 +124,8 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 |---|---|
 | **Enter** | Spara QSO (i formuläret) / Öppna QSO för redigering (i logglistan) |
 | **Esc** | Rensa formulär eller avbryt/gå tillbaka |
-| **F1** / **Ctrl+D** | Visa/dölj DX-kluster |
+| **F1** / **Ctrl+D** | Visa/dölj DX-kluster. I lokalt läge: av lokal spotting och på klustret |
+| **Ctrl+N** | Växla lokal spottingpanel i stället för DX-klustret |
 | **F2** | Starta om live UTC-klocka i formuläret |
 | **F3** / **Ctrl+F** | Sök och filtrera i loggen |
 | **Ctrl+E** | Växla **Filtrera logg** (samma På/Av som F12). I DX-läge visas bara rader som matchar signalen i formuläret |
@@ -131,7 +133,7 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **F5** | QRZ-uppslag (i formulär) / Växla Ny `✗` och Hanterad `✓` (i logg) |
 | **F6** | Kompakt loggvy (visa/dölj noteringsrader) |
 | **F7** | Räkna om QRB/bäring (i formulär) / Markera alla som hanterade (i logg) |
-| **F8** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM i Auto/Manuell) |
+| **Del** | Radera vald eller markerade rader (med bekräftelse, även på QRZ.COM i Auto/Manuell) |
 | **F9** | Öppna inbyggd hjälp (fungerar överallt i programmet) |
 | **F10** / **Ctrl+Q** | Avsluta programmet säkert (fungerar överallt i programmet) |
 | **F12** | Inställningar (2 kolumner: station, CAT, databas/backup, Tävlingsinställningar inkl. Multi-op LAN, QRZ, teman/19-zoners färgeditor, ADIF/CSV/Cabrillo) |
@@ -141,7 +143,7 @@ Vill du dela radion med t.ex. WSJT-X? Starta `rigctld` och välj anslutningstyp 
 | **Ctrl+V** | Växla skrivskyddat **Display Mode** (LAN-skärm med statistik, logg, 60 s highlight på nya QSO, rutan **I luften** & rymdväder) |
 | **Ctrl+G** | **Ringläge**: dölj QSO som redan var hanterade. Nya rader och rader som var Ny syns. `#` börjar på 1. Ctrl+G igen visar hela loggen |
 | **Ctrl+L** | Skicka QSO direkt till QRZ.COM |
-| **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till DX-kluster / Bandfilter / Spotta aktiv station |
+| **Ctrl+K** / **Ctrl+B** / **Ctrl+S** | Hoppa till spotpanelen / Bandfilter / Spotta aktiv station (lokalt över LAN när `Ctrl+N` är på) |
 | **Ctrl+Pilar** / **Ctrl+T** | Stega frekvens (`±1` / `±5 kHz`) / Starta ATU Tune |
 | **Insert** / **w** / **s** / **c** / **r** | Markera rad / Flytta rad upp/ned / Byt radfärg / Rensa alla färg- & radmarkeringar (i loggläge) |
 

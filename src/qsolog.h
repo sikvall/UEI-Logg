@@ -185,7 +185,7 @@ typedef struct {
 typedef enum {
 	FOCUS_INPUT   = 0, /**< Tangentbordsfokus i QSO-inmatningsfälten */
 	FOCUS_LOG     = 1, /**< Tangentbordsfokus i listan över tidigare loggrader */
-	FOCUS_CLUSTER = 2  /**< Tangentbordsfokus i DX-klusterrutan (Ctrl+K) */
+	FOCUS_CLUSTER = 2  /**< Tangentbordsfokus i kluster- eller lokal spottingruta (Ctrl+K) */
 } FocusMode;
 
 /**
@@ -280,6 +280,7 @@ typedef struct {
 	I18nLang language;     /**< Aktivt programspråk (I18N_SV/EN/FI/EO, default I18N_SV) */
 	int  show_notes;       /**< 1 om noteringsrader i loggen ska visas (default 1) */
 	int  show_cluster;     /**< 1 om DX-klusterfönstret till vänster ska visas (F11/Ctrl+D) */
+	int  show_local_spot;  /**< 1 om lokal spottingpanel visas i stället för klustret (Ctrl+N) */
 	int  cluster_band_filter; /**< 1 om DX-klustret filtrerar på inställt band, 0 för alla band (Ctrl+B) */
 	char cluster_host[64]; /**< Värdnamn för DX-Kluster (default: "dxc.w3lpl.net") */
 	int  cluster_port;     /**< Port för DX-Kluster (default: 7373) */

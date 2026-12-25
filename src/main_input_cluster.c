@@ -40,7 +40,9 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 	if ((*ctx->focus_mode) == FOCUS_CLUSTER) {
 		DxSpot cspots[MAX_CLUSTER_SPOTS];
 		int cspot_cnt = 0;
-		dxcluster_get_spots(cspots, MAX_CLUSTER_SPOTS, (*ctx->station).cluster_band_filter ? (*ctx->current_qso).band : NULL, &cspot_cnt);
+		tui_side_panel_get_spots(&(*ctx->station), &(*ctx->current_qso), &(*ctx->log_list),
+					 (*ctx->contest).enabled,
+					 cspots, MAX_CLUSTER_SPOTS, &cspot_cnt);
 
 		if ((*ctx->ch) == KEY_UP || (*ctx->ch) == 'k' || (*ctx->ch) == 'K') {
 			if ((*ctx->selected_cluster_pos) > 0) {

@@ -10,6 +10,7 @@
 #include "net_sync.h"
 #include "db.h"
 #include "dxcc.h"
+#include "local_spot.h"
 #include "qrb.h"
 #include "settings.h"
 #include "tui.h"
@@ -603,10 +604,24 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 			ok = (append_qso_adif(LOG_FILE, qso, st) == 0);
 		}
 		if (ok) {
+			char logged_call[32];
+			char logged_band[16];
+			int contest_on = 0;
+			char contest_buf[8];
+
+			copy_str(logged_call, sizeof(logged_call), qso->call);
+			copy_str(logged_band, sizeof(logged_band), qso->band);
 			qso_list_push(log_list, qso);
 			snprintf(status_msg, status_sz, i18n(MSG_LOGG_LOGGED_QSO),
 				 qso->call, qso->band, qso->mode);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
+			if (db_is_open() &&
+			    db_get_meta("contest_enabled", contest_buf, sizeof(contest_buf)) == 1 &&
+			    atoi(contest_buf) == 1) {
+				contest_on = 1;
+			}
+			if (!contest_on)
+				local_spot_forget_call(logged_call, logged_band);
 		} else {
 			copy_str(status_msg, status_sz, i18n(MSG_LOGG_SAVE_NEW_ERR));
 		}

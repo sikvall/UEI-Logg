@@ -17,6 +17,7 @@
 #include "space_weather.h"
 #include "stats_view.h"
 #include "dxcluster.h"
+#include "local_spot.h"
 #include "rig_cat.h"
 #include "rig_form.h"
 #include "rig_settings.h"
@@ -296,6 +297,22 @@ static void sync_cluster_session(const StationSettings *st, int display_mode)
 	was_coord = ns.is_coordinator;
 }
 
+/**
+ * @brief Håller den lokala spottinglistan aktuell och speglar nya spots på LAN.
+ */
+static void sync_local_spots(const QSOList *log_list, int contest_mode)
+{
+	DxSpot out_sp;
+
+	local_spot_expire(time(NULL));
+	if (!contest_mode)
+		local_spot_drop_logged(log_list);
+	while (local_spot_pop_lan(&out_sp)) {
+		if (net_sync_is_running())
+			net_sync_local_spot(&out_sp);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	int cli_logfile_set = 0;
@@ -464,6 +481,7 @@ int main(int argc, char *argv[])
 	/* Starta asynkron inhämtning av rymdväder från https://hf.avitec.se */
 	space_weather_init();
 	dxcluster_init();
+	local_spot_init();
 	if (station.show_cluster && !display_mode && !station.net_sync.enabled) {
 		char my_dxcc[64] = "";
 		lookup_dxcc(station.call, my_dxcc, sizeof(my_dxcc));
@@ -678,6 +696,16 @@ int main(int argc, char *argv[])
 						net_sync_cluster_replay(spots, n, nev.peer_node);
 						net_sync_cluster_state(1, host, port);
 					}
+				} else if (nev.kind == NET_EVT_LOCAL_SPOT) {
+					local_spot_note_lan(nev.spot.call, nev.spot.freq_khz, nev.spot.spotter,
+							    nev.spot.comment, nev.spot.time_str, nev.spot.band,
+							    nev.spot.received_at);
+					need_redraw = 1;
+				} else if (nev.kind == NET_EVT_LOCAL_PEER) {
+					DxSpot spots[MAX_LOCAL_SPOTS];
+					int n = 0;
+					local_spot_get_live(spots, MAX_LOCAL_SPOTS, &n);
+					net_sync_local_replay(spots, n, nev.peer_node);
 				} else if (nev.kind == NET_EVT_QSO_UPSERT || nev.kind == NET_EVT_QSO_DELETE) {
 					if (db_is_open()) {
 						const QSO *mem_q = find_qso_in_list_by_uuid(&log_list, nev.qso.sync_uuid);
@@ -724,6 +752,17 @@ int main(int argc, char *argv[])
 						}
 						if (up_rc == 0 && (changed || mem_needs_reload)) {
 							any_db_change = 1;
+							if (mem_q == NULL && !contest.enabled &&
+							    nev.kind == NET_EVT_QSO_UPSERT && !nev.qso.sync_deleted &&
+							    nev.qso.sync_updated_ms > 0) {
+								int64_t now_ep = utc_epoch_ms();
+								/* Bara nyss loggade QSO tar bort spotten. Historisk LAN-synk
+								 * lämnar en respottad station kvar tills drop_logged jämför tiderna. */
+								if (now_ep > 0 &&
+								    llabs(now_ep - nev.qso.sync_updated_ms) <= 120000) {
+									local_spot_forget_call(nev.qso.call, nev.qso.band);
+								}
+							}
 							if ((changed || is_new_active_qso) &&
 							    nev.kind == NET_EVT_QSO_UPSERT && !nev.qso.sync_deleted) {
 								int64_t now_ep = utc_epoch_ms();
@@ -762,6 +801,7 @@ int main(int argc, char *argv[])
 		}
 
 		sync_cluster_session(&station, display_mode);
+		sync_local_spots(&log_list, contest.enabled);
 
 		/* Display Mode: rensa utgångna 1-minuts highlights & följ ev. Contest Mode från LAN */
 		if (display_mode) {
@@ -947,7 +987,7 @@ int main(int argc, char *argv[])
 		tui_set_ring_full_log(!display_mode &&
 				      log_call_filter_uses_full_log(search_filter, &station, &current_qso,
 								    contest.enabled));
-		if (focus_mode == FOCUS_CLUSTER && (display_mode || !station.show_cluster || COLS < 74)) {
+		if (focus_mode == FOCUS_CLUSTER && !tui_side_panel_visible(&station, display_mode)) {
 			focus_mode = FOCUS_INPUT;
 		}
 		if (focus_mode == FOCUS_LOG) {
@@ -1028,7 +1068,8 @@ int main(int argc, char *argv[])
 
 		/* Rita endast om skärmen när något faktiskt har ändrats (UTC-sekund, CAT/mätare, kluster, storlek eller input) */
 		time_t cur_sec = time(NULL);
-		unsigned int cur_cgen = station.show_cluster ? dxcluster_get_generation() : 0;
+		unsigned int cur_cgen = station.show_local_spot ? local_spot_get_generation()
+					: (station.show_cluster ? dxcluster_get_generation() : 0);
 		unsigned int cur_ngen = net_sync_get_generation();
 		int cur_sm_db = frame_snap.smeter_valid ? frame_snap.smeter_db : -999;
 		int cur_sm_pk = frame_snap.smeter_valid ? frame_snap.smeter_peak_db : -999;

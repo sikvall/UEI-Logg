@@ -15,6 +15,7 @@
 #include "space_weather.h"
 #include "stats_view.h"
 #include "dxcluster.h"
+#include "local_spot.h"
 #include "rig_cat.h"
 #include "rig_form.h"
 #include "rig_settings.h"
@@ -339,50 +340,75 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_F(10) || (*ctx->ch) == 17) {
 		/* F10 eller Ctrl+Q: Avsluta programmet */
 		return APP_INPUT_BREAK;
-	} else if ((*ctx->ch) == KEY_F(1) || (*ctx->ch) == KEY_F(11) || (*ctx->ch) == 4) {
-		/* F1, F11 eller Ctrl+D: Toggla DX-Kluster (vertikal ruta på vänster sida) */
-		(*ctx->station).show_cluster = !(*ctx->station).show_cluster;
+	} else if ((*ctx->ch) == 14) {
+		/* Ctrl+N: Toggla lokal spottingpanel i stället för DX-klustret */
+		(*ctx->station).show_local_spot = !(*ctx->station).show_local_spot;
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		if ((*ctx->station).show_cluster) {
-			copy_str((ctx->status_msg), ctx->status_sz,
-				 i18n(MSG_IN_CLU_PANEL_ON));
+		if ((*ctx->station).show_local_spot) {
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_ON));
 		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_OFF));
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_OFF));
+		}
+		return APP_INPUT_CONTINUE;
+	} else if ((*ctx->ch) == KEY_F(1) || (*ctx->ch) == KEY_F(11) || (*ctx->ch) == 4) {
+		/* F1, F11 eller Ctrl+D: Toggla DX-Kluster. I lokalt läge: av och slå på klustret. */
+		if ((*ctx->station).show_local_spot) {
+			(*ctx->station).show_local_spot = 0;
+			(*ctx->station).show_cluster = 1;
+			save_station_settings(CONFIG_FILE, &(*ctx->station));
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_ON));
+		} else {
+			(*ctx->station).show_cluster = !(*ctx->station).show_cluster;
+			save_station_settings(CONFIG_FILE, &(*ctx->station));
+			if ((*ctx->station).show_cluster) {
+				copy_str((ctx->status_msg), ctx->status_sz,
+					 i18n(MSG_IN_CLU_PANEL_ON));
+			} else {
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_OFF));
+			}
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 2) {
-		/* Ctrl+B: Toggla bandfilter för DX-Klustret */
+		/* Ctrl+B: Toggla bandfilter för den synliga spotpanelen */
 		(*ctx->station).cluster_band_filter = !(*ctx->station).cluster_band_filter;
 		save_station_settings(CONFIG_FILE, &(*ctx->station));
 		if ((*ctx->station).cluster_band_filter) {
-			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_BAND_ONLY),
+			snprintf((ctx->status_msg), ctx->status_sz,
+				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ONLY)
+								     : i18n(MSG_IN_CLU_BAND_ONLY),
 				 (*ctx->current_qso).band[0] ? (*ctx->current_qso).band : i18n(MSG_ST_ALL));
 		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_BAND_ALL));
+			copy_str((ctx->status_msg), ctx->status_sz,
+				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ALL)
+								     : i18n(MSG_IN_CLU_BAND_ALL));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 11) {
-		/* Ctrl+K: Hoppa till klusterrutan eller tillbaka där man kom ifrån */
+		/* Ctrl+K: Hoppa till spotpanelen eller tillbaka där man kom ifrån */
 		if ((*ctx->focus_mode) == FOCUS_CLUSTER) {
 			(*ctx->focus_mode) = (*ctx->prev_focus_mode);
 			copy_str((ctx->status_msg), ctx->status_sz,
 				 ((*ctx->focus_mode) == FOCUS_LOG) ? i18n(MSG_IN_BACK_TO_LOG) : i18n(MSG_IN_BACK_TO_FORM));
 		} else {
 			if (COLS < 74) {
-				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_TOO_NARROW));
+				copy_str((ctx->status_msg), ctx->status_sz,
+					 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_TOO_NARROW)
+									     : i18n(MSG_IN_CLU_TOO_NARROW));
 				return APP_INPUT_CONTINUE;
 			}
-			if (!(*ctx->station).show_cluster) {
+			if (!tui_local_spot_on(&(*ctx->station)) && !(*ctx->station).show_cluster) {
 				(*ctx->station).show_cluster = 1;
 				save_station_settings(CONFIG_FILE, &(*ctx->station));
 			}
 			(*ctx->prev_focus_mode) = (*ctx->focus_mode);
 			(*ctx->focus_mode) = FOCUS_CLUSTER;
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_FOCUS_HINT));
+			copy_str((ctx->status_msg), ctx->status_sz,
+				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_FOCUS_HINT)
+								     : i18n(MSG_IN_CLU_FOCUS_HINT));
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 19) {
-		/* Ctrl+S: Spotta inställd anropssignal på klustret */
+		/* Ctrl+S: Spotta inställd anropssignal lokalt eller på klustret */
 		if ((*ctx->current_qso).call[0] == '\0') {
 			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_NEED_CALL));
 			return APP_INPUT_CONTINUE;
@@ -410,6 +436,15 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			copy_str(sp_comment, sizeof(sp_comment), (*ctx->current_qso).comment);
 		} else {
 			copy_str(sp_comment, sizeof(sp_comment), "UEI-Logg");
+		}
+
+		if (tui_local_spot_on(&(*ctx->station))) {
+			local_spot_add((*ctx->current_qso).call, khz,
+				       station_effective_operator(&(*ctx->station)),
+				       sp_comment, NULL);
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_SPOT_SENT_LOCAL),
+				 (*ctx->current_qso).call, khz);
+			return APP_INPUT_CONTINUE;
 		}
 
 		NetSyncStatus ns;

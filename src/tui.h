@@ -8,6 +8,7 @@
 
 #include "qsolog.h"
 #include "contest.h"
+#include "dxcluster.h"
 #include <ncurses.h>
 #include <stddef.h>
 
@@ -411,7 +412,7 @@ void draw_box_with_title(int y, int x, int h, int w, const char *title, int has_
 void draw_progress_modal(const char *title, const char *message);
 
 /**
- * @brief Val i raderingsbekräftelsedialogen (F8).
+ * @brief Val i raderingsbekräftelsedialogen (Del).
  */
 typedef enum {
 	CONFIRM_CANCEL     = 0, /**< Avbryt (N / Esc) */
@@ -420,7 +421,7 @@ typedef enum {
 } ConfirmChoice;
 
 /**
- * @brief Visar en centrerad bekräftelsedialog inför radering av QSO (F8).
+ * @brief Visar en centrerad bekräftelsedialog inför radering av QSO (Del).
  * Kräver uttryckligt [J]/[Y]/[K] (eller [L] när allow_local_only == 1); [N]/[E]/[Esc] avbryter.
  * Enter och Space ignoreras medvetet för att förhindra oavsiktlig radering.
  */
@@ -462,7 +463,25 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 int tui_cluster_link_state(void);
 
 /**
+ * @brief 1 om lokal spottingpanel är påslagen.
+ */
+int tui_local_spot_on(const StationSettings *st);
+
+/**
+ * @brief 1 om vänster spotpanel (lokal eller kluster) ska ritas.
+ */
+int tui_side_panel_visible(const StationSettings *st, int display_mode);
+
+/**
+ * @brief Hämtar spots för den synliga vänsterpanelen.
+ */
+void tui_side_panel_get_spots(const StationSettings *st, const QSO *qso,
+			      const QSOList *log_list, int contest_mode,
+			      DxSpot *out, int max_out, int *out_count);
+
+/**
  * @brief Ritar ett högerjusterat inmatningsfält med etikett, värde och aktiv markör.
+ * När fältet saknar fokus och värdet är längre än bredden visas början av texten.
  * @param row Rad i fönstret.
  * @param colon_col Kolumn för kolonet efter fältetiketten.
  * @param label Etikettens text.
@@ -496,7 +515,7 @@ void draw_band_selector_aligned(int row, int colon_col, const char *val,
  */
 typedef enum {
 	FKEY_PRIO_CRITICAL = 1, /**< Kritisk navigering/sparning (Esc, Enter, F12, F4, F9, ^V i Display) */
-	FKEY_PRIO_HIGH     = 2, /**< Viktiga primärkommandon (F1, F3, F5, F8, ^W, ^R, ^K, ^G) */
+	FKEY_PRIO_HIGH     = 2, /**< Viktiga primärkommandon (F1, F3, F5, Del, ^W, ^R, ^K, ^G) */
 	FKEY_PRIO_NORMAL   = 3, /**< Vanliga kommandon (^L, ^A, ^P, F6, Ins, c, ^B, ^S, F10) */
 	FKEY_PRIO_LOW      = 4  /**< Sekundära genvägar som kan döljas först på smal terminal (F2, F7, ^T, r, w/s) */
 } UiKeyBarPrio;
@@ -531,6 +550,7 @@ typedef struct {
 	int          has_call_input;      /**< 1 om Signal-fältet har text */
 	int          show_notes;          /**< 1 om noteringar visas i loggen (F6) */
 	int          show_cluster;        /**< 1 om DX-klustret är påslaget */
+	int          show_local_spot;     /**< 1 om lokal spottingpanel visas i stället för klustret */
 	int          cat_enabled;         /**< 1 om CAT är påslaget i konfigurationen */
 	int          cat_connected;       /**< 1 om CAT är aktivt ansluten till radion */
 	int          qrz_lookup_enabled;  /**< 1 om QRZ-uppslag är Auto eller Manuell */
@@ -618,12 +638,37 @@ void tui_register_keybar_hits(int base_y, const UiKeyBarPlaced *placed, int plac
 void tui_draw_keybar(const UiKeyBarContext *ctx);
 
 /**
- * @brief Ritar rymdvädersrutan med mätvärden och färgkoder från hf.avitec.se.
+ * @brief Ritar rymdvädersrutan med mätvärden från hf.avitec.se och lokal grålinjerad.
+ * Solraden räknas om varje UTC-minut.
  * @param top_y Övre radposition.
  * @param left_x Vänster kolumnposition.
  * @param width Total tillgänglig bredd.
+ * @param locator Operatörens Maidenhead-lokator för sol- och grålinjeberäkning.
  */
-void draw_space_weather_box(int top_y, int left_x, int width);
+void draw_space_weather_box(int top_y, int left_x, int width, const char *locator);
+
+/**
+ * @brief Beräknar kolonpositioner och värdebredder för rymdvädersrutan.
+ * Första kolumnen ligger till vänster, sista kolumnen följer högerkanten
+ * och mellanliggande kolumner fördelas över den lediga bredden.
+ * Etikettbredden följer aktivt språk. Vid width >= 74 används fyra kolumner.
+ * @param left_x Rutans vänsterkant.
+ * @param width Rutans bredd.
+ * @param colon Ut: kolonkolumn för upp till fyra fält. Oanvända sätts till left_x.
+ * @param max_val Ut: största värdebredd för respektive fält. Oanvända sätts till 0.
+ */
+void tui_sw_column_layout(int left_x, int width, int colon[4], int max_val[4]);
+
+/**
+ * @brief Beräknar kolonlägen för inmatningsrutan så att etiketterna ryms innanför ramen.
+ * Första kolumnen flyttas höger när anrop, frekvens eller datum är längre än standardläget.
+ * Senare kolumner flyttas så att lokator, kommentar och namn inte krockar med föregående fält.
+ * @param main_x Inmatningsrutans vänsterkant.
+ * @param main_w Inmatningsrutans bredd.
+ * @param colon Ut: kolonkolumn för de fyra fältkolumnerna.
+ * @param dxcc_w Ut: synlig bredd för DXCC-värdet.
+ */
+void tui_input_form_columns(int main_x, int main_w, int colon[4], int *dxcc_w);
 
 /**
  * @brief Samlad vy-beskrivning för huvudskärmens utritning (draw_main_screen).

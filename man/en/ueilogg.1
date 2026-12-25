@@ -22,7 +22,8 @@ and automatic backup rotation, full \fBContest Mode\fR,
 automatic distance and bearing calculation (QRB/QUJ) via Maidenhead locator,
 DXCC lookup and offline CQ/ITU zone guessing from a local prefix database
 (\fIdxcc.txt\fR), space weather fetching (SFI, A-index, K-index and band
-conditions), radio control (CAT) via Hamlib, customizable color themes, and
+conditions) plus local greyline from the operator locator, radio control
+(CAT) via Hamlib, customizable color themes, and
 import/export in ADIF 3.1.8, CSV and Cabrillo 3.0. \fBCtrl+G\fR toggles a
 session-only ring mode that temporarily hides already handled log rows.
 .PP
@@ -64,6 +65,18 @@ and disconnects when closed.
 The top bar shows \fB● CLU\fR: green dot for own telnet, yellow when spots
 arrive via LAN from another node, and gray when disconnected.
 Clicking \fB● CLU\fR toggles the panel.
+.TP
+.B Ctrl+N
+Toggle the local spotting panel instead of the DX Cluster. The panel uses the same
+form and layout. Spots are shared over LAN with all connected clients and are not
+sent to a real cluster. In DX mode the spot stays until the station is worked
+on the same band after it was spotted. A station already worked on the same
+band is shown in gray. On another band the spot is shown normally.
+In Contest Mode the spot stays and is marked DUPE per band. New spots stay highlighted
+for 3 minutes and then use the theme's normal colour. After 30 minutes the spot
+disappears even if the station was not logged. Switching database clears the list.
+\fBF1\fR turns local spotting off
+and turns the cluster on. The choice is saved as \fBSHOW_LOCAL_SPOT\fR.
 .TP
 .B Esc
 Clear the input form and restart the UTC clock, reset an active search, or
@@ -115,11 +128,6 @@ Toggle display of comment/note rows in the log table (on/off for compact view).
 In input mode: recalculate QRB and bearing (QUJ) for the entered locator or QTH.
 In log mode: mark all log rows as Handled.
 .TP
-.B F8
-In log mode: delete selected or marked rows after confirmation. When QRZ.COM
-direct logging is set to \fBAutomatic\fR or \fBManual\fR, deletion on QRZ.COM
-is also offered (with \fB[L]\fR for local only).
-.TP
 .B Ctrl+P
 Open quick modal to change active operator callsign (\fBOPERATOR\fR) with a
 list of previous operators in the log plus free input. Also reachable by
@@ -163,20 +171,20 @@ Available everywhere: in the main screen, in Settings (\fBF12\fR, opens tab
 and in the Contest wizard (opens tab \fI[9] Contest\fR).
 .TP
 .B Ctrl+B
-Toggle DX Cluster band filter between all bands and current band only.
+Toggle the visible spot panel band filter between all bands and current band only.
 .TP
 .B Ctrl+K
-Jump to the DX Cluster panel to browse spots with arrow keys, or press again
-to return.
+Jump to the spot panel (cluster or local spotting) to browse spots with arrow keys,
+or press again to return.
 .TP
 .B Enter
-In the cluster panel: transfer selected callsign and frequency to the form and
+In the spot panel: transfer selected callsign and frequency to the form and
 place the cursor in RST S.
 .TP
 .B Ctrl+S
-Spot the current callsign and frequency to the DX Cluster.
-With Multi-op LAN, the coordinator holds the cluster login and other nodes
-forward spots via LAN.
+Spot the current callsign and frequency. In local mode the spot is shared only
+over LAN. Otherwise it goes to the DX Cluster. With Multi-op LAN, the coordinator
+holds the cluster login and other nodes forward spots via LAN.
 .TP
 .B Ctrl+T
 In input mode: send ATU Tune command (\fBRIG_OP_TUNE\fR) to the radio when CAT
@@ -212,6 +220,8 @@ Exit safely (works everywhere).
 .TP
 .BR Tab " / " Shift+Tab
 Step forward or backward between input fields.
+When a field is unfocused and the value is longer than the field, the start of
+the text is shown, for example in Name, QTH and DXCC.
 .TP
 .BR Insert " (" INS )
 Mark or unmark a row in the log for batch operations.
@@ -222,7 +232,10 @@ Yellow, Red). \fBr\fR clears \fBall\fR color highlights and \fBINS\fR marks in
 the logbook.
 .TP
 .BR Delete " (" DEL )
-Clear the entire active input field.
+In input mode: clear the entire active field.
+In log mode: delete selected or marked rows after confirmation. When QRZ.COM
+direct logging is set to \fBAutomatic\fR or \fBManual\fR, deletion on QRZ.COM
+is also offered (with \fB[L]\fR for local only).
 .TP
 .BR "Page Up" " / " "Page Down"
 Scroll one page up or down in the log history.
@@ -297,6 +310,25 @@ Use \fB1\fR\-\fB5\fR, \fBTab\fR and Left/Right arrows to switch tabs; Up/Down,
 cycles year filter, \fBb\fR cycles band filter, \fBr\fR (or \fB0\fR) resets
 filters, and \fBe\fR exports a Markdown/text report. \fBEsc\fR, \fBq\fR or
 \fBCtrl+A\fR closes the screen.
+.SH SPACE WEATHER
+The space weather box is shown when the window has at least 26 rows and the
+feature is enabled in Settings, including Contest Mode. Display Mode always
+shows the box. HF data is fetched from \fIhf.avitec.se\fR. The third data row
+is computed locally from the operator Maidenhead locator and UTC: state,
+remaining time, solar elevation, and ground sunrise and sunset. Contest uses
+the portable locator when set. Columns follow the box width: the first
+column stays left, the right column follows the right edge, and the others
+spread between them.
+.PP
+HF greyline is when the D layer at 80 km is dark while the F layer at
+150\-300 km is still sunlit. \fBDay\fR means D80 is sunlit. \fBGL300\fR
+(green) means D80 is dark and F at 300 km is sunlit. \fBGL150\fR (yellow)
+means F at 150 km is also sunlit. \fBNight\fR means F at 300 km is dark.
+Day and night use a neutral colour. The time after the state is minutes
+until greyline ends, or until the next greyline. \fBSunrise\fR and
+\fBSunset\fR are ground times in UTC and do not set the greyline state.
+The sun row updates every UTC minute. A missing locator is shown as \fB-\fR.
+Input-form labels stay inside the frame in every language.
 .SH CONTEST MODE
 Contest Mode is bound per database and started via \fBF12\fR \-> \fBContest\fR
 or toggled directly with \fBCtrl+W\fR in the input form.

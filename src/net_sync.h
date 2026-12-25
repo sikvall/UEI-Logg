@@ -66,8 +66,11 @@
  *      * CLUSTER_RESET
  *      * CLUSTER_DX     FREQ=<kHz> CALL=<c> COMM=<c> OP=<op>
  *      * CLUSTER_DX_NAK ERR=OFFLINE
+ *      * LOCAL_SPOT     CALL=<c> FREQ=<kHz> SPOTTER=<s> COMM=<c> TIME=<t> [BAND=<b>] TS=<epoch>
  *    - CLUSTER_* hör till PROTO=1 och skickas bara till peers med cap cluster_share.
  *      Äldre noder ignorerar verben. CAPS jämförs inte vid handskakningen.
+ *    - LOCAL_SPOT hör till PROTO=1 och skickas till alla handskakade grannar.
+ *      Spotten går aldrig till ett DX-kluster. Äldre noder ignorerar verbet.
  *
  * 4. KONFLIKTUPPLÖSNING & ANTI-ENTROPY
  *    - Varje QSO identifieras globalt av sync_uuid (32 hex UUIDv4).
@@ -107,7 +110,7 @@ extern "C" {
 #define NET_SYNC_DEFAULT_PORT    17373
 #define NET_SYNC_MAX_PEERS       32
 #define NET_SYNC_MAX_INCOMPAT    32
-#define NET_SYNC_CAPS_V1         "peer_status,serial_coord,cluster_share"
+#define NET_SYNC_CAPS_V1         "peer_status,serial_coord,cluster_share,local_spot"
 
 /**
  * @brief Tolkad UDP-beacon från en peer på LAN.
@@ -193,7 +196,9 @@ typedef enum {
 	NET_EVT_CLUSTER_STATE = 6,
 	NET_EVT_CLUSTER_DX = 7,
 	NET_EVT_CLUSTER_DX_NAK = 8,
-	NET_EVT_CLUSTER_PEER = 9
+	NET_EVT_CLUSTER_PEER = 9,
+	NET_EVT_LOCAL_SPOT = 10,
+	NET_EVT_LOCAL_PEER = 11
 } NetSyncEventKind;
 
 typedef struct {
@@ -336,6 +341,11 @@ int net_sync_parse_cluster_dx(const char *line, double *freq_khz, char *call, si
 int net_sync_format_cluster_dx_nak(const char *err, char *out, size_t out_sz);
 /** @brief Tolkar CLUSTER_DX_NAK. @return 1 om giltig, 0 annars. */
 int net_sync_parse_cluster_dx_nak(const char *line, char *err, size_t err_sz);
+
+/** @brief Formaterar LOCAL_SPOT. @return Skrivna bytes eller -1. */
+int net_sync_format_local_spot(const DxSpot *spot, char *out, size_t out_sz);
+/** @brief Tolkar LOCAL_SPOT. @return 1 om giltig, 0 annars. */
+int net_sync_parse_local_spot(const char *line, DxSpot *spot);
 
 /* ========================================================================= */
 /* Multi-instans P2P-nod API (för app + 3-nods loopback-tester)              */
@@ -484,6 +494,14 @@ void net_sync_cluster_dx(double freq_khz, const char *call, const char *comment,
 
 /** @brief CLUSTER_DX_NAK till en bestämd granne. */
 void net_sync_cluster_dx_nak(const char *node_id, const char *err);
+
+/** @brief Skickar en LOCAL_SPOT till alla handskakade grannar. */
+void net_sync_local_spot(const DxSpot *spot);
+
+/**
+ * @brief Återspelar lokala spots till en granne, eller till alla om only_node är NULL.
+ */
+void net_sync_local_replay(const DxSpot *spots, int count, const char *only_node);
 
 #ifdef __cplusplus
 }

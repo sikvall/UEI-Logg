@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <locale.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "qsolog.h"
 #include "contest.h"
@@ -19,6 +20,7 @@
 #include "logg.h"
 #include "settings.h"
 #include "qrb.h"
+#include "greyline.h"
 #include "qrz.h"
 #include "dxcc.h"
 #include "tui.h"
@@ -26,6 +28,7 @@
 #include "space_weather.h"
 #include "theme_editor.h"
 #include "dxcluster.h"
+#include "local_spot.h"
 #include "rig_cat.h"
 #include "stats_view.h"
 #include "net_sync.h"
@@ -3177,12 +3180,18 @@ static void run_ueilogg_dir_and_db_switch_tests(void)
 		db_insert_qso(&q_orig);
 
 		/* Byt till ny databas 'contest' (ska skapa contest.sq3 i ~/.ueilogg och ladda tom lista) */
+		local_spot_clear();
+		local_spot_add("SM5OLD", 14025.0, "SM5TEST", "CW", "1100Z");
 		int sw1 = switch_station_database(&st, &form_qso, &editing_idx, &list,
 						  &sel_pos, &scroll_off, "contest",
 						  status, sizeof(status));
+		DxSpot leftover[4];
+		int leftover_n = 0;
+		local_spot_get_spots(leftover, 4, NULL, NULL, 0, &leftover_n);
 		int sw1_ok = (sw1 == 0) && (strcmp(st.db_name, "contest.sq3") == 0) &&
 			(list.count == 0) && (editing_idx == -1) && (sel_pos == 0) &&
-			(strcmp(get_path_basename(g_log_filename), "contest.sq3") == 0);
+			(strcmp(get_path_basename(g_log_filename), "contest.sq3") == 0) &&
+			(leftover_n == 0);
 
 		/* Logga ett QSO i contest.sq3 */
 		QSO q_new;
@@ -3508,12 +3517,14 @@ static void run_dxcluster_tests(void)
 		int has = net_sync_caps_has(NET_SYNC_CAPS_V1, "cluster_share") &&
 			net_sync_caps_has(NET_SYNC_CAPS_V1, "peer_status") &&
 			net_sync_caps_has(NET_SYNC_CAPS_V1, "serial_coord") &&
+			net_sync_caps_has(NET_SYNC_CAPS_V1, "local_spot") &&
 			net_sync_caps_has("cluster_share,peer_status", "cluster_share") &&
 			net_sync_caps_has("peer_status,cluster_share", "cluster_share");
 		int miss = !net_sync_caps_has("peer_status,serial_coord", "cluster_share") &&
 			!net_sync_caps_has("cluster_share_extra", "cluster_share") &&
 			!net_sync_caps_has("xcluster_share", "cluster_share") &&
 			!net_sync_caps_has("peer_status,serial_coord", "serial") &&
+			!net_sync_caps_has("local_spot_extra", "local_spot") &&
 			!net_sync_caps_has("", "cluster_share") &&
 			!net_sync_caps_has(NET_SYNC_CAPS_V1, "");
 		record_result(has && miss && NET_SYNC_PROTO_VERSION == 1,
@@ -3672,6 +3683,284 @@ static void run_dxcluster_tests(void)
 			      CLUSTER_HANDOFF_DELAY_MS >= 3000,
 			      "CLUSTER_SHARE_DISCOVERY_DELAY_MS ger marginal efter +5 s LAN-discover", NULL);
 	}
+}
+
+/* ========================================================================= */
+/* 18b. Tester för lokal spotting                                            */
+/* ========================================================================= */
+static void run_local_spot_tests(void)
+{
+	printf("\n" ANSI_BLUE "[18b] Tester för lokal spotting" ANSI_RESET "\n");
+
+	local_spot_init();
+	local_spot_clear();
+
+	/* 1. Tillägg, sortering och bandfilter */
+	{
+		DxSpot spots[8];
+		int count = 0;
+		local_spot_add("oh2bu", 14025.1, "SM5UEI", "CW", "1200Z");
+		local_spot_add("JA1ABC", 28074.0, "SM5UEI", "FT8", "1201Z");
+		local_spot_add("SM5AAA", 3550.0, "SM5UEI", "CW", "1202Z");
+		local_spot_get_spots(spots, 8, NULL, NULL, 0, &count);
+		int sort_ok = (count == 3) &&
+			(strcmp(spots[0].call, "SM5AAA") == 0) &&
+			(strcmp(spots[1].call, "OH2BU") == 0) &&
+			(strcmp(spots[2].call, "JA1ABC") == 0);
+		record_result(sort_ok, "local_spot_get_spots sorterar i frekvensordning med lägsta först", NULL);
+
+		local_spot_get_spots(spots, 8, "20 m", NULL, 0, &count);
+		int band_ok = (count == 1) && (strcmp(spots[0].call, "OH2BU") == 0);
+		record_result(band_ok, "local_spot_get_spots filtrerar på band", NULL);
+	}
+
+	/* 2. Highlight 3 minuter, därefter inte ny */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		time_t now;
+		local_spot_clear();
+		local_spot_add("SM5NEW", 14074.0, "SM5UEI", "CQ", NULL);
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		now = time(NULL);
+		int hi_ok = (count == 1) &&
+			(local_spot_is_new(&spots[0], now) == 1) &&
+			(local_spot_is_new(&spots[0], now + 181) == 0);
+		record_result(hi_ok, "lokal spot är highlight i 3 minuter och därefter normal", NULL);
+	}
+
+	/* 3. Station som körs efter spotten försvinner i DX-läge */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		QSO q;
+		QSOList list;
+		time_t now = time(NULL);
+		struct tm tmv;
+		local_spot_clear();
+		local_spot_note_lan("SM5LOG", 7015.0, "SM5UEI", "CW", "1210Z", "40 m", now - 180);
+		local_spot_add("SM5KEEP", 7020.0, "SM5UEI", "CW", "1211Z");
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5LOG");
+		copy_str(q.band, sizeof(q.band), "40 m");
+		gmtime_r(&now, &tmv);
+		strftime(q.date, sizeof(q.date), "%Y-%m-%d", &tmv);
+		strftime(q.time_utc, sizeof(q.time_utc), "%H:%M", &tmv);
+		memset(&list, 0, sizeof(list));
+		list.items = &q;
+		list.count = 1;
+		list.capacity = 1;
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		int drop_ok = (count == 1) && (strcmp(spots[0].call, "SM5KEEP") == 0);
+		record_result(drop_ok, "station som körs efter lokal spot försvinner i DX-läge", NULL);
+	}
+
+	/* 3b. Redan körd station syns när den spottas igen, även på annat band */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		QSO q[2];
+		QSOList list;
+		time_t now = time(NULL);
+		time_t earlier = now - 180;
+		struct tm tmv;
+		local_spot_clear();
+		memset(q, 0, sizeof(q));
+		copy_str(q[0].call, sizeof(q[0].call), "SM5DUPE");
+		copy_str(q[0].band, sizeof(q[0].band), "20 m");
+		gmtime_r(&earlier, &tmv);
+		strftime(q[0].date, sizeof(q[0].date), "%Y-%m-%d", &tmv);
+		strftime(q[0].time_utc, sizeof(q[0].time_utc), "%H:%M", &tmv);
+		memset(&list, 0, sizeof(list));
+		list.items = q;
+		list.count = 1;
+		list.capacity = 2;
+		local_spot_note_lan("SM5DUPE", 7015.0, "SM5UEI", "CW", "1213Z", "40 m", now - 60);
+		local_spot_get_spots(spots, 4, NULL, &list, 1, &count);
+		int contest_ok = (count == 1) && (strcmp(spots[0].call, "SM5DUPE") == 0) &&
+			(strcmp(spots[0].band, "40 m") == 0);
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		int dx_keep = (count == 1) && (strcmp(spots[0].call, "SM5DUPE") == 0);
+		copy_str(q[1].call, sizeof(q[1].call), "SM5DUPE");
+		copy_str(q[1].band, sizeof(q[1].band), "40 m");
+		gmtime_r(&now, &tmv);
+		strftime(q[1].date, sizeof(q[1].date), "%Y-%m-%d", &tmv);
+		strftime(q[1].time_utc, sizeof(q[1].time_utc), "%H:%M", &tmv);
+		list.count = 2;
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		int dx_drop = (count == 0);
+		record_result(contest_ok && dx_keep && dx_drop,
+			      "respottad station syns tills den körs igen, även om den redan finns i loggen",
+			      NULL);
+	}
+
+	/* 3c. DX-läge tar bort spotten direkt när stationen loggas på samma band */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		local_spot_clear();
+		local_spot_add("SM5NOW", 14025.0, "SM5UEI", "CW", "1214Z");
+		int other = local_spot_forget_call("sm5now", "40 m");
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		int kept = (other == 0 && count == 1 && strcmp(spots[0].call, "SM5NOW") == 0);
+		int forgot = local_spot_forget_call("sm5now", "20 m");
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		record_result(kept && forgot == 1 && count == 0,
+			      "local_spot_forget_call tar bort spotten bara på samma band", NULL);
+	}
+
+	/* 3d. Redan körd på samma band syns kvar; annat band räknas inte som kört */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		QSO q;
+		QSOList list;
+		time_t now = time(NULL);
+		time_t earlier = now - 180;
+		struct tm tmv;
+
+		local_spot_clear();
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5GRY");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		gmtime_r(&earlier, &tmv);
+		strftime(q.date, sizeof(q.date), "%Y-%m-%d", &tmv);
+		strftime(q.time_utc, sizeof(q.time_utc), "%H:%M", &tmv);
+		memset(&list, 0, sizeof(list));
+		list.items = &q;
+		list.count = 1;
+		list.capacity = 1;
+		local_spot_note_lan("SM5GRY", 14025.0, "SM5UEI", "CW", "1215Z", "20 m", now - 60);
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		int same_keep = (count == 1) && (strcmp(spots[0].call, "SM5GRY") == 0);
+		int same_band = is_call_in_log_on_band(&list, "SM5GRY", "20 m");
+		int other_band = !is_call_in_log_on_band(&list, "SM5GRY", "40 m");
+		int compact = is_call_in_log_on_band(&list, "sm5gry", "20m");
+		local_spot_clear();
+		local_spot_note_lan("SM5GRY", 7015.0, "SM5UEI", "CW", "1216Z", "40 m", now - 60);
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		int other_keep = (count == 1) && (strcmp(spots[0].band, "40 m") == 0);
+		record_result(same_keep && same_band && other_band && compact && other_keep,
+			      "lokal spot på kört samma band syns kvar, annat band räknas inte som kört",
+			      NULL);
+	}
+
+	/* 4. 30 minuters livstid */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		time_t now = time(NULL);
+		local_spot_clear();
+		local_spot_note_lan("SM5OLD", 14025.0, "OH2XX", "CW", "1100Z", "20 m", now - 1801);
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		int reject_ok = (count == 0);
+		local_spot_add("SM5TTL", 14026.0, "SM5UEI", "CW", "1212Z");
+		int expired = local_spot_expire(now + 1801);
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		record_result(reject_ok && expired >= 1 && count == 0,
+			      "lokal spot äldre än 30 minuter avvisas eller tas bort", NULL);
+	}
+
+	/* 5. LAN-spot skickas inte vidare och äldre stämpel skriver inte över */
+	{
+		DxSpot dumped;
+		DxSpot spots[4];
+		int count = 0;
+		time_t now = time(NULL);
+		local_spot_clear();
+		while (local_spot_pop_lan(&dumped)) { }
+		local_spot_note_lan("OH2BU", 14025.1, "W3LPL", "CW", "2145Z", "20 m", now);
+		int queued = local_spot_pop_lan(&dumped);
+		local_spot_add("OH2BU", 14028.0, "SM5UEI", "QSY", "2146Z");
+		int local_q = local_spot_pop_lan(&dumped);
+		local_spot_note_lan("OH2BU", 14020.0, "OLD", "CW", "2100Z", "20 m", now - 30);
+		local_spot_get_spots(spots, 4, NULL, NULL, 0, &count);
+		int lan_ok = !queued && local_q && count == 1 &&
+			fabs(spots[0].freq_khz - 14028.0) < 0.05;
+		record_result(lan_ok, "LAN-spot köas inte för vidaresändning och äldre stämpel skriver inte över", NULL);
+	}
+
+	/* 6. LOCAL_SPOT rundtur och avvisning */
+	{
+		char line[512];
+		DxSpot sp;
+		DxSpot back;
+		int n;
+		memset(&sp, 0, sizeof(sp));
+		copy_str(sp.call, sizeof(sp.call), "sm5uei");
+		sp.freq_khz = 3550.0;
+		copy_str(sp.spotter, sizeof(sp.spotter), "SM5AAA");
+		copy_str(sp.comment, sizeof(sp.comment), "CW");
+		copy_str(sp.time_str, sizeof(sp.time_str), "1205Z");
+		copy_str(sp.band, sizeof(sp.band), "80 m");
+		sp.received_at = 1766700000;
+		n = net_sync_format_local_spot(&sp, line, sizeof(line));
+		memset(&back, 0, sizeof(back));
+		int spot_ok = n > 0 && net_sync_parse_local_spot(line, &back) &&
+			strcmp(back.call, "SM5UEI") == 0 &&
+			fabs(back.freq_khz - 3550.0) < 0.05 &&
+			strcmp(back.spotter, "SM5AAA") == 0 &&
+			strcmp(back.comment, "CW") == 0 &&
+			strcmp(back.time_str, "1205Z") == 0 &&
+			strcmp(back.band, "80 m") == 0 &&
+			back.received_at == 1766700000;
+		int rej = !net_sync_parse_local_spot("CLUSTER_SPOT\tCALL=K1ZZ\tFREQ=14025\n", &back) &&
+			!net_sync_parse_cluster_spot("LOCAL_SPOT\tCALL=K1ZZ\tFREQ=14025\tTS=1\n", &back) &&
+			!net_sync_parse_local_spot("LOCAL_SPOT\tCALL=\tFREQ=0\n", &back);
+		record_result(spot_ok && rej,
+			      "LOCAL_SPOT rundtur och avvisning mot CLUSTER_SPOT", NULL);
+	}
+
+	/* 7. SHOW_LOCAL_SPOT sparas och sidopanelen syns */
+	{
+		StationSettings st;
+		StationSettings loaded;
+		const char *cfg_tmp = "/tmp/test_local_spot_station.conf";
+		memset(&st, 0, sizeof(st));
+		st.show_local_spot = 1;
+		st.show_cluster = 1;
+		save_station_settings(cfg_tmp, &st);
+		load_station_settings(cfg_tmp, &loaded);
+		unlink(cfg_tmp);
+		int persist_ok = (loaded.show_local_spot == 1) && (loaded.show_cluster == 1);
+		COLS = 80;
+		int vis_ok = tui_local_spot_on(&loaded) &&
+			tui_side_panel_visible(&loaded, 0) &&
+			!tui_side_panel_visible(&loaded, 1);
+		loaded.show_local_spot = 0;
+		loaded.show_cluster = 0;
+		vis_ok = vis_ok && !tui_side_panel_visible(&loaded, 0);
+		record_result(persist_ok && vis_ok,
+			      "SHOW_LOCAL_SPOT sparas och lokal panel döljer inte Display Mode", NULL);
+	}
+
+	/* 8. F1 visar klusteretikett när lokal spotting är på */
+	{
+		UiKeyBarContext ctx;
+		UiKeyBarItem items[UI_MAX_FKEY_ITEMS];
+		int n;
+		int i;
+		int found = 0;
+		int label_ok = 0;
+
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.view            = KEYBAR_VIEW_MAIN;
+		ctx.focus_mode      = FOCUS_INPUT;
+		ctx.show_cluster    = 1;
+		ctx.show_local_spot = 1;
+		n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
+		for (i = 0; i < n; ++i) {
+			if (items[i].fkey != NULL && strcmp(items[i].fkey, "F1") == 0) {
+				found = 1;
+				label_ok = (strcmp(items[i].label_full, "Kluster") == 0);
+				break;
+			}
+		}
+		record_result(found && label_ok,
+			      "F1 visar Kluster när lokal spotting är på", NULL);
+	}
+
+	local_spot_clear();
 }
 
 /* ========================================================================= */
@@ -7661,7 +7950,7 @@ static void run_net_sync_tests(void)
 			qs.qrz_api_key[0] = '\0';
 			int ok_nokey = (qrz_delete_enabled_for_station(&qs) == 0);
 			record_result(ok_off && ok_auto && ok_man && ok_nokey,
-				      "QRZ-radering (F8) är aktiv i både Automatisk och Manuell (ej Av/utan API-nyckel)", NULL);
+				      "QRZ-radering (Del) är aktiv i både Automatisk och Manuell (ej Av/utan API-nyckel)", NULL);
 		}
 
 		/* Dubblettskydd vid synk av befintliga databaser + kronologisk ordning (sort_order) + db_deduplicate_qsos */
@@ -8100,7 +8389,20 @@ static void run_display_mode_tests(void)
 	record_result(disp_dx == norm_dx + 6, "Display Mode DX ger +6 extra loggrader utan inmatningsruta", NULL);
 	int norm_ct = get_avail_log_rows(&st, 1);
 	int disp_ct = get_avail_log_rows_display(&st, 1);
-	record_result(disp_ct == norm_ct + 2, "Display Mode Contest ger +6 (ingen inmatning) -4 (rymdväder) = +2 loggrader", NULL);
+	record_result(disp_ct == norm_ct + 6, "Display Mode Contest ger +6 extra loggrader utan inmatningsruta", NULL);
+
+	/* Contest reserverar samma rymdvädershöjd som DX när SHOW_SW är på och LINES >= 26 */
+	{
+		int dx_sw = get_avail_log_rows(&st, 0);
+		st.show_space_weather = 0;
+		int dx_nosw = get_avail_log_rows(&st, 0);
+		int ct_nosw = get_avail_log_rows(&st, 1);
+		st.show_space_weather = 1;
+		int ct_sw = get_avail_log_rows(&st, 1);
+		record_result((dx_nosw - dx_sw) == 5 && (ct_nosw - ct_sw) == 5,
+			      "Contest med SHOW_SW reserverar samma 5 rymdvädersrader som DX vid LINES >= 26",
+			      NULL);
+	}
 }
 
 static int find_placed_key(const UiKeyBarPlaced *placed, int cnt,
@@ -8266,7 +8568,7 @@ static void run_keybar_tests(void)
 		int n = tui_build_keybar_items(&ctx, items, UI_MAX_FKEY_ITEMS);
 		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
 		int log_ok = (find_placed_key(placed, p, 0, "Enter") >= 0 &&
-		              find_placed_key(placed, p, 0, "F8") >= 0 &&
+		              find_placed_key(placed, p, 0, "Del") >= 0 &&
 		              find_placed_key(placed, p, 0, "^L") < 0);
 
 		memset(&ctx, 0, sizeof(ctx));
@@ -8366,13 +8668,13 @@ static void run_keybar_tests(void)
 		int p = tui_layout_keybar(items, n, 1, 140, placed, UI_MAX_FKEY_ITEMS);
 		tui_register_keybar_hits(23, placed, p);
 
-		int i_f8  = find_placed_key(placed, p, 0, "F8");
+		int i_del = find_placed_key(placed, p, 0, "Del");
 		int i_f12 = find_placed_key(placed, p, 0, "F12");
 		int i_ins = find_placed_key(placed, p, 0, "Ins");
 		int i_col = find_placed_key(placed, p, 0, "c");
 		int i_ws  = find_placed_key(placed, p, 0, "w/s");
 
-		int hit_ok = (i_f8 >= 0 && i_f12 >= 0 && i_ins >= 0 && i_col >= 0 && i_ws >= 0);
+		int hit_ok = (i_del >= 0 && i_f12 >= 0 && i_ins >= 0 && i_col >= 0 && i_ws >= 0);
 		if (hit_ok) {
 			MainScreenHitboxes hb;
 			memset(&hb, 0, sizeof(hb));
@@ -8382,7 +8684,7 @@ static void run_keybar_tests(void)
 			UiHitResult hr1 = tui_hit_test_main(&hb, 23, placed[i_ins].x1 + 1);
 			int h_col       = tui_hit_test_fkey_bar(23, placed[i_col].x2);
 			int h_nonclick  = tui_hit_test_fkey_bar(23, placed[i_ws].x1);
-			int h_gap       = tui_hit_test_fkey_bar(23, placed[i_f8].x2 + 1);
+			int h_gap       = tui_hit_test_fkey_bar(23, placed[i_del].x2 + 1);
 
 			hit_ok = (hr0.kind == HIT_FKEY && hr0.index == KEY_F(12) &&
 				  hr1.kind == HIT_FKEY && hr1.index == KEY_IC &&
@@ -9579,6 +9881,327 @@ static void run_i18n_tests(void)
 	i18n_set_lang(I18N_SV);
 }
 
+/* ========================================================================= */
+/* Grålinje och lokal solberäkning                                           */
+/* ========================================================================= */
+static time_t gl_utc(int year, int mon, int day, int hour, int min)
+{
+	struct tm tm;
+	memset(&tm, 0, sizeof(tm));
+	tm.tm_year = year - 1900;
+	tm.tm_mon = mon - 1;
+	tm.tm_mday = day;
+	tm.tm_hour = hour;
+	tm.tm_min = min;
+	return timegm(&tm);
+}
+
+static void run_greyline_tests(void)
+{
+	printf(ANSI_BLUE "\n=== Grålinje och lokal solberäkning ===" ANSI_RESET "\n");
+
+	double a80 = greyline_layer_depression_deg(80.0);
+	double a150 = greyline_layer_depression_deg(150.0);
+	double a300 = greyline_layer_depression_deg(300.0);
+	int ang_ok = (fabs(a80 - 7.138) < 0.05) &&
+		     (fabs(a150 - 11.009) < 0.05) &&
+		     (fabs(a300 - 16.357) < 0.05);
+	char detail[192];
+	snprintf(detail, sizeof(detail), "α80=%.3f α150=%.3f α300=%.3f", a80, a150, a300);
+	record_result(ang_ok, "Skiktvinklar för 80/150/300 km med skärmhöjd 30 km", ang_ok ? NULL : detail);
+
+	GreylineInfo gl;
+	int inv = greyline_compute("ZZ99xx", gl_utc(2026, 3, 20, 12, 0), &gl);
+	record_result(inv == 0 && gl.valid == 0, "Ogiltig lokator ger ingen grålinjeberäkning", NULL);
+
+	/* JO88fk vårdagjämning: mark-SR/SS och skiktordning */
+	time_t t0 = gl_utc(2026, 3, 20, 0, 0);
+	GreylineInfo noon;
+	greyline_compute("JO88fk", gl_utc(2026, 3, 20, 12, 0), &noon);
+	int sr_h = 0, sr_m = 0, ss_h = 0, ss_m = 0;
+	sscanf(noon.sunrise_utc, "%d:%d", &sr_h, &sr_m);
+	sscanf(noon.sunset_utc, "%d:%d", &ss_h, &ss_m);
+	int srss_ok = noon.valid && noon.has_ground_sr && noon.has_ground_ss &&
+		     sr_h >= 4 && sr_h <= 6 && ss_h >= 16 && ss_h <= 18 &&
+		     noon.state == GREYLINE_DAY && noon.d80_lit;
+	snprintf(detail, sizeof(detail), "SR=%s SS=%s elev=%.1f state=%d",
+		 noon.sunrise_utc, noon.sunset_utc, noon.elevation_deg, noon.state);
+	record_result(srss_ok, "JO88fk 2026-03-20 har rimlig mark-SR/SS och dag vid 12 UTC",
+		      srss_ok ? NULL : detail);
+
+	int seq_m[4] = { -1, -1, -1, -1 };
+	int seq_e[4] = { -1, -1, -1, -1 };
+	int n_m = 0, n_e = 0;
+	int prev = -1;
+	int bound_ok = 1;
+	for (int min = 0; min < 24 * 60; min += 5) {
+		GreylineInfo s;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.d80_lit && !(s.elevation_deg > -a80)) bound_ok = 0;
+		if (!s.d80_lit && s.elevation_deg > -a80) bound_ok = 0;
+		if (s.f150_lit != (s.elevation_deg > -a150)) bound_ok = 0;
+		if (s.f300_lit != (s.elevation_deg > -a300)) bound_ok = 0;
+		if (s.state == GREYLINE_DAY && !s.d80_lit) bound_ok = 0;
+		if (s.state == GREYLINE_GL150 && !(!s.d80_lit && s.f150_lit)) bound_ok = 0;
+		if (s.state == GREYLINE_GL300 && !(!s.d80_lit && !s.f150_lit && s.f300_lit)) bound_ok = 0;
+		if (s.state == GREYLINE_NIGHT && s.f300_lit) bound_ok = 0;
+		if ((int)s.state != prev) {
+			if (min < 12 * 60 && n_m < 4)
+				seq_m[n_m++] = (int)s.state;
+			if (min >= 12 * 60 && n_e < 4)
+				seq_e[n_e++] = (int)s.state;
+			prev = (int)s.state;
+		}
+	}
+	record_result(bound_ok, "Tillstånd följer D80/F150/F300 och inte markens SR/SS", NULL);
+
+	int morn_ok = (n_m >= 4 &&
+		       seq_m[0] == GREYLINE_NIGHT && seq_m[1] == GREYLINE_GL300 &&
+		       seq_m[2] == GREYLINE_GL150 && seq_m[3] == GREYLINE_DAY);
+	int eve_ok = (n_e >= 3 &&
+		      seq_e[0] == GREYLINE_GL150 && seq_e[1] == GREYLINE_GL300 &&
+		      seq_e[2] == GREYLINE_NIGHT);
+	snprintf(detail, sizeof(detail), "morgon %d %d %d %d kväll %d %d %d %d",
+		 seq_m[0], seq_m[1], seq_m[2], seq_m[3], seq_e[0], seq_e[1], seq_e[2], seq_e[3]);
+	record_result(morn_ok && eve_ok, "JO88fk har morgonordning Natt-GL300-GL150-Dag och kväll Dag-GL150-GL300-Natt",
+		      (morn_ok && eve_ok) ? NULL : detail);
+
+	/* Tid kvar under GL150 på morgonen: efter remain ska D80 vara tänd eller nära */
+	int rem_ok = 0;
+	for (int min = 0; min < 12 * 60; min++) {
+		GreylineInfo s, later;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.state != GREYLINE_GL150 || s.remain_min < 1)
+			continue;
+		greyline_compute("JO88fk", t0 + (min + s.remain_min) * 60, &later);
+		rem_ok = (later.state == GREYLINE_DAY || later.d80_lit);
+		break;
+	}
+	record_result(rem_ok, "Under GL150 på morgonen pekar tiden kvar mot D80-uppgång", NULL);
+
+	int night_ok = 0;
+	for (int min = 0; min < 6 * 60; min++) {
+		GreylineInfo s, later;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.state != GREYLINE_NIGHT || s.remain_min < 1)
+			continue;
+		greyline_compute("JO88fk", t0 + (min + s.remain_min) * 60, &later);
+		night_ok = (later.state == GREYLINE_GL300 || later.f300_lit);
+		break;
+	}
+	record_result(night_ok, "Under natt pekar tiden kvar mot nästa grålinje när F300 tänds", NULL);
+
+	int day_ok = 0;
+	greyline_compute("JO88fk", gl_utc(2026, 3, 20, 12, 0), &noon);
+	if (noon.state == GREYLINE_DAY && noon.remain_min > 0) {
+		GreylineInfo later;
+		greyline_compute("JO88fk", gl_utc(2026, 3, 20, 12, 0) + noon.remain_min * 60, &later);
+		day_ok = (later.state == GREYLINE_GL150 || !later.d80_lit);
+	}
+	record_result(day_ok, "Under dag pekar tiden kvar mot D80-nedgång och grålinjens början", NULL);
+
+	int eve_ok_rem = 0;
+	for (int min = 12 * 60; min < 24 * 60; min++) {
+		GreylineInfo s, later;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.state != GREYLINE_GL300 || s.remain_min < 1)
+			continue;
+		greyline_compute("JO88fk", t0 + (min + s.remain_min) * 60, &later);
+		eve_ok_rem = (later.state == GREYLINE_NIGHT || !later.f300_lit);
+		break;
+	}
+	record_result(eve_ok_rem, "Under GL300 på kvällen pekar tiden kvar mot F300-nedgång", NULL);
+
+	int edge_ok = 1;
+	for (int min = 0; min < 24 * 60; min++) {
+		GreylineInfo s;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.elevation_deg > -a80 + 0.02 && !s.d80_lit)
+			edge_ok = 0;
+		if (s.elevation_deg < -a80 - 0.02 && s.d80_lit)
+			edge_ok = 0;
+		if (s.elevation_deg > -a150 + 0.02 && !s.f150_lit)
+			edge_ok = 0;
+		if (s.elevation_deg < -a150 - 0.02 && s.f150_lit)
+			edge_ok = 0;
+		if (s.elevation_deg > -a300 + 0.02 && !s.f300_lit)
+			edge_ok = 0;
+		if (s.elevation_deg < -a300 - 0.02 && s.f300_lit)
+			edge_ok = 0;
+	}
+	record_result(edge_ok, "Skiktgränserna ligger vid −α för D80, F150 och F300", NULL);
+
+	int dusk_ok = 0;
+	for (int min = 0; min < 24 * 60; min++) {
+		GreylineInfo s;
+		greyline_compute("JO88fk", t0 + min * 60, &s);
+		if (s.elevation_deg <= -0.833 && s.d80_lit && s.state == GREYLINE_DAY) {
+			dusk_ok = 1;
+			break;
+		}
+	}
+	record_result(dusk_ok, "D80 kan vara belyst efter markens solnedgång", NULL);
+
+	GreylineInfo polar_day, polar_night;
+	greyline_compute("JP99xx", gl_utc(2026, 6, 21, 0, 0), &polar_day);
+	greyline_compute("RR59aa", gl_utc(2026, 12, 21, 12, 0), &polar_night);
+	int polar_ok = polar_day.valid && polar_day.d80_always_lit && polar_day.remain_min < 0 &&
+		       polar_night.valid && polar_night.f300_never_lit && polar_night.remain_min < 0 &&
+		       polar_night.state == GREYLINE_NIGHT;
+	snprintf(detail, sizeof(detail), "JP99 always=%d rem=%d RR59 never=%d st=%d rem=%d",
+		 polar_day.d80_always_lit, polar_day.remain_min,
+		 polar_night.f300_never_lit, polar_night.state, polar_night.remain_min);
+	record_result(polar_ok, "Hög latitud: D80 kan vara ständigt belyst och F300 kan utebli",
+		      polar_ok ? NULL : detail);
+
+	/* greyline_get låser värdena till UTC-minuten och räknar om när minuten byter */
+	{
+		GreylineInfo a, b, c, other;
+		time_t tmin = gl_utc(2026, 3, 20, 12, 0);
+		int same_min, next_min, loc_change;
+
+		greyline_get("JO88fk", tmin, &a);
+		greyline_get("JO88fk", tmin + 45, &b);
+		greyline_get("JO88fk", tmin + 60, &c);
+		greyline_get("JP80TM", tmin + 60, &other);
+
+		same_min = a.valid && b.valid &&
+			   a.remain_min == b.remain_min &&
+			   a.state == b.state &&
+			   fabs(a.elevation_deg - b.elevation_deg) < 1e-9;
+		next_min = c.valid && a.remain_min > 0 &&
+			   c.remain_min == a.remain_min - 1;
+		loc_change = other.valid &&
+			     strcmp(other.sunrise_utc, c.sunrise_utc) != 0;
+		snprintf(detail, sizeof(detail),
+			 "a_rem=%d b_rem=%d c_rem=%d SR %s vs %s",
+			 a.remain_min, b.remain_min, c.remain_min,
+			 c.sunrise_utc, other.sunrise_utc);
+		record_result(same_min, "Grålinjen är oförändrad inom samma UTC-minut",
+			      same_min ? NULL : detail);
+		record_result(next_min, "Grålinjen uppdaterar tid kvar när UTC-minuten byter",
+			      next_min ? NULL : detail);
+		record_result(loc_change, "Ny lokator räknar om grålinjen även inom samma minut",
+			      loc_change ? NULL : detail);
+	}
+
+	/* Rymdväderskolumner: första till vänster, sista mot högerkanten, mitten följer bredden. */
+	{
+		int c80[4], m80[4], c120[4], m120[4], c74[4], m74[4];
+		int cfi[4], mfi[4];
+		int spread_ok;
+		int edge_ok;
+		int room_ok;
+		int fi_ok;
+		char detail[160];
+		I18nLang saved = i18n_lang();
+
+		i18n_set_lang(I18N_SV);
+		tui_sw_column_layout(0, 80, c80, m80);
+		tui_sw_column_layout(0, 120, c120, m120);
+		tui_sw_column_layout(0, 74, c74, m74);
+		spread_ok = (c120[1] > c80[1]) && (c120[2] > c80[2]) && (c120[3] > c80[3]) &&
+			    (c80[0] < c80[1]) && (c80[1] < c80[2]) && (c80[2] < c80[3]);
+		edge_ok = (c80[3] + 1 + m80[3] == 78) &&
+			  (c120[3] + 1 + m120[3] == 118) &&
+			  (c74[3] + 1 + m74[3] == 72);
+		room_ok = (m80[0] >= 11) && (m80[1] >= 8) && (m80[2] >= 7) && (m80[3] >= 5) &&
+			  (m74[0] >= 11) && (m74[3] >= 5);
+		i18n_set_lang(I18N_FI);
+		tui_sw_column_layout(0, 80, cfi, mfi);
+		fi_ok = (cfi[2] - utf8_display_width(i18n(MSG_SW_AURORA)) >
+			 cfi[1] + 1 + mfi[1]) &&
+			(mfi[0] >= 11) && (cfi[3] + 1 + mfi[3] == 78);
+		i18n_set_lang(saved);
+		snprintf(detail, sizeof(detail),
+			 "80:%d/%d/%d/%d m=%d/%d/%d/%d 120:%d/%d/%d 74slut=%d fi2=%d fim=%d",
+			 c80[0], c80[1], c80[2], c80[3],
+			 m80[0], m80[1], m80[2], m80[3],
+			 c120[1], c120[2], c120[3],
+			 c74[3] + 1 + m74[3], cfi[2], mfi[2]);
+		record_result(spread_ok && edge_ok && room_ok && fi_ok,
+			      "Rymdväderskolumner följer fönsterbredden och högerkanten",
+			      (spread_ok && edge_ok && room_ok && fi_ok) ? NULL : detail);
+	}
+
+	/* Inmatningsrutan: långa etiketter ska börja innanför ramen och inte krocka. */
+	{
+		static const I18nLang langs[] = {
+			I18N_SV, I18N_EN, I18N_FI, I18N_EO, I18N_DA,
+			I18N_NO, I18N_ES, I18N_FR, I18N_DE
+		};
+		static const int widths[] = { 80, 100 };
+		int form_ok = 1;
+		char detail[160];
+		I18nLang saved = i18n_lang();
+		int li;
+		int wi;
+
+		detail[0] = '\0';
+		for (li = 0; li < 9 && form_ok; li++) {
+			i18n_set_lang(langs[li]);
+			for (wi = 0; wi < 2 && form_ok; wi++) {
+				int colon[4];
+				int dxcc_w = 0;
+				int main_w = widths[wi];
+				const char *freq = (main_w >= 74) ? i18n(MSG_FLD_FREQ) : i18n(MSG_FLD_FREQ_SHORT);
+				const char *note = (main_w >= 88) ? i18n(MSG_FLD_NOTE) : i18n(MSG_FLD_NOTE_SHORT);
+				const char *date = i18n(MSG_FLD_DATE);
+				int call_x;
+				int date_x;
+				int loc_x;
+				int note_x;
+				int name_x;
+
+				if (utf8_display_width(date) > 8)
+					date = i18n(MSG_FLD_DATE_SHORT);
+				tui_input_form_columns(0, main_w, colon, &dxcc_w);
+				call_x = colon[0] - utf8_display_width(i18n(MSG_FLD_CALL));
+				date_x = colon[0] - utf8_display_width(date);
+				loc_x = colon[1] - utf8_display_width(i18n(MSG_FLD_LOCATOR));
+				note_x = colon[2] - utf8_display_width(note);
+				name_x = colon[3] - utf8_display_width(i18n(MSG_FLD_NAME));
+				if (call_x < 1 || date_x < 1 ||
+				    colon[0] - utf8_display_width(freq) < 1 ||
+				    loc_x <= colon[0] + 1 + dxcc_w ||
+				    note_x <= colon[1] + 1 + 6 ||
+				    name_x <= colon[2] + 1 + 6 ||
+				    colon[3] + 2 >= main_w - 1 ||
+				    dxcc_w < 1) {
+					form_ok = 0;
+					snprintf(detail, sizeof(detail),
+						 "lang=%d w=%d c=%d/%d/%d/%d call=%d date=%d loc=%d note=%d",
+						 (int)langs[li], main_w,
+						 colon[0], colon[1], colon[2], colon[3],
+						 call_x, date_x, loc_x, note_x);
+				}
+			}
+		}
+		i18n_set_lang(saved);
+		record_result(form_ok, "Inmatningsetiketter ryms innanför ramen på alla språk",
+			      form_ok ? NULL : detail);
+	}
+
+	/* Finska vid 80 kolumner: DXCC-fältet ska inte krympa så att landnamn bara visar slutet. */
+	{
+		int colon[4];
+		int sv_dxcc = 0;
+		int fi_dxcc = 0;
+		I18nLang saved = i18n_lang();
+		char detail[80];
+
+		i18n_set_lang(I18N_SV);
+		tui_input_form_columns(0, 80, colon, &sv_dxcc);
+		i18n_set_lang(I18N_FI);
+		tui_input_form_columns(0, 80, colon, &fi_dxcc);
+		i18n_set_lang(saved);
+		snprintf(detail, sizeof(detail), "sv=%d fi=%d", sv_dxcc, fi_dxcc);
+		record_result(sv_dxcc >= 10 && fi_dxcc >= sv_dxcc,
+			      "Finska vid 80 kolumner behåller DXCC-fältets bredd",
+			      (sv_dxcc >= 10 && fi_dxcc >= sv_dxcc) ? NULL : detail);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	(void)argc;
@@ -9627,6 +10250,7 @@ int main(int argc, char *argv[])
 	run_version_and_blank_rst_tests();
 	run_ueilogg_dir_and_db_switch_tests();
 	run_dxcluster_tests();
+	run_local_spot_tests();
 	run_rig_cat_tests();
 	run_mouse_hitbox_tests();
 	run_plan_regression_tests();
@@ -9646,6 +10270,7 @@ int main(int argc, char *argv[])
 	run_display_mode_tests();
 	run_keybar_tests();
 	run_i18n_tests();
+	run_greyline_tests();
 
 	/* Städa upp temporär test-HOME */
 	char rm_cmd[256];

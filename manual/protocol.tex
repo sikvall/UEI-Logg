@@ -248,7 +248,8 @@ av basprotokollet.
 \texttt{CAPS} är en kommaseparerad lista. Baslistan, den som 1.6.0
 alltid skickar, är \texttt{peer\_status} och \texttt{serial\_coord}
 åtskilda med kommatecken. Från 1.6.1 hängs
-\texttt{cluster\_share} på samma lista. Mottagaren jämför
+\texttt{cluster\_share} på samma lista. Från 1.7.1 hängs
+\texttt{local\_spot} på. Mottagaren jämför
 inte listan för att avgöra om sessionen får öppnas, och kräver den
 inte för att förstå basmeddelandena. Ett okänt namn ignoreras.
 Avsändaren använder listan för att låta bli att skicka ett tillägg
@@ -559,7 +560,7 @@ Fält & Betydelse \\
 \midrule
 \texttt{PROTO} & Måste vara 1. Annars \texttt{HELLO\_ACK} med \texttt{OK=0} och \texttt{ERR=PROTO\_MISMATCH}. \\
 \texttt{APP} & Avsändarens programversion. \\
-\texttt{CAPS} & Kommaseparerad lista. Basen är \texttt{peer\_status,serial\_coord}, som i exemplen. \texttt{cluster\_share} får läggas till. Sessionen avvisas inte för en längre eller kortare lista. \\
+\texttt{CAPS} & Kommaseparerad lista. Basen är \texttt{peer\_status,serial\_coord}, som i exemplen. \texttt{cluster\_share} och \texttt{local\_spot} får läggas till. Sessionen avvisas inte för en längre eller kortare lista. \\
 \texttt{NODE} & Avsändarens nod-id. \\
 \texttt{PRIO} & 0 eller 1. Används när koordinatorn väljs. \\
 \texttt{CALL} & Stationssignal, versaler. \\
@@ -1803,6 +1804,31 @@ inte en äldre instans med panelen på och samma \texttt{CALL} på
 samma LAN om den delade sessionen ska ligga kvar. Version~2 skulle
 ta bort den äldre noden ur meshet helt, inklusive loggsynken, och
 är inte lösningen.
+
+\section{Lokal spotting}
+\label{sec:localspot}
+
+Avsnittet är normativt för tillägget. \texttt{LOCAL\_SPOT} hör till
+\texttt{PROTO=1}. En äldre nod ignorerar verbet efter godkänd
+handskakning och behåller QSO-synken.
+
+\texttt{LOCAL\_SPOT} skickas till alla handskakade grannar, även när
+\texttt{local\_spot} saknas i grannens \texttt{CAPS}. Spotten går
+aldrig till ett DX-kluster och blandas inte med
+\texttt{CLUSTER\_SPOT}.
+
+\begin{itemize}
+    \item Raden bär \texttt{CALL}, \texttt{FREQ} i kHz,
+          \texttt{SPOTTER}, \texttt{COMM}, \texttt{TIME}, valfritt
+          \texttt{BAND} och \texttt{TS} som Unix-tid.
+    \item Tom anropssignal eller ogiltig frekvens skickas inte.
+    \item En spot som kom via LAN skickas inte vidare.
+    \item När en granne blir klar med handskakningen återspelas
+          ännu giltiga lokala spots till just den grannen.
+    \item I DX-läge tar varje nod bort en spot när stationen körs
+          efter spotten, och en spot äldre än 30 minuter. En tidigare
+          körning döljer inte en ny spot.
+\end{itemize}
 
 \section{Det som lämnas utanför}
 \label{sec:utanfor}

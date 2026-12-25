@@ -59,13 +59,14 @@ Programmets styrkor:
     \item \textbf{Snabb inmatning:} Fyrraders formulär optimerat för minsta möjliga antal tangenttryckningar med automatisk markörstyrning och flexibel tidsinmatning (både HH:MM och HHMM).
     \item \textbf{Smart fälthantering:} Skrivning i förifyllt fält rensar automatiskt gammal text; \texttt{Delete} tömmer hela fältet direkt.
     \item \textbf{Automatisk DXCC, zongissning och QRB:} Identifierar direkt land samt CQ-/ITU-zon helt offline (via \texttt{@E:}-metadata i \texttt{dxcc.txt} och Maidenhead-lokator) och räknar ut avstånd (km) och kompassbäring utifrån motstationens lokator.
-    \item \textbf{QRZ.com-integration:} Omedelbar uppslagning av DXCC-land direkt från prefixdatabasen, bakgrundsuppslag mot QRZ.com XML Data Service, direktloggning av QSO i realtid, dubbelriktad synkronisering från QRZ.com Logbook API samt säker radering med bekräftelse (\texttt{F8}) även online när automatisk loggning är aktiv.
-    \item \textbf{Rymdvädersbox:} Visar kontinuerligt sol- och magnetdata, HF-konditioner samt bästa band för DX och NVIS från \texttt{hf.avitec.se}. Kan döljas vid behov för att ge mer plats åt loggen.
+    \item \textbf{QRZ.com-integration:} Omedelbar uppslagning av DXCC-land direkt från prefixdatabasen, bakgrundsuppslag mot QRZ.com XML Data Service, direktloggning av QSO i realtid, dubbelriktad synkronisering från QRZ.com Logbook API samt säker radering med bekräftelse (\texttt{Del}) även online när automatisk loggning är aktiv.
+    \item \textbf{Rymdvädersbox:} Visar kontinuerligt sol- och magnetdata, HF-konditioner samt bästa band för DX och NVIS från \texttt{hf.avitec.se}. En lokal solrad visar grålinje, solhöjd och markens soluppgång och solnedgång från din lokator. Kan döljas vid behov för att ge mer plats åt loggen.
     \item \textbf{Flexibel logghantering:} Sortera och flytta loggrader direkt med \texttt{w}/\texttt{s}, cykla radfärger med \texttt{c} och återgå automatiskt till logglistan efter sparad redigering.
     \item \textbf{Titelrad och statistikruta:} Visar \texttt{UEI-Logg}, versionsnummer samt centrerad stationsinfo; fullständig bygginformation (datum och kompilator) visas i inställningsrutan (F12). Statistikpanelen visar antal QSO, unika stationer, DXCC, lokatorer, bandland och QSO-takt (Rate).
     \item \textbf{Musstyrning (På/Av i \texttt{F12}, default På):} Klicka direkt på fält i inmatningsrutan, F-knappar i bottenraden, \texttt{● CAT}, \texttt{● CLU} eller \texttt{● LAN} i översta statusraden eller på en spot i DX-klustret (enkelklick väljer direkt spot och QSY:ar radion). Klick på \texttt{● CLU} togglar klusterrutan. I logglistan markerar enkelklick en rad, dubbelklick öppnar raden för redigering och högerklick togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster, fildialog och hjälp.
     \item \textbf{Radiostyrning (CAT/CI-V) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \emph{Radiostyrning}) med live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
     \item \textbf{Inbyggt DX-Kluster (DXSpider / W3LPL):} Vertikal sidopanel (12 teckens bredd) med asynkron telnet-koppling mot W3LPL. Visar mottagna spots i frekvensordning med lägsta frekvensen överst. Möjliggör snabb bläddring och direktval med \texttt{Enter} (överför signal och frekvens samt ställer markör i RST T), bandfiltrering samt spottning. Med Multi-op LAN håller koordinatorn den enda inloggningen och övriga noder delar spots.
+    \item \textbf{Lokal spotting (\texttt{Ctrl+N}):} Samma vänsterruta som klustret. Spots delas bara över LAN och går aldrig till ett riktigt DX-kluster. I DX-läge syns spotten tills stationen körs på samma band efteråt. Redan körd på samma band visas grå. På annat band visas spotten. I Contest Mode ligger spotten kvar och färgas DUPE per band. Nya spots framhävs i 3 minuter och tas bort efter 30 minuter.
     \item \textbf{ADIF 3.1.8, CSV och Cabrillo 3.0:} Smidig import/export för LoTW, eQSL, ClubLog och Excel/LibreOffice samt interaktiv tävlingsexport i Cabrillo 3.0-format (\texttt{.cbr}/\texttt{.log}).
     \item \textbf{Automatisk backup \& integritetsskydd:} WAL-säker databasbackup vid varje start (\texttt{.1}--\texttt{.5}) samt 5-versionsbackup med checksumma och rollback för \texttt{station.conf}.
     \item \textbf{DXCC-hjälpverktyg:} Fristående terminalprogram (\texttt{dxcc}) för databasuppdatering och statistik.
@@ -271,7 +272,7 @@ Inmatningsfältet är ordnat på fyra rader:
         \item \texttt{Notering}: Fritextfält för rigg, effekt, antenn, QSL-information eller tävlingsnummer.
     \end{itemize}
 \end{itemize}
-Det aktiva inmatningsfältet framhävs alltid med tydlig accentuerad färg och en synlig textmarkör för enkel orientering.
+Det aktiva inmatningsfältet framhävs alltid med tydlig accentuerad färg och en synlig textmarkör för enkel orientering. När ett fält saknar fokus och värdet är längre än fältet visas början av texten, till exempel i \texttt{Namn}, \texttt{QTH} och \texttt{DXCC}.
 
 \subsection{Loggradstabell (Tidigare QSO)}
 Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
@@ -287,7 +288,7 @@ Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
 \end{itemize}
 
 \subsection{Rymdvädersruta}
-När terminalen har minst 25 rader och funktionen är aktiverad i inställningarna visas en informationsruta med data från \texttt{hf.avitec.se}. Tiden för senaste datahämtning presenteras högerställt i rutans titelrad (t.ex.\ \texttt{(kl 16:45)}).
+När terminalen har minst 26 rader och funktionen är aktiverad i inställningarna visas en informationsruta med data från \texttt{hf.avitec.se}. Samma ruta visas i Contest Mode. Tiden för senaste datahämtning presenteras högerställt i rutans titelrad (t.ex.\ \texttt{(kl 16:45)}). Kolumnerna följer rutans bredd: första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan. Solraden räknas lokalt, visas även om hämtningen saknas och uppdateras varje UTC-minut.
 \begin{itemize}
     \item \textbf{K/Kp:} Lokalt och planetärt geomagnetiskt K-index ($K \le 2$ betyder lugna förhållanden).
     \item \textbf{DX/NVIS:} Bästa amatörradioband just nu för DX respektive marknära NVIS-förbindelser (t.ex.\ \texttt{15m/80m}) hämtat direkt från HF Avitec.
@@ -296,6 +297,7 @@ När terminalen har minst 25 rader och funktionen är aktiverad i inställningar
     \item \textbf{Solfackla:} Röntgenflöde och senaste solutbrott (klasser A, B, C, M, X).
     \item \textbf{Solvind:} Hastighet i km/s och partikeltäthet.
     \item \textbf{Norrsken (Aurora):} Polarskensaktivitet och förutsättningar för aurorareflektion på VHF.
+    \item \textbf{Sol / grålinje:} Lokal beräkning från din Maidenhead-lokator och UTC. I Contest används portabel lokator om den är satt. \texttt{Dag} betyder att D-skiktet på 80\,km är belyst. \texttt{GL300} (grön) betyder att D80 är mörkt medan F-skiktet på 300\,km är belyst. \texttt{GL150} (gul) betyder att även F på 150\,km är belyst. \texttt{Natt} betyder att F på 300\,km är mörkt. Dag och natt visas i neutral färg. Tiden efter tillståndet är minuter till grålinjens slut, eller till nästa grålinje om den inte är aktiv. \texttt{Uppgång} och \texttt{Nedgång} är markens soluppgång och solnedgång i UTC och styr inte gråläget. Inmatningsrutans etiketter, till exempel anropssignal och notering, hålls innanför ramen på alla språk. Solraden uppdateras varje UTC-minut. Saknad eller ogiltig lokator visas som \texttt{-}.
 \end{itemize}
 
 \subsection{Kontextkänslig snabbvalstangentrad}
@@ -324,11 +326,13 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{Pilar Vänster/Höger} & Inmatning & Flytta textmarkören i det aktiva fältet \\
 \texttt{Pilar Upp/Ned} & Inmatning & Byt inmatningsrad / fält \\
 \texttt{Delete (DEL)} & Inmatning & \textbf{Rensa hela det aktiva fältet omedelbart} \\
-\texttt{F1} / \texttt{Ctrl+D} & Allmänt & \textbf{Toggla DX-Kluster}: Öppna eller stäng den vertikala klusterrutan \\
-\texttt{Ctrl+K} & Allmänt & \textbf{Växla till DX-Kluster}: Hoppa till klustret för att bläddra, eller återgå \\
-\texttt{Enter} & DX-Kluster & \textbf{Överför spot}: Kopiera vald signal och frekvens till QSO och sätt markör i RST T \\
-\texttt{Ctrl+B} & DX-Kluster/Allmänt & \textbf{Toggla bandfilter}: Visa endast inställt amatörband eller alla band \\
-\texttt{Ctrl+S} & Allmänt & \textbf{Spotta signal}: Skicka aktuell anropssignal och frekvens till klustret. Med Multi-op LAN går spotten via koordinatorn \\
+\texttt{Delete (DEL)} & Loggläge & Radera vald / markerade rader efter bekräftelse (även på QRZ.COM vid Automatisk) \\
+\texttt{F1} / \texttt{Ctrl+D} & Allmänt & \textbf{Toggla DX-Kluster}: Öppna eller stäng den vertikala klusterrutan. I lokalt läge slås spotting av och klustret på \\
+\texttt{Ctrl+N} & Allmänt & \textbf{Lokal spotting}: Visa samma vänsterruta som klustret och dela spots bara över LAN \\
+\texttt{Ctrl+K} & Allmänt & \textbf{Växla till spotpanelen}: Hoppa till klustret eller den lokala listan för att bläddra, eller återgå \\
+\texttt{Enter} & Spotpanel & \textbf{Överför spot}: Kopiera vald signal och frekvens till QSO och sätt markör i RST T \\
+\texttt{Ctrl+B} & Spotpanel/Allmänt & \textbf{Toggla bandfilter}: Visa endast inställt amatörband eller alla band \\
+\texttt{Ctrl+S} & Allmänt & \textbf{Spotta signal}: I lokalt läge delas spotten bara över LAN. Annars går den till klustret, via koordinatorn på Multi-op LAN \\
 \texttt{F2} & Inmatning & \textbf{Starta UTC-klockan igen} i formuläret (rullar även om inmatning påbörjats) \\
 \texttt{Enter} & Inmatning & \textbf{Spara QSO} till loggboken (loggning sker uteslutande med Enter; loggar även till QRZ.COM om Automatisk är valt) \\
 \texttt{Ctrl+L} & Allmänt & \textbf{Direktlogga mot QRZ.COM} (i formuläret eller vald/markerade loggrader) \\
@@ -340,7 +344,6 @@ All interaktion i UEI-Logg styrs via tangentbordet.
 \texttt{F6} & Allmänt & \textbf{Växla noteringar i loggraderna (på/av)} \\
 \texttt{F7} & Inmatning & Ny beräkning av QRB och bäring (QUJ) för angiven lokator (föredras) eller QTH \\
 \texttt{F7} & Loggläge & Markera samtliga loggrader som hanterade (✓) \\
-\texttt{F8} & Loggläge & Radera vald / markerade rader efter bekräftelse (även på QRZ.COM vid Automatisk) \\
 \texttt{Ctrl+A} & Allmänt & Utökad statistikskärm (5 flikar, \texttt{y}=År, \texttt{b}=Band, \texttt{r}=Nollställ, \texttt{e}=Exportera) \\
 \texttt{Ctrl+W} & Inmatning & Växla sömlöst mellan DX-läge och Contest-läge direkt i inmatningsrutan \\
 \texttt{Ctrl+V} & Allmänt & Växla skrivskyddat \textbf{Display Mode} (LAN-skärm med statistik, logg, 60\,s QSO-highlight och rymdväder) \\
@@ -407,7 +410,7 @@ Varje gång inställningsfilen ändras sparas automatiskt upp till 5 tidigare ve
 \begin{itemize}
     \item \textbf{QRZ Användare, QRZ Lösenord \& QRZ API-nyckel:} Inloggningsuppgifter och Logbook API-nyckel (maskeras automatiskt som \texttt{**********} tills fältet aktiveras).
     \item \textbf{Auto QRZ.COM:} \texttt{< Av >} / \texttt{< Auto >} / \texttt{< Manuell >}. Vid \texttt{Auto} slås motstationens data upp i bakgrunden; vid \texttt{Manuell} sker uppslag endast med \texttt{F5}.
-    \item \textbf{Direktlogg QRZ.COM:} \texttt{< Av >} / \texttt{< Automatisk >} / \texttt{< Manuell >}. Vid \emph{Automatisk} loggas varje QSO direkt vid \texttt{Enter} (och \texttt{F8}-radering erbjuder då även radering på QRZ.COM); vid \emph{Manuell} används \texttt{Ctrl+L}. Lyckade sändningar markeras som hanterade (\texttt{✓}).
+    \item \textbf{Direktlogg QRZ.COM:} \texttt{< Av >} / \texttt{< Automatisk >} / \texttt{< Manuell >}. Vid \emph{Automatisk} loggas varje QSO direkt vid \texttt{Enter} (och \texttt{Del}-radering erbjuder då även radering på QRZ.COM); vid \emph{Manuell} används \texttt{Ctrl+L}. Lyckade sändningar markeras som hanterade (\texttt{✓}).
 \end{itemize}
 
 \textbf{Höger kolumn -- Gränssnitt \& Utseende:}
@@ -444,6 +447,16 @@ UEI-Logg innehåller en fullt integrerad telnet-klient för DX-Kluster (DXSpider
     \item \textbf{Delat kluster på Multi-op LAN:} DXSpider tillåter en inloggning per anropssignal. När LAN-synken är på och koordinatorn annonserar \texttt{cluster\_share} håller bara den noden telnet-sessionen. Övriga noder visar samma spots och skickar \texttt{Ctrl+S} via koordinatorn. Saknar koordinatorn stödet behåller varje nod sin egen inloggning. Display Mode öppnar aldrig telnet. Normativ beskrivning finns i protokollbeskrivningen, avsnittet \emph{Delat DX-kluster}.
 \end{itemize}
 
+\subsection{Lokal spotting (\texttt{Ctrl+N})}
+\label{sec:localspot}
+Lokal spotting använder samma vänsterruta och layout som DX-klustret, men spots går aldrig till ett riktigt kluster:
+\begin{itemize}
+    \item \textbf{Växling:} \texttt{Ctrl+N} slår läget på eller av. Medan det är på döljs klusterrutan. Klusterinställningen ändras inte, så när läget slås av återgår klustret till sitt tidigare läge. \texttt{F1} slår av lokal spotting och slår på klustret. Valet sparas som \texttt{SHOW\_LOCAL\_SPOT}.
+    \item \textbf{LAN:} \texttt{Ctrl+S} lägger spotten i den lokala listan och delar den med alla anslutna LAN-klienter. Inkommande spots sparas även om rutan är dold. Display Mode visar inte rutan.
+    \item \textbf{Livstid:} I DX-läge syns spotten tills stationen körs på samma band efter att den spottades. En station som redan körts på samma band visas i grått. På ett annat band visas spotten som vanligt. När stationen körs på samma band försvinner spotten. I Contest Mode ligger spotten kvar och färgas DUPE per band, samma som i klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats. Vid databasbyte töms listan.
+    \item \textbf{Samma styrning som klustret:} \texttt{Ctrl+K}, \texttt{Ctrl+B}, \texttt{Enter} och klick fungerar som i klusterrutan.
+\end{itemize}
+
 \subsection{QRZ.COM-integration: Uppslag, Direktloggning och Synkronisering}
 \label{sec:qrz_integration}
 UEI-Logg erbjuder en komplett och sömlös integration mot QRZ.com på tre nivåer:
@@ -451,7 +464,7 @@ UEI-Logg erbjuder en komplett och sömlös integration mot QRZ.com på tre nivå
     \item \textbf{Signaluppslag (XML Data Service):} När du matar in en motstations anropssignal slås data upp i bakgrunden utan att blockera gränssnittet. Namn, QTH och Maidenhead-lokator fylls i automatiskt, och avstånd samt bäring (QRB/QUJ) beräknas direkt.
     \item \textbf{Direktloggning i realtid (ACTION=INSERT):} Varje genomfört QSO kan skickas direkt till din online-loggbok på QRZ.com via dess HTTPS API. I läget \emph{Automatisk} sker detta omedelbart när du trycker \texttt{Enter} för att logga; i läget \emph{Manuell} trycker du \texttt{Ctrl+L}. Statusraden ger direkt återkoppling på anropet.
     \item \textbf{Tvåvägssynkronisering (ACTION=FETCH):} Via \emph{Synk $\leftarrow$ QRZ} i inställningsmenyn (\texttt{F12}) hämtas hela din online-loggbok. Programmet avkodar det HTML-entitetskodade ADIF-svaret från QRZ.com, filtrerar bort QSO:n som redan finns lokalt, och sparar alla nya kontakter (inkl.\ \texttt{qrz\_logid}) direkt till den aktiva SQLite3-databasen i \texttt{\textasciitilde/.ueilogg/}.
-    \item \textbf{Säker radering även online (ACTION=DELETE):} När ett eller flera QSO raderas med \texttt{F8} i loggläget krävs alltid uttrycklig bekräftelse. Om automatisk direktloggning är påslagen erbjuds även motsvarande radering direkt på QRZ.com via lagrat \texttt{LOGID}.
+    \item \textbf{Säker radering även online (ACTION=DELETE):} När ett eller flera QSO raderas med \texttt{Del} i loggläget krävs alltid uttrycklig bekräftelse. Om automatisk direktloggning är påslagen erbjuds även motsvarande radering direkt på QRZ.com via lagrat \texttt{LOGID}.
 \end{itemize}
 
 \subsection{Egen Färgprofilseditor}
@@ -475,7 +488,7 @@ All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilo
 \begin{itemize}
     \item \textbf{ACID-säkerhet:} Transaktioner och Write-Ahead Logging (WAL) förhindrar korruption vid plötsliga strömavbrott eller krascher.
     \item \textbf{Automatisk backup-rotation (\texttt{.1}--\texttt{.5}):} Vid varje start (när databasen innehåller minst ett QSO) tas automatiskt en WAL-säker kopia via SQLite Online Backup API med 5 sparade versioner (\texttt{.1}--\texttt{.5}, rättighet \texttt{0600}; äldre \texttt{.6} raderas). En manuell backup kan även utlösas när som helst via \emph{Backup DB} i \texttt{F12}.
-    \item \textbf{Prestanda i realtid:} Tangenttryckningar (F5/F7 för att ändra hanteringsstatus eller F8 för radering) uppdaterar databasen omedelbart via SQL utan att skriva om tiotusentals rader på disk.
+    \item \textbf{Prestanda i realtid:} Tangenttryckningar (F5/F7 för att ändra hanteringsstatus eller Del för radering) uppdaterar databasen omedelbart via SQL utan att skriva om tiotusentals rader på disk.
     \item \textbf{Kompakt visning med F6:} Med tangenten \texttt{F6} kan visningen av noteringar i loggraderna snabbt växlas på eller av. När noteringar är avstängda komprimeras tabellen så att varje QSO tar exakt en rad, vilket maximerar antalet synliga kontakter.
     \item \textbf{Sömlös migrering:} Om standarddatabasen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} saknas men \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} finns, migreras alla kontakter automatiskt vid första start.
 \end{itemize}
@@ -807,7 +820,7 @@ Visar versionsinformation respektive fullständig kommandohjälp.
 \section{Rymdväder och HF-Konditioner}
 \label{sec:spaceweather}
 
-HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar uppdaterade rymdvädersdata i bakgrunden från \texttt{hf.avitec.se}.
+HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar uppdaterade rymdvädersdata i bakgrunden från \texttt{hf.avitec.se}. Grålinjen räknas lokalt: D-skiktet på 80\,km ska vara obelyst medan F-skiktet på 150--300\,km fortfarande är belyst. Ett skikt på höjden \(H\) är belyst när solhöjden är större än \(-\alpha(H)\), där \(\alpha(H)=\arccos((R+S)/(R+H))\) med jordradie \(R=6371\)\,km och skärmhöjd \(S=30\)\,km. Markens soluppgång och solnedgång visas som klockslag men avgör inte grålinjetillståndet.
 
 \subsection{Betydelse av parametrarna}
 \begin{itemize}
@@ -823,7 +836,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 300 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 341 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -849,6 +862,8 @@ Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 300 o
     \item \textbf{Automatisk zon-gissning (Plan 2.7):} Offline-inläsning av \texttt{\# @E:}-metadata ur \texttt{dxcc.txt}, exakt uppslag för enzonsländer, lokatorförfining för flerzonsländer (USA, Kanada, Ryssland, Australien, Kina, Brasilien), portabelkörning utomlands och lokator-fallback vid saknad signal samt icke-förstörande autofyll i \texttt{F12} med tydlig statusnotis.
     \item \textbf{Kapitalisering av Klubb (Plan 2.8):} Automatisk versalisering av \texttt{CLUB} i \texttt{station.conf}, \texttt{contest\_meta} och exporterade Cabrillo 3.0-filer.
     \item \textbf{Flerspråkigt stöd (\texttt{i18n}) \& F9-hjälp:} Katalogkompletthet och formatsträngsparitet för svenska, engelska, finska, esperanto, danska, norska, spanska, franska och tyska, persistens av \texttt{LANGUAGE}, \texttt{--lang}-flagga, DXCC-visningsnamn med oförändrad lagring, bottenlist på 80 och 60 kolumner, direkt språkbyte för CAT-/LAN-status samt kontroll av samtliga 9 hjälpflikar (text i \texttt{src/i18n\_helptext.def}).
+    \item \textbf{Grålinje och lokal solberäkning:} Skiktvinklar för 80, 150 och 300\,km, tillstånden Dag/GL150/GL300/Natt, soluppgång/solnedgång, tid kvar, polarfall och att Contest reserverar samma rymdvädershöjd som DX.
+    \item \textbf{Lokal spotting:} Frekvenssortering, bandfilter, 3 minuters highlight, borttagning när stationen körs på samma band efter spotten, kvarvarande spot när stationen redan körts tidigare, gråning på samma band, visning på annat band, Contest-spot på annat band, 30 minuters livstid, att en LAN-spot inte skickas vidare, \texttt{LOCAL\_SPOT}-rundtur, persistens av \texttt{SHOW\_LOCAL\_SPOT}, \texttt{F1}-etikett, tömning vid databasbyte och finsk DXCC-bredd.
 
 \end{itemize}
 
@@ -885,6 +900,7 @@ Aktivera under \texttt{F12} $\rightarrow$ \textbf{Tävlingsinställningar} $\rig
 	\item \textbf{Konfliktupplösning och anti-entropy:} Varje QSO bär globalt unikt \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} och \texttt{sync\_origin}. Högsta \texttt{sync\_rev} vinner, därefter högst \texttt{sync\_updated\_ms}, därefter lägst \texttt{sync\_origin}. Synkade QSO:n triggar aldrig automatisk QRZ-uppladdning på mottagande noder.
 	\item \textbf{Automatisk löpnummer-koordinator och failover:} Bland alla online-noder (inkl.\ egen nod) väljs noden med högst \texttt{PRIO} (och vid lika \texttt{PRIO}, lägst \texttt{NODE}) automatiskt som löpnummer-koordinator. Vid koordinatorbortfall utser övriga noder direkt samma nya koordinator som fortsätter från $\max(\text{STX}) + 1$.
 	\item \textbf{Delat DX-kluster:} Samma koordinator håller telnet mot DX-klustret när den annonserar \texttt{cluster\_share}. Övriga noder visar spots från LAN. En tom panel säger \emph{Via LAN}, eller \emph{Byter...} under bytet. \texttt{Ctrl+S} utan egen telnet går via koordinatorn. Saknar koordinatorn stödet loggar varje nod in själv. Display Mode öppnar ingen telnet. En nod från 1.6.0 ignorerar klusterraderna. Har den panelen på och samma anropssignal kan den fortfarande kasta ut den delade sessionen. Se avsnittet \emph{Delat DX-kluster} i protokollbeskrivningen.
+	\item \textbf{Lokal spotting:} \texttt{LOCAL\_SPOT} delas med alla handskakade grannar på \texttt{PROTO=1}. Spotten går aldrig till ett DX-kluster. Äldre noder ignorerar verbet.
 	\item \textbf{Versionskompatibilitet:} Protokollversionen (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) är frikopplad från applikationsversionen. Okända fält och icke-kritiska meddelandetyper ignoreras tyst. Vid oförenlig protokollversion (\texttt{V != 1} eller \texttt{ERR=PROTO\_MISMATCH}) visas en tydlig varning och inga vidare anslutningsförsök görs mot den noden förrän efter omstart.
 	\item \textbf{Protokollbeskrivning:} Hela utbytet, med kodning, tider, koordinator och byteexempel mellan två klienter, finns i \texttt{manual/protocol.tex}. Byggs med \texttt{make protocol}. Kontraktet i koden ligger i \texttt{src/net\_sync.h}.
 \end{itemize}
@@ -922,18 +938,20 @@ För en extra skärm på samma dator eller en dedikerad dator på lokalt nätver
 		\texttt{src/util.c} / \texttt{util.h} & UTF-8, strängverktyg, frekvens/band-logik samt sökvägar i \texttt{\textasciitilde/\allowbreak .ueilogg/}. \\
 		\texttt{src/space\_weather.c} & Asynkron HTTP-hämtning av rymdväder och DX/NVIS från \texttt{hf.avitec.se}. \\
 		\texttt{src/dxcluster.c} / \texttt{dxcluster.h} & Asynkron telnet-klient och spothantering för DX-Kluster (DXSpider / W3LPL). \\
+		\texttt{src/local\_spot.c} / \texttt{local\_spot.h} & Lokal spottinglista med 3 minuters highlight, 30 minuters livstid och LAN-kö. \\
 		\texttt{src/rig\_cat.c} / \texttt{rig\_cat.h} & Bakgrundstråd, \texttt{dlopen}-laddning av Hamlib, CAT-styrning och debug-ringbuffert. \\
 		\texttt{src/rig\_settings.c} / \texttt{rig\_settings.h} & Helskärmsinställningar för Radiostyrning (\texttt{F12} $\rightarrow$ Radiostyrning) med live-debugruta. \\
 		\texttt{src/net\_sync.c} / \texttt{net\_sync.h} & Multi-op LAN-synk (P2P-mesh, anti-entropy och löpnummer-koordinator). Kodning och HMAC ligger i \texttt{net\_sync\_proto.c}. \\
 		\texttt{src/dxcc.c} / \texttt{dxcc.h} & Prefixsökning, \texttt{\# @E:}-metadata och offline-gissning av CQ-/ITU-zon med Maidenhead-förfining. \\
 		\texttt{src/dxcc\_tool.c} & Källkod för kommandoradsverktyget \texttt{dxcc}. \\
 		\texttt{src/qrb.c} & Beräkning av avstånd och bäring baserat på Maidenhead-lokatorer. \\
+		\texttt{src/greyline.c} / \texttt{greyline.h} & Lokal solhöjd, D/F-skiktbelysning och grålinjetillstånd från lokator och UTC. \\
 		\texttt{src/qrz.c} & Klient för QRZ.com XML Logbook Service (uppslag, direktlogg, synk och radering). \\
 		\texttt{src/file\_dialog.c} & Grafisk filbläddrarmodal för ADIF/CSV/Cabrillo. \\
 		\texttt{src/i18n.c} / \texttt{i18n.h} & Trådsäker språkmodul (\texttt{sv/en/fi/eo/da/no/es/fr/de}) med X-makrokatalog i \texttt{src/i18n\_strings.def}. \\
 		\texttt{src/help.c} / \texttt{help.h} & Flerspråkig flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). Texten ligger i \texttt{src/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (310 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (341 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Användarmanualen (\texttt{UEI-Logg-manual-sv.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\

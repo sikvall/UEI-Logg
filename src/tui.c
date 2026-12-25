@@ -11,8 +11,10 @@
 #include "dxcc.h"
 #include "logg.h"
 #include "qrb.h"
+#include "greyline.h"
 #include "space_weather.h"
 #include "dxcluster.h"
+#include "local_spot.h"
 #include "rig_cat.h"
 #include "util.h"
 #include <ctype.h>
@@ -25,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 /* Ringläge, filtrerade index och kolumnlayout ligger i tui_log_view.c. */
@@ -474,6 +477,33 @@ int tui_cluster_link_state(void)
 	return 0;
 }
 
+int tui_local_spot_on(const StationSettings *st)
+{
+	return (st != NULL && st->show_local_spot) ? 1 : 0;
+}
+
+int tui_side_panel_visible(const StationSettings *st, int display_mode)
+{
+	if (display_mode || st == NULL || COLS < 74) return 0;
+	return (st->show_local_spot || st->show_cluster) ? 1 : 0;
+}
+
+void tui_side_panel_get_spots(const StationSettings *st, const QSO *qso,
+			      const QSOList *log_list, int contest_mode,
+			      DxSpot *out, int max_out, int *out_count)
+{
+	const char *band = NULL;
+
+	if (out_count) *out_count = 0;
+	if (!out || max_out <= 0 || !out_count) return;
+	if (st && st->cluster_band_filter && qso && qso->band[0]) band = qso->band;
+	if (tui_local_spot_on(st)) {
+		local_spot_get_spots(out, max_out, band, log_list, contest_mode, out_count);
+	} else {
+		dxcluster_get_spots(out, max_out, band, out_count);
+	}
+}
+
 /**
  * @brief Ritar översta statuslisten med programnamn, egen anropssignal, QTH och UTC-klocka.
  * @param st Min stations inställningar.
@@ -727,8 +757,8 @@ static void draw_stats_box(int top_y, int left_x, int width, const QSOList *log_
 /**
  * @brief Beräknar tillgängligt antal synliga rader för logglistan.
  * Om fönstret har minst 30 rader och statistikrutan är aktiverad visas statistikrutan (4 rader).
- * Om fönstret har minst 25 rader visas rymdvädersrutan (4 rader).
- * Vid färre än 25 rader döljs båda rutorna så att loggraderna och inmatningen får full höjd.
+ * Om fönstret har minst 26 rader visas rymdvädersrutan (5 rader).
+ * Vid färre än 26 rader döljs rymdvädersrutan så att loggraderna får mer höjd.
  * @param st Stationsinställningar (eller NULL för standard).
  * @return Antal synliga rader i loggen.
  */
@@ -741,12 +771,13 @@ int get_avail_log_rows(const StationSettings *st, int is_contest)
 	if (is_contest) {
 		stats_reserved = (LINES >= 24) ? 4 : 0;
 		smeter_rows    = tui_smeter_extra_rows(st, 1);
-		sw_reserved    = 0;
+		int show_sw    = (st == NULL || st->show_space_weather);
+		sw_reserved    = (show_sw && LINES >= 26) ? 5 : 0;
 	} else {
 		stats_reserved = (show_stats && LINES >= 30) ? 4 : 0;
 		smeter_rows    = tui_smeter_extra_rows(st, 0);
 		int show_sw    = (st == NULL || st->show_space_weather);
-		sw_reserved    = (show_sw && LINES >= 25) ? 4 : 0;
+		sw_reserved    = (show_sw && LINES >= 26) ? 5 : 0;
 	}
 	int top_reserved = 1 + stats_reserved + 6 + smeter_rows;
 	int bot_reserved = tui_reserved_main_keybar_rows(st, is_contest);
@@ -794,18 +825,144 @@ static void print_sw_field(int row, int colon_col, int max_val_w,
 }
 
 /**
+ * @brief Returnerar den största visningsbredden av tre etiketter.
+ */
+static int sw_widest_label(const char *a, const char *b, const char *c)
+{
+	int wa = utf8_display_width(a);
+	int wb = utf8_display_width(b);
+	int wc = utf8_display_width(c);
+	int w = wa;
+
+	if (wb > w)
+		w = wb;
+	if (wc > w)
+		w = wc;
+	return w;
+}
+
+/**
+ * @brief Beräknar kolonpositioner och värdebredder för rymdvädersrutan.
+ * @param left_x Rutans vänsterkant.
+ * @param width Rutans bredd.
+ * @param colon Ut: kolonkolumn för upp till fyra fält.
+ * @param max_val Ut: största värdebredd för respektive fält.
+ */
+void tui_sw_column_layout(int left_x, int width, int colon[4], int max_val[4])
+{
+	int lab[4];
+	int val[4];
+	int pref[4] = { 11, 8, 8, 8 };
+	int minv[4] = { 11, 5, 5, 5 };
+	int n;
+	int i;
+	int inner_left;
+	int inner_right;
+	int inner_w;
+	int gap_space;
+	int start;
+	int guard;
+
+	if (colon == NULL || max_val == NULL)
+		return;
+
+	for (i = 0; i < 4; i++) {
+		colon[i] = left_x;
+		max_val[i] = 0;
+		val[i] = pref[i];
+	}
+
+	lab[0] = sw_widest_label("K/Kp", i18n(MSG_SW_FLARE), i18n(MSG_SW_SUN));
+	lab[1] = sw_widest_label("MUF", i18n(MSG_SW_WIND), i18n(MSG_SW_ELEV));
+	lab[2] = sw_widest_label("LUF", i18n(MSG_SW_AURORA), i18n(MSG_SW_SUNRISE));
+	lab[3] = sw_widest_label("CME", "DX/NVIS", i18n(MSG_SW_SUNSET));
+	n = (width >= 74) ? 4 : 3;
+
+	if (width < 8)
+		return;
+
+	inner_left = left_x + 1;
+	inner_right = left_x + width - 2;
+	inner_w = inner_right - inner_left + 1;
+
+	/* Krymp värdefälten när etiketterna och minsta mellanrum inte får plats.
+	 * Första kolumnen behåller plats för tillstånd och tid kvar så länge det går. */
+	for (guard = 0; guard < 300; guard++) {
+		int sum = n - 1;
+		int best = -1;
+
+		for (i = 0; i < n; i++)
+			sum += lab[i] + 2 + val[i];
+		if (sum <= inner_w)
+			break;
+
+		for (i = 0; i < n; i++) {
+			int surplus = val[i] - minv[i];
+
+			if (surplus <= 0)
+				continue;
+			if (best < 0 || surplus > val[best] - minv[best] ||
+			    (surplus == val[best] - minv[best] && i > best))
+				best = i;
+		}
+		if (best < 0) {
+			for (i = n - 1; i >= 0; i--) {
+				if (val[i] > 2) {
+					best = i;
+					break;
+				}
+			}
+		}
+		if (best < 0)
+			break;
+		val[best]--;
+	}
+
+	gap_space = inner_w;
+	for (i = 0; i < n; i++)
+		gap_space -= lab[i] + 2 + val[i];
+	if (gap_space < 0)
+		gap_space = 0;
+
+	start = inner_left;
+	for (i = 0; i < n; i++) {
+		int gap = 0;
+
+		colon[i] = start + lab[i];
+		max_val[i] = val[i];
+		if (colon[i] < inner_left)
+			colon[i] = inner_left;
+		if (colon[i] + 1 + max_val[i] > inner_right)
+			max_val[i] = inner_right - (colon[i] + 1);
+		if (max_val[i] < 1)
+			max_val[i] = 1;
+
+		if (i + 1 < n && n > 1) {
+			int base = gap_space / (n - 1);
+			int rem = gap_space % (n - 1);
+
+			gap = base + (i < rem ? 1 : 0);
+		}
+		start = colon[i] + 2 + val[i] + gap;
+	}
+}
+
+/**
  * @brief Ritar den inramade rymdvädersrutan under loggraderna med data från https://hf.avitec.se.
  * Fälten är alignade på kolon så att etiketterna linjerar lodrätt mellan rad 1 och rad 2.
- * Visar K-index (K/Kp), MUF, LUF, CME på rad 1 samt Solfackla, Solvind, Norrsken på rad 2.
+ * Kolumnerna fördelas över rutans bredd: första kolumnen till vänster, sista till höger.
+ * Visar K-index (K/Kp), MUF, LUF, CME på rad 1, Solfackla, Solvind, Norrsken på rad 2
+ * samt lokal sol- och grålinjeinfo på rad 3, uppdaterad varje UTC-minut.
  * Tiden då rymdvädret senast hämtades visas högerställt i rutans titelrad.
  * @param top_y Översta raden för rutan.
  * @param left_x Vänster startkolumn.
  * @param width Rutans bredd.
+ * @param locator Operatörens lokator, eller NULL.
  */
-void draw_space_weather_box(int top_y, int left_x, int width)
+void draw_space_weather_box(int top_y, int left_x, int width, const char *locator)
 {
 	const char *sw_title = i18n(MSG_SW_BOX_TITLE);
-	draw_box_with_title(top_y, left_x, 4, width, sw_title, 0);
+	draw_box_with_title(top_y, left_x, 5, width, sw_title, 0);
 
 	SpaceWeatherData sw;
 	space_weather_get_data(&sw);
@@ -823,21 +980,28 @@ void draw_space_weather_box(int top_y, int left_x, int width)
 		}
 	}
 
-	/* Beräkna kolumnpositioner för kolon anpassade efter rutans bredd */
-	int right_lim = left_x + width - 1;
+	/* Kolumnerna följer rutans bredd. Första värdet rymmer t.ex. "GL150 10h00". */
 	int show_col3 = (width >= 74);
-	int colon0 = left_x + 11;
-	int colon1 = left_x + (show_col3 ? (width * 31 / 100) : (width * 41 / 100));
-	int colon2 = left_x + (show_col3 ? (width * 54 / 100) : (width * 74 / 100));
-	int colon3 = left_x + (width * 77 / 100);
+	int colon[4];
+	int max_val[4];
+	int colon0;
+	int colon1;
+	int colon2;
+	int colon3;
+	int max0;
+	int max1;
+	int max2;
+	int max3;
 
-	int max0 = (colon1 - 8) - (colon0 + 2);
-	int max1 = (colon2 - 9) - (colon1 + 2);
-	int max2 = show_col3 ? ((colon3 - 8) - (colon2 + 2)) : (right_lim - (colon2 + 2));
-	int max3 = right_lim - (colon3 + 2);
-	if (max0 < 4) max0 = 4;
-	if (max1 < 4) max1 = 4;
-	if (max2 < 4) max2 = 4;
+	tui_sw_column_layout(left_x, width, colon, max_val);
+	colon0 = colon[0];
+	colon1 = colon[1];
+	colon2 = colon[2];
+	colon3 = colon[3];
+	max0 = max_val[0];
+	max1 = max_val[1];
+	max2 = max_val[2];
+	max3 = max_val[3];
 
 	int r1 = top_y + 1;
 	int r2 = top_y + 2;
@@ -857,10 +1021,63 @@ void draw_space_weather_box(int top_y, int left_x, int width)
 	if (show_col3 && max3 >= 2) {
 		print_sw_field(r2, colon3, max3, "DX/NVIS", sw.dx_nvis, sw_tone_to_color_pair(sw.dx_nvis_tone));
 	}
+
+	/* RAD 3: lokal grålinje från operatörens lokator, uppdaterad varje UTC-minut */
+	{
+		GreylineInfo gl;
+		char state_buf[24];
+		char elev_buf[16];
+		char remain_buf[12];
+		const char *state_lbl = "-";
+		int state_pair = CP_LABEL;
+		int r3 = top_y + 3;
+
+		memset(&gl, 0, sizeof(gl));
+		if (locator && greyline_get(locator, time(NULL), &gl) && gl.valid) {
+			if (gl.state == GREYLINE_DAY)
+				state_lbl = i18n(MSG_SW_DAY);
+			else if (gl.state == GREYLINE_NIGHT)
+				state_lbl = i18n(MSG_SW_NIGHT);
+			else if (gl.state == GREYLINE_GL150)
+				state_lbl = "GL150";
+			else if (gl.state == GREYLINE_GL300)
+				state_lbl = "GL300";
+
+			if (gl.state == GREYLINE_GL150)
+				state_pair = CP_SW_WARN;
+			else if (gl.state == GREYLINE_GL300)
+				state_pair = CP_SW_OK;
+
+			if (gl.remain_min < 0)
+				copy_str(remain_buf, sizeof(remain_buf), "-");
+			else if (gl.remain_min > 59)
+				snprintf(remain_buf, sizeof(remain_buf), "%dh%02d",
+					 gl.remain_min / 60, gl.remain_min % 60);
+			else
+				snprintf(remain_buf, sizeof(remain_buf), "%dm", gl.remain_min);
+
+			snprintf(state_buf, sizeof(state_buf), "%s %s", state_lbl, remain_buf);
+			snprintf(elev_buf, sizeof(elev_buf), "%.0f°", gl.elevation_deg);
+		} else {
+			copy_str(state_buf, sizeof(state_buf), "-");
+			copy_str(elev_buf, sizeof(elev_buf), "-");
+			gl.sunrise_utc[0] = '-';
+			gl.sunrise_utc[1] = '\0';
+			gl.sunset_utc[0] = '-';
+			gl.sunset_utc[1] = '\0';
+		}
+
+		print_sw_field(r3, colon0, max0, i18n(MSG_SW_SUN), state_buf, state_pair);
+		print_sw_field(r3, colon1, max1, i18n(MSG_SW_ELEV), elev_buf, CP_SW_NORMAL);
+		print_sw_field(r3, colon2, max2, i18n(MSG_SW_SUNRISE), gl.sunrise_utc, CP_SW_NORMAL);
+		if (show_col3 && max3 >= 2) {
+			print_sw_field(r3, colon3, max3, i18n(MSG_SW_SUNSET), gl.sunset_utc, CP_SW_NORMAL);
+		}
+	}
 }
 
 /**
- * @brief Ritar DX-klusterfönstret som en vertikal ruta till vänster i systemet.
+ * @brief Ritar vänster spotpanel (DX-kluster eller lokal spotting) som en vertikal ruta.
  * @param top_y Översta raden för rutan (1).
  * @param left_x Vänster startkolumn (0).
  * @param h Rutans höjd (LINES - 2).
@@ -872,7 +1089,7 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 				  const char *current_band, int band_filter_active,
 				  const QSOList *log_list, int is_focused,
 				  int selected_pos, int *scroll_offset,
-				  const ContestState *contest)
+				  const ContestState *contest, int local_mode)
 {
 	if (h < 4 || w < 10) return;
 
@@ -881,7 +1098,13 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		char clean_b[16];
 		copy_str(clean_b, sizeof(clean_b), current_band ? current_band : "");
 		trim_str(clean_b);
-		snprintf(cluster_title, sizeof(cluster_title), "DX: %s", clean_b[0] ? clean_b : "Band");
+		if (local_mode) {
+			snprintf(cluster_title, sizeof(cluster_title), "SPOT: %s", clean_b[0] ? clean_b : "Band");
+		} else {
+			snprintf(cluster_title, sizeof(cluster_title), "DX: %s", clean_b[0] ? clean_b : "Band");
+		}
+	} else if (local_mode) {
+		copy_str(cluster_title, sizeof(cluster_title), i18n(MSG_LOCAL_TITLE_ALL));
 	} else {
 		copy_str(cluster_title, sizeof(cluster_title), i18n(MSG_CLUSTER_TITLE_ALL));
 	}
@@ -897,15 +1120,31 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 	static unsigned int s_cached_gen = 0;
 	static char s_cached_band[16] = "";
 	static int s_cached_filter_active = -1;
+	static int s_cached_local = -1;
+	static int s_cached_contest = -1;
+	static size_t s_cached_log_count = 0;
+	int contest_mode = (contest != NULL && contest->enabled) ? 1 : 0;
 
-	unsigned int cur_gen = dxcluster_get_generation();
+	unsigned int cur_gen = local_mode ? local_spot_get_generation() : dxcluster_get_generation();
 	const char *want_band = (band_filter_active && current_band) ? current_band : "";
+	size_t log_count = (log_list != NULL) ? log_list->count : 0;
 	if (cur_gen != s_cached_gen || s_cached_filter_active != band_filter_active ||
+	    s_cached_local != local_mode || s_cached_contest != contest_mode ||
+	    (local_mode && s_cached_log_count != log_count) ||
 	    strcmp(s_cached_band, want_band) != 0) {
-		dxcluster_get_spots(s_cached_spots, MAX_CLUSTER_SPOTS,
-				    band_filter_active ? current_band : NULL, &s_cached_spot_count);
-		s_cached_gen = cur_gen;
+		if (local_mode) {
+			local_spot_get_spots(s_cached_spots, MAX_LOCAL_SPOTS,
+					     band_filter_active ? current_band : NULL,
+					     log_list, contest_mode, &s_cached_spot_count);
+		} else {
+			dxcluster_get_spots(s_cached_spots, MAX_CLUSTER_SPOTS,
+					    band_filter_active ? current_band : NULL, &s_cached_spot_count);
+		}
+		s_cached_gen = local_mode ? local_spot_get_generation() : dxcluster_get_generation();
 		s_cached_filter_active = band_filter_active;
+		s_cached_local = local_mode;
+		s_cached_contest = contest_mode;
+		s_cached_log_count = log_count;
 		copy_str(s_cached_band, sizeof(s_cached_band), want_band);
 	}
 	DxSpot *spots = s_cached_spots;
@@ -930,12 +1169,15 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		int conn = dxcluster_is_connected();
 		int lan = dxcluster_lan_is_up();
 		int hand = dxcluster_lan_is_handoff();
-		const char *st_line = conn ? i18n(MSG_CLUSTER_LISTENING) :
+		const char *st_line = local_mode ? i18n(MSG_LOCAL_IDLE) :
+				      conn ? i18n(MSG_CLUSTER_LISTENING) :
 				      lan  ? i18n(MSG_CLUSTER_VIA_LAN) :
 				      hand ? i18n(MSG_CLUSTER_HANDOFF) :
 					     i18n(MSG_CLUSTER_DISCONNECTED);
 		char host_line[80];
-		if (conn) {
+		if (local_mode) {
+			copy_str(host_line, sizeof(host_line), i18n(MSG_CLUSTER_VIA_LAN));
+		} else if (conn) {
 			char host[64];
 			int port = 0;
 			dxcluster_get_endpoint(host, sizeof(host), &port);
@@ -956,7 +1198,9 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		if (cur_r < top_y + h - 1) {
 			attron(COLOR_PAIR(CP_FIELD_INACTIVE));
 			mvprintw(cur_r++, left_x + 1, "%-12.12s", host_line);
-			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "F1 / ^D");
+			if (cur_r < top_y + h - 1) {
+				mvprintw(cur_r++, left_x + 1, "%-12.12s", local_mode ? "^N" : "F1 / ^D");
+			}
 			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", i18n(MSG_CLUSTER_HINT_FOCUS));
 			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", "^B Filter");
 			if (cur_r < top_y + h - 1) mvprintw(cur_r++, left_x + 1, "%-12.12s", i18n(MSG_CLUSTER_HINT_SPOT));
@@ -967,8 +1211,18 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		int offset = scroll_offset ? *scroll_offset : 0;
 		for (int i = offset; i < spot_count && (cur_r + 1) < (top_y + h - 1); ++i) {
 			int is_sel = (is_focused && i == selected_pos);
-			int in_log = is_call_in_log(log_list, spots[i].call);
-			int is_new = dxcluster_spot_is_new(&spots[i], in_log, now);
+			int in_log;
+
+			if (!local_mode) {
+				in_log = is_call_in_log(log_list, spots[i].call);
+			} else if (contest && contest->enabled) {
+				in_log = 0;
+			} else {
+				/* DX-lokalspot: grå bara om stationen redan körts på samma band. */
+				in_log = is_call_in_log_on_band(log_list, spots[i].call, spots[i].band);
+			}
+			int is_new = local_mode ? local_spot_is_new(&spots[i], now) :
+				     dxcluster_spot_is_new(&spots[i], in_log, now);
 			int c_dupe = 0;
 			int c_mult = 0;
 			if (contest && contest->enabled) {
@@ -998,7 +1252,8 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 				call_attr = A_BOLD;
 				freq_pair = CP_LOG_SELECTED;
 				freq_attr = 0;
-				if ((contest && contest->enabled && c_dupe) || (in_log && !is_new)) {
+				if ((contest && contest->enabled && c_dupe) ||
+				    (in_log && (!is_new || local_mode))) {
 					call_attr |= A_DIM;
 					freq_attr |= A_DIM;
 				}
@@ -1026,8 +1281,14 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 					freq_attr = 0;
 				}
 			} else {
-				/* Omarkerad rad: tre tydliga nivåer (ny/respottad <3 min, redan körd, normal >=3 min) */
-				if (is_new) {
+				/* Omarkerad rad: tre tydliga nivåer (ny/respottad <3 min, redan körd, normal >=3 min).
+				 * Lokal DX-spot på samma band som redan körts gråas även under highlight-fönstret. */
+				if (local_mode && in_log) {
+					call_pair = CP_FIELD_INACTIVE;
+					call_attr = A_DIM;
+					freq_pair = CP_FIELD_INACTIVE;
+					freq_attr = A_DIM;
+				} else if (is_new) {
 					/* Nya eller på nytt spottade stationer (< 3 min): kritvit i UEI-tema, annars ljus highlight */
 					int new_pair = (tui_active_theme() == 0) ? CP_TITLE : CP_SW_WARN;
 					call_pair = new_pair;
@@ -1087,8 +1348,152 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 /* Contest-huvudskärmen ligger i tui_contest.c. */
 
 /**
+ * @brief Datumetikett i inmatningsrutan. Långa namn som Päivämäärä kortas.
+ */
+static const char *tui_input_date_label(void)
+{
+	const char *full = i18n(MSG_FLD_DATE);
+
+	if (utf8_display_width(full) > 8)
+		return i18n(MSG_FLD_DATE_SHORT);
+	return full;
+}
+
+/**
+ * @brief Returnerar den största visningsbredden av två etiketter.
+ */
+static int form_wider_label(int width, const char *label)
+{
+	int w = utf8_display_width(label);
+
+	if (w > width)
+		return w;
+	return width;
+}
+
+/**
+ * @brief Beräknar kolonlägen för inmatningsrutan så att etiketterna ryms innanför ramen.
+ * Första kolumnen flyttas höger när anrop, frekvens eller datum är längre än standardläget.
+ * Senare kolumner flyttas så att lokator, kommentar och namn inte krockar med föregående fält.
+ * @param main_x Inmatningsrutans vänsterkant.
+ * @param main_w Inmatningsrutans bredd.
+ * @param colon Ut: kolonkolumn för de fyra fältkolumnerna.
+ * @param dxcc_w Ut: synlig bredd för DXCC-värdet.
+ */
+void tui_input_form_columns(int main_x, int main_w, int colon[4], int *dxcc_w)
+{
+	const char *lbl_freq;
+	const char *lbl_note;
+	int lab1;
+	int lab2;
+	int lab3;
+	int lab4;
+	int base_c1;
+	int hist2;
+	int hist3;
+	int hist4;
+	int end1;
+	int end2;
+	int need;
+	int room;
+	int want;
+	int right;
+	int shift;
+
+	if (colon == NULL)
+		return;
+
+	lbl_freq = (main_w >= 74) ? i18n(MSG_FLD_FREQ) : i18n(MSG_FLD_FREQ_SHORT);
+	lbl_note = (main_w >= 88) ? i18n(MSG_FLD_NOTE) : i18n(MSG_FLD_NOTE_SHORT);
+
+	lab1 = utf8_display_width(i18n(MSG_FLD_CALL));
+	lab1 = form_wider_label(lab1, "DXCC");
+	lab1 = form_wider_label(lab1, lbl_freq);
+	lab1 = form_wider_label(lab1, tui_input_date_label());
+
+	colon[0] = main_x + 1 + lab1;
+	if (colon[0] < main_x + 9)
+		colon[0] = main_x + 9;
+
+	base_c1 = main_x + 9;
+	if (utf8_display_width(lbl_freq) >= 9)
+		base_c1++;
+	shift = colon[0] - base_c1;
+	if (shift < 0)
+		shift = 0;
+
+	hist2 = main_x + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : (main_w >= 74 ? 29 : 27))) + shift;
+	hist3 = main_x + ((main_w >= 95) ? 51 : (main_w >= 85 ? 49 : (main_w >= 74 ? 45 : 41))) + shift;
+	hist4 = main_x + ((main_w >= 95) ? 65 : (main_w >= 85 ? 63 : (main_w >= 74 ? 59 : 53))) + shift;
+
+	lab2 = utf8_display_width(i18n(MSG_FLD_LOCATOR));
+	lab2 = form_wider_label(lab2, "RST T");
+	lab2 = form_wider_label(lab2, "Band");
+	lab2 = form_wider_label(lab2, "UTC");
+
+	end1 = colon[0] + 1 + 10;
+	need = end1 + 1 + lab2;
+	colon[1] = hist2;
+	if (colon[1] < need)
+		colon[1] = need;
+	shift = colon[1] - hist2;
+	hist3 += shift;
+	hist4 += shift;
+
+	want = (main_w >= 95) ? 14 : (main_w >= 85 ? 12 : (main_w >= 74 ? 10 : 8));
+	room = (colon[1] - utf8_display_width(i18n(MSG_FLD_LOCATOR))) - (colon[0] + 2) - 1;
+	if (room < 1)
+		room = 1;
+	if (want > room) {
+		int extra = want - room;
+		int right_lim = main_x + main_w - 2;
+		int max_c2 = right_lim - 24;
+
+		if (colon[1] + extra > max_c2)
+			extra = max_c2 - colon[1];
+		if (extra > 0) {
+			colon[1] += extra;
+			hist3 += extra;
+			hist4 += extra;
+			room += extra;
+		}
+	}
+	if (want > room)
+		want = room;
+	if (dxcc_w != NULL)
+		*dxcc_w = want;
+
+	lab3 = utf8_display_width(lbl_note);
+	lab3 = form_wider_label(lab3, "RST R");
+	lab3 = form_wider_label(lab3, "Mode");
+	lab3 = form_wider_label(lab3, "QRB");
+
+	end2 = colon[1] + 1 + 8;
+	need = end2 + 1 + lab3;
+	colon[2] = hist3;
+	if (colon[2] < need)
+		colon[2] = need;
+	shift = colon[2] - hist3;
+	hist4 += shift;
+
+	lab4 = utf8_display_width(i18n(MSG_FLD_NAME));
+	lab4 = form_wider_label(lab4, "QTH");
+	lab4 = form_wider_label(lab4, "QUJ");
+	need = colon[2] + 1 + 6 + 1 + lab4;
+	colon[3] = hist4;
+	if (colon[3] < need)
+		colon[3] = need;
+
+	right = main_x + main_w - 2;
+	if (colon[3] + 2 > right)
+		colon[3] = right - 2;
+	if (colon[3] < colon[2] + 4)
+		colon[3] = colon[2] + 4;
+}
+
+/**
  * @brief Ritar hela programmets huvudfönster inklusive inmatningssektion, loggtabell,
- * rymdvädersruta (vid LINES >= 25), statusrad och F-tangentrad.
+ * rymdvädersruta (vid LINES >= 26), statusrad och F-tangentrad.
  */
 void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 {
@@ -1129,7 +1534,8 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	draw_top_bar_ex(st, view->display_mode, view->ring_mode);
 
 	/* DX-KLUSTER PÅ VÄNSTER SIDA (döljs helt i Display Mode; annars om aktiverat och COLS >= 74) */
-	int cluster_visible = (!view->display_mode && st != NULL && st->show_cluster && COLS >= 74);
+	int cluster_visible = tui_side_panel_visible(st, view->display_mode);
+	int local_mode = tui_local_spot_on(st);
 	int cluster_w = cluster_visible ? 14 : 0;
 	int main_x = cluster_w;
 	int main_w = COLS - main_x;
@@ -1146,7 +1552,8 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		g_main_hb.cluster_title.x2 = cluster_w - 1;
 		draw_cluster_box_impl(1, 0, cluster_h, cluster_w, qso->band, st->cluster_band_filter,
 				      log_list, (focus_mode == FOCUS_CLUSTER),
-				      selected_cluster_pos, cluster_scroll_offset, view->contest);
+				      selected_cluster_pos, cluster_scroll_offset, view->contest,
+				      local_mode);
 	}
 
 	/* Om Contest Mode är aktivt på databasen: rita Contest-vyn */
@@ -1224,21 +1631,28 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		}
 	}
 
-	/* Kolumnpositioner för kolon i inmatningsfält */
+	/* Kolumnpositioner för kolon i inmatningsfält. Etiketterna följer aktivt språk. */
 	const char *lbl_freq = (main_w >= 74) ? i18n(MSG_FLD_FREQ) : i18n(MSG_FLD_FREQ_SHORT);
-	int c1_extra = (utf8_display_width(lbl_freq) >= 9) ? 1 : 0;
-	int c1 = main_x + 9 + c1_extra;
-	int c2 = main_x + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : (main_w >= 74 ? 29 : 27)));
-	int c3 = main_x + ((main_w >= 95) ? 51 : (main_w >= 85 ? 49 : (main_w >= 74 ? 45 : 41)));
-	int c4 = main_x + ((main_w >= 95) ? 65 : (main_w >= 85 ? 63 : (main_w >= 74 ? 59 : 53)));
+	int colon[4];
+	int c1;
+	int c2;
+	int c3;
+	int c4;
+	int form_w_dxcc;
+
+	tui_input_form_columns(main_x, main_w, colon, &form_w_dxcc);
+	c1 = colon[0];
+	c2 = colon[1];
+	c3 = colon[2];
+	c4 = colon[3];
 
 	int c4_avail = (main_x + main_w - 1) - (c4 + 2);
 	int form_w_name = (main_w >= 88) ? 14 : c4_avail;
 	if (form_w_name > c4_avail) form_w_name = c4_avail;
 	if (form_w_name > 16) form_w_name = 16;
+	if (form_w_name < 1) form_w_name = 1;
 
 	int form_w_qth = form_w_name;
-	int form_w_dxcc = ((main_w >= 95) ? 14 : (main_w >= 85 ? 12 : (main_w >= 74 ? 10 : 8))) - c1_extra;
 
 	/* Rad 1 (y = 6): Signal, RST T, RST R, Namn */
 	draw_field_aligned(input_top + 1, c1, i18n(MSG_FLD_CALL), qso->call,     10,          (focus_mode == FOCUS_INPUT && active_field == FLD_CALL), field_cursor_pos, cur_y, cur_x);
@@ -1300,7 +1714,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	int comm_w = comm_right_limit - (c3 + 2) + 1;
 	if (comm_w < 5) comm_w = 5;
 	const char *lbl_not = (main_w >= 88) ? i18n(MSG_FLD_NOTE) : i18n(MSG_FLD_NOTE_SHORT);
-	draw_field_aligned(input_top + 4, c1, i18n(MSG_FLD_DATE), qso->date,     10,     (focus_mode == FOCUS_INPUT && active_field == FLD_DATE), field_cursor_pos, cur_y, cur_x);
+	draw_field_aligned(input_top + 4, c1, tui_input_date_label(), qso->date, 10,     (focus_mode == FOCUS_INPUT && active_field == FLD_DATE), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c2, "UTC",              qso->time_utc,  6,     (focus_mode == FOCUS_INPUT && active_field == FLD_TIME), field_cursor_pos, cur_y, cur_x);
 	draw_field_aligned(input_top + 4, c3, lbl_not,            qso->comment,  comm_w, (focus_mode == FOCUS_INPUT && active_field == FLD_COMM), field_cursor_pos, cur_y, cur_x);
 
@@ -1313,18 +1727,18 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 
 	/* Registrera klickytor för samtliga 13 inmatningsfält (etikett + fält) */
 	g_main_hb.fields[FLD_CALL] = (UiRect1D){ input_top + 1, main_x + 1, c1 + 1 + 10 };
-	g_main_hb.fields[FLD_RSTS] = (UiRect1D){ input_top + 1, c2 - 6,     c2 + 1 + 6 };
-	g_main_hb.fields[FLD_RSTR] = (UiRect1D){ input_top + 1, c3 - 6,     c3 + 1 + 6 };
-	g_main_hb.fields[FLD_NAME] = (UiRect1D){ input_top + 1, c4 - 5,     c4 + 1 + form_w_name };
+	g_main_hb.fields[FLD_RSTS] = (UiRect1D){ input_top + 1, c2 - 5,     c2 + 1 + 6 };
+	g_main_hb.fields[FLD_RSTR] = (UiRect1D){ input_top + 1, c3 - 5,     c3 + 1 + 6 };
+	g_main_hb.fields[FLD_NAME] = (UiRect1D){ input_top + 1, c4 - utf8_display_width(i18n(MSG_FLD_NAME)), c4 + 1 + form_w_name };
 	g_main_hb.fields[FLD_DXCC] = (UiRect1D){ input_top + 2, main_x + 1, c1 + 1 + form_w_dxcc };
-	g_main_hb.fields[FLD_GRID] = (UiRect1D){ input_top + 2, c2 - 8,     c2 + 1 + 6 };
-	g_main_hb.fields[FLD_QTH]  = (UiRect1D){ input_top + 2, c4 - 4,     c4 + 1 + form_w_qth };
+	g_main_hb.fields[FLD_GRID] = (UiRect1D){ input_top + 2, c2 - utf8_display_width(i18n(MSG_FLD_LOCATOR)), c2 + 1 + 6 };
+	g_main_hb.fields[FLD_QTH]  = (UiRect1D){ input_top + 2, c4 - 3,     c4 + 1 + form_w_qth };
 	g_main_hb.fields[FLD_FREQ] = (UiRect1D){ input_top + 3, main_x + 1, c1 + 1 + 10 };
-	g_main_hb.fields[FLD_BAND] = (UiRect1D){ input_top + 3, c2 - 5,     c2 + 10 };
-	g_main_hb.fields[FLD_MODE] = (UiRect1D){ input_top + 3, c3 - 5,     c3 + 1 + 6 };
+	g_main_hb.fields[FLD_BAND] = (UiRect1D){ input_top + 3, c2 - 4,     c2 + 10 };
+	g_main_hb.fields[FLD_MODE] = (UiRect1D){ input_top + 3, c3 - 4,     c3 + 1 + 6 };
 	g_main_hb.fields[FLD_DATE] = (UiRect1D){ input_top + 4, main_x + 1, c1 + 1 + 10 };
-	g_main_hb.fields[FLD_TIME] = (UiRect1D){ input_top + 4, c2 - 4,     c2 + 1 + 6 };
-	g_main_hb.fields[FLD_COMM] = (UiRect1D){ input_top + 4, c3 - 9,     comm_right_limit };
+	g_main_hb.fields[FLD_TIME] = (UiRect1D){ input_top + 4, c2 - 3,     c2 + 1 + 6 };
+	g_main_hb.fields[FLD_COMM] = (UiRect1D){ input_top + 4, c3 - utf8_display_width(lbl_not), comm_right_limit };
 	} else {
 		g_main_hb.valid = 1;
 	}
@@ -1332,7 +1746,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 	/* RITA LOGGRADSKOMPONENTEN */
 	int show_notes = (st == NULL || st->show_notes);
 	int show_sw = view->display_mode ? 1 : (st == NULL || st->show_space_weather);
-	int sw_reserved = (show_sw && LINES >= 25) ? 4 : 0;
+	int sw_reserved = (show_sw && LINES >= 26) ? 5 : 0;
 	int log_top = input_top + input_h;
 	int log_h = LINES - log_top - keybar_rows - sw_reserved;
 	if (log_h < 3) log_h = 3;
@@ -1650,10 +2064,15 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 		draw_display_peer_inset(log_top, log_h, main_x, main_w);
 	}
 
-	/* RITA RYMDVÄDERSKOMPONENTEN (endast om show_sw och LINES >= 25) */
-	if (show_sw && LINES >= 25) {
+	/* RITA RYMDVÄDERSKOMPONENTEN (endast om show_sw och LINES >= 26) */
+	if (show_sw && LINES >= 26) {
 		int sw_top = log_top + log_h;
-		draw_space_weather_box(sw_top, main_x, main_w);
+		const char *gl_grid = "";
+		if (view->contest && view->contest->enabled)
+			gl_grid = contest_effective_grid(view->contest, st);
+		else if (st)
+			gl_grid = st->gridsquare;
+		draw_space_weather_box(sw_top, main_x, main_w, gl_grid);
 	}
 
 	/* RITA KONTEXTKÄNSLIG FUNKTIONSKNAPPSLIST ALLRA LÄNGST NED */

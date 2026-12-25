@@ -447,7 +447,8 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	UiKeyBarContext kb_rows_ctx;
 	tui_populate_main_keybar_context(&kb_rows_ctx, view);
 	int keybar_rows = tui_keybar_rows(&kb_rows_ctx, COLS);
-	int sw_reserved = (view->display_mode && LINES >= 25) ? 4 : 0;
+	int show_sw = view->display_mode ? 1 : (st == NULL || st->show_space_weather);
+	int sw_reserved = (show_sw && LINES >= 26) ? 5 : 0;
 	int log_top = input_top + input_h;
 	int log_h = LINES - log_top - keybar_rows - sw_reserved;
 	if (log_h < 4) log_h = 4;
@@ -659,7 +660,8 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 
 	if (sw_reserved > 0) {
 		int sw_top = log_top + log_h;
-		draw_space_weather_box(sw_top, main_x, main_w);
+		draw_space_weather_box(sw_top, main_x, main_w,
+				       contest_effective_grid(cs, st));
 	}
 
 	UiKeyBarContext kb_ctx;

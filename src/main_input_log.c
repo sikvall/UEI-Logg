@@ -463,8 +463,8 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 			} else {
 				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_EXCH_LOG_EMPTY));
 			}
-		} else if ((*ctx->ch) == KEY_F(8)) {
-			/* F8: Radera markerade rader eller aktuell rad (alltid med bekräftelse,
+		} else if ((*ctx->ch) == KEY_DC) {
+			/* Del: Radera markerade rader eller aktuell rad (alltid med bekräftelse,
 			 * och även på QRZ.COM om Direktlogg QRZ.COM är Automatisk eller Manuell och LOGID finns) */
 			int m_cnt = 0;
 			for (size_t mi = 0; mi < (*ctx->log_list).count; ++mi) {

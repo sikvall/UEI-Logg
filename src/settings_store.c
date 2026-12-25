@@ -33,6 +33,7 @@ void load_station_settings(const char *filename, StationSettings *st)
 	st->language = I18N_SV;
 	st->show_notes = 1;
 	st->show_cluster = 0;
+	st->show_local_spot = 0;
 	st->cluster_band_filter = 0;
 	copy_str(st->cluster_host, sizeof(st->cluster_host), "dxc.w3lpl.net");
 	st->cluster_port = 7373;
@@ -193,6 +194,8 @@ void load_station_settings(const char *filename, StationSettings *st)
 			st->show_notes = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "SHOW_CLUSTER") == 0 || strcasecmp(key, "CLUSTER") == 0) {
 			st->show_cluster = (atoi(val) != 0) ? 1 : 0;
+		} else if (strcasecmp(key, "SHOW_LOCAL_SPOT") == 0 || strcasecmp(key, "LOCAL_SPOT") == 0) {
+			st->show_local_spot = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "CLUSTER_BAND_FILTER") == 0 || strcasecmp(key, "CLUSTER_FILTER") == 0) {
 			st->cluster_band_filter = (atoi(val) != 0) ? 1 : 0;
 		} else if (strcasecmp(key, "CLUSTER_HOST") == 0 && val[0] != '\0') {
@@ -690,6 +693,7 @@ int save_station_settings(const char *filename, const StationSettings *st)
 	fprintf(fp, "LANGUAGE=%s\n", i18n_lang_code(st->language));
 	fprintf(fp, "SHOW_NOTES=%d\n", st->show_notes ? 1 : 0);
 	fprintf(fp, "SHOW_CLUSTER=%d\n", st->show_cluster ? 1 : 0);
+	fprintf(fp, "SHOW_LOCAL_SPOT=%d\n", st->show_local_spot ? 1 : 0);
 	fprintf(fp, "CLUSTER_BAND_FILTER=%d\n", st->cluster_band_filter ? 1 : 0);
 	fprintf(fp, "CLUSTER_HOST=%s\n", st->cluster_host[0] ? st->cluster_host : "dxc.w3lpl.net");
 	fprintf(fp, "CLUSTER_PORT=%d\n", st->cluster_port > 0 ? st->cluster_port : 7373);

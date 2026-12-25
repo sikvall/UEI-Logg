@@ -16,6 +16,7 @@
 #include "theme_editor.h"
 #include "rig_cat.h"
 #include "rig_settings.h"
+#include "local_spot.h"
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -169,6 +170,7 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 		update_all_missing_qrbs(st, log_list);
 	}
 	invalidate_log_stats_cache();
+	local_spot_clear();
 	if (editing_index) *editing_index = -1;
 	if (selected_log_pos) *selected_log_pos = 0;
 	if (log_scroll_offset) *log_scroll_offset = 0;

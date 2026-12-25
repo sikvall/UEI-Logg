@@ -40,10 +40,9 @@ void draw_field_aligned(int row, int colon_col, const char *label, const char *v
 	if (cursor_pos > val_w) cursor_pos = val_w;
 
 	int scroll_chars = 0;
+	/* Aktiv inmatning följer markören. Annars visas början av namn, QTH och DXCC. */
 	if (is_active && cursor_pos >= width) {
 		scroll_chars = cursor_pos - width + 1;
-	} else if (!is_active && val_w > width) {
-		scroll_chars = val_w - width;
 	}
 
 	size_t start_byte = utf8_char_to_byte(val, scroll_chars);
