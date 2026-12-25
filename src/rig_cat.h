@@ -148,6 +148,7 @@ typedef struct {
 	int          perm_denied;      /* 1 om senaste felet var EACCES (dialout saknas) */
 	long         lock_owner_pid;   /* >0 om RIG_CONN_LOCKED och ägarens PID kunde läsas */
 	uint64_t     seq;              /* Ökar vid varje faktisk ändring från radion */
+	int          last_qsy_failed;  /* 1 om senaste rig_set_freq misslyckades */
 	char         status_msg[128];  /* Läsbart tillstånd för UI/F12 */
 } RigSnapshot;
 

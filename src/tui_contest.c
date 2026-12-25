@@ -14,6 +14,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* 1 om datumfältet ritades vid senaste contest-formuläret. */
+static int s_contest_date_visible = 1;
+/* Kolumn där Contest-bandvärdet senast ritades. */
+static int s_contest_band_value_col = 8;
+
+/**
+ * @brief Returnerar 1 om Contest-datumfältet ritades vid senaste contest-utritningen.
+ */
+int tui_contest_date_visible(void)
+{
+	return s_contest_date_visible;
+}
+
+/**
+ * @brief Returnerar kolumnen där Contest-bandvärdet ritades senast.
+ */
+int tui_contest_band_value_col(void)
+{
+	return s_contest_band_value_col;
+}
+
 /**
  * @brief Ritar 2-raders Contest-statistikruta (QSO, Mults, Poäng, Rate 10m/60m, RUN/S&P samt bandfördelning).
  */
@@ -256,16 +277,48 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	int lw_rcvd = utf8_display_width(lbl_rcvd) + 2;
 
 	int w_call = 11;
-	int rem_w = form_w - 2 - (lw_call + w_call + 2) - (lw_sent + 2) - (lw_rcvd + 2) - 4;
-	if (rem_w < 16) rem_w = 16;
-	int w_sent = rem_w / 2;
-	int w_rcvd = rem_w - w_sent;
-	if (w_sent > 20) w_sent = 20;
-	if (w_rcvd > 24) w_rcvd = 24;
-
 	int x_call = main_x + 2;
-	int x_sent = x_call + lw_call + w_call + 2;
-	int x_rcvd = x_sent + lw_sent + w_sent + 2;
+	int inner_right = main_x + form_w - 2;
+	int rem_w;
+	int w_sent;
+	int w_rcvd;
+	int x_sent;
+	int x_rcvd;
+
+	/* Kvarvarande bredd för Sänt/Mott-värden; tvinga inte fram mer än som ryms. */
+	rem_w = (inner_right + 1) - (x_call + lw_call + w_call + 2 + lw_sent + 2 + lw_rcvd);
+	if (rem_w < 0)
+		rem_w = 0;
+	if (w_call > 8 && rem_w < 8) {
+		int shrink = 8 - rem_w;
+		if (shrink > w_call - 6)
+			shrink = w_call - 6;
+		if (shrink > 0) {
+			w_call -= shrink;
+			rem_w += shrink;
+		}
+	}
+	w_sent = rem_w / 2;
+	w_rcvd = rem_w - w_sent;
+	if (w_sent > 20)
+		w_sent = 20;
+	if (w_rcvd > 24)
+		w_rcvd = 24;
+	if (w_sent + w_rcvd > rem_w) {
+		w_sent = rem_w / 2;
+		w_rcvd = rem_w - w_sent;
+	}
+
+	x_sent = x_call + lw_call + w_call + 2;
+	x_rcvd = x_sent + lw_sent + w_sent + 2;
+	if (x_rcvd + lw_rcvd + w_rcvd - 1 > inner_right) {
+		int overflow = (x_rcvd + lw_rcvd + w_rcvd - 1) - inner_right;
+		if (overflow > 0 && w_rcvd > 1) {
+			if (overflow > w_rcvd - 1)
+				overflow = w_rcvd - 1;
+			w_rcvd -= overflow;
+		}
+	}
 
 	int call_force_c = 0, call_force_a = 0;
 	if (view->contest_is_dupe) {
@@ -288,33 +341,83 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 
 	/* Inre rad 2: Band, Frekv, Mode, Datum, Tid */
 	const char *lbl_freq = i18n(MSG_FLD_FREQ_SHORT);
-	const char *lbl_date = i18n(MSG_FLD_DATE);
+	const char *lbl_date = i18n(MSG_FLD_DATE_SHORT);
 	const char *lbl_time = i18n(MSG_FLD_TIME);
+	int w_band_val = 6;
+	int w_freq_val = 9;
+	int w_mode_val = 5;
 	int time_total = utf8_display_width(lbl_time) + 2 + 5;
 	int date_total = utf8_display_width(lbl_date) + 2 + 10;
-
+	int slot_band = 4 + 2 + w_band_val;
+	int slot_freq = utf8_display_width(lbl_freq) + 2 + w_freq_val;
+	int slot_mode = 4 + 2 + w_mode_val;
+	int gap = 1;
 	int x_band = main_x + 2;
-	int x_freq = x_band + 13;
-	int x_mode = x_freq + 17;
-	int x_date = x_mode + 12;
 	int x_time = main_x + form_w - 2 - time_total;
+	int x_freq;
+	int x_mode;
+	int x_date;
+	int row2_right = main_x + form_w - 2;
+
+	/* Packa raden så kort datumetikett ryms även vid COLS=80 med spotruta. */
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		gap = 0;
+	}
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		if (w_freq_val > 8) {
+			w_freq_val = 8;
+			slot_freq = utf8_display_width(lbl_freq) + 2 + w_freq_val;
+		}
+	}
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		if (w_band_val > 5) {
+			w_band_val = 5;
+			slot_band = 4 + 2 + w_band_val;
+		}
+	}
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		if (w_mode_val > 4) {
+			w_mode_val = 4;
+			slot_mode = 4 + 2 + w_mode_val;
+		}
+	}
+	/* Sista kolumnen innanför ramen får användas om datumet annars inte ryms. */
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		x_time = main_x + form_w - 1 - time_total;
+	}
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		x_band = main_x + 1;
+	}
+	if (x_band + slot_band + gap + slot_freq + gap + slot_mode + gap + date_total > x_time) {
+		if (w_freq_val > 7) {
+			w_freq_val = 7;
+			slot_freq = utf8_display_width(lbl_freq) + 2 + w_freq_val;
+		}
+	}
+
+	x_freq = x_band + slot_band + gap;
+	x_mode = x_freq + slot_freq + gap;
+	x_date = x_mode + slot_mode + gap;
+	s_contest_band_value_col = x_band + 4 + 2;
+	s_contest_date_visible = (x_date + date_total <= x_time &&
+				  x_date + date_total - 1 <= row2_right) ? 1 : 0;
 
 	int band_fc = view->contest_invalid_band ? CP_SW_BAD : 0;
 	int band_fa = view->contest_invalid_band ? (A_BOLD | A_BLINK) : 0;
-	draw_contest_slot(input_top + 2, x_band, "Band", qso->band, "", 6,
+	draw_contest_slot(input_top + 2, x_band, "Band", qso->band, "", w_band_val,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_BAND),
 			  0, band_fc, band_fa, cur_y, cur_x);
-	draw_contest_slot(input_top + 2, x_freq, lbl_freq, qso->freq, "", 9,
+	draw_contest_slot(input_top + 2, x_freq, lbl_freq, qso->freq, "", w_freq_val,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_FREQ),
 			  field_cursor_pos, 0, 0, cur_y, cur_x);
 
 	int mode_fc = view->contest_invalid_mode ? CP_SW_BAD : 0;
 	int mode_fa = view->contest_invalid_mode ? (A_BOLD | A_BLINK) : 0;
-	draw_contest_slot(input_top + 2, x_mode, "Mode", qso->mode, "", 5,
+	draw_contest_slot(input_top + 2, x_mode, "Mode", qso->mode, "", w_mode_val,
 			  (focus_mode == FOCUS_INPUT && active_field == FLD_MODE),
 			  field_cursor_pos, mode_fc, mode_fa, cur_y, cur_x);
 
-	if (x_date + date_total <= x_time) {
+	if (s_contest_date_visible) {
 		draw_contest_slot(input_top + 2, x_date, lbl_date, qso->date, "", 10,
 				  (focus_mode == FOCUS_INPUT && active_field == FLD_DATE),
 				  field_cursor_pos, 0, 0, cur_y, cur_x);
@@ -431,11 +534,13 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	hb->fields[FLD_CALL] = (UiRect1D){ input_top + 1, x_call, x_call + lw_call + w_call };
 	hb->fields[FLD_RSTS] = (UiRect1D){ input_top + 1, x_sent, x_sent + lw_sent + w_sent };
 	hb->fields[FLD_RSTR] = (UiRect1D){ input_top + 1, x_rcvd, x_rcvd + lw_rcvd + w_rcvd };
-	hb->fields[FLD_BAND] = (UiRect1D){ input_top + 2, x_band, x_band + 12 };
-	hb->fields[FLD_FREQ] = (UiRect1D){ input_top + 2, x_freq, x_freq + 16 };
-	hb->fields[FLD_MODE] = (UiRect1D){ input_top + 2, x_mode, x_mode + 11 };
-	if (x_date + date_total <= x_time) {
+	hb->fields[FLD_BAND] = (UiRect1D){ input_top + 2, x_band, x_band + slot_band };
+	hb->fields[FLD_FREQ] = (UiRect1D){ input_top + 2, x_freq, x_freq + slot_freq };
+	hb->fields[FLD_MODE] = (UiRect1D){ input_top + 2, x_mode, x_mode + slot_mode };
+	if (s_contest_date_visible) {
 		hb->fields[FLD_DATE] = (UiRect1D){ input_top + 2, x_date, x_date + date_total };
+	} else {
+		hb->fields[FLD_DATE].y = -1;
 	}
 	hb->fields[FLD_TIME] = (UiRect1D){ input_top + 2, x_time, x_time + time_total };
 	hb->fields[FLD_COMM] = (UiRect1D){ input_top + 3, x_comm, x_comm + lw_note + w_comm };
@@ -518,22 +623,31 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	int pts_res = show_pts ? 7 : 0; /* 2 blanksteg + 5 tecken Poäng */
 	int op_res  = show_op  ? 10 : 0; /* 2 blanksteg + 8 tecken OP */
 	int avail_exch = (main_x + main_w - 2 - qrb_res - pts_res - op_res) - col_sent;
-	if (avail_exch < 14) avail_exch = 14;
+	if (avail_exch < 0)
+		avail_exch = 0;
 
 	int col_gap = 2;
 	int w_col_sent = max_sent_w;
 	int w_col_rcvd = max_rcvd_w;
 	if (w_col_sent + col_gap + w_col_rcvd > avail_exch) {
 		int budget = avail_exch - col_gap;
-		if (budget < 12) budget = 12;
-		int total_req = w_col_sent + w_col_rcvd;
+		int total_req;
+
+		if (budget < 2)
+			budget = (avail_exch > 0) ? avail_exch : 0;
+		total_req = w_col_sent + w_col_rcvd;
 		w_col_sent = (total_req > 0) ? (w_col_sent * budget / total_req) : (budget / 2);
-		if (w_col_sent < 6) w_col_sent = 6;
+		if (w_col_sent < 1)
+			w_col_sent = (budget > 0) ? 1 : 0;
 		w_col_rcvd = budget - w_col_sent;
-		if (w_col_rcvd < 6) {
-			w_col_rcvd = 6;
-			w_col_sent = (budget > 6) ? (budget - 6) : 6;
+		if (w_col_rcvd < 1 && budget > 1) {
+			w_col_rcvd = 1;
+			w_col_sent = budget - 1;
 		}
+		if (w_col_sent < 0)
+			w_col_sent = 0;
+		if (w_col_rcvd < 0)
+			w_col_rcvd = 0;
 	}
 	int col_rcvd = col_sent + w_col_sent + col_gap;
 	int col_pts  = main_x + main_w - 2 - 5;
@@ -541,8 +655,14 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	int qrb_right_limit = show_op ? (col_op - 2) : (show_pts ? (col_pts - 2) : (main_x + main_w - 2));
 	int col_qrb  = col_rcvd + w_col_rcvd + col_gap;
 	if (show_qrb && col_qrb + 7 > qrb_right_limit) {
-		col_qrb = qrb_right_limit - 7;
+		/* Dra inte QRB vänster över mottaget utbyte; dölj hellre kolumnen. */
+		if (col_rcvd + w_col_rcvd + col_gap + 7 <= qrb_right_limit)
+			col_qrb = qrb_right_limit - 7;
+		else
+			show_qrb = 0;
 	}
+	if (show_qrb && col_qrb < col_rcvd + w_col_rcvd)
+		show_qrb = 0;
 
 	int *row_pts = NULL;
 	int *row_dupe = NULL;
@@ -557,7 +677,15 @@ void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w
 	attron(COLOR_PAIR(CP_TABLE_HEADER) | A_BOLD);
 	mvhline(log_top + 1, main_x + 1, ' ', main_w - 2);
 	mvprintw(log_top + 1, col_num,  "    #");
-	mvprintw(log_top + 1, col_date, "%s", i18n(MSG_FLD_DATE));
+	{
+		char date_hdr[16];
+		int date_gap = col_time - col_date;
+
+		if (date_gap < 1)
+			date_gap = 1;
+		utf8_pad_or_clip(date_hdr, sizeof(date_hdr), i18n(MSG_FLD_DATE_SHORT), date_gap, 0);
+		mvprintw(log_top + 1, col_date, "%s", date_hdr);
+	}
 	mvprintw(log_top + 1, col_time, "%s", i18n(MSG_FLD_TIME));
 	mvprintw(log_top + 1, col_call, "%s", i18n(MSG_FLD_CALL));
 	mvprintw(log_top + 1, col_band, "Band");

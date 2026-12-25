@@ -52,7 +52,7 @@ typedef struct {
 	SwTone dx_nvis_tone;    /**< Färgstatus för DX/NVIS */
 
 	int has_data;           /**< 1 om data framgångsrikt hämtats från nätet */
-	char updated_time[32];  /**< Tidsstämpel för senaste lyckade uppdatering */
+	char updated_time[32];  /**< UTC-tid HH:MM för senaste lyckade uppdatering */
 } SpaceWeatherData;
 
 /**

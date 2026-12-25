@@ -201,10 +201,24 @@ static int64_t cluster_mono_ms(void)
 }
 
 /**
+ * @brief Lokator som skickas till DX-klustret.
+ * Contest-portabel lokator används bara när Contest Mode är på.
+ */
+static const char *cluster_login_grid(const ContestState *cs, const StationSettings *st)
+{
+	if (cs && cs->enabled)
+		return contest_effective_grid(cs, st);
+	if (st)
+		return st->gridsquare;
+	return "";
+}
+
+/**
  * @brief Startar eller stänger DX-klustrets telnet utifrån vem som är LAN-koordinator.
  * Huvudtråden äger dxcluster_start och dxcluster_stop.
  */
-static void sync_cluster_session(const StationSettings *st, int display_mode)
+static void sync_cluster_session(const StationSettings *st, const ContestState *cs,
+				 int display_mode)
 {
 	static int was_own = 0;
 	static int was_coord = 0;
@@ -266,9 +280,15 @@ static void sync_cluster_session(const StationSettings *st, int display_mode)
 			lookup_dxcc(st->call, dxcc, sizeof(dxcc));
 			dxcluster_clear_lan_link();
 			dxcluster_start(st->cluster_host, st->cluster_port, st->call,
-					st->gridsquare, dxcc);
+					cluster_login_grid(cs, st), dxcc);
 			not_before = 0;
 		}
+	} else if (st) {
+		char dxcc[64] = "";
+		lookup_dxcc(st->call, dxcc, sizeof(dxcc));
+		dxcluster_start(st->cluster_host, st->cluster_port, st->call,
+				cluster_login_grid(cs, st), dxcc);
+		not_before = 0;
 	} else {
 		not_before = 0;
 	}
@@ -279,17 +299,29 @@ static void sync_cluster_session(const StationSettings *st, int display_mode)
 		int n = 0;
 		char host[64];
 		int port = 0;
+		DxSpot drop_sp;
 		dxcluster_get_spots(spots, MAX_CLUSTER_SPOTS, NULL, &n);
 		dxcluster_get_endpoint(host, sizeof(host), &port);
 		net_sync_cluster_replay(spots, n, NULL);
 		net_sync_cluster_state(1, host, port);
+		/* Replay täcker kön. Töm den så samma spot inte skickas två gånger. */
+		while (dxcluster_pop_lan_spot(&drop_sp))
+			;
 	} else if (!conn && was_conn && net_on) {
 		net_sync_cluster_state(0, NULL, 0);
 	}
 
-	DxSpot out_sp;
-	while (dxcluster_pop_lan_spot(&out_sp)) {
-		if (conn) net_sync_cluster_spot(&out_sp);
+	if (conn && net_on) {
+		DxSpot out_sp;
+		while (dxcluster_peek_lan_spot(&out_sp)) {
+			net_sync_cluster_spot(&out_sp);
+			if (!dxcluster_pop_lan_spot(&out_sp))
+				break;
+		}
+	} else if (!net_on) {
+		DxSpot drop_sp;
+		while (dxcluster_pop_lan_spot(&drop_sp))
+			;
 	}
 
 	was_conn = conn;
@@ -478,6 +510,11 @@ int main(int argc, char *argv[])
 	/* Beräkna och spara QRB för eventuella poster som saknar detta */
 	update_all_missing_qrbs(&station, &log_list);
 
+	/* Ladda Contest Mode innan klustret startar så set/qra får portabel lokator. */
+	ContestState contest;
+	ensure_contests_seeded();
+	contest_state_load_from_db(&contest, &log_list);
+
 	/* Starta asynkron inhämtning av rymdväder från https://hf.avitec.se */
 	space_weather_init();
 	dxcluster_init();
@@ -485,7 +522,8 @@ int main(int argc, char *argv[])
 	if (station.show_cluster && !display_mode && !station.net_sync.enabled) {
 		char my_dxcc[64] = "";
 		lookup_dxcc(station.call, my_dxcc, sizeof(my_dxcc));
-		dxcluster_start(station.cluster_host, station.cluster_port, station.call, station.gridsquare, my_dxcc);
+		dxcluster_start(station.cluster_host, station.cluster_port, station.call,
+				cluster_login_grid(&contest, &station), my_dxcc);
 	}
 
 	/* Initiera CAT-radiostyrning (Hamlib laddas dynamiskt via dlopen; ej i Display Mode) */
@@ -532,6 +570,7 @@ int main(int argc, char *argv[])
 	int editing_index = -1;
 	int prev_editing_index = -1;
 	uint64_t last_rig_seq = 0;
+	uint64_t last_qsy_fail_seq = 0;
 	RigConnState prev_cat_state = RIG_CONN_DISABLED;
 	int edit_from_log = 0;
 	int idle_ticks_on_call = 0;
@@ -559,8 +598,7 @@ int main(int argc, char *argv[])
 
 	reset_qso_form(&current_qso, &station, &time_frozen, &active_field, &field_cursor_pos, &editing_index, last_lookup_call, current_qrb, current_quj);
 
-	/* Ladda Contest Mode-tillstånd från öppen SQLite-databas (DX-mode om ej aktiverat) */
-	ContestState contest;
+	/* Contest Mode laddades före klusterstart. Fyll formuläret om läget är aktivt. */
 	char contest_sent[96] = "";
 	char contest_rcvd[96] = "";
 	int contest_sent_cursor_after_nr = 0;
@@ -570,8 +608,6 @@ int main(int argc, char *argv[])
 	double last_cat_freq_hz = 0.0;
 	char prev_contest_mode[16] = "";
 
-	ensure_contests_seeded();
-	contest_state_load_from_db(&contest, &log_list);
 	if (contest.enabled) {
 		if (current_qso.band[0] == '\0' && contest.rule.default_band[0] != '\0') {
 			copy_str(current_qso.band, sizeof(current_qso.band), contest.rule.default_band);
@@ -800,7 +836,7 @@ int main(int argc, char *argv[])
 			}
 		}
 
-		sync_cluster_session(&station, display_mode);
+		sync_cluster_session(&station, &contest, display_mode);
 		sync_local_spots(&log_list, contest.enabled);
 
 		/* Display Mode: rensa utgångna 1-minuts highlights & följ ev. Contest Mode från LAN */
@@ -895,6 +931,18 @@ int main(int argc, char *argv[])
 			poll_rig_cat_updates(&current_qso, &station, focus_mode, active_field,
 					     field_fresh, editing_index,
 					     &prev_editing_index, &last_rig_seq);
+			if (station.rig.enabled) {
+				RigSnapshot qsy_snap;
+
+				rig_cat_get_snapshot(&qsy_snap);
+				if (qsy_snap.last_qsy_failed &&
+				    qsy_snap.seq != last_qsy_fail_seq) {
+					copy_str(status_msg, sizeof(status_msg),
+						 i18n(MSG_RIG_QSY_FAIL));
+					last_qsy_fail_seq = qsy_snap.seq;
+					need_redraw = 1;
+				}
+			}
 		}
 
 		/* Contest Mode: VFO-wipe i S&P-läge (>500 Hz) och automatisk 59<->599 vid modebyte */
@@ -990,7 +1038,7 @@ int main(int argc, char *argv[])
 		if (focus_mode == FOCUS_CLUSTER && !tui_side_panel_visible(&station, display_mode)) {
 			focus_mode = FOCUS_INPUT;
 		}
-		if (focus_mode == FOCUS_LOG) {
+		{
 			size_t need_cap = (log_list.count > 0) ? log_list.count : 1;
 			if (need_cap > focus_log_idx_cap) {
 				int *nb = (int *)realloc(focus_log_idx_buf, need_cap * sizeof(int));
@@ -1002,9 +1050,32 @@ int main(int argc, char *argv[])
 			int f_cnt = (focus_log_idx_buf && focus_log_idx_cap >= need_cap)
 				    ? build_filtered_indices(&log_list, active_filter, focus_log_idx_buf, (int)focus_log_idx_cap)
 				    : 0;
-			if (f_cnt == 0) {
-				focus_mode = FOCUS_INPUT;
-				need_redraw = 1;
+			if (f_cnt <= 0) {
+				selected_log_pos = 0;
+				if (focus_mode == FOCUS_LOG) {
+					focus_mode = FOCUS_INPUT;
+					need_redraw = 1;
+				}
+			} else {
+				if (selected_log_pos < 0)
+					selected_log_pos = 0;
+				if (selected_log_pos >= f_cnt)
+					selected_log_pos = f_cnt - 1;
+			}
+		}
+		{
+			DxSpot cspots[MAX_CLUSTER_SPOTS];
+			int ccnt = 0;
+			tui_side_panel_get_spots(&station, &current_qso, &log_list,
+						 contest.enabled, cspots,
+						 MAX_CLUSTER_SPOTS, &ccnt);
+			if (ccnt <= 0) {
+				selected_cluster_pos = 0;
+			} else {
+				if (selected_cluster_pos < 0)
+					selected_cluster_pos = 0;
+				if (selected_cluster_pos >= ccnt)
+					selected_cluster_pos = ccnt - 1;
 			}
 		}
 		RigSnapshot frame_snap;

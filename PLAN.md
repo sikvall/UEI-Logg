@@ -33,18 +33,24 @@ is tället in i avsnitt 2 i denna fil för senare åtgärder.
 ## 1.4 Principer
 
 - Tab-indent, kernel-brace-stil, radlängd helst ≤100.
-- Nya/ändrade publika funktioner får doxygen i `.h`; `.c` får kort `@brief` när det tillför något (undvik drift mellan .h och .c).
-- `draw_*` = måla, `run_*` = modal/loop, `tui_*` / `rig_cat_*` / `net_sync_*` = infrastruktur.
+- Nya/ändrade publika funktioner får doxygen i `.h`; `.c` får kort
+  `@brief` när det tillför något (undvik drift mellan .h och .c).
+- `draw_*` = måla, `run_*` = modal/loop, `tui_*` / `rig_cat_*` /
+  `net_sync_*` = infrastruktur.
 - Buggfixar (kapitel 2) har alltid företräde framför denna sektion.
+
+## 1.5 Efter varje pass
+
+- Uppdatera manualer, mansidor och onlinehjälp på alla språk
+- Plocka bort det som är klart från PLAN.md
+- Lägg till det som genomförts i CHANGELOG.md men inte för mycket
+  detaljer
+
+---
 
 # 2. Buggar som ska åtgärdas
 
-## 2.2 Prio 1 - Viktiga att de löses inom kort
-
-## 2.3 Prio 2 - Viktiga men kan vänta
-
-## 2.4 Prio 3 - Mindre viktiga eller kosmetiska, tas vid tid
-
+Inga öppna buggar just nu. Åtgärdade punkter tas bort när de är testade.
 
 # 3. Planer för nya funktioner
 
@@ -274,8 +280,10 @@ Definiera en tydlig `HelpContext`-enum i `src/help.h` som mappar varje del av gr
 **SYNOPS:** Operatörssignalen (`OPERATOR`) är införd. Kvar är att varje operatör ska kunna ha egna personliga inställningar ovanpå den gemensamma stationen.
 
 Konfigurationen delas i två lager:
-- **Stationslager (`~/.ueilogg/station.conf` – delat för datorn/klubben):** `CALL`, `QTH`, `GRIDSQUARE`, `CQ_ZONE`, `ITU_ZONE`, `STATE`, `DISTRICT`, `COUNTY`, `CLUB`, `RIG_*`, `CLUSTER_HOST/PORT`, `NET_SYNC_*`, klubbens `QRZ_*`, databasval.
-- **Operatörslager (`~/.ueilogg/operators/<CALL>.conf` – personlig överlagring):** `THEME`, `CUSTOM_THEME`, `AUTO_RST_59`, `SHOW_STATS`, `SHOW_SMETER`, `SHOW_SPACE_WEATHER`, `SHOW_NOTES`, `SHOW_CLUSTER`, `CLUSTER_BAND_FILTER`, `MOUSE_ENABLED`, `FILTER_LOG`, samt personligt `NAME`/`EMAIL`.
+- [ ] **Stationslager (`~/.ueilogg/station.conf` – delat för datorn/klubben):** `CALL`, `QTH`, `GRIDSQUARE`, `CQ_ZONE`, `ITU_ZONE`, `STATE`, `DISTRICT`, `COUNTY`, `CLUB`, `RIG_*`, `CLUSTER_HOST/PORT`, `NET_SYNC_*`, klubbens `QRZ_*`, databasval.
+- [ ] **Operatörslager (`~/.ueilogg/operators/<CALL>.conf` – personlig överlagring):** `THEME`, `CUSTOM_THEME`, `AUTO_RST_59`, `SHOW_STATS`, `SHOW_SMETER`, `SHOW_SPACE_WEATHER`, `SHOW_NOTES`, `SHOW_CLUSTER`, `CLUSTER_BAND_FILTER`, `MOUSE_ENABLED`, `FILTER_LOG`, samt personligt `NAME`/`EMAIL`.
+- [ ] Separat configfil baserat på operatörens profil och annars
+      standard
 - [ ] Vid operatörsbyte (`Ctrl+P`) laddas operatörens profilfil automatiskt ovanpå stationsinställningarna (om den finns) och applicerar färgtema och UI-inställningar direkt live.
 
 ---
@@ -287,6 +295,11 @@ Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX
 - [ ] **Per-band-löpnummer (`SERIAL_SCOPE = GLOBAL | PER_BAND`):** Stöd i `.contest`-regelfiler och koordinatorn för separata nummerserier per band (krävs i t.ex. CQ WPX M/2 & M/M, tillåtet i SAC Multi-Op). `BAND=` skickas redan i `SERIAL_REQ`.
 - [ ] **WAN-synk:** HTTP/3 / QUIC passar inte det lokala P2P-meshet. Vid behov senare: WireGuard/Tailscale, eller lättviktig symmetrisk kryptering (ChaCha20-Poly1305) ovanpå befintligt TCP v1.
 - [ ] **Ringläge och inkommande LAN-QSO:** Ett QSO som anländer över LAN medan ringläget är på får ett nytt lokalt `id` och visas. Hur den kanten ska bete sig är inte avgjord.
+
+## 3.7 Exportförbättringar
+- [ ] Inför Möjlighet att exportera bara markerade rader
+- [ ] Inför Möjlighet att exportera från datum (tid) till datum
+      (tid)
 
  ---
 
@@ -300,6 +313,11 @@ Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX
 ---
 
 # 4 Förbättringsförslag för kommande utveckling
+
+Enkla ändringar som kan göras utan större ombyggnad.
+
+- [ ] **Storlek på TUI-spotcache:** Deklarera den lokala cachen med `MAX_LOCAL_SPOTS` och klustercachen med `MAX_CLUSTER_SPOTS`, även om båda är 256 i dag.
+- [ ] **Korta F9-rader till 70 tecken:** Skriv om de rader som fortfarande är längre än 70 tecken, med samma radantal i alla nio språk. Dialogen bryter redan långa rader.
 
 ---
 

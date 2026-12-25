@@ -157,6 +157,8 @@ void cabrillo_meta_save_to_db(const CabrilloMeta *meta);
 
 /**
  * @brief Exporterar QSO-listan i Cabrillo 3.0-format (START-OF-LOG: 3.0).
+ * Om listan innehåller tävlings-QSO (contest_id, STX eller SRX) exporteras
+ * bara de. En logg utan sådana markörer exporteras i sin helhet.
  * @param filename Sökväg till målfil (.cbr / .log).
  * @param list QSO-lista att exportera.
  * @param st Stationsinställningar.
@@ -358,7 +360,7 @@ int run_net_sync_settings_modal(StationSettings *edit, char *status_msg, size_t 
 
 /**
  * @brief Sparar ändrade stationsinställningar till station.conf och applicerar databas-, tema-, mus- och CAT-ändringar.
- * @return 0 vid framgång, -1 om databasbytet misslyckades.
+ * @return 0 vid framgång, -1 om databasbytet misslyckades, -2 om station.conf inte kunde sparas.
  */
 int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 			    const char *orig_db_name,
@@ -393,7 +395,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
  * @param new_db_name Önskat databasnamn (t.ex. "contest" eller "qsolog.sq3").
  * @param status_msg Buffer för statusmeddelande.
  * @param status_sz Storlek på statusbufferten.
- * @return 0 vid framgång, -1 om nya databasen inte kunde öppnas.
+ * @return 0 vid framgång, -1 om nya databasen inte kunde öppnas eller läsas in.
  */
 int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 			    QSOList *log_list, int *selected_log_pos, int *log_scroll_offset,

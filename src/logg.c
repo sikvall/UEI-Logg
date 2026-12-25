@@ -8,6 +8,7 @@
 
 #include "logg.h"
 #include "net_sync.h"
+#include "contest.h"
 #include "db.h"
 #include "dxcc.h"
 #include "local_spot.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 static LogStats s_cached_stats;
@@ -27,6 +29,23 @@ static time_t s_cached_minute = 0;
 static const QSOList *s_cached_ptr = NULL;
 
 char g_log_filename[PATH_MAX] = "";
+
+/**
+ * @brief Returnerar ADIF-reservsökvägen för den aktiva loggen.
+ *        .sq3 byts mot .adi så att reservskrivning aldrig träffar SQLite-filen.
+ */
+const char *get_log_adif_fallback_path(void)
+{
+	static _Thread_local char s_path[PATH_MAX];
+	copy_str(s_path, sizeof(s_path), LOG_FILE);
+	size_t n = strlen(s_path);
+	if (n >= 4 && strcasecmp(s_path + n - 4, ".sq3") == 0) {
+		s_path[n - 3] = 'a';
+		s_path[n - 2] = 'd';
+		s_path[n - 1] = 'i';
+	}
+	return s_path;
+}
 
 /**
  * @brief Ogiltigförklarar den cachade loggstatistiken så att den räknas om vid nästa anrop.
@@ -259,18 +278,21 @@ void compute_log_stats(const QSOList *list, LogStats *stats)
  * @brief Skjuter in ett nytt QSO i slutet av en dynamisk QSO-lista.
  * @param list Listan.
  * @param qso QSO:t som ska läggas till.
+ * @return 1 vid framgång, 0 vid minnesfel eller ogiltig indata.
  */
-void qso_list_push(QSOList *list, const QSO *qso)
+int qso_list_push(QSOList *list, const QSO *qso)
 {
+	if (list == NULL || qso == NULL) return 0;
 	if (list->count >= list->capacity) {
 		size_t new_cap = (list->capacity == 0) ? 32 : list->capacity * 2;
 		QSO *new_items = realloc(list->items, new_cap * sizeof(QSO));
-		if (new_items == NULL) return;
+		if (new_items == NULL) return 0;
 		list->items = new_items;
 		list->capacity = new_cap;
 	}
 	list->items[list->count++] = *qso;
 	invalidate_log_stats_cache();
+	return 1;
 }
 
 /**
@@ -427,7 +449,10 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 		if (calc_band[0] != '\0') {
 			copy_str(qso->band, sizeof(qso->band), calc_band);
 		}
-		persist_qso_radio_settings(qso, st);
+		/* Redigering av ett befintligt QSO (id > 0) ska inte byta LAST_*. */
+		if (qso->id <= 0) {
+			persist_qso_radio_settings(qso, st);
+		}
 	}
 	if (leaving_field == FLD_MODE && qso->mode[0] != '\0') {
 		to_upper_str(qso->mode);
@@ -436,7 +461,9 @@ void apply_field_defaults_on_leave(QSO *qso, int leaving_field,
 			if (qso->rst_sent[0] == '\0') copy_str(qso->rst_sent, sizeof(qso->rst_sent), def_rst);
 			if (qso->rst_rcvd[0] == '\0') copy_str(qso->rst_rcvd, sizeof(qso->rst_rcvd), def_rst);
 		}
-		persist_qso_radio_settings(qso, st);
+		if (qso->id <= 0) {
+			persist_qso_radio_settings(qso, st);
+		}
 	}
 	if (leaving_field == FLD_DATE && qso->date[0] != '\0') {
 		format_date_yyyy_mm_dd(qso->date, qso->date, sizeof(qso->date));
@@ -457,7 +484,9 @@ void set_band_choice(QSO *qso, StationSettings *st, int idx)
 	if (idx >= 0 && idx < BAND_OPTION_COUNT) {
 		copy_str(qso->band, sizeof(qso->band), BAND_OPTIONS[idx]);
 		copy_str(qso->freq, sizeof(qso->freq), BAND_DEFAULT_FREQ[idx]);
-		persist_qso_radio_settings(qso, st);
+		if (qso->id <= 0) {
+			persist_qso_radio_settings(qso, st);
+		}
 	}
 }
 
@@ -524,19 +553,46 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 	}
 
 	/* Avstånd (ADIF: DISTANCE) i hela kilometer */
+	int contest_on = 0;
+	ContestState cs;
+	contest_state_init(&cs);
+	if (db_is_open()) {
+		contest_on = contest_state_load_from_db(&cs, log_list);
+	}
+
 	int d_val = -1;
-	if (current_qrb != NULL && current_qrb[0] != '\0' && strcmp(current_qrb, "-") != 0) {
-		d_val = (int)atol(current_qrb);
-	}
-	if (d_val < 0 && qso->distance[0] != '\0' && isdigit((unsigned char)qso->distance[0])) {
-		/* Bevara redan beräknat avstånd (t.ex. från portabel lokator i Contest Mode) */
-		d_val = (int)atol(qso->distance);
-	}
-	if (d_val < 0) {
-		char temp_qrb[32];
-		compute_qrb_str(st, qso, temp_qrb, sizeof(temp_qrb));
-		if (temp_qrb[0] != '\0' && strcmp(temp_qrb, "-") != 0) {
-			d_val = (int)atol(temp_qrb);
+	if (contest_on) {
+		/* current_qrb kan vara räknat mot hemmalokatorn; använd tävlingslokatorn. */
+		if (qso->distance[0] != '\0' && isdigit((unsigned char)qso->distance[0])) {
+			d_val = (int)atol(qso->distance);
+		}
+		if (st != NULL) {
+			StationSettings tmp_st = *st;
+			const char *cgrid = contest_effective_grid(&cs, st);
+			if (cgrid != NULL) {
+				copy_str(tmp_st.gridsquare, sizeof(tmp_st.gridsquare), cgrid);
+			}
+			char temp_qrb[32];
+			compute_qrb_str(&tmp_st, qso, temp_qrb, sizeof(temp_qrb));
+			if (temp_qrb[0] != '\0' && strcmp(temp_qrb, "-") != 0) {
+				d_val = (int)atol(temp_qrb);
+			}
+		}
+	} else {
+		if (current_qrb != NULL && current_qrb[0] != '\0' &&
+		    strcmp(current_qrb, "-") != 0) {
+			d_val = (int)atol(current_qrb);
+		}
+		if (d_val < 0 && qso->distance[0] != '\0' &&
+		    isdigit((unsigned char)qso->distance[0])) {
+			d_val = (int)atol(qso->distance);
+		}
+		if (d_val < 0) {
+			char temp_qrb[32];
+			compute_qrb_str(st, qso, temp_qrb, sizeof(temp_qrb));
+			if (temp_qrb[0] != '\0' && strcmp(temp_qrb, "-") != 0) {
+				d_val = (int)atol(temp_qrb);
+			}
 		}
 	}
 	if (d_val >= 0) {
@@ -545,7 +601,9 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 		qso->distance[0] = '\0';
 	}
 
-	persist_qso_radio_settings(qso, st);
+	if (*editing_index < 0) {
+		persist_qso_radio_settings(qso, st);
+	}
 
 	if (*editing_index >= 0 && (size_t)(*editing_index) < log_list->count) {
 		int idx = *editing_index;
@@ -576,9 +634,12 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 				}
 			}
 		} else {
-			ok = (save_all_qsos_adif(LOG_FILE, log_list, st) == 0);
+			ok = (save_all_qsos_adif(get_log_adif_fallback_path(), log_list, st) == 0);
 		}
 		if (ok) {
+			if (!contest_on) {
+				local_spot_forget_call(qso->call, qso->band);
+			}
 			snprintf(status_msg, status_sz, i18n(MSG_LOGG_UPDATED_QSO),
 				 tui_qso_row_number(log_list, idx), qso->call);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
@@ -601,25 +662,21 @@ void try_save_current_qso(QSO *qso, int *time_frozen, int *active_field,
 				net_sync_broadcast_upsert(qso);
 			}
 		} else {
-			ok = (append_qso_adif(LOG_FILE, qso, st) == 0);
+			ok = (append_qso_adif(get_log_adif_fallback_path(), qso, st) == 0);
 		}
 		if (ok) {
 			char logged_call[32];
 			char logged_band[16];
-			int contest_on = 0;
-			char contest_buf[8];
 
 			copy_str(logged_call, sizeof(logged_call), qso->call);
 			copy_str(logged_band, sizeof(logged_band), qso->band);
-			qso_list_push(log_list, qso);
+			if (!qso_list_push(log_list, qso)) {
+				copy_str(status_msg, status_sz, i18n(MSG_LOGG_SAVE_NEW_ERR));
+				return;
+			}
 			snprintf(status_msg, status_sz, i18n(MSG_LOGG_LOGGED_QSO),
 				 qso->call, qso->band, qso->mode);
 			reset_qso_form(qso, st, time_frozen, active_field, field_cursor_pos, editing_index, last_lookup_call, current_qrb, current_quj);
-			if (db_is_open() &&
-			    db_get_meta("contest_enabled", contest_buf, sizeof(contest_buf)) == 1 &&
-			    atoi(contest_buf) == 1) {
-				contest_on = 1;
-			}
 			if (!contest_on)
 				local_spot_forget_call(logged_call, logged_band);
 		} else {

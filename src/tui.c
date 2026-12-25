@@ -1077,6 +1077,93 @@ void draw_space_weather_box(int top_y, int left_x, int width, const char *locato
 }
 
 /**
+ * @brief Blandar ett 32-bitars FNV-1a-värde med en sträng.
+ */
+static unsigned int tui_fnv1a_mix_str(unsigned int h, const char *s)
+{
+	if (s == NULL)
+		return h;
+	for (; *s != '\0'; ++s) {
+		h ^= (unsigned char)*s;
+		h *= 16777619u;
+	}
+	h ^= 0xffu;
+	h *= 16777619u;
+	return h;
+}
+
+/**
+ * @brief Fingeravtryck av logginnehåll som påverkar lokalspotens grå/drop-läge.
+ */
+static unsigned int tui_log_spot_fingerprint(const QSOList *log_list)
+{
+	unsigned int h = 2166136261u;
+	size_t i;
+
+	if (log_list == NULL)
+		return 0;
+	h ^= (unsigned int)log_list->count;
+	h *= 16777619u;
+	if (log_list->items == NULL)
+		return h;
+	for (i = 0; i < log_list->count; ++i) {
+		const QSO *q = &log_list->items[i];
+
+		h ^= (unsigned int)q->id;
+		h *= 16777619u;
+		h = tui_fnv1a_mix_str(h, q->call);
+		h = tui_fnv1a_mix_str(h, q->band);
+		h = tui_fnv1a_mix_str(h, q->date);
+		h = tui_fnv1a_mix_str(h, q->time_utc);
+		h = tui_fnv1a_mix_str(h, q->mode);
+	}
+	return h;
+}
+
+/**
+ * @brief Plockar en Maidenhead-lokator ur en spotkommentar om en giltig ruta finns.
+ * @return 1 om en lokator hittades, annars 0.
+ */
+static int tui_extract_grid_from_text(const char *text, char *out, size_t out_sz)
+{
+	size_t i;
+	size_t len;
+
+	if (out != NULL && out_sz > 0)
+		out[0] = '\0';
+	if (text == NULL || out == NULL || out_sz < 5)
+		return 0;
+
+	len = strlen(text);
+	for (i = 0; i < len; ++i) {
+		char cand[9];
+		int n;
+		int left_ok;
+		int right_ok;
+
+		left_ok = (i == 0) || !isalnum((unsigned char)text[i - 1]);
+		if (!left_ok)
+			continue;
+
+		for (n = 6; n >= 4; n -= 2) {
+			if (i + (size_t)n > len)
+				continue;
+			right_ok = (text[i + (size_t)n] == '\0') ||
+				   !isalnum((unsigned char)text[i + (size_t)n]);
+			if (!right_ok)
+				continue;
+			memcpy(cand, text + i, (size_t)n);
+			cand[n] = '\0';
+			if (is_valid_locator(cand) >= 4) {
+				copy_str(out, out_sz, cand);
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+/**
  * @brief Ritar vänster spotpanel (DX-kluster eller lokal spotting) som en vertikal ruta.
  * @param top_y Översta raden för rutan (1).
  * @param left_x Vänster startkolumn (0).
@@ -1122,15 +1209,15 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 	static int s_cached_filter_active = -1;
 	static int s_cached_local = -1;
 	static int s_cached_contest = -1;
-	static size_t s_cached_log_count = 0;
+	static unsigned int s_cached_log_fp = 0;
 	int contest_mode = (contest != NULL && contest->enabled) ? 1 : 0;
 
 	unsigned int cur_gen = local_mode ? local_spot_get_generation() : dxcluster_get_generation();
 	const char *want_band = (band_filter_active && current_band) ? current_band : "";
-	size_t log_count = (log_list != NULL) ? log_list->count : 0;
+	unsigned int log_fp = tui_log_spot_fingerprint(log_list);
 	if (cur_gen != s_cached_gen || s_cached_filter_active != band_filter_active ||
 	    s_cached_local != local_mode || s_cached_contest != contest_mode ||
-	    (local_mode && s_cached_log_count != log_count) ||
+	    (local_mode && s_cached_log_fp != log_fp) ||
 	    strcmp(s_cached_band, want_band) != 0) {
 		if (local_mode) {
 			local_spot_get_spots(s_cached_spots, MAX_LOCAL_SPOTS,
@@ -1144,7 +1231,7 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 		s_cached_filter_active = band_filter_active;
 		s_cached_local = local_mode;
 		s_cached_contest = contest_mode;
-		s_cached_log_count = log_count;
+		s_cached_log_fp = log_fp;
 		copy_str(s_cached_band, sizeof(s_cached_band), want_band);
 	}
 	DxSpot *spots = s_cached_spots;
@@ -1229,15 +1316,37 @@ static void draw_cluster_box_impl(int top_y, int left_x, int h, int w,
 				char sp_freq[24], sp_band[16] = "";
 				format_double_c(sp_freq, sizeof(sp_freq), spots[i].freq_khz / 1000.0, 3);
 				resolve_band_from_freq(sp_freq, sp_band, sizeof(sp_band));
-				c_dupe = contest_is_dupe(&contest->rule, log_list,
-							 spots[i].call, sp_band,
-							 contest->rule.default_mode, 0);
+				{
+					const char *dupe_mode = contest->rule.default_mode;
+					char inferred_mode[16] = "";
+
+					if (contest->rule.dupe_rule == CONTEST_DUPE_BAND_MODE) {
+						double sp_mhz = spots[i].freq_khz / 1000.0;
+
+						if (rig_cat_infer_spot_rig_mode(sp_mhz, spots[i].comment,
+										1, NULL, 0,
+										inferred_mode,
+										sizeof(inferred_mode))) {
+							dupe_mode = inferred_mode;
+						} else {
+							/* Okänt mode: jämför inte mot default_mode. */
+							dupe_mode = "";
+						}
+					}
+					c_dupe = contest_is_dupe(&contest->rule, log_list,
+								 spots[i].call, sp_band,
+								 dupe_mode, 0);
+				}
 				if (!c_dupe) {
 					char sp_dxcc[64] = "";
+					char sp_grid[12] = "";
+
 					lookup_dxcc(spots[i].call, sp_dxcc, sizeof(sp_dxcc));
+					tui_extract_grid_from_text(spots[i].comment, sp_grid,
+								   sizeof(sp_grid));
 					c_mult = contest_is_new_mult(&contest->rule, log_list,
 								     spots[i].call, sp_band,
-								     sp_dxcc, "", "", "");
+								     sp_dxcc, sp_grid, "", "");
 				}
 			}
 
@@ -1766,7 +1875,7 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 
 	/* Kolumnrubriker och dynamisk layout */
 	LogColumnLayout layout;
-	calculate_log_column_layout(main_w, &layout);
+	calculate_log_column_layout_fit(COLS, main_w, &layout);
 
 	layout.col_ny   += main_x;
 	if (layout.show_qso_num) layout.col_num += main_x;
@@ -1955,11 +2064,28 @@ void draw_main_screen(const MainScreenView *view, int *cur_y, int *cur_x)
 			mvprintw(row_y, layout.col_qth, "%s", cell_buf);
 		}
 		if (layout.w_qrb > 0) {
-			if (item->distance[0] == '\0' || strcmp(item->distance, "-") == 0) {
-				update_qso_qrb(st, (QSO *)item);
-			}
 			char qrb_dsp[16];
-			format_qrb_display(item, qrb_dsp, sizeof(qrb_dsp));
+
+			if (item->distance[0] == '\0' || strcmp(item->distance, "-") == 0) {
+				if (view->display_mode) {
+					/* Display Mode är skrivskyddat: räkna QRB utan att spara. */
+					QSO tmp_q = *item;
+					char qrb_calc[24];
+
+					compute_qrb_quj_str(st, &tmp_q, qrb_calc, sizeof(qrb_calc),
+							    NULL, 0);
+					if (qrb_calc[0] != '\0' && strcmp(qrb_calc, "-") != 0) {
+						snprintf(tmp_q.distance, sizeof(tmp_q.distance),
+							 "%ld", atol(qrb_calc));
+					}
+					format_qrb_display(&tmp_q, qrb_dsp, sizeof(qrb_dsp));
+				} else {
+					update_qso_qrb(st, (QSO *)item);
+					format_qrb_display(item, qrb_dsp, sizeof(qrb_dsp));
+				}
+			} else {
+				format_qrb_display(item, qrb_dsp, sizeof(qrb_dsp));
+			}
 			utf8_pad_or_clip(cell_buf, sizeof(cell_buf), qrb_dsp, layout.w_qrb, 1);
 			mvprintw(row_y, layout.col_qrb, "%s", cell_buf);
 		}

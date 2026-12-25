@@ -18,6 +18,7 @@
 #   (Okända ord i SENT står kvar ordagrant som fast text.)
 #
 # DUPE:  BAND_MODE | BAND | ONCE
+# Saknas DUPE gäller BAND_MODE: samma signal, mode och band.
 # MULT:  NONE | DXCC_BAND | GRID4 | EXCH_BAND | CQZ_BAND | DXCC_BAND+CQZ_BAND
 # SCORE: NONE | QSO_ONLY | QSO_X_MULT | AM_TEST | CQWW | NAC_KM_GRID4 | SAC_SCAND | SMP_10KM_PWR
 # =========================================================
@@ -33,6 +34,6 @@ SENT=NR RST
 RCVD=NR RST
 MY_EXCH=
 
-DUPE=BAND
+DUPE=BAND_MODE
 MULT=DXCC_BAND
 SCORE=QSO_X_MULT

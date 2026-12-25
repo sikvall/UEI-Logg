@@ -180,7 +180,7 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 	copy_str(rule->default_mode, sizeof(rule->default_mode), "SSB");
 	copy_str(rule->sent_tpl, sizeof(rule->sent_tpl), "NR RST");
 	copy_str(rule->rcvd_tpl, sizeof(rule->rcvd_tpl), "NR RST");
-	rule->dupe_rule = CONTEST_DUPE_BAND;
+	rule->dupe_rule = CONTEST_DUPE_BAND_MODE;
 	rule->mult_rule = CONTEST_MULT_NONE;
 	rule->score_model = CONTEST_SCORE_QSO_ONLY;
 
@@ -391,6 +391,9 @@ int contest_state_load_from_db(ContestState *cs, const QSOList *list)
 	if (db_get_meta("contest_my_qth", buf, sizeof(buf)) == 1) {
 		copy_str(cs->my_qth, sizeof(cs->my_qth), buf);
 	}
+	if (db_get_meta("contest_overwrite_mode", buf, sizeof(buf)) == 1) {
+		cs->overwrite_mode = (atoi(buf) == 0) ? 0 : 1;
+	}
 
 	if (cs->rule_file[0] != '\0') {
 		ensure_contests_seeded();
@@ -424,6 +427,10 @@ int contest_state_save_to_db(const ContestState *cs)
 	if (rc == 0 && db_set_meta("contest_my_call", cs->my_call) != 0) rc = -1;
 	if (rc == 0 && db_set_meta("contest_my_grid", cs->my_grid) != 0) rc = -1;
 	if (rc == 0 && db_set_meta("contest_my_qth", cs->my_qth) != 0) rc = -1;
+	if (rc == 0 && db_set_meta("contest_overwrite_mode",
+				   cs->overwrite_mode ? "1" : "0") != 0) {
+		rc = -1;
+	}
 	if (rc == 0 && cs->rule.id[0] != '\0') {
 		if (db_set_meta("cab_contest", cs->rule.id) != 0) rc = -1;
 	}
@@ -996,6 +1003,9 @@ void contest_format_hint(const char *tpl, const char *current_input, char *out, 
 
 /**
  * @brief Kontrollerar om ett QSO med given signal/band/mode är en dubblett enligt regeln.
+ *
+ * BAND_MODE kräver samma signal, band och mode. BAND kräver samma signal och band.
+ * ONCE kräver bara samma signal.
  */
 int contest_is_dupe(const ContestRule *rule, const QSOList *list,
 		    const char *call, const char *band, const char *mode, int64_t ignore_id)

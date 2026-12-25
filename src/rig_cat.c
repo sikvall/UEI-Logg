@@ -587,15 +587,18 @@ static void *rig_cat_thread_fn(void *arg)
 			g_rig_reconfigure = 0;
 			need_reconf = 1;
 		}
-		if (g_cmd_pending) {
-			do_cmd = 1;
-			cmd_freq = g_cmd_freq_hz;
-			copy_str(cmd_mode, sizeof(cmd_mode), g_cmd_mode);
-			g_cmd_pending = 0;
-		}
-		if (g_tune_pending) {
-			do_tune = 1;
-			g_tune_pending = 0;
+		/* Behåll köad QSY/tune tills radion är öppen igen efter omkonfigurering. */
+		if (!need_reconf && rig != NULL) {
+			if (g_cmd_pending) {
+				do_cmd = 1;
+				cmd_freq = g_cmd_freq_hz;
+				copy_str(cmd_mode, sizeof(cmd_mode), g_cmd_mode);
+				g_cmd_pending = 0;
+			}
+			if (g_tune_pending) {
+				do_tune = 1;
+				g_tune_pending = 0;
+			}
 		}
 		pthread_mutex_unlock(&g_rig_mutex);
 
@@ -923,11 +926,16 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.freq_hz = cmd_freq;
 					copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
 					if (band) copy_str(g_rig_snap.band, sizeof(g_rig_snap.band), band);
+					g_rig_snap.last_qsy_failed = 0;
 					g_rig_snap.seq++;
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
 					debug_log(RIG_DIR_ERROR, i18n(MSG_RIG_DBG_SET_FREQ_ERR),
 						  g_hl.rigerror ? g_hl.rigerror(rc) : "fel");
+					pthread_mutex_lock(&g_rig_mutex);
+					g_rig_snap.last_qsy_failed = 1;
+					g_rig_snap.seq++;
+					pthread_mutex_unlock(&g_rig_mutex);
 				}
 			}
 			if (cmd_mode[0] != '\0') {
@@ -1298,7 +1306,9 @@ static void *rig_cat_thread_fn(void *arg)
 		}
 
 		pthread_mutex_lock(&g_rig_mutex);
-		if (atomic_load(&g_rig_running) && !g_rig_reconfigure && !g_cmd_pending && !g_tune_pending && g_rig_cond_inited) {
+		if (atomic_load(&g_rig_running) && !g_rig_reconfigure &&
+		    !(rig != NULL && (g_cmd_pending || g_tune_pending)) &&
+		    g_rig_cond_inited) {
 			pthread_cond_timedwait(&g_rig_cond, &g_rig_mutex, &ts);
 		}
 		pthread_mutex_unlock(&g_rig_mutex);

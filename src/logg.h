@@ -43,8 +43,9 @@ void invalidate_log_stats_cache(void);
  * @brief Lägger till ett QSO i slutet av QSO-listan (dynamisk array).
  * @param list Pekare till QSO-listan.
  * @param qso Det QSO som ska läggas till.
+ * @return 1 vid framgång, 0 vid minnesfel eller ogiltig indata.
  */
-void qso_list_push(QSOList *list, const QSO *qso);
+int qso_list_push(QSOList *list, const QSO *qso);
 
 /**
  * @brief Tar bort ett QSO vid ett specifikt index ur listan.
@@ -84,11 +85,18 @@ int cmp_qso_chronological(const void *a_ptr, const void *b_ptr);
 void load_qsos_from_adif(const char *filename, QSOList *list);
 
 /**
+ * @brief ADIF-reservsökväg för aktiv logg.
+ *        Om LOG_FILE slutar på .sq3 byts ändelsen till .adi i samma katalog.
+ *        Används när databasen är stängd, så att ADIF aldrig skrivs över .sq3.
+ */
+const char *get_log_adif_fallback_path(void);
+
+/**
  * @brief Sparar samtliga QSO-poster i listan till en ADIF-fil (skriver över filen).
  * @param filename Sökväg till ADIF-filen.
  * @param list Pekare till QSO-listan.
  * @param st Min stations inställningar.
- * @return 0 vid framgång, -1 vid skrivfel.
+ * @return 0 vid framgång, -1 vid skrivfel eller om sökvägen är en SQLite-fil.
  */
 int save_all_qsos_adif(const char *filename, const QSOList *list, const StationSettings *st);
 
@@ -97,7 +105,7 @@ int save_all_qsos_adif(const char *filename, const QSOList *list, const StationS
  * @param filename Sökväg till ADIF-filen.
  * @param qso Det QSO som ska sparas.
  * @param st Min stations inställningar.
- * @return 0 vid framgång, -1 vid skrivfel.
+ * @return 0 vid framgång, -1 vid skrivfel eller om sökvägen är en SQLite-fil.
  */
 int append_qso_adif(const char *filename, const QSO *qso, const StationSettings *st);
 

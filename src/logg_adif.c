@@ -4,6 +4,8 @@
  */
 
 #include "logg.h"
+#include "contest.h"
+#include "db.h"
 #include "dxcc.h"
 #include "qrz.h"
 #include "tui.h"
@@ -15,6 +17,27 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+
+/**
+ * @brief Avgör om en sökväg är en SQLite-databas som ADIF inte får skriva över.
+ *        .sq3-ändelse räcker. Befintlig fil med SQLite-huvud räknas också.
+ */
+static int adif_write_targets_sqlite(const char *filename)
+{
+	if (filename == NULL || filename[0] == '\0') return 1;
+	size_t n = strlen(filename);
+	if (n >= 4 && strcasecmp(filename + n - 4, ".sq3") == 0) {
+		return 1;
+	}
+	FILE *fp = fopen(filename, "rb");
+	if (fp == NULL) return 0;
+	unsigned char mag[16];
+	size_t got = fread(mag, 1, sizeof(mag), fp);
+	fclose(fp);
+	return (got == sizeof(mag) &&
+		memcmp(mag, "SQLite format 3", 15) == 0 &&
+		mag[15] == '\0');
+}
 
 /**
  * @brief Skriver en enskild ADIF-tagg till en fil om värdet inte är tomt.
@@ -148,7 +171,23 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
 		write_adif_field(fp, "OPERATOR", op);
 		write_adif_field(fp, "MY_NAME", st->name);
 		write_adif_field(fp, "MY_CITY", st->qth);
-		write_adif_field(fp, "MY_GRIDSQUARE", st->gridsquare);
+		{
+			char my_grid[16];
+			copy_str(my_grid, sizeof(my_grid), st->gridsquare);
+			if (db_is_open()) {
+				char en[8] = "";
+				if (db_get_meta("contest_enabled", en, sizeof(en)) == 1 &&
+				    atoi(en) == 1) {
+					ContestState cs;
+					contest_state_load_from_db(&cs, NULL);
+					if (cs.enabled) {
+						copy_str(my_grid, sizeof(my_grid),
+							 contest_effective_grid(&cs, st));
+					}
+				}
+			}
+			write_adif_field(fp, "MY_GRIDSQUARE", my_grid);
+		}
 		write_adif_field(fp, "MY_CQ_ZONE", st->cq_zone);
 		write_adif_field(fp, "MY_ITU_ZONE", st->itu_zone);
 		write_adif_field(fp, "MY_STATE", st->state);
@@ -167,6 +206,8 @@ void write_qso_record_adif(FILE *fp, const QSO *qso, const StationSettings *st)
  */
 int append_qso_adif(const char *filename, const QSO *qso, const StationSettings *st)
 {
+	if (adif_write_targets_sqlite(filename)) return -1;
+
 	int need_header = 0;
 	FILE *check = fopen(filename, "r");
 	if (check == NULL) {
@@ -202,6 +243,7 @@ int append_qso_adif(const char *filename, const QSO *qso, const StationSettings 
 int save_all_qsos_adif(const char *filename, const QSOList *list, const StationSettings *st)
 {
 	if (filename == NULL || filename[0] == '\0' || list == NULL) return -1;
+	if (adif_write_targets_sqlite(filename)) return -1;
 
 	char tmp_path[PATH_MAX];
 	int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld",
@@ -327,7 +369,7 @@ void assign_adif_field(QSO *qso, const char *tag, const char *val)
 /**
  * @brief Slutför normalisering av ett inläst ADIF-QSO (frekvens, band, DXCC, RST) och lägger till det i listan.
  */
-static void finalize_adif_loaded_qso(QSOList *list, QSO *current)
+static int finalize_adif_loaded_qso(QSOList *list, QSO *current)
 {
 	if (current->freq[0] != '\0') {
 		char norm_freq[32];
@@ -342,7 +384,7 @@ static void finalize_adif_loaded_qso(QSOList *list, QSO *current)
 	if (current->dxcc[0] == '\0') {
 		lookup_dxcc(current->call, current->dxcc, sizeof(current->dxcc));
 	}
-	qso_list_push(list, current);
+	return qso_list_push(list, current);
 }
 
 /**
@@ -422,7 +464,10 @@ void load_qsos_from_adif(const char *filename, QSOList *list)
 
 		if (strcasecmp(tag_buf, "EOR") == 0) {
 			if (current.call[0] != '\0') {
-				finalize_adif_loaded_qso(list, &current);
+				if (!finalize_adif_loaded_qso(list, &current)) {
+					free(content);
+					return;
+				}
 			}
 			memset(&current, 0, sizeof(current));
 			has_fields = 0;
@@ -449,7 +494,10 @@ void load_qsos_from_adif(const char *filename, QSOList *list)
 	}
 
 	if (has_fields && current.call[0] != '\0') {
-		finalize_adif_loaded_qso(list, &current);
+		if (!finalize_adif_loaded_qso(list, &current)) {
+			free(content);
+			return;
+		}
 	}
 
 	if (list->count > 1) {

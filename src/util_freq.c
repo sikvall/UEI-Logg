@@ -321,10 +321,8 @@ double parse_and_normalize_freq_adif(const char *in, char *norm_out, size_t out_
 
 		if (dj > 0) {
 			double val_num = atof(digits);
-			if (val_num >= 10000.0 ||
-			    (val_num >= 1800.0 && val_num <= 2000.0) ||
-			    (val_num >= 3500.0 && val_num <= 3800.0) ||
-			    (val_num >= 7000.0 && val_num <= 7300.0)) {
+			/* Samma heltalsregel som formuläret: >= 1000 är kHz, utom 1240–1300. */
+			if (val_num >= 1000.0 && !(val_num >= 1240.0 && val_num <= 1300.0)) {
 				mhz = val_num / 1000.0;
 			} else {
 				mhz = val_num;

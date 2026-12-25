@@ -227,6 +227,10 @@ void contest_format_hint(const char *tpl, const char *current_input, char *out, 
 
 /**
  * @brief Kontrollerar om en anropssignal är en dubblett enligt tävlingens DUPE_RULE.
+ *
+ * Förvalet är BAND_MODE: signal, mode och band måste alla vara samma.
+ * BAND jämför signal och band. ONCE jämför bara signalen.
+ *
  * @param rule      Aktiv tävlingsregel.
  * @param list      Befintlig QSO-lista.
  * @param call      Anropssignal att kontrollera.

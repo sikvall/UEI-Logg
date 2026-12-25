@@ -70,7 +70,7 @@ Spots delas över LAN till alla anslutna klienter och skickas inte till ett rikt
 I DX-läge syns spotten tills stationen körs på samma band efter att den
 spottades. En station som redan körts på samma band visas i grått. På ett
 annat band visas spotten som vanligt. I Contest Mode ligger spotten kvar
-och färgas DUPE per band. Nya spots framhävs i 3 minuter och får därefter
+och färgas DUPE enligt tävlingsregeln. Nya spots framhävs i 3 minuter och får därefter
 temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats.
 Vid databasbyte töms listan.
 \fBF1\fR slår av lokal spotting och slår på klustret. Valet sparas som \fBSHOW_LOCAL_SPOT\fR.
@@ -273,9 +273,13 @@ Standarddatabas i SQLite3-format (WAL-läge, tabellerna \fBqsos\fR och
 \fBcontest_meta\fR). Vid varje start tas automatiskt en säker online-backup med
 5 sparade versioner (\fIqsolog.sq3.1\fR\-\fI.5\fR). Ytterligare databaser kan
 skapas och väljas i \fBF12\fR eller via flaggan \fB\-l\fR.
+Om databasen är stängd skrivs ADIF-reserven till motsvarande
+\fI.adi\fR-fil. En \fI.sq3\fR-fil skrivs aldrig över med ADIF.
+En befintlig fil som inte är SQLite öppnas inte och lämnas orörd.
 .TP
 .I ~/.ueilogg/qsolog.adi
-ADIF-fil för automatisk engångsmigrering om standarddatabasen saknas.
+ADIF-fil för automatisk engångsmigrering om standarddatabasen saknas,
+och reservfil om databasen är stängd.
 .TP
 .I ~/.ueilogg/dxcc.txt
 Lokal DXCC-databas (kopieras vid första start från systemets installerade
@@ -315,7 +319,8 @@ och \fBe\fR exporterar en rapport i Markdown/text (förslag
 .SH SPACE WEATHER
 Rymdvädersrutan visas när fönstret har minst 26 rader och funktionen är på
 i inställningarna, även i Contest Mode. Display Mode visar rutan alltid.
-HF-data hämtas från \fIhf.avitec.se\fR. Tredje dataraden räknas lokalt från
+HF-data hämtas från \fIhf.avitec.se\fR. Tiden för senaste hämtning visas i UTC
+i rutans titelrad. Tredje dataraden räknas lokalt från
 operatörens Maidenhead-lokator och UTC: tillstånd, tid kvar, solhöjd samt
 markens soluppgång och solnedgång. I Contest används portabel lokator om den
 är satt. Kolumnerna följer rutans bredd: första kolumnen ligger till
@@ -350,12 +355,19 @@ Löpnummer (\fBNR\fR) räknas upp automatiskt och nollutfylls till tre siffror.
 Kolumnerna Sänt och Mottaget i loggtabellen anpassar bredden efter innehållet,
 och när tävlingen har en poängmodell visas en högerställd \fBPoäng\fR-kolumn
 per QSO-rad (dubbletter markeras som \fBDUPE\fR).
+Dubblettkontrollen följer \fBDUPE\fR i regelfilen. Saknas nyckeln krävs
+samma signal, mode och band. \fBBAND\fR jämför signal och band.
+\fBONCE\fR jämför bara signalen.
 .PP
 Live-poäng beräknas enligt regelfilens \fBSCORE\fR, t.ex. \fBCQWW\fR (0 p eget
 land, 1 p egen kontinent, 2 p inom Nordamerika, 3 p DX; eget land och kontinent
 slås upp från egen signal, CQ-zon och lokator) och \fBSAC_SCAND\fR (0 p Norden,
 2 p övriga Europa, 3 p DX). Saknad CQ-zon härleds automatiskt via
 \fIdxcc.txt\fR och lokator.
+.PP
+\fBExp. Cabrillo\fR tar bara med contest-QSO när loggen har tävlingsmarkörer
+(\fBcontest_id\fR, sänt eller mottaget utbyte). En logg utan sådana markörer
+exporterar fortfarande alla rader.
 .SH MODES
 Mode-fältet accepterar bl.a. \fBSSB\fR, \fBLSB\fR, \fBUSB\fR, \fBR-SSB\fR,
 \fBCW\fR, \fBAM\fR, \fBFM\fR, \fBRTTY\fR, \fBFT8\fR och \fBFT4\fR.

@@ -314,6 +314,20 @@ static void run_adif_freq_tests(void)
 		int ok = (fabs(mhz - 14.074) < 0.001) && (strcmp(norm, "14.074") == 0);
 		record_result(ok, "ADIF-import av normal frekvens '14.074' bevaras som 14.074 MHz", NULL);
 	}
+
+	/* 4. Heltal från 1000 tolkas som kHz, samma regel som formuläret */
+	{
+		char n5354[32] = "", n3900[32] = "", n14074[32] = "";
+		double m5354 = parse_and_normalize_freq_adif("5354", n5354, sizeof(n5354));
+		double m3900 = parse_and_normalize_freq_adif("3900", n3900, sizeof(n3900));
+		double m14074 = parse_and_normalize_freq_adif("14074", n14074, sizeof(n14074));
+		int ok = (fabs(m5354 - 5.354) < 0.001) && (strcmp(n5354, "5.354") == 0) &&
+			 (fabs(m3900 - 3.900) < 0.001) && (strcmp(n3900, "3.900") == 0) &&
+			 (fabs(m14074 - 14.074) < 0.001) && (strcmp(n14074, "14.074") == 0);
+		char detail[160];
+		snprintf(detail, sizeof(detail), "5354=%s 3900=%s 14074=%s", n5354, n3900, n14074);
+		record_result(ok, "ADIF-heltal 5354 och 3900 tolkas som kHz", ok ? NULL : detail);
+	}
 }
 
 /* ========================================================================= */
@@ -1981,6 +1995,15 @@ static void run_swedish_chars_tests(void)
 			      "QTH kvarstår ned till 80 kolumner (min 10 tkn) och döljs vid < 80 kolumner", NULL);
 	}
 
+	/* 14b. Med spotruta följer QTH och namn fönsterbredden, inte restbredden */
+	{
+		LogColumnLayout l_fit;
+		calculate_log_column_layout_fit(80, 66, &l_fit);
+		int fit_ok = (l_fit.w_name > 0 && l_fit.w_qth > 0 && l_fit.show_qso_num == 0);
+		record_result(fit_ok,
+			      "COLS=80 med spotruta behåller namn och QTH i loggen", NULL);
+	}
+
 	/* 15. QSO-nummerkolumn tas bort vid < 90 kolumner för att spara plats */
 	{
 		LogColumnLayout l_95, l_90, l_89, l_80;
@@ -3275,7 +3298,10 @@ static void run_dxcluster_tests(void)
 		int ok = dxcluster_parse_line("  14074.0  JA1ABC       25-Nov-2026 1305Z FT8 -12dB                     <W3LPL>", &spot);
 		int fields_ok = ok && (strcmp(spot.call, "JA1ABC") == 0) &&
 			(fabs(spot.freq_khz - 14074.0) < 0.01) &&
-			(strcmp(spot.band, "20 m") == 0);
+			(strcmp(spot.band, "20 m") == 0) &&
+			(strcmp(spot.spotter, "W3LPL") == 0) &&
+			(strstr(spot.comment, "25-Nov-2026") == NULL) &&
+			(strstr(spot.comment, "FT8") != NULL);
 		record_result(fields_ok, "dxcluster_parse_line tolkar sh/dx-utdata med inledande frekvens", NULL);
 	}
 
@@ -3753,6 +3779,34 @@ static void run_local_spot_tests(void)
 		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
 		int drop_ok = (count == 1) && (strcmp(spots[0].call, "SM5KEEP") == 0);
 		record_result(drop_ok, "station som körs efter lokal spot försvinner i DX-läge", NULL);
+	}
+
+	/* 3a2. QSO i samma UTC-minut tar bort DX-lokalspotten */
+	{
+		DxSpot spots[4];
+		int count = 0;
+		QSO q;
+		QSOList list;
+		time_t now = time(NULL);
+		time_t minute = now - (now % 60);
+		struct tm tmv;
+
+		local_spot_clear();
+		local_spot_note_lan("SM5MIN", 14025.0, "SM5UEI", "CW", "1212Z", "20 m",
+				    minute + 20);
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5MIN");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		gmtime_r(&minute, &tmv);
+		strftime(q.date, sizeof(q.date), "%Y-%m-%d", &tmv);
+		strftime(q.time_utc, sizeof(q.time_utc), "%H:%M", &tmv);
+		memset(&list, 0, sizeof(list));
+		list.items = &q;
+		list.count = 1;
+		list.capacity = 1;
+		local_spot_get_spots(spots, 4, NULL, &list, 0, &count);
+		record_result(count == 0,
+			      "DX-lokalspot tas bort efter QSO i samma UTC-minut", NULL);
 	}
 
 	/* 3b. Redan körd station syns när den spottas igen, även på annat band */
@@ -5008,6 +5062,60 @@ static void run_plan_regression_tests(void)
 		unlink(shm_p);
 		record_result(ok, "Cabrillo 3.0-export och contest_meta-lagring fungerar korrekt", NULL);
 	}
+
+	/* 9b. Cabrillo hoppar över DX-QSO när loggen innehåller contestmarkörer */
+	{
+		char cbr_p[256];
+		QSO qsos[2];
+		QSOList list;
+		StationSettings st;
+		CabrilloMeta meta;
+		int exp;
+		int ok = 1;
+		FILE *fp;
+
+		snprintf(cbr_p, sizeof(cbr_p), "/tmp/test_cab_mix_%ld.cbr", (long)getpid());
+		unlink(cbr_p);
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		cabrillo_meta_init_defaults(&meta, &st);
+		memset(qsos, 0, sizeof(qsos));
+		copy_str(qsos[0].call, sizeof(qsos[0].call), "K1LZ");
+		copy_str(qsos[0].date, sizeof(qsos[0].date), "2026-10-25");
+		copy_str(qsos[0].time_utc, sizeof(qsos[0].time_utc), "18:12");
+		copy_str(qsos[0].freq, sizeof(qsos[0].freq), "14.195");
+		copy_str(qsos[0].band, sizeof(qsos[0].band), "20m");
+		copy_str(qsos[0].mode, sizeof(qsos[0].mode), "SSB");
+		copy_str(qsos[0].rst_sent, sizeof(qsos[0].rst_sent), "59");
+		copy_str(qsos[0].rst_rcvd, sizeof(qsos[0].rst_rcvd), "59");
+		copy_str(qsos[0].contest_id, sizeof(qsos[0].contest_id), "CQ-WW-SSB");
+		copy_str(qsos[1].call, sizeof(qsos[1].call), "SM0DX");
+		copy_str(qsos[1].date, sizeof(qsos[1].date), "2026-10-25");
+		copy_str(qsos[1].time_utc, sizeof(qsos[1].time_utc), "18:20");
+		copy_str(qsos[1].freq, sizeof(qsos[1].freq), "14.250");
+		copy_str(qsos[1].band, sizeof(qsos[1].band), "20m");
+		copy_str(qsos[1].mode, sizeof(qsos[1].mode), "SSB");
+		copy_str(qsos[1].rst_sent, sizeof(qsos[1].rst_sent), "59");
+		copy_str(qsos[1].rst_rcvd, sizeof(qsos[1].rst_rcvd), "59");
+		list.items = qsos;
+		list.count = 2;
+		list.capacity = 2;
+		exp = export_qsos_cabrillo(cbr_p, &list, &st, &meta);
+		ok = ok && (exp == 1);
+		fp = fopen(cbr_p, "r");
+		if (fp) {
+			char buf[4096];
+			size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+			buf[n] = '\0';
+			fclose(fp);
+			ok = ok && (strstr(buf, "K1LZ") != NULL);
+			ok = ok && (strstr(buf, "SM0DX") == NULL);
+		} else {
+			ok = 0;
+		}
+		unlink(cbr_p);
+		record_result(ok, "Cabrillo-export tar bara contest-QSO när loggen har contestmarkörer", NULL);
+	}
 }
 
 /* ========================================================================= */
@@ -5261,6 +5369,50 @@ static void run_contest_mode_tests(void)
 		record_result(dupe_same && not_dupe_cw && not_dupe_p && band_ok &&
 			      nr_ok && af_ok && cp_ok && wb_ok && hint_ok,
 			      "DUPE, /P, bandkontroll, NR+1, Auto-fill, Check Partial och format-hint fungerar", NULL);
+	}
+
+	/* 3b. Saknad DUPE i regelfilen ger BAND_MODE: signal, mode och band */
+	{
+		const char *path = "/tmp/test_dupe_default.contest";
+		FILE *fp = fopen(path, "w");
+		ContestRule r;
+		char err[128];
+		QSOList list;
+		QSO q1;
+		int load_ok = 0;
+		int same_ok = 0;
+		int mode_ok = 0;
+		int band_ok = 0;
+		int band_rule_ok = 0;
+
+		if (fp) {
+			fprintf(fp, "ID=NODEDUPE\nBANDS=80m,40m\nMODES=SSB,CW\n");
+			fclose(fp);
+		}
+		memset(&r, 0, sizeof(r));
+		load_ok = (contest_rule_load_file(path, &r, err, sizeof(err)) == 0 &&
+			   r.dupe_rule == CONTEST_DUPE_BAND_MODE);
+		unlink(path);
+
+		memset(&list, 0, sizeof(list));
+		memset(&q1, 0, sizeof(q1));
+		q1.id = 1;
+		copy_str(q1.call, sizeof(q1.call), "SM7ABC");
+		copy_str(q1.band, sizeof(q1.band), "80 m");
+		copy_str(q1.mode, sizeof(q1.mode), "SSB");
+		qso_list_push(&list, &q1);
+
+		same_ok = contest_is_dupe(&r, &list, "SM7ABC", "80 m", "SSB", 0);
+		mode_ok = !contest_is_dupe(&r, &list, "SM7ABC", "80 m", "CW", 0);
+		band_ok = !contest_is_dupe(&r, &list, "SM7ABC", "40 m", "SSB", 0);
+
+		r.dupe_rule = CONTEST_DUPE_BAND;
+		band_rule_ok = contest_is_dupe(&r, &list, "SM7ABC", "80 m", "CW", 0);
+
+		free(list.items);
+		record_result(load_ok && same_ok && mode_ok && band_ok && band_rule_ok,
+			      "Saknad DUPE kräver samma signal, mode och band; DUPE=BAND styr filen",
+			      NULL);
 	}
 
 	/* 4. Live-poängberäkning (AM_TEST & NAC_KM_GRID4) */
@@ -6135,7 +6287,7 @@ static void run_prio0_regression_tests(void)
 			"}}";
 		int parsed = parse_space_weather_json(partial_json, &sw);
 		int ok = (parsed == 1 &&
-			  strcmp(sw.k_kiruna, "-/5") == 0 && sw.k_tone == SW_TONE_WARN &&
+			  strcmp(sw.k_kiruna, "-/5") == 0 && sw.k_tone == SW_TONE_BAD &&
 			  strcmp(sw.muf, "9,5 MHz") == 0 && sw.muf_tone == SW_TONE_WARN &&
 			  strcmp(sw.luf, "6,2 MHz") == 0 && sw.luf_tone == SW_TONE_WARN &&
 			  strcmp(sw.solfackla, "M1.2") == 0 && sw.solfackla_tone == SW_TONE_BAD &&
@@ -6188,6 +6340,134 @@ static void run_prio0_regression_tests(void)
 			      rc_bad_save == -1 && rc_bad_append == -1 &&
 			      no_leftover_tmp && ok_count,
 			      "save_all_qsos_adif sparar atomiskt utan .tmp-rester och rapporterar fel", NULL);
+	}
+
+	/* 27.4 ADIF-skrivning får aldrig ersätta en SQLite-databas */
+	{
+		char db_path[PATH_MAX];
+		char adi_path[PATH_MAX];
+		snprintf(db_path, sizeof(db_path), "%s/adif_guard.sq3", get_app_data_dir());
+		snprintf(adi_path, sizeof(adi_path), "%s/adif_guard.adi", get_app_data_dir());
+		unlink(db_path);
+		unlink(adi_path);
+		db_close();
+		int created = (db_open(db_path) == 0);
+		db_close();
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		QSOList list = {0};
+		QSO q;
+		memset(&q, 0, sizeof(q));
+		copy_str(q.call, sizeof(q.call), "SM5EEE");
+		copy_str(q.date, sizeof(q.date), "2026-12-25");
+		copy_str(q.time_utc, sizeof(q.time_utc), "15:00");
+		copy_str(q.band, sizeof(q.band), "20 m");
+		copy_str(q.mode, sizeof(q.mode), "SSB");
+		qso_list_push(&list, &q);
+
+		int rc_save = save_all_qsos_adif(db_path, &list, &st);
+		int rc_append = append_qso_adif(db_path, &q, &st);
+		unsigned char mag[16] = {0};
+		FILE *fp = fopen(db_path, "rb");
+		size_t got = 0;
+		if (fp != NULL) {
+			got = fread(mag, 1, sizeof(mag), fp);
+			fclose(fp);
+		}
+		int still_sqlite = (got == sizeof(mag) &&
+				    memcmp(mag, "SQLite format 3", 15) == 0 &&
+				    mag[15] == '\0');
+		free(list.items);
+		unlink(db_path);
+		record_result(created && rc_save == -1 && rc_append == -1 && still_sqlite,
+			      "ADIF-skrivning vägrar .sq3 och lämnar SQLite-filen orörd", NULL);
+	}
+
+	/* 27.5 db_open vägrar en befintlig fil som inte är SQLite */
+	{
+		char bad_path[PATH_MAX];
+		snprintf(bad_path, sizeof(bad_path), "%s/not_a_db.sq3", get_app_data_dir());
+		FILE *fp = fopen(bad_path, "w");
+		int wrote = 0;
+		if (fp != NULL) {
+			wrote = (fputs("ADIF Log created by qsolog\n<EOH>\n", fp) >= 0);
+			fclose(fp);
+		}
+		db_close();
+		int open_rc = db_open(bad_path);
+		char buf[64] = "";
+		fp = fopen(bad_path, "r");
+		if (fp != NULL) {
+			if (fgets(buf, sizeof(buf), fp) == NULL) buf[0] = '\0';
+			fclose(fp);
+		}
+		int unchanged = (strncmp(buf, "ADIF Log created by qsolog", 26) == 0);
+		unlink(bad_path);
+		record_result(wrote && open_rc == -1 && unchanged && !db_is_open(),
+			      "db_open vägrar icke-SQLite och lämnar filen orörd", NULL);
+	}
+
+	/* 27.6 ADIF-reservsökväg byter .sq3 mot .adi */
+	{
+		char saved[PATH_MAX];
+		copy_str(saved, sizeof(saved), g_log_filename);
+		char db_path[PATH_MAX];
+		snprintf(db_path, sizeof(db_path), "%s/fallback_map.sq3", get_app_data_dir());
+		copy_str(g_log_filename, sizeof(g_log_filename), db_path);
+		const char *fb = get_log_adif_fallback_path();
+		int mapped = (fb != NULL &&
+			      strcmp(get_path_basename(fb), "fallback_map.adi") == 0);
+		copy_str(g_log_filename, sizeof(g_log_filename), saved);
+		record_result(mapped,
+			      "get_log_adif_fallback_path byter .sq3 mot .adi", NULL);
+	}
+
+	/* 27.7 Import med stängd databas skriver ADIF-reserv, inte .sq3 */
+	{
+		char saved[PATH_MAX];
+		copy_str(saved, sizeof(saved), g_log_filename);
+		char db_path[PATH_MAX];
+		char adi_path[PATH_MAX];
+		snprintf(db_path, sizeof(db_path), "%s/closed_import.sq3", get_app_data_dir());
+		snprintf(adi_path, sizeof(adi_path), "%s/closed_import.adi", get_app_data_dir());
+		unlink(db_path);
+		unlink(adi_path);
+		db_close();
+		int created = (db_open(db_path) == 0);
+		db_close();
+		copy_str(g_log_filename, sizeof(g_log_filename), db_path);
+
+		StationSettings st;
+		memset(&st, 0, sizeof(st));
+		copy_str(st.call, sizeof(st.call), "SM5UEI");
+		QSOList list = {0};
+		const char *imp =
+			"<CALL:6>SM5EEE<QSO_DATE:8>20261225<TIME_ON:4>1500<BAND:3>20m<MODE:3>SSB<EOR>\n";
+		int added = import_qsos_from_memory(imp, strlen(imp), &list, &st, 0, NULL);
+
+		unsigned char mag[16] = {0};
+		FILE *fp = fopen(db_path, "rb");
+		size_t got = 0;
+		if (fp != NULL) {
+			got = fread(mag, 1, sizeof(mag), fp);
+			fclose(fp);
+		}
+		int still_sqlite = (got == sizeof(mag) &&
+				    memcmp(mag, "SQLite format 3", 15) == 0 &&
+				    mag[15] == '\0');
+		QSOList loaded = {0};
+		load_qsos_from_adif(adi_path, &loaded);
+		int adi_ok = (loaded.count == 1 && strcmp(loaded.items[0].call, "SM5EEE") == 0);
+
+		free(list.items);
+		free(loaded.items);
+		unlink(db_path);
+		unlink(adi_path);
+		copy_str(g_log_filename, sizeof(g_log_filename), saved);
+		record_result(created && added == 1 && still_sqlite && adi_ok,
+			      "Import med stängd databas skriver .adi och lämnar .sq3 orörd", NULL);
 	}
 }
 

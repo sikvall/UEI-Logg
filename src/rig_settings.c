@@ -736,15 +736,15 @@ static char *get_rig_text_field_ptr(RigConfig *cfg, int idx, size_t *max_len)
 /**
  * @brief Startar om eller stoppar CAT-tråden enligt aktuella radioinställningar och sparar station.conf.
  */
-static void apply_and_save_rig_settings(const StationSettings *st)
+static int apply_and_save_rig_settings(const StationSettings *st)
 {
-	if (!st) return;
+	if (!st) return -1;
 	if (st->rig.enabled && rig_cat_has_hamlib()) {
 		rig_cat_start(&st->rig);
 	} else {
 		rig_cat_stop();
 	}
-	save_station_settings(CONFIG_FILE, st);
+	return save_station_settings(CONFIG_FILE, st);
 }
 
 /**
@@ -766,6 +766,7 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 	int cursor_pos = 0;
 	int debug_paused = 0;
 	int text_dirty = 0;
+	int save_failed = 0;
 	int has_dialout = rig_cat_user_in_dialout();
 	uint64_t last_dbg_seq = 0;
 	uint64_t last_snap_seq = 0;
@@ -974,7 +975,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 						   (!side_by_side || mev.x < dbg_x)) {
 						int clicked = mev.y - 2;
 						if (text_dirty && clicked != active) {
-							apply_and_save_rig_settings(edit);
+							if (apply_and_save_rig_settings(edit) != 0) {
+								save_failed = 1;
+							}
 							text_dirty = 0;
 						}
 						active = clicked;
@@ -1019,21 +1022,27 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		} else if (ch == 27 || ch == KEY_F(2) || ch == KEY_F(12)) {
 			if (text_dirty) {
-				apply_and_save_rig_settings(edit);
+				if (apply_and_save_rig_settings(edit) != 0) {
+					save_failed = 1;
+				}
 				text_dirty = 0;
 			}
 			rig_cat_set_trace_enabled(0);
 			timeout(250);
 			curs_set(1);
 			if (status_msg && status_sz > 0) {
-				copy_str(status_msg, status_sz, i18n(MSG_RIG_SAVED));
+				copy_str(status_msg, status_sz,
+					 save_failed ? i18n(MSG_SET_ERR_SAVE_CONF)
+						     : i18n(MSG_RIG_SAVED));
 			}
 			return 1;
 		} else if (ch == KEY_F(5)) {
 			/* Återanslut / testa live direkt på sidan */
 			edit->rig.enabled = 1;
 			text_dirty = 0;
-			apply_and_save_rig_settings(edit);
+			if (apply_and_save_rig_settings(edit) != 0) {
+				save_failed = 1;
+			}
 			need_full_redraw = 1;
 			continue;
 		} else if (ch == KEY_F(6)) {
@@ -1046,12 +1055,17 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		} else if (ch == KEY_F(10) || ch == 17) {
 			if (text_dirty) {
-				apply_and_save_rig_settings(edit);
+				if (apply_and_save_rig_settings(edit) != 0) {
+					save_failed = 1;
+				}
 				text_dirty = 0;
 			}
 			rig_cat_set_trace_enabled(0);
 			timeout(250);
 			curs_set(1);
+			if (save_failed && status_msg && status_sz > 0) {
+				copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
+			}
 			tui_request_quit();
 			return 1;
 		} else if (ch == KEY_F(9)) {
@@ -1071,7 +1085,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				int prev_m = edit->rig.model_id;
 				run_model_picker_modal(&edit->rig);
 				if (edit->rig.model_id != prev_m) {
-					apply_and_save_rig_settings(edit);
+					if (apply_and_save_rig_settings(edit) != 0) {
+						save_failed = 1;
+					}
 				}
 			} else {
 				char prev_p[sizeof(edit->rig.port)];
@@ -1079,7 +1095,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				run_port_scanner_modal(&edit->rig);
 				if (strcmp(prev_p, edit->rig.port) != 0) {
 					text_dirty = 0;
-					apply_and_save_rig_settings(edit);
+					if (apply_and_save_rig_settings(edit) != 0) {
+						save_failed = 1;
+					}
 				}
 				if (active == 3) cursor_pos = utf8_display_width(edit->rig.port);
 			}
@@ -1093,7 +1111,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		} else if (ch == KEY_UP || ch == KEY_BTAB) {
 			if (text_dirty) {
-				apply_and_save_rig_settings(edit);
+				if (apply_and_save_rig_settings(edit) != 0) {
+					save_failed = 1;
+				}
 				text_dirty = 0;
 			}
 			active = (active - 1 + RIG_SETTINGS_FIELDS) % RIG_SETTINGS_FIELDS;
@@ -1103,7 +1123,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			continue;
 		} else if (ch == KEY_DOWN || ch == '\t') {
 			if (text_dirty) {
-				apply_and_save_rig_settings(edit);
+				if (apply_and_save_rig_settings(edit) != 0) {
+					save_failed = 1;
+				}
 				text_dirty = 0;
 			}
 			active = (active + 1) % RIG_SETTINGS_FIELDS;
@@ -1118,7 +1140,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 		char *tptr = get_rig_text_field_ptr(&edit->rig, active, &max_len);
 		if (tptr != NULL) {
 			if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-				apply_and_save_rig_settings(edit);
+				if (apply_and_save_rig_settings(edit) != 0) {
+					save_failed = 1;
+				}
 				text_dirty = 0;
 			} else if (ch == KEY_LEFT) {
 				if (cursor_pos > 0) cursor_pos--;
@@ -1150,7 +1174,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 		    (ch == 'r' || ch == 'R' || ch == KEY_BACKSPACE || ch == 127 || ch == KEY_DC)) {
 			if (active == 16) edit->rig.smeter_s9_hf_dbm = RIG_SMETER_IARU_S9_HF_DBM;
 			else edit->rig.smeter_s9_vhf_dbm = RIG_SMETER_IARU_S9_VHF_DBM;
-			apply_and_save_rig_settings(edit);
+			if (apply_and_save_rig_settings(edit) != 0) {
+				save_failed = 1;
+			}
 			need_full_redraw = 1;
 			continue;
 		}
@@ -1218,7 +1244,6 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 				break;
 			case 12:
 				edit->rig.qsy_on_spot = !edit->rig.qsy_on_spot;
-				edit->rig.spot_auto_mode = 0;
 				break;
 			case 13:
 				edit->rig.qsy_on_form_edit = !edit->rig.qsy_on_form_edit;
@@ -1245,7 +1270,9 @@ int run_rig_settings_editor(StationSettings *edit, char *status_msg, size_t stat
 			default:
 				break;
 			}
-			apply_and_save_rig_settings(edit);
+			if (apply_and_save_rig_settings(edit) != 0) {
+				save_failed = 1;
+			}
 			need_full_redraw = 1;
 		}
 	}

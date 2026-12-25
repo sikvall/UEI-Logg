@@ -661,7 +661,10 @@ int dxcluster_parse_line(const char *line, DxSpot *spot)
 				trim_str(rest);
 
 				char time_str[16] = "";
+				char comment[64] = "";
+				char spotter[32] = "";
 				size_t rlen = strlen(rest);
+				int time_at = -1;
 				if (rlen >= 5) {
 					for (int i = 0; i <= (int)rlen - 5; ++i) {
 						if (isdigit((unsigned char)rest[i]) &&
@@ -671,14 +674,42 @@ int dxcluster_parse_line(const char *line, DxSpot *spot)
 						    (rest[i+4] == 'Z' || rest[i+4] == 'z')) {
 							snprintf(time_str, sizeof(time_str), "%c%c%c%cZ",
 								 rest[i], rest[i+1], rest[i+2], rest[i+3]);
+							time_at = i;
 							break;
 						}
 					}
 				}
 
+				/* sh/dx: datum, tid, kommentar och avslutande <spotter>. */
+				{
+					char after[128];
+					char *lt;
+					char *gt;
+
+					if (time_at >= 0)
+						copy_str(after, sizeof(after), rest + time_at + 5);
+					else
+						copy_str(after, sizeof(after), rest);
+					trim_str(after);
+					lt = strrchr(after, '<');
+					gt = strrchr(after, '>');
+					if (lt && gt && gt > lt && gt[1] == '\0') {
+						size_t slen = (size_t)(gt - lt - 1);
+						if (slen >= sizeof(spotter))
+							slen = sizeof(spotter) - 1;
+						memcpy(spotter, lt + 1, slen);
+						spotter[slen] = '\0';
+						trim_str(spotter);
+						*lt = '\0';
+						trim_str(after);
+					}
+					copy_str(comment, sizeof(comment), after);
+				}
+
 				spot->freq_khz = freq_val;
 				copy_str(spot->call, sizeof(spot->call), dx_call);
-				copy_str(spot->comment, sizeof(spot->comment), rest);
+				copy_str(spot->spotter, sizeof(spot->spotter), spotter);
+				copy_str(spot->comment, sizeof(spot->comment), comment);
 				copy_str(spot->time_str, sizeof(spot->time_str), time_str);
 
 				const char *b = guess_band_from_mhz(freq_val / 1000.0);
@@ -1054,6 +1085,7 @@ void dxcluster_stop(void)
 {
 	pthread_mutex_lock(&g_cluster_mutex);
 	if (!g_cluster_thread_started) {
+		g_lan_out_count = 0;
 		pthread_mutex_unlock(&g_cluster_mutex);
 		return;
 	}
@@ -1066,6 +1098,7 @@ void dxcluster_stop(void)
 	g_cluster_thread_started = 0;
 	g_cluster_state = CLUSTER_DISCONNECTED;
 	g_out_q_head = g_out_q_tail = g_out_q_count = 0;
+	g_lan_out_count = 0;
 	atomic_fetch_add(&g_cluster_gen, 1);
 	pthread_mutex_unlock(&g_cluster_mutex);
 }
@@ -1104,6 +1137,19 @@ void dxcluster_note_lan_spot(const char *call, double freq_khz, const char *spot
 			     const char *comment, const char *time_str, const char *band)
 {
 	add_spot_internal(call, freq_khz, spotter, comment, time_str, 0, 0, band);
+}
+
+int dxcluster_peek_lan_spot(DxSpot *out)
+{
+	if (!out) return 0;
+	pthread_mutex_lock(&g_cluster_mutex);
+	if (g_lan_out_count <= 0) {
+		pthread_mutex_unlock(&g_cluster_mutex);
+		return 0;
+	}
+	*out = g_lan_out[0];
+	pthread_mutex_unlock(&g_cluster_mutex);
+	return 1;
 }
 
 int dxcluster_pop_lan_spot(DxSpot *out)

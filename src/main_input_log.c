@@ -105,9 +105,25 @@ int enter_log_focus_from_input(const QSOList *log_list, const StationSettings *s
 }
 
 /**
+ * @brief 1 om LOGID finns bland de ID som QRZ bekräftat raderade.
+ */
+static int qrz_logid_in_deleted(const char *id, const char **deleted, size_t n)
+{
+	size_t i;
+
+	if (id == NULL || id[0] == '\0' || deleted == NULL)
+		return 0;
+	for (i = 0; i < n; ++i) {
+		if (deleted[i] != NULL && strcmp(deleted[i], id) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+/**
  * @brief Loggar ett sparat QSO vid index qso_idx direkt mot QRZ.COM Logbook API,
- * uppdaterar statusfältet under och efter sändning samt sätter handled = 1 vid OK
- * eller låter raden vara kvar som ny (handled = 0) vid fel.
+ * uppdaterar statusfältet under och efter sändning samt sätter handled = 1 bara
+ * när QRZ returnerar LOGID. Utan LOGID lämnas raden som ny.
  */
 int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 			  char *status_msg, size_t status_sz)
@@ -133,30 +149,36 @@ int log_qso_to_qrz(int qso_idx, const MainScreenView *view,
 	int ok = qrz_logbook_insert_ex(station->qrz_api_key, target, station,
 				       logid_buf, sizeof(logid_buf),
 				       err_buf, sizeof(err_buf));
-	if (ok) {
+	if (ok && logid_buf[0] != '\0') {
 		target->handled = 1;
-		if (logid_buf[0] != '\0') {
-			copy_str(target->qrz_logid, sizeof(target->qrz_logid), logid_buf);
-		}
+		copy_str(target->qrz_logid, sizeof(target->qrz_logid), logid_buf);
 		if (db_is_open() && target->id > 0) {
 			db_set_handled(target->id, 1);
-			if (logid_buf[0] != '\0') {
-				db_set_qrz_logid(target->id, logid_buf);
-			}
+			db_set_qrz_logid(target->id, logid_buf);
 			sync_broadcast_qso_from_db(target);
 		} else if (!db_is_open()) {
-			save_all_qsos_adif(LOG_FILE, log_list, station);
+			save_all_qsos_adif(get_log_adif_fallback_path(), log_list, station);
 		}
 		snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_OK),
 			 target->call, target->band, target->mode);
 		return 1;
+	} else if (ok) {
+		target->handled = 0;
+		if (db_is_open() && target->id > 0) {
+			db_set_handled(target->id, 0);
+			sync_broadcast_qso_from_db(target);
+		} else if (!db_is_open()) {
+			save_all_qsos_adif(get_log_adif_fallback_path(), log_list, station);
+		}
+		snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_NO_LOGID), target->call);
+		return 0;
 	} else {
 		target->handled = 0;
 		if (db_is_open() && target->id > 0) {
 			db_set_handled(target->id, 0);
 			sync_broadcast_qso_from_db(target);
 		} else if (!db_is_open()) {
-			save_all_qsos_adif(LOG_FILE, log_list, station);
+			save_all_qsos_adif(get_log_adif_fallback_path(), log_list, station);
 		}
 		snprintf(status_msg, status_sz, i18n(MSG_LOG_QRZ_FAIL),
 			 target->call, err_buf[0] ? err_buf : i18n(MSG_LOG_FAILED_WORD));
@@ -177,6 +199,15 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 		int max_f = (int)(*ctx->log_list).count > 0 ? (int)(*ctx->log_list).count : 1;
 		int *f_idx = malloc((size_t)max_f * sizeof(int));
 		int f_cnt = f_idx ? build_filtered_indices(&(*ctx->log_list), cur_filter, f_idx, max_f) : 0;
+
+		if (f_cnt <= 0) {
+			(*ctx->selected_log_pos) = 0;
+		} else {
+			if ((*ctx->selected_log_pos) < 0)
+				(*ctx->selected_log_pos) = 0;
+			if ((*ctx->selected_log_pos) >= f_cnt)
+				(*ctx->selected_log_pos) = f_cnt - 1;
+		}
 
 		if ((*ctx->ch) == KEY_UP || (*ctx->ch) == KEY_LEFT) {
 			if ((*ctx->selected_log_pos) > 0) {
@@ -249,7 +280,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				if (db_is_open()) {
 					db_save_qso_order(&(*ctx->log_list));
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_MOVED_UP), (*ctx->log_list).items[orig_above].call);
 			}
@@ -273,7 +304,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				if (db_is_open()) {
 					db_save_qso_order(&(*ctx->log_list));
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_MOVED_DOWN), (*ctx->log_list).items[orig_below].call);
 			}
@@ -305,7 +336,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						(*ctx->current_qso).color = new_color;
 					}
 					if (!db_is_open()) {
-						save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+						save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 					}
 					snprintf((ctx->status_msg), ctx->status_sz,
 						 i18n(MSG_LOG_COLOR_MARKED), m_cnt, i18n(color_ids[new_color]));
@@ -319,7 +350,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						db_set_color((*ctx->log_list).items[orig_idx].id, new_color);
 						sync_broadcast_qso_from_db(&(*ctx->log_list).items[orig_idx]);
 					} else if (!db_is_open()) {
-						save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+						save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 					}
 					snprintf((ctx->status_msg), ctx->status_sz,
 						 i18n(MSG_LOG_COLOR_ONE),
@@ -353,7 +384,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						}
 					}
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 			}
 			if (cleared_colors > 0 || cleared_marks > 0) {
@@ -418,7 +449,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					(*ctx->current_qso).handled = new_status;
 				}
 				if (!db_is_open()) {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
 					 new_status ? i18n(MSG_LOG_MARKED_HANDLED) : i18n(MSG_LOG_MARKED_NEW), m_cnt);
@@ -433,7 +464,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					db_set_handled((*ctx->log_list).items[orig_idx].id, new_status);
 					sync_broadcast_qso_from_db(&(*ctx->log_list).items[orig_idx]);
 				} else if (!db_is_open()) {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz,
 					 new_status ? i18n(MSG_LOG_ONE_HANDLED) : i18n(MSG_LOG_ONE_NEW),
@@ -457,7 +488,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						}
 					}
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_LOG_ALL_HANDLED), (*ctx->log_list).count);
 			} else {
@@ -508,11 +539,36 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 
 				int did_qrz_del = 0;
 				int qrz_del_cnt = 0;
+				int qrz_partial = 0;
+				size_t qrz_asked = qrz_id_cnt;
 				if (choice == CONFIRM_YES && will_del_qrz) {
-					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_MULTI));
+					const char **deleted_ids;
+					size_t deleted_n = 0;
 					char qrz_err[192] = "";
-					if (!qrz_logbook_delete((*ctx->station).qrz_api_key, qrz_ids, qrz_id_cnt,
-								&qrz_del_cnt, qrz_err, sizeof(qrz_err))) {
+					int qrz_all;
+
+					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_MULTI));
+					deleted_ids = malloc(qrz_id_cnt * sizeof(*deleted_ids));
+					if (deleted_ids == NULL) {
+						free(qrz_ids);
+						snprintf((ctx->status_msg), ctx->status_sz,
+							 i18n(MSG_LOG_DEL_QRZ_FAIL),
+							 i18n(MSG_LOG_ERR_LOWER));
+						free(f_idx);
+						return APP_INPUT_CONTINUE;
+					}
+					qrz_all = qrz_logbook_delete_collect((*ctx->station).qrz_api_key,
+									     qrz_ids, qrz_id_cnt,
+									     deleted_ids, qrz_id_cnt,
+									     &deleted_n, &qrz_del_cnt,
+									     qrz_err, sizeof(qrz_err));
+					if (!qrz_all && deleted_n == 0 &&
+					    qrz_id_cnt == 1 && qrz_del_cnt >= 1) {
+						deleted_ids[0] = qrz_ids[0];
+						deleted_n = 1;
+					}
+					if (!qrz_all && deleted_n == 0) {
+						free(deleted_ids);
 						free(qrz_ids);
 						snprintf((ctx->status_msg), ctx->status_sz,
 							 i18n(MSG_LOG_DEL_QRZ_FAIL),
@@ -520,6 +576,23 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						free(f_idx);
 						return APP_INPUT_CONTINUE;
 					}
+					if (!qrz_all) {
+						size_t mi;
+
+						qrz_partial = 1;
+						for (mi = 0; mi < (*ctx->log_list).count; ++mi) {
+							QSO *mq = &(*ctx->log_list).items[mi];
+
+							if (!mq->marked)
+								continue;
+							if (!qrz_is_valid_logid(mq->qrz_logid))
+								continue;
+							if (!qrz_logid_in_deleted(mq->qrz_logid,
+										  deleted_ids, deleted_n))
+								mq->marked = 0;
+						}
+					}
+					free(deleted_ids);
 					did_qrz_del = 1;
 				}
 				free(qrz_ids);
@@ -533,23 +606,31 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					}
 				}
 				if (db_is_open()) {
-					int64_t del_ms = db_now_epoch_ms();
+					int64_t del_ms;
 					char del_orig[24] = "";
+
+					if (db_delete_marked(&(*ctx->log_list)) < 0) {
+						copy_str((ctx->status_msg), ctx->status_sz,
+							 i18n(MSG_LOG_DEL_DB_FAIL));
+						free(f_idx);
+						return APP_INPUT_CONTINUE;
+					}
+					del_ms = db_now_epoch_ms();
 					(void)db_get_or_create_node_id(del_orig, sizeof(del_orig));
 					for (size_t mi = 0; mi < (*ctx->log_list).count; ++mi) {
-						if ((*ctx->log_list).items[mi].marked && (*ctx->log_list).items[mi].sync_uuid[0] != '\0') {
+						if ((*ctx->log_list).items[mi].marked &&
+						    (*ctx->log_list).items[mi].sync_uuid[0] != '\0') {
 							net_sync_broadcast_delete((*ctx->log_list).items[mi].sync_uuid,
 										  (*ctx->log_list).items[mi].sync_rev + 1,
 										  del_ms, del_orig);
 						}
 					}
-					db_delete_marked(&(*ctx->log_list));
 				}
 				int del_cnt = qso_list_delete_marked(&(*ctx->log_list));
 				if (db_is_open()) {
 					db_save_qso_order(&(*ctx->log_list));
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				if ((*ctx->editing_index) >= 0) {
 					if (edit_was_marked) {
@@ -558,7 +639,11 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						(*ctx->editing_index) -= marked_before_edit;
 					}
 				}
-				if (did_qrz_del) {
+				if (qrz_partial) {
+					snprintf((ctx->status_msg), ctx->status_sz,
+						 i18n(MSG_LOG_DEL_QRZ_PARTIAL),
+						 qrz_del_cnt, (int)qrz_asked);
+				} else if (did_qrz_del) {
 					snprintf((ctx->status_msg), ctx->status_sz,
 						 i18n(MSG_LOG_DEL_MARKED_QRZ_OK),
 						 del_cnt, qrz_del_cnt);
@@ -598,11 +683,20 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 
 				int did_qrz_del = 0;
 				if (choice == CONFIRM_YES && will_del_qrz) {
-					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_ONE));
 					const char *one_id[1] = { target->qrz_logid };
+					const char *deleted_ids[1] = { NULL };
+					size_t deleted_n = 0;
+					int qrz_del_cnt = 0;
 					char qrz_err[192] = "";
-					if (!qrz_logbook_delete((*ctx->station).qrz_api_key, one_id, 1,
-								NULL, qrz_err, sizeof(qrz_err))) {
+					int qrz_all;
+
+					draw_progress_modal("QRZ.COM", i18n(MSG_LOG_DEL_QRZ_PROG_ONE));
+					qrz_all = qrz_logbook_delete_collect((*ctx->station).qrz_api_key,
+									     one_id, 1,
+									     deleted_ids, 1,
+									     &deleted_n, &qrz_del_cnt,
+									     qrz_err, sizeof(qrz_err));
+					if (!qrz_all && deleted_n == 0 && qrz_del_cnt < 1) {
 						snprintf((ctx->status_msg), ctx->status_sz,
 							 i18n(MSG_LOG_DEL_QRZ_FAIL),
 							 qrz_err[0] ? qrz_err : i18n(MSG_LOG_ERR_LOWER));
@@ -616,7 +710,12 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 					char del_uuid[36] = "";
 					int del_rev = target->sync_rev + 1;
 					copy_str(del_uuid, sizeof(del_uuid), target->sync_uuid);
-					db_delete_qso(target->id);
+					if (db_delete_qso(target->id) != 0) {
+						copy_str((ctx->status_msg), ctx->status_sz,
+							 i18n(MSG_LOG_DEL_DB_FAIL));
+						free(f_idx);
+						return APP_INPUT_CONTINUE;
+					}
 					if (del_uuid[0] != '\0') {
 						char del_orig[24] = "";
 						(void)db_get_or_create_node_id(del_orig, sizeof(del_orig));
@@ -627,7 +726,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 				if (db_is_open()) {
 					db_save_qso_order(&(*ctx->log_list));
 				} else {
-					save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+					save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 				}
 				if ((*ctx->editing_index) == orig_idx) {
 					reset_qso_form(&(*ctx->current_qso), &(*ctx->station), &(*ctx->time_frozen), &(*ctx->active_field), &(*ctx->field_cursor_pos), &(*ctx->editing_index), (ctx->last_lookup_call), (ctx->current_qrb), (ctx->current_quj));
@@ -723,19 +822,26 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						int ok = qrz_logbook_insert_ex((*ctx->station).qrz_api_key, &(*ctx->log_list).items[mi], &(*ctx->station),
 									       logid_buf, sizeof(logid_buf),
 									       err_buf, sizeof(err_buf));
-						if (ok) {
+						if (ok && logid_buf[0] != '\0') {
 							(*ctx->log_list).items[mi].handled = 1;
-							if (logid_buf[0] != '\0') {
-								copy_str((*ctx->log_list).items[mi].qrz_logid, sizeof((*ctx->log_list).items[mi].qrz_logid), logid_buf);
-							}
+							copy_str((*ctx->log_list).items[mi].qrz_logid, sizeof((*ctx->log_list).items[mi].qrz_logid), logid_buf);
 							if (db_is_open() && (*ctx->log_list).items[mi].id > 0) {
 								db_set_handled((*ctx->log_list).items[mi].id, 1);
-								if (logid_buf[0] != '\0') {
-									db_set_qrz_logid((*ctx->log_list).items[mi].id, logid_buf);
-								}
+								db_set_qrz_logid((*ctx->log_list).items[mi].id, logid_buf);
 								sync_broadcast_qso_from_db(&(*ctx->log_list).items[mi]);
 							}
 							ok_cnt++;
+						} else if (ok) {
+							(*ctx->log_list).items[mi].handled = 0;
+							if (db_is_open() && (*ctx->log_list).items[mi].id > 0) {
+								db_set_handled((*ctx->log_list).items[mi].id, 0);
+								sync_broadcast_qso_from_db(&(*ctx->log_list).items[mi]);
+							}
+							if (last_err[0] == '\0') {
+								snprintf(last_err, sizeof(last_err),
+									 i18n(MSG_LOG_QRZ_NO_LOGID),
+									 (*ctx->log_list).items[mi].call);
+							}
 						} else {
 							(*ctx->log_list).items[mi].handled = 0;
 							if (db_is_open() && (*ctx->log_list).items[mi].id > 0) {
@@ -751,7 +857,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx)
 						}
 					}
 					if (!db_is_open()) {
-						save_all_qsos_adif(LOG_FILE, &(*ctx->log_list), &(*ctx->station));
+						save_all_qsos_adif(get_log_adif_fallback_path(), &(*ctx->log_list), &(*ctx->station));
 					}
 					if (ok_cnt == m_cnt) {
 						snprintf((ctx->status_msg), ctx->status_sz,

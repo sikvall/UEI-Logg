@@ -10,8 +10,29 @@
 #include "i18n.h"
 #include "logg.h"
 #include "help.h"
+#include "settings.h"
 #include "util.h"
 #include <string.h>
+
+/**
+ * @brief Återställer LAST_FREQ/BAND/MODE efter bandval när ett gammalt QSO redigeras.
+ */
+static void restore_radio_defaults_if_editing(StationSettings *st, int editing_index,
+					      const char *save_freq, const char *save_band,
+					      const char *save_mode)
+{
+	if (st == NULL || editing_index < 0)
+		return;
+	if (strcmp(save_freq, st->last_freq) == 0 &&
+	    strcmp(save_band, st->last_band) == 0 &&
+	    strcmp(save_mode, st->last_mode) == 0) {
+		return;
+	}
+	copy_str(st->last_freq, sizeof(st->last_freq), save_freq);
+	copy_str(st->last_band, sizeof(st->last_band), save_band);
+	copy_str(st->last_mode, sizeof(st->last_mode), save_mode);
+	save_station_settings(CONFIG_FILE, st);
+}
 
 /**
  * @brief Ritar ett högerställt etiketterat inmatningsfält med markörposition och rullning.
@@ -376,8 +397,17 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 {
 	(void)time_frozen;
 	int cur_idx = find_band_index(qso->band);
+	char save_freq[32] = "";
+	char save_band[16] = "";
+	char save_mode[16] = "";
 	if (cur_idx < 0) cur_idx = 0;
 	int sel_idx = cur_idx;
+
+	if (st != NULL) {
+		copy_str(save_freq, sizeof(save_freq), st->last_freq);
+		copy_str(save_band, sizeof(save_band), st->last_band);
+		copy_str(save_mode, sizeof(save_mode), st->last_mode);
+	}
 
 	int list_w = 14;
 	int pop_x = colon_col;
@@ -570,18 +600,21 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
 			/* Bekräfta val (bandbyte fryser inte UTC-klockan och räknas inte som påbörjat QSO) */
 			set_band_choice(qso, st, sel_idx);
+			restore_radio_defaults_if_editing(st, editing_index, save_freq, save_band, save_mode);
 			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 1;
 		} else if (ch == '\t') {
 			/* Bekräfta och gå framåt */
 			set_band_choice(qso, st, sel_idx);
+			restore_radio_defaults_if_editing(st, editing_index, save_freq, save_band, save_mode);
 			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 2;
 		} else if (ch == KEY_BTAB) {
 			/* Bekräfta och gå bakåt */
 			set_band_choice(qso, st, sel_idx);
+			restore_radio_defaults_if_editing(st, editing_index, save_freq, save_band, save_mode);
 			snprintf(status_msg, status_sz, i18n(MSG_BAND_SELECTED_FMT), qso->band, qso->freq);
 			curs_set(1);
 			return 3;

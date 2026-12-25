@@ -26,6 +26,34 @@ static int64_t s_last_data_version = -1;
 
 static int db_deduplicate_qsos(void);
 
+/**
+ * @brief Kontrollerar om en befintlig fil får öppnas som SQLite.
+ *        Saknad fil och tom fil får skapas. Icke-SQLite lämnas orörd.
+ * @return 1 om öppning får ske, annars 0.
+ */
+static int db_path_is_openable_sqlite(const char *path)
+{
+	struct stat st;
+	if (path == NULL || path[0] == '\0') return 0;
+	if (stat(path, &st) != 0) {
+		return 1;
+	}
+	if (!S_ISREG(st.st_mode)) {
+		return 0;
+	}
+	if (st.st_size == 0) {
+		return 1;
+	}
+	FILE *fp = fopen(path, "rb");
+	if (fp == NULL) return 0;
+	unsigned char mag[16];
+	size_t n = fread(mag, 1, sizeof(mag), fp);
+	fclose(fp);
+	return (n == sizeof(mag) &&
+		memcmp(mag, "SQLite format 3", 15) == 0 &&
+		mag[15] == '\0');
+}
+
 static int64_t db_read_data_version(void)
 {
 	if (s_db == NULL) return -1;
@@ -102,6 +130,11 @@ int db_open(const char *path)
 		ensure_app_data_dir();
 	}
 
+	if (!db_path_is_openable_sqlite(path)) {
+		fprintf(stderr, i18n(MSG_DB_ERR_NOT_SQLITE), path);
+		return -1;
+	}
+
 	int rc = sqlite3_open(path, &s_db);
 	if (rc != SQLITE_OK) {
 		fprintf(stderr, i18n(MSG_DB_ERR_OPEN),
@@ -153,7 +186,7 @@ int db_open(const char *path)
 		}
 	}
 
-	/* Säkerställ att eventuella dubbletter från tidigare synk rensas bort och ordningen är kronologisk */
+	/* Slå ihop rader med samma icke-tomma sync_uuid och återställ kronologisk ordning vid behov */
 	(void)db_deduplicate_qsos();
 
 	copy_str(s_db_path, sizeof(s_db_path), path);
@@ -392,7 +425,10 @@ int db_load_all_qsos(QSOList *list)
 		read_column_text(stmt, 28, q.sync_origin, sizeof(q.sync_origin));
 		q.marked = 0;
 
-		qso_list_push(list, &q);
+		if (!qso_list_push(list, &q)) {
+			sqlite3_finalize(stmt);
+			return -1;
+		}
 	}
 
 	sqlite3_finalize(stmt);
@@ -550,7 +586,8 @@ int db_update_qso(const QSO *qso)
 	rc = sqlite3_step(stmt);
 	sqlite3_finalize(stmt);
 
-	return (rc == SQLITE_DONE) ? 0 : -1;
+	if (rc != SQLITE_DONE) return -1;
+	return (sqlite3_changes(s_db) > 0) ? 0 : -1;
 }
 
 /**
@@ -579,7 +616,8 @@ int db_delete_qso(int64_t id)
 	rc = sqlite3_step(stmt);
 	sqlite3_finalize(stmt);
 
-	return (rc == SQLITE_DONE) ? 0 : -1;
+	if (rc != SQLITE_DONE) return -1;
+	return (sqlite3_changes(s_db) > 0) ? 0 : -1;
 }
 
 /**
@@ -870,7 +908,10 @@ int db_replace_all_qsos(QSO *qsos, size_t count)
 	if (sqlite3_exec(s_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
 		return -1;
 	}
-	if (sqlite3_exec(s_db, "DELETE FROM qsos;", NULL, NULL, NULL) != SQLITE_OK) {
+	/* Behåll LAN-tombstones så att raderade UUID inte kan synkas tillbaka. */
+	if (sqlite3_exec(s_db,
+			 "DELETE FROM qsos WHERE COALESCE(sync_deleted, 0) = 0;",
+			 NULL, NULL, NULL) != SQLITE_OK) {
 		sqlite3_exec(s_db, "ROLLBACK;", NULL, NULL, NULL);
 		return -1;
 	}
@@ -1523,16 +1564,17 @@ static int db_deduplicate_qsos(void)
 {
 	if (s_db == NULL) return -1;
 
-	/* Hitta dubblettgrupper bland aktiva rader på (UPPER(call), qso_date, time_utc, UPPER(band), UPPER(mode)).
-	 * Behåll raden med qrz_logid, högst handled, högst sync_rev, lägst id. */
+	/* Slå bara ihop rader som delar samma icke-tomma sync_uuid.
+	 * Två giltiga QSO i samma minut (call/date/time/band/mode) får finnas kvar. */
 	const char *sql =
-		"DELETE FROM qsos WHERE COALESCE(sync_deleted, 0) = 0 AND id NOT IN ("
+		"DELETE FROM qsos WHERE sync_uuid IS NOT NULL AND sync_uuid != '' AND id NOT IN ("
 		"  SELECT id FROM ("
 		"    SELECT id, ROW_NUMBER() OVER ("
-		"      PARTITION BY UPPER(TRIM(call)), TRIM(qso_date), TRIM(time_utc), UPPER(TRIM(COALESCE(band,''))), UPPER(TRIM(COALESCE(mode,''))) "
-		"      ORDER BY CASE WHEN COALESCE(qrz_logid,'') != '' THEN 0 ELSE 1 END, "
+		"      PARTITION BY sync_uuid "
+		"      ORDER BY CASE WHEN COALESCE(sync_deleted, 0) = 0 THEN 0 ELSE 1 END, "
+		"               CASE WHEN COALESCE(qrz_logid,'') != '' THEN 0 ELSE 1 END, "
 		"               COALESCE(handled,0) DESC, COALESCE(sync_rev,1) DESC, id ASC"
-		"    ) AS rn FROM qsos WHERE COALESCE(sync_deleted, 0) = 0"
+		"    ) AS rn FROM qsos WHERE sync_uuid IS NOT NULL AND sync_uuid != ''"
 		"  ) WHERE rn = 1"
 		");";
 	if (sqlite3_exec(s_db, sql, NULL, NULL, NULL) != SQLITE_OK) {

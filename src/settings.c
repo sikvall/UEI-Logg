@@ -147,7 +147,9 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 	resolve_db_path(norm_name, new_path, sizeof(new_path));
 
 	char old_path[PATH_MAX];
+	char old_db_name[128];
 	copy_str(old_path, sizeof(old_path), LOG_FILE);
+	copy_str(old_db_name, sizeof(old_db_name), st->db_name);
 
 	ensure_app_data_dir();
 	db_close();
@@ -166,7 +168,23 @@ int switch_station_database(StationSettings *st, QSO *qso, int *editing_index,
 
 	if (log_list != NULL) {
 		log_list->count = 0;
-		db_load_all_qsos(log_list);
+		if (db_load_all_qsos(log_list) < 0) {
+			db_close();
+			if (old_path[0] != '\0') {
+				(void)db_open(old_path);
+			}
+			copy_str(g_log_filename, sizeof(g_log_filename), old_path);
+			copy_str(st->db_name, sizeof(st->db_name), old_db_name);
+			log_list->count = 0;
+			if (old_path[0] != '\0') {
+				(void)db_load_all_qsos(log_list);
+			}
+			if (status_msg && status_sz > 0) {
+				snprintf(status_msg, status_sz, i18n(MSG_SET_DB_LOAD_ERR),
+					 norm_name);
+			}
+			return -1;
+		}
 		update_all_missing_qrbs(st, log_list);
 	}
 	invalidate_log_stats_cache();
@@ -360,15 +378,106 @@ int save_and_apply_settings(StationSettings *st, StationSettings *edit,
 					 st->db_name, log_list ? log_list->count : 0);
 			}
 		}
-		return rc;
+		if (rc != 0) return rc;
+		return (save_rc != 0) ? -2 : 0;
 	} else {
 		if (save_station_settings(CONFIG_FILE, st) != 0) {
 			copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
-		} else {
-			copy_str(status_msg, status_sz, i18n(MSG_SET_SAVED));
+			return -2;
 		}
+		copy_str(status_msg, status_sz, i18n(MSG_SET_SAVED));
 		return 0;
 	}
+}
+
+/**
+ * @brief Kopierar ett F12-reglagefält från källa till mål utan att röra övriga fält.
+ */
+static void copy_settings_toggle_field(StationSettings *dst, const StationSettings *src, int field)
+{
+	if (dst == NULL || src == NULL) return;
+	switch (field) {
+	case SET_FLD_QRZ_MODE:
+		dst->qrz_enabled = src->qrz_enabled;
+		break;
+	case SET_FLD_QRZ_LOG:
+		dst->qrz_log_enabled = src->qrz_log_enabled;
+		break;
+	case SET_FLD_AUTO_RST:
+		dst->auto_rst_59 = src->auto_rst_59;
+		break;
+	case SET_FLD_FILTER_LOG:
+		dst->filter_log = src->filter_log;
+		break;
+	case SET_FLD_SHOW_STATS:
+		dst->show_stats = src->show_stats;
+		break;
+	case SET_FLD_SHOW_SW:
+		dst->show_space_weather = src->show_space_weather;
+		break;
+	case SET_FLD_SHOW_SMETER:
+		dst->show_smeter = src->show_smeter;
+		break;
+	case SET_FLD_MOUSE:
+		dst->mouse_enabled = src->mouse_enabled;
+		break;
+	case SET_FLD_LANGUAGE:
+		dst->language = src->language;
+		break;
+	default:
+		break;
+	}
+}
+
+/**
+ * @brief Sparar endast det nyss växlade F12-reglaget och lämnar osparade textfält orörda.
+ */
+static void persist_settings_toggle(StationSettings *st, const StationSettings *edit, int field,
+				    char *status_msg, size_t status_sz)
+{
+	StationSettings disk;
+
+	if (st == NULL || edit == NULL) return;
+	disk = *st;
+	copy_settings_toggle_field(&disk, edit, field);
+	copy_settings_toggle_field(st, edit, field);
+	if (field == SET_FLD_MOUSE) {
+		tui_set_mouse_enabled(st->mouse_enabled);
+	}
+	if (field == SET_FLD_LANGUAGE) {
+		i18n_set_lang(st->language);
+	}
+	if (save_station_settings(CONFIG_FILE, &disk) != 0) {
+		if (status_msg && status_sz > 0) {
+			copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
+		}
+	}
+}
+
+/**
+ * @brief Sparar tema och eget färgschema från senast sparade inställningar.
+ * @return 0 vid framgång, -1 vid skrivfel.
+ */
+static int persist_settings_theme(StationSettings *st, const StationSettings *edit,
+				  char *status_msg, size_t status_sz)
+{
+	StationSettings disk;
+
+	if (st == NULL || edit == NULL) return -1;
+	disk = *st;
+	disk.theme = edit->theme;
+	disk.custom_theme = edit->custom_theme;
+	st->theme = edit->theme;
+	st->custom_theme = edit->custom_theme;
+	tui_set_custom_theme(&st->custom_theme);
+	tui_apply_color_theme(st->theme);
+	if (save_station_settings(CONFIG_FILE, &disk) != 0) {
+		if (status_msg && status_sz > 0) {
+			copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
+		}
+		return -1;
+	}
+	return 0;
 }
 
 static void save_and_exit_settings(StationSettings *st, StationSettings *edit,
@@ -542,11 +651,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 				edit.theme = THEME_CUSTOM;
 				tui_set_custom_theme(&edit.custom_theme);
 				tui_apply_color_theme(THEME_CUSTOM);
-				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-							log_list, selected_log_pos, log_scroll_offset,
-							status_msg, status_sz);
-				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
-				copy_str(status_msg, status_sz, i18n(MSG_SET_CUSTOM_THEME_SAVED));
+				if (persist_settings_theme(st, &edit, status_msg, status_sz) == 0) {
+					copy_str(status_msg, status_sz, i18n(MSG_SET_CUSTOM_THEME_SAVED));
+				}
 			} else {
 				tui_set_custom_theme(&edit.custom_theme);
 				tui_apply_color_theme(edit.theme);
@@ -655,7 +762,9 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 		} else if (active == SET_FLD_NET_SYNC && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
 			if (run_net_sync_settings_modal(&edit, status_msg, status_sz)) {
 				st->net_sync = edit.net_sync;
-				save_station_settings(CONFIG_FILE, st);
+				if (save_station_settings(CONFIG_FILE, st) != 0) {
+					copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
+				}
 			}
 			tui_apply_color_theme(edit.theme);
 			continue;
@@ -668,10 +777,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 						       status_msg, status_sz);
 				return;
 			} else if (ret > 0) {
-				save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-							log_list, selected_log_pos, log_scroll_offset,
-							status_msg, status_sz);
-				copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+				(void)persist_settings_theme(st, &edit, status_msg, status_sz);
 				if (ret == 2) {
 					active = (active + 1) % STATION_FIELD_COUNT;
 				} else if (ret == 3) {
@@ -760,10 +866,7 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					? (I18nLang)((edit.language + I18N_LANG_COUNT - 1) % I18N_LANG_COUNT)
 					: (I18nLang)((edit.language + 1) % I18N_LANG_COUNT);
 			}
-			save_and_apply_settings(st, &edit, orig_db_name, qso, editing_index,
-						log_list, selected_log_pos, log_scroll_offset,
-						status_msg, status_sz);
-			copy_str(orig_db_name, sizeof(orig_db_name), st->db_name);
+			persist_settings_toggle(st, &edit, active, status_msg, status_sz);
 			continue;
 		} else if (ch == 19 || (is_settings_text_field(active) && (ch == '\n' || ch == '\r' || ch == KEY_ENTER))) {
 			save_and_exit_settings(st, &edit, orig_db_name, qso, editing_index,

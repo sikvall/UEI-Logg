@@ -114,13 +114,19 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 	contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
 
 	char db_name[128];
+	char suggested_db[128];
+	char suggested_exch[64];
+	suggested_db[0] = '\0';
+	suggested_exch[0] = '\0';
 	if (cur_cs.enabled) {
 		copy_str(db_name, sizeof(db_name), edit->db_name);
 	} else {
 		suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
+		copy_str(suggested_db, sizeof(suggested_db), db_name);
 	}
 	char my_exch[64];
 	copy_str(my_exch, sizeof(my_exch), cur_cs.my_exch[0] ? cur_cs.my_exch : sel_rule.my_exch);
+	copy_str(suggested_exch, sizeof(suggested_exch), sel_rule.my_exch);
 	char my_call[32];
 	copy_str(my_call, sizeof(my_call), cur_cs.my_call);
 	char my_grid[16];
@@ -234,8 +240,18 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			rule_idx = (rule_idx + step + rule_count) % rule_count;
 			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
 			contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
-			suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
-			copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
+			if (!cur_cs.enabled) {
+				if (db_name[0] == '\0' || strcmp(db_name, suggested_db) == 0) {
+					suggest_contest_db_name(rule_files[rule_idx], db_name,
+								sizeof(db_name));
+					copy_str(suggested_db, sizeof(suggested_db), db_name);
+				}
+				if (my_exch[0] == '\0' || strcmp(my_exch, suggested_exch) == 0) {
+					copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
+					copy_str(suggested_exch, sizeof(suggested_exch),
+						 sel_rule.my_exch);
+				}
+			}
 		} else if (active == CS_RULE && (ch == 'e' || ch == 'E')) {
 			if (rule_count <= 0) continue;
 			snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
@@ -275,8 +291,19 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 				}
 				snprintf(full_p, sizeof(full_p), "%s/%s", get_contests_dir_path(), rule_files[rule_idx]);
 				contest_rule_load_file(full_p, &sel_rule, load_err, sizeof(load_err));
-				suggest_contest_db_name(rule_files[rule_idx], db_name, sizeof(db_name));
-				copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
+				if (!cur_cs.enabled) {
+					if (db_name[0] == '\0' || strcmp(db_name, suggested_db) == 0) {
+						suggest_contest_db_name(rule_files[rule_idx], db_name,
+									sizeof(db_name));
+						copy_str(suggested_db, sizeof(suggested_db), db_name);
+					}
+					if (my_exch[0] == '\0' ||
+					    strcmp(my_exch, suggested_exch) == 0) {
+						copy_str(my_exch, sizeof(my_exch), sel_rule.my_exch);
+						copy_str(suggested_exch, sizeof(suggested_exch),
+							 sel_rule.my_exch);
+					}
+				}
 				snprintf(modal_note, sizeof(modal_note), i18n(MSG_CTSET_CREATED), new_name);
 			} else {
 				if (in) fclose(in);
@@ -296,11 +323,22 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			if (db_name[0] != '\0') {
 				normalize_db_name(db_name, edit->db_name, sizeof(edit->db_name));
 			}
-			if (save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
-						    log_list, selected_log_pos, log_scroll_offset,
-						    status_msg, status_sz) != 0) {
-				snprintf(modal_note, sizeof(modal_note), i18n(MSG_CTSET_DB_ERR), edit->db_name);
-				continue;
+			{
+				int apply_rc = save_and_apply_settings(st, edit, orig_db_name, qso,
+								       editing_index, log_list,
+								       selected_log_pos,
+								       log_scroll_offset,
+								       status_msg, status_sz);
+				if (apply_rc != 0) {
+					if (apply_rc == -2) {
+						copy_str(modal_note, sizeof(modal_note),
+							 i18n(MSG_SET_ERR_SAVE_CONF));
+					} else {
+						snprintf(modal_note, sizeof(modal_note),
+							 i18n(MSG_CTSET_DB_ERR), edit->db_name);
+					}
+					continue;
+				}
 			}
 			ContestState new_cs;
 			contest_state_init(&new_cs);
@@ -313,16 +351,38 @@ int run_contest_setup_modal(StationSettings *st, StationSettings *edit,
 			copy_str(new_cs.my_call, sizeof(new_cs.my_call), my_call);
 			copy_str(new_cs.my_grid, sizeof(new_cs.my_grid), my_grid);
 			copy_str(new_cs.my_qth, sizeof(new_cs.my_qth), my_qth);
-			contest_state_save_to_db(&new_cs);
+			new_cs.overwrite_mode = cur_cs.overwrite_mode;
+			if (contest_state_save_to_db(&new_cs) != 0) {
+				copy_str(modal_note, sizeof(modal_note), i18n(MSG_CT_STATE_SAVE_ERR));
+				continue;
+			}
 			snprintf(status_msg, status_sz, i18n(MSG_CTSET_ACTIVATED),
 				 sel_rule.id, st->db_name);
 			return 1;
 		} else if (active == CS_DX && (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ')) {
-			save_and_apply_settings(st, edit, orig_db_name, qso, editing_index,
-						log_list, selected_log_pos, log_scroll_offset,
-						status_msg, status_sz);
+			{
+				int apply_rc = save_and_apply_settings(st, edit, orig_db_name, qso,
+								       editing_index, log_list,
+								       selected_log_pos,
+								       log_scroll_offset,
+								       status_msg, status_sz);
+				if (apply_rc != 0) {
+					if (apply_rc == -2) {
+						copy_str(modal_note, sizeof(modal_note),
+							 i18n(MSG_SET_ERR_SAVE_CONF));
+					} else {
+						snprintf(modal_note, sizeof(modal_note),
+							 i18n(MSG_CTSET_DB_ERR), edit->db_name);
+					}
+					continue;
+				}
+			}
 			cur_cs.enabled = 0;
-			contest_state_save_to_db(&cur_cs);
+			if (contest_state_save_to_db(&cur_cs) != 0) {
+				cur_cs.enabled = 1;
+				copy_str(modal_note, sizeof(modal_note), i18n(MSG_CT_STATE_SAVE_ERR));
+				continue;
+			}
 			copy_str(status_msg, status_sz, i18n(MSG_CTSET_BACK_TO_DX));
 			return 1;
 		} else if (is_text) {

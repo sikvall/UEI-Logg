@@ -4,6 +4,8 @@
  */
 
 #include "qrz.h"
+#include "contest.h"
+#include "db.h"
 #include "logg.h"
 #include "qrb.h"
 #include "dxcc.h"
@@ -843,7 +845,9 @@ void poll_qrz_background_result(QSO *qso, const QSOList *log_list,
 			copy_str(qso->name, sizeof(qso->name), "-SK-");
 			qso->qth[0] = '\0';
 			qso->gridsquare[0] = '\0';
-			copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+			if (qso->comment[0] == '\0') {
+				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+			}
 			if (current_qrb && qrb_sz > 0) copy_str(current_qrb, qrb_sz, "-");
 			if (active_field == FLD_NAME && cursor_pos) *cursor_pos = 0;
 			copy_str(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SK));
@@ -967,14 +971,55 @@ void qrz_build_adif_record(const QSO *qso, const StationSettings *st, char *out,
 	append_adif_tag_buf(out, out_sz, &off, "RST_RCVD", qso->rst_rcvd);
 	append_adif_tag_buf(out, out_sz, &off, "GRIDSQUARE", qso->gridsquare);
 	append_adif_tag_buf(out, out_sz, &off, "QTH", qso->qth);
+	append_adif_tag_buf(out, out_sz, &off, "COUNTRY", qso->dxcc);
 	append_adif_tag_buf(out, out_sz, &off, "COMMENT", qso->comment);
+	append_adif_tag_buf(out, out_sz, &off, "DISTANCE", qso->distance);
+	append_adif_tag_buf(out, out_sz, &off, "CONTEST_ID", qso->contest_id);
+	if (qso->stx[0] != '\0') {
+		int stx_digits = 1;
+		for (const char *p = qso->stx; *p != '\0'; ++p) {
+			if (*p < '0' || *p > '9') {
+				stx_digits = 0;
+				break;
+			}
+		}
+		append_adif_tag_buf(out, out_sz, &off, stx_digits ? "STX" : "STX_STRING", qso->stx);
+	}
+	if (qso->srx[0] != '\0') {
+		int srx_digits = 1;
+		for (const char *p = qso->srx; *p != '\0'; ++p) {
+			if (*p < '0' || *p > '9') {
+				srx_digits = 0;
+				break;
+			}
+		}
+		append_adif_tag_buf(out, out_sz, &off, srx_digits ? "SRX" : "SRX_STRING", qso->srx);
+	}
+	append_adif_tag_buf(out, out_sz, &off, "CQZ", qso->cqz);
+	append_adif_tag_buf(out, out_sz, &off, "ITUZ", qso->ituz);
 	if (st != NULL) {
 		append_adif_tag_buf(out, out_sz, &off, "STATION_CALLSIGN", st->call);
 		const char *op = qso_effective_operator(qso, st);
 		append_adif_tag_buf(out, out_sz, &off, "OPERATOR", op);
 		append_adif_tag_buf(out, out_sz, &off, "MY_NAME", st->name);
 		append_adif_tag_buf(out, out_sz, &off, "MY_CITY", st->qth);
-		append_adif_tag_buf(out, out_sz, &off, "MY_GRIDSQUARE", st->gridsquare);
+		{
+			char my_grid[16];
+			copy_str(my_grid, sizeof(my_grid), st->gridsquare);
+			if (db_is_open()) {
+				char en[8] = "";
+				if (db_get_meta("contest_enabled", en, sizeof(en)) == 1 &&
+				    atoi(en) == 1) {
+					ContestState cs;
+					contest_state_load_from_db(&cs, NULL);
+					if (cs.enabled) {
+						copy_str(my_grid, sizeof(my_grid),
+							 contest_effective_grid(&cs, st));
+					}
+				}
+			}
+			append_adif_tag_buf(out, out_sz, &off, "MY_GRIDSQUARE", my_grid);
+		}
 		append_adif_tag_buf(out, out_sz, &off, "MY_CQ_ZONE", st->cq_zone);
 		append_adif_tag_buf(out, out_sz, &off, "MY_ITU_ZONE", st->itu_zone);
 		append_adif_tag_buf(out, out_sz, &off, "MY_STATE", st->state);
@@ -1171,7 +1216,25 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
 		return 0;
 	}
 
-	char adif_buf[2048];
+	/* Om QSO:t redan har LOGID raderas den gamla QRZ-posten först, så att
+	 * ändrad signal/band/datum/tid inte lämnar en föräldralös post. */
+	if (qrz_is_valid_logid(qso->qrz_logid)) {
+		const char *old_id[1] = { qso->qrz_logid };
+		char del_err[192] = "";
+		if (!qrz_logbook_delete(api_key, old_id, 1, NULL, del_err, sizeof(del_err))) {
+			int gone = (strcasestr(del_err, "not found") != NULL ||
+				    strcasestr(del_err, "no match") != NULL);
+			if (!gone) {
+				if (err_out && err_sz > 0) {
+					copy_str(err_out, err_sz,
+						 del_err[0] ? del_err : i18n(MSG_QRZ_ERR_DEL_FAILED));
+				}
+				return 0;
+			}
+		}
+	}
+
+	char adif_buf[4096];
 	qrz_build_adif_record(qso, st, adif_buf, sizeof(adif_buf));
 
 	CURL *curl = curl_easy_init();
@@ -1255,10 +1318,39 @@ int qrz_delete_enabled_for_station(const StationSettings *st)
 		st->qrz_api_key[0] != '\0') ? 1 : 0;
 }
 
-int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
-		       int *deleted_count_out, char *err_out, size_t err_sz)
+static void qrz_note_deleted_id(const char **deleted_ids_out, size_t deleted_ids_cap,
+			       size_t *deleted_n, const char *id)
+{
+	if (!deleted_ids_out || !deleted_n || !id) return;
+	if (*deleted_n >= deleted_ids_cap) return;
+	deleted_ids_out[*deleted_n] = id;
+	(*deleted_n)++;
+}
+
+static int qrz_csv_contains_id(const char *csv, const char *id)
+{
+	if (!csv || !id || id[0] == '\0') return 0;
+	const char *p = csv;
+	size_t idlen = strlen(id);
+	while (*p) {
+		while (*p == ' ' || *p == ',') p++;
+		if (*p == '\0') break;
+		if (strncmp(p, id, idlen) == 0 &&
+		    (p[idlen] == '\0' || p[idlen] == ',' || p[idlen] == ' ')) {
+			return 1;
+		}
+		while (*p && *p != ',') p++;
+	}
+	return 0;
+}
+
+int qrz_logbook_delete_collect(const char *api_key, const char * const *logids, size_t count,
+			       const char **deleted_ids_out, size_t deleted_ids_cap,
+			       size_t *deleted_ids_n_out,
+			       int *deleted_count_out, char *err_out, size_t err_sz)
 {
 	if (deleted_count_out) *deleted_count_out = 0;
+	if (deleted_ids_n_out) *deleted_ids_n_out = 0;
 	if (err_out && err_sz > 0) err_out[0] = '\0';
 
 	if (!api_key || api_key[0] == '\0') {
@@ -1308,6 +1400,8 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 	trim_str(clean_key);
 
 	int total_deleted = 0;
+	size_t deleted_n = 0;
+	int incomplete = 0;
 	const size_t chunk_max = 50;
 
 	for (size_t start = 0; start < valid_cnt; start += chunk_max) {
@@ -1330,6 +1424,8 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 		CURL *curl = curl_easy_init();
 		if (!curl) {
 			free(valid_ids);
+			if (deleted_count_out) *deleted_count_out = total_deleted;
+			if (deleted_ids_n_out) *deleted_ids_n_out = deleted_n;
 			if (err_out && err_sz > 0) copy_str(err_out, err_sz, i18n(MSG_QRZ_ERR_CURL_INIT));
 			return 0;
 		}
@@ -1357,11 +1453,11 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
 		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
 		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+		curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
 #if LIBCURL_VERSION_NUM >= 0x075500
-	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+		curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
 #else
-	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+		curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
 #endif
 
 		CURLcode res = curl_easy_perform(curl);
@@ -1370,25 +1466,72 @@ int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t c
 		if (res != CURLE_OK || resp.data == NULL) {
 			if (resp.data) free(resp.data);
 			free(valid_ids);
+			if (deleted_count_out) *deleted_count_out = total_deleted;
+			if (deleted_ids_n_out) *deleted_ids_n_out = deleted_n;
 			if (err_out && err_sz > 0) {
 				copy_str(err_out, err_sz, i18n(MSG_QRZ_ERR_NET));
 			}
 			return 0;
 		}
 
+		char result[64] = "";
+		extract_kv_param(resp.data, "RESULT", result, sizeof(result));
 		int chunk_del = -1;
 		int ok = qrz_parse_delete_response(resp.data, &chunk_del, err_out, err_sz);
-		free(resp.data);
 		if (!ok) {
+			free(resp.data);
 			free(valid_ids);
+			if (deleted_count_out) *deleted_count_out = total_deleted;
+			if (deleted_ids_n_out) *deleted_ids_n_out = deleted_n;
 			return 0;
 		}
+
+		if (strcasecmp(result, "PARTIAL") == 0) {
+			char resp_ids[2048] = "";
+			int identified = extract_kv_param(resp.data, "LOGIDS", resp_ids, sizeof(resp_ids));
+			if (!identified) {
+				identified = extract_kv_param(resp.data, "LOGID", resp_ids, sizeof(resp_ids));
+			}
+			if (identified && resp_ids[0] != '\0') {
+				for (size_t i = start; i < end; ++i) {
+					if (qrz_csv_contains_id(resp_ids, valid_ids[i])) {
+						qrz_note_deleted_id(deleted_ids_out, deleted_ids_cap,
+								    &deleted_n, valid_ids[i]);
+						total_deleted++;
+					}
+				}
+			} else if (chunk_del >= 0) {
+				total_deleted += chunk_del;
+			}
+			incomplete = 1;
+			if (err_out && err_sz > 0 && err_out[0] == '\0') {
+				copy_str(err_out, err_sz, i18n(MSG_QRZ_ERR_DEL_FAILED));
+			}
+			free(resp.data);
+			break;
+		}
+
+		/* RESULT=OK: hela chunken räknas som raderad. */
+		for (size_t i = start; i < end; ++i) {
+			qrz_note_deleted_id(deleted_ids_out, deleted_ids_cap,
+					    &deleted_n, valid_ids[i]);
+		}
 		total_deleted += (chunk_del >= 0) ? chunk_del : (int)(end - start);
+		free(resp.data);
 	}
 
 	free(valid_ids);
 	if (deleted_count_out) *deleted_count_out = total_deleted;
+	if (deleted_ids_n_out) *deleted_ids_n_out = deleted_n;
+	if (incomplete) return 0;
 	return 1;
+}
+
+int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
+		       int *deleted_count_out, char *err_out, size_t err_sz)
+{
+	return qrz_logbook_delete_collect(api_key, logids, count, NULL, 0, NULL,
+					  deleted_count_out, err_out, err_sz);
 }
 
 /**

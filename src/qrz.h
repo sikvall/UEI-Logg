@@ -120,7 +120,8 @@ int qrz_extract_logid(const char *resp, char *logid_out, size_t logid_sz);
  * @param deleted_count_out Valfritt: antal raderade poster enligt COUNT=.
  * @param err_out Buffer för felmeddelande vid misslyckande.
  * @param err_sz Storlek på felmeddelandebuffert.
- * @return 1 vid framgång (RESULT=OK eller RESULT=PARTIAL), 0 vid fel.
+ * @return 1 om svaret är RESULT=OK eller RESULT=PARTIAL, 0 vid fel.
+ * PARTIAL betyder att bara en del av posterna raderades.
  */
 int qrz_parse_delete_response(const char *resp, int *deleted_count_out,
 			      char *err_out, size_t err_sz);
@@ -146,8 +147,26 @@ int qrz_logbook_insert_ex(const char *api_key, const QSO *qso, const StationSett
  */
 int qrz_delete_enabled_for_station(const StationSettings *st);
 
+/**
+ * @brief Raderar QSO:n på QRZ.COM Logbook via LOGID.
+ * RESULT=OK för varje chunk krävs för retur 1. RESULT=PARTIAL eller fel i en
+ * senare chunk ger 0. deleted_count_out sätts till antal LOGID som QRZ faktiskt
+ * tog bort, så att anroparen bara kan radera de lokala raderna.
+ * @return 1 om alla begärda LOGID raderades, annars 0.
+ */
 int qrz_logbook_delete(const char *api_key, const char * const *logids, size_t count,
 		       int *deleted_count_out, char *err_out, size_t err_sz);
+
+/**
+ * @brief Som qrz_logbook_delete, men fyller deleted_ids_out med de LOGID som togs bort.
+ * Pekarna i deleted_ids_out refererar till strängarna i logids[].
+ * deleted_ids_cap måste vara minst count.
+ * @return 1 om alla begärda LOGID raderades, annars 0 (även vid partiell radering).
+ */
+int qrz_logbook_delete_collect(const char *api_key, const char * const *logids, size_t count,
+			       const char **deleted_ids_out, size_t deleted_ids_cap,
+			       size_t *deleted_ids_n_out,
+			       int *deleted_count_out, char *err_out, size_t err_sz);
 
 /**
  * @brief Hämtar loggade QSO:n från QRZ.COM Logbook API (ACTION=FETCH).

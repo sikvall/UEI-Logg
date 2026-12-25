@@ -114,6 +114,23 @@ int tui_qso_row_number(const QSOList *log_list, int actual_idx)
 }
 
 /**
+ * @brief Klipper en kolumn så att den ryms inom tabellens inneryta.
+ */
+static void clip_layout_col(int *col, int *width, int right)
+{
+	if (col == NULL || width == NULL || *width <= 0)
+		return;
+	if (*col > right) {
+		*width = 0;
+		return;
+	}
+	if (*col + *width - 1 > right)
+		*width = right - *col + 1;
+	if (*width < 0)
+		*width = 0;
+}
+
+/**
  * @brief Beräknar kolumnplaceringar och bredder för loggtabellen baserat på terminalens bredd.
  * QRB döljs före QTH vid minskande bredd, QTH kvarstår ned till 80 kolumner,
  * och QSO-nummerkolumnen tas bort vid < 90 kolumner.
@@ -122,12 +139,27 @@ int tui_qso_row_number(const QSOList *log_list, int actual_idx)
  */
 void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 {
+	calculate_log_column_layout_fit(total_cols, total_cols, layout);
+}
+
+/**
+ * @brief Beräknar loggkolumner med fönsterbredd för synlighet och tabellbredd för placering.
+ * QTH- och #-trösklarna följer fönstret (COLS). Kolumnerna ryms inom table_w.
+ * @param window_cols Fönsterbredd (COLS).
+ * @param table_w Loggrutans bredd (main_w).
+ * @param layout Utdatapekare till LogColumnLayout-struktur.
+ */
+void calculate_log_column_layout_fit(int window_cols, int table_w, LogColumnLayout *layout)
+{
 	if (!layout) return;
 	memset(layout, 0, sizeof(*layout));
 
-	layout->show_qso_num = (total_cols >= 90) ? 1 : 0;
+	if (table_w < 1)
+		table_w = 1;
 
-	int max_col = total_cols - 3;
+	layout->show_qso_num = (window_cols >= 90) ? 1 : 0;
+
+	int max_col = table_w - 3;
 
 	const int base_rst  = 11; /* Utökade signalrapporter (t.ex. '59+10/59+25') */
 	const int base_name = 14;
@@ -235,8 +267,8 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 		layout->col_qth = col_name + layout->w_name + 1;
 		layout->col_qrb = layout->col_qth + layout->w_qth + 1;
 		layout->col_quj = layout->col_qrb + layout->w_qrb + 1;
-	} else if (total_cols >= 80) {
-		/* QRB och QUJ döljs samtidigt FÖRE QTH. QTH förblir synlig så länge total_cols >= 80 */
+	} else if (window_cols >= 80) {
+		/* QRB och QUJ döljs samtidigt FÖRE QTH. QTH förblir synlig så länge fönstret >= 80 */
 		layout->w_dxcc = 0;
 		layout->w_loc = 0;
 		layout->w_quj = 0;
@@ -271,6 +303,51 @@ void calculate_log_column_layout(int total_cols, LogColumnLayout *layout)
 		layout->w_qrb = 0;
 		layout->w_qth = 0;
 		layout->w_name = 0;
+	}
+
+	{
+		int right = table_w - 2;
+
+		clip_layout_col(&layout->col_name, &layout->w_name, right);
+		clip_layout_col(&layout->col_qth, &layout->w_qth, right);
+		clip_layout_col(&layout->col_qrb, &layout->w_qrb, right);
+		clip_layout_col(&layout->col_quj, &layout->w_quj, right);
+		clip_layout_col(&layout->col_loc, &layout->w_loc, right);
+		clip_layout_col(&layout->col_dxcc, &layout->w_dxcc, right);
+		clip_layout_col(&layout->col_op, &layout->w_op, right);
+	}
+
+	/*
+	 * När spotrutan gör tabellen smalare ska namn och QTH ändå synas om
+	 * fönstret är minst 80. RST krymps först så att båda kolumnerna ryms.
+	 */
+	if (window_cols >= 80 && (layout->w_name <= 0 || layout->w_qth < 4)) {
+		int right = table_w - 2;
+		int name_w = 3;
+		int qth_want = 6;
+		int avail;
+		int max_rst;
+
+		max_rst = right - layout->col_rst - (name_w + 1 + qth_want);
+		if (max_rst < 5)
+			max_rst = 5;
+		if (layout->w_rst > max_rst)
+			layout->w_rst = max_rst;
+		layout->col_name = layout->col_rst + layout->w_rst + 1;
+		avail = right - layout->col_name + 1;
+		if (avail >= name_w + 2) {
+			layout->w_name = name_w;
+			layout->col_qth = layout->col_name + layout->w_name + 1;
+			layout->w_qth = avail - name_w - 1;
+			if (layout->w_qth > 10)
+				layout->w_qth = 10;
+		} else if (avail > 0) {
+			layout->w_name = avail;
+			layout->w_qth = 0;
+		} else {
+			layout->w_name = 0;
+			layout->w_qth = 0;
+		}
 	}
 }
 

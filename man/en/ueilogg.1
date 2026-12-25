@@ -72,7 +72,7 @@ form and layout. Spots are shared over LAN with all connected clients and are no
 sent to a real cluster. In DX mode the spot stays until the station is worked
 on the same band after it was spotted. A station already worked on the same
 band is shown in gray. On another band the spot is shown normally.
-In Contest Mode the spot stays and is marked DUPE per band. New spots stay highlighted
+In Contest Mode the spot stays and is marked DUPE according to the contest rule. New spots stay highlighted
 for 3 minutes and then use the theme's normal colour. After 30 minutes the spot
 disappears even if the station was not logged. Switching database clears the list.
 \fBF1\fR turns local spotting off
@@ -271,9 +271,13 @@ Default SQLite3 database (WAL mode, tables \fBqsos\fR and \fBcontest_meta\fR).
 A WAL-safe backup with 5 rotated versions (\fIqsolog.sq3.1\fR\-\fI.5\fR) is
 taken on every start. Additional databases can be created or selected in
 \fBF12\fR or via \fB\-l\fR.
+If the database is closed, the ADIF fallback is written to the matching
+\fI.adi\fR file. A \fI.sq3\fR file is never overwritten with ADIF.
+An existing file that is not SQLite is not opened and is left unchanged.
 .TP
 .I ~/.ueilogg/qsolog.adi
-ADIF file for automatic one-time migration when the default database is absent.
+ADIF file for automatic one-time migration when the default database is absent,
+and fallback file when the database is closed.
 .TP
 .I ~/.ueilogg/dxcc.txt
 Local DXCC prefix database (seeded on first start from system \fIdxcc.txt\fR
@@ -313,7 +317,8 @@ filters, and \fBe\fR exports a Markdown/text report. \fBEsc\fR, \fBq\fR or
 .SH SPACE WEATHER
 The space weather box is shown when the window has at least 26 rows and the
 feature is enabled in Settings, including Contest Mode. Display Mode always
-shows the box. HF data is fetched from \fIhf.avitec.se\fR. The third data row
+shows the box. HF data is fetched from \fIhf.avitec.se\fR. The last fetch time
+is shown in UTC in the box title. The third data row
 is computed locally from the operator Maidenhead locator and UTC: state,
 remaining time, solar elevation, and ground sunrise and sunset. Contest uses
 the portable locator when set. Columns follow the box width: the first
@@ -341,6 +346,13 @@ frequency in Call + \fBEnter\fR performs quick QSY. Serial numbers (\fBNR\fR)
 auto-increment and zero-pad to 3 digits. Live scoring follows the rule file's
 \fBSCORE\fR model (e.g. \fBCQWW\fR, \fBSAC_SCAND\fR) and displays a right-aligned
 \fBPts\fR column (duplicates shown as \fBDUPE\fR).
+Duplicate checking follows \fBDUPE\fR in the rule file. If the key is omitted,
+call, mode and band must all match. \fBBAND\fR compares call and band.
+\fBONCE\fR compares only the call.
+.PP
+\fBExp. Cabrillo\fR exports only contest QSOs when the log has contest markers
+(\fBcontest_id\fR, sent exchange or received exchange). A log with no such
+markers still exports every row.
 .SH MODES
 The Mode field accepts \fBSSB\fR, \fBLSB\fR, \fBUSB\fR, \fBR-SSB\fR, \fBCW\fR,
 \fBAM\fR, \fBFM\fR, \fBRTTY\fR, \fBFT8\fR, \fBFT4\fR, etc. On ADIF 3.1.8

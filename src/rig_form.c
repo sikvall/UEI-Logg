@@ -114,6 +114,10 @@ void poll_rig_cat_updates(QSO *current_qso, StationSettings *station,
 	if (snap.state != RIG_CONN_CONNECTED || snap.seq == 0 || snap.seq == *last_rig_seq) {
 		return;
 	}
+	if (snap.last_qsy_failed) {
+		/* QSY misslyckades: återställ formuläret från radions live-frekvens. */
+		*last_rig_seq = 0;
+	}
 
 	if (editing_index >= 0) {
 		/* Aldrig överskriv ett befintligt QSO som redigeras */
@@ -191,6 +195,7 @@ int rig_form_pending_qsy_blocks_wipe(double current_freq_hz)
 	if (fabs(current_freq_hz - g_pending_qsy_target_hz) <= 500.0 ||
 	    time(NULL) > g_pending_qsy_until) {
 		g_pending_qsy_target_hz = 0.0;
+		return 0;
 	}
 	return 1;
 }

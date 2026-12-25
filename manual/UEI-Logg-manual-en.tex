@@ -66,7 +66,7 @@ Key strengths of the application:
     \item \textbf{Mouse control (On/Off in \texttt{F12}, default On):} Click directly on fields in the input form, key-bar buttons at the bottom, \texttt{● CAT}, \texttt{● CLU} or \texttt{● LAN} in the top status bar, or on a spot in the DX Cluster (single click immediately selects the spot and QSYs the radio). Clicking \texttt{● CLU} toggles the cluster panel. In the log list, single click selects a row, double click opens it for editing, and right click toggles between New and Handled. The scroll wheel scrolls log, cluster, file dialog and help.
     \item \textbf{Radio control (CAT/CI-V) via Hamlib:} Supports over 400 radio models (with Icom IC-7300 as the default reference model) as well as \texttt{rigctld} and \texttt{flrig}. Syncs frequency (strictly \texttt{MMMM.KKK}), band and mode in real time in the background (polling down to 20\,ms), tunes the radio on click/\texttt{Enter} in the DX Cluster and on manual form edits, and provides a dedicated settings page (\texttt{F12} $\rightarrow$ \emph{Radio Control}) with a live debug window (\texttt{>} sent, \texttt{<} received) and robust USB hotplug. Soft-loaded via \texttt{dlopen}.
     \item \textbf{Built-in DX Cluster (DXSpider / W3LPL):} Vertical side panel (12 characters inner width) with asynchronous telnet connection to W3LPL. Displays received spots sorted by frequency with the lowest frequency at the top. Supports fast browsing and direct selection with \texttt{Enter} (transfers callsign and frequency and places the cursor in RST S), band filtering and spotting. With Multi-op LAN, the coordinator holds the single login and other nodes share spots.
-    \item \textbf{Local spotting (\texttt{Ctrl+N}):} Same left-hand panel as the cluster. Spots are shared only over LAN and never go to a real DX cluster. In DX mode the spot stays until the station is worked on the same band after the spot. A station already worked on the same band is shown in gray. On another band the spot is shown normally. In Contest Mode the spot stays and is marked DUPE per band. New spots stay highlighted for 3 minutes and disappear after 30 minutes.
+    \item \textbf{Local spotting (\texttt{Ctrl+N}):} Same left-hand panel as the cluster. Spots are shared only over LAN and never go to a real DX cluster. In DX mode the spot stays until the station is worked on the same band after the spot. A station already worked on the same band is shown in gray. On another band the spot is shown normally. In Contest Mode the spot stays and is marked DUPE according to the contest rule. New spots stay highlighted for 3 minutes and disappear after 30 minutes.
     \item \textbf{ADIF 3.1.8, CSV and Cabrillo 3.0:} Smooth import/export for LoTW, eQSL, ClubLog and Excel/LibreOffice, plus interactive contest export in Cabrillo 3.0 format (\texttt{.cbr}/\texttt{.log}).
     \item \textbf{Automatic backup \& integrity protection:} WAL-safe database backup on every startup (\texttt{.1}--\texttt{.5}) plus 5-version backup with checksum and rollback for \texttt{station.conf}.
     \item \textbf{DXCC utility:} Standalone command-line tool (\texttt{dxcc}) for database updates, lookups and statistics.
@@ -281,7 +281,7 @@ The active input field is always highlighted with a distinct accent color and a 
 The middle section of the screen lists logged contacts. Each row presents:
 \begin{itemize}
     \item Row number (\texttt{\#}), compact date (\texttt{YYMMDD}), UTC time (\texttt{HHMM}), Callsign, Frequency (\texttt{Freq}, right-aligned with fixed decimal point), Band, Mode, combined signal report (\texttt{RST}, e.g.\ \texttt{599/599} or \texttt{59+20/59+5}), Name, QTH, QRB (distance as a plain number, e.g.\ \texttt{344}), QUJ (bearing in degrees, e.g.\ \texttt{145°}), Locator, DXCC and status flag (\texttt{Ok}).
-    \item \textbf{Dynamic column priority and QTH expansion:} As terminal width decreases, columns are hidden automatically in order: \textbf{DXCC}, then \textbf{Locator}, then \textbf{QRB} and \textbf{QUJ} together, and finally \textbf{QTH} (below 80 columns). \textbf{QTH} has a minimum width of 10 characters and dynamically expands up to 30 characters when space permits. Below 90 columns, the QSO number column (\texttt{\#}) is hidden so QTH stays visible down to 80 columns. Core fields (date, time, callsign, frequency, band, mode and RST) always remain visible.
+    \item \textbf{Dynamic column priority and QTH expansion:} As terminal width decreases, columns are hidden automatically in order: \textbf{DXCC}, then \textbf{Locator}, then \textbf{QRB} and \textbf{QUJ} together, and finally \textbf{QTH} (below 80 columns). \textbf{QTH} has a minimum width of 10 characters and dynamically expands up to 30 characters when space permits. Below 90 columns, the QSO number column (\texttt{\#}) is hidden so QTH stays visible down to 80 columns. The same window rule applies when the spot pane is visible: at 80 columns RST is narrowed so Name and QTH still fit. Core fields (date, time, callsign, frequency, band, mode and RST) always remain visible.
     \item \textbf{Reordering and color coding:} Log row order can be adjusted directly with \texttt{w} (move row up) and \texttt{s} (move row down). Row background color cycles with \texttt{c} through Default $\rightarrow$ Green $\rightarrow$ Yellow $\rightarrow$ Red $\rightarrow$ Default. Row colors are persisted in SQLite3 (\texttt{color}) and exported to ADIF as \texttt{<APP\_QSOLOG\_COLOR>}.
     \item \textbf{Automatic return to log mode after editing:} Pressing \texttt{Enter} on a log row loads it into the input form. Saving the edit with \texttt{Enter} automatically returns focus to the log table at the exact same row position.
     \item \textbf{Clear comments:} If a QSO has a saved comment that does not fit inline, it is displayed indented directly beneath the contact row.
@@ -291,7 +291,7 @@ The middle section of the screen lists logged contacts. Each row presents:
 \end{itemize}
 
 \subsection{Space Weather Panel}
-When the terminal has at least 26 rows and the panel is enabled in Settings, live propagation data from \texttt{hf.avitec.se} is shown, with the last fetch timestamp right-aligned in the panel border. The same panel is shown in Contest Mode. Columns follow the panel width: the first column stays left, the right column follows the right edge, and the others spread between them. The sun row is computed locally, remains visible if the fetch is missing, and updates every UTC minute.
+When the terminal has at least 26 rows and the panel is enabled in Settings, live propagation data from \texttt{hf.avitec.se} is shown, with the last fetch timestamp in UTC right-aligned in the panel border (e.g.\ \texttt{(16:45 UTC)}). The same panel is shown in Contest Mode. Columns follow the panel width: the first column stays left, the right column follows the right edge, and the others spread between them. The sun row is computed locally, remains visible if the fetch is missing, and updates every UTC minute.
 \begin{itemize}
     \item \textbf{K/Kp:} Local and planetary geomagnetic K-index ($K \le 2$ indicates quiet conditions).
     \item \textbf{DX/NVIS:} Best amateur bands right now for DX and near-vertical NVIS propagation (e.g.\ \texttt{15m/80m}) fetched directly from HF Avitec.
@@ -457,7 +457,7 @@ Local spotting uses the same left-hand panel and layout as the DX Cluster, but s
 \begin{itemize}
     \item \textbf{Toggle:} \texttt{Ctrl+N} turns the mode on or off. While it is on, the cluster panel is hidden. The cluster setting is unchanged, so turning the mode off restores the cluster to its previous state. \texttt{F1} turns local spotting off and turns the cluster on. The choice is saved as \texttt{SHOW\_LOCAL\_SPOT}.
     \item \textbf{LAN:} \texttt{Ctrl+S} adds the spot to the local list and shares it with all connected LAN clients. Incoming spots are stored even if the panel is hidden. Display Mode does not show the panel.
-    \item \textbf{Lifetime:} In DX mode the spot stays until the station is worked on the same band after it was spotted. A station already worked on the same band is shown in gray. On another band the spot is shown normally. Working the station on the same band removes the spot. In Contest Mode the spot stays and is marked DUPE per band, the same as the cluster. New spots stay highlighted for 3 minutes and then use the theme's normal colour. After 30 minutes the spot disappears even if the station was not logged. Switching database clears the list.
+    \item \textbf{Lifetime:} In DX mode the spot stays until the station is worked on the same band after it was spotted. A station already worked on the same band is shown in gray. On another band the spot is shown normally. Working the station on the same band removes the spot. In Contest Mode the spot stays and is marked DUPE according to the contest rule, the same as the cluster. New spots stay highlighted for 3 minutes and then use the theme's normal colour. After 30 minutes the spot disappears even if the station was not logged. Switching database clears the list.
     \item \textbf{Same controls as the cluster:} \texttt{Ctrl+K}, \texttt{Ctrl+B}, \texttt{Enter} and click work as in the cluster panel.
 \end{itemize}
 
@@ -495,6 +495,7 @@ All log data is stored locally under \texttt{\textasciitilde/.ueilogg/}, with \t
     \item \textbf{Real-time performance:} Keystrokes (\texttt{F5}/\texttt{F7} for handled status or \texttt{Del} for deletion) update SQLite immediately without rewriting tens of thousands of lines to disk.
     \item \textbf{Compact view with \texttt{F6}:} Quickly toggle comment rows on or off. With comments hidden, each QSO occupies exactly one line, maximizing visible log history.
     \item \textbf{Seamless migration:} If \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} is missing but \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} exists, all contacts are migrated automatically on first launch.
+    \item \textbf{Protection against ADIF overwrite:} If the database is closed, the ADIF fallback is written to the matching \texttt{.adi} file. A \texttt{.sq3} file is never overwritten with ADIF. An existing file that is not SQLite is not opened and is left unchanged.
 \end{itemize}
 
 \subsection{Exporting the Logbook (ADIF and CSV)}
@@ -512,6 +513,7 @@ The built-in file chooser suggests a filename based on callsign and timestamp, e
     \item \textbf{Prefilled station data:} Callsign, name, email, club (\texttt{CLUB}), locator and address are loaded automatically from \texttt{station.conf} and can be adjusted before submission. \emph{Call}, \emph{Locator} and \emph{Club} are automatically uppercased in the dialog, \texttt{contest\_meta} and the exported \texttt{.cbr} file.
     \item \textbf{Categories saved per database:} Contest name (\texttt{CONTEST}), \texttt{CATEGORY-OPERATOR}, \texttt{BAND}, \texttt{POWER}, \texttt{MODE}, \texttt{ASSISTED}, \texttt{STATION}, \texttt{TRANSMITTER}, \texttt{CLAIMED-SCORE} and \texttt{SOAPBOX} are stored in the active database's \texttt{contest\_meta} table so they persist across exports.
     \item \textbf{Accurate frequency and mode mapping:} HF frequencies are written in whole kHz, VHF/UHF/SHF use standard Cabrillo band codes (\texttt{50}, \texttt{144}, \texttt{432}, \texttt{1.2G}, etc.), and modes map to \texttt{CW}, \texttt{PH}, \texttt{FM}, \texttt{RY} or \texttt{DG}. Suggested filename: \texttt{<CALL>\_<CONTEST>.cbr}.
+    \item \textbf{Contest QSOs when the log has contest markers:} If any row has \texttt{contest\_id}, a sent exchange or a received exchange, only those contest QSOs are exported. A log with no contest markers still exports every row.
 \end{itemize}
 
 \subsection{Importing ADIF}
@@ -615,7 +617,7 @@ Each contest is defined by a plain UTF-8 text file with the \texttt{.contest} ex
 \texttt{SENT} & \texttt{NR RST} & Space-separated template for \textbf{Sent} (default: \texttt{NR RST}). \\
 \texttt{RCVD} & \texttt{NR RST} & Space-separated template for \textbf{Rcvd} (default: \texttt{NR RST}). \\
 \texttt{MY\_EXCH} & \texttt{02} & Fixed own exchange substituted where \texttt{EXCH} is used (can be overridden in the \texttt{F12} dialog). \\
-\texttt{DUPE} & \texttt{BAND} & Duplicate rule: \texttt{BAND\_MODE}, \texttt{BAND} or \texttt{ONCE} (default: \texttt{BAND}). \\
+\texttt{DUPE} & \texttt{BAND\_MODE} & Duplicate rule: \texttt{BAND\_MODE}, \texttt{BAND} or \texttt{ONCE} (default: \texttt{BAND\_MODE}). \\
 \texttt{MULT} & \texttt{DXCC\_BAND} & Multiplier rule (see below; default: \texttt{NONE}). \\
 \texttt{SCORE} & \texttt{QSO\_X\_MULT} & Live scoring model (see below; default: \texttt{QSO\_ONLY}). \\
 \bottomrule
@@ -661,7 +663,7 @@ In both \texttt{SENT=} and \texttt{RCVD=}, list tokens separated by spaces. UEI-
 
 \subsubsection{Allowed Values for \texttt{DUPE}, \texttt{MULT} and \texttt{SCORE}}
 \begin{itemize}
-    \item \textbf{\texttt{DUPE} (duplicate rule; \texttt{/P} stations always count as distinct calls):}
+    \item \textbf{\texttt{DUPE} (duplicate rule; \texttt{/P} stations always count as distinct calls).} If the key is omitted, \texttt{BAND\_MODE} applies: call, mode and band must all be the same for a duplicate. Otherwise it is not a duplicate. The rule is set in the \texttt{.contest} file.
     \begin{itemize}
         \item \texttt{BAND\_MODE} -- same station may be worked once per band \emph{and} mode (e.g.\ both CW and SSB on 80\,m).
         \item \texttt{BAND} -- same station may be worked once per band regardless of mode.
@@ -835,7 +837,7 @@ HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetche
 \section{Automated Unit Testing}
 \label{sec:testing}
 
-The project includes a standalone test binary, \texttt{bin/testing}, running 341 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
+The project includes a standalone test binary, \texttt{bin/testing}, running 345 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frequency and band parsing:} Units (kHz, MHz), decimal commas and automatic wavelength calculation ($\lambda = 300 / f$) outside amateur bands (e.g.\ \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF import and memory parsing:} Ensures integer frequencies (e.g.\ \texttt{7}) parse as MHz, malformed scaling is corrected, and in-memory ADIF parsing works accurately.
@@ -940,7 +942,7 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
 		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Standalone automated test suite (341 tests, isolated temporary \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Standalone automated test suite (350 tests, isolated temporary \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\
 		\texttt{install\_dependencies.sh} & Cross-distribution dependency installer and environment checker. \\
 		\texttt{man/en/*.1}, \texttt{man/*.1} & English (installed to \texttt{man1/}) and Swedish (\texttt{sv/man1/}) man pages. \\

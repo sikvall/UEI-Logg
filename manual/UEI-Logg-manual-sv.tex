@@ -66,7 +66,7 @@ Programmets styrkor:
     \item \textbf{Musstyrning (På/Av i \texttt{F12}, default På):} Klicka direkt på fält i inmatningsrutan, F-knappar i bottenraden, \texttt{● CAT}, \texttt{● CLU} eller \texttt{● LAN} i översta statusraden eller på en spot i DX-klustret (enkelklick väljer direkt spot och QSY:ar radion). Klick på \texttt{● CLU} togglar klusterrutan. I logglistan markerar enkelklick en rad, dubbelklick öppnar raden för redigering och högerklick togglar mellan Ny och Hanterad. Mushjul skrollar i logg, kluster, fildialog och hjälp.
     \item \textbf{Radiostyrning (CAT/CI-V) via Hamlib:} Stöder över 400 radiomodeller (med Icom IC-7300 som förvald referensmodell) samt \texttt{rigctld} och \texttt{flrig}. Synkar frekvens (strikt \texttt{MMMM.KKK}), band och trafiksätt i realtid i bakgrunden (pollning ned till 20\,ms), styr radion vid klick/\texttt{Enter} i DX-klustret samt vid manuell ändring i formuläret, och erbjuder en dedikerad inställningssida (\texttt{F12} $\rightarrow$ \emph{Radiostyrning}) med live-debugruta (\texttt{>} skickat, \texttt{<} mottaget) och robust USB-hotplug. Laddas mjukt via \texttt{dlopen}.
     \item \textbf{Inbyggt DX-Kluster (DXSpider / W3LPL):} Vertikal sidopanel (12 teckens bredd) med asynkron telnet-koppling mot W3LPL. Visar mottagna spots i frekvensordning med lägsta frekvensen överst. Möjliggör snabb bläddring och direktval med \texttt{Enter} (överför signal och frekvens samt ställer markör i RST T), bandfiltrering samt spottning. Med Multi-op LAN håller koordinatorn den enda inloggningen och övriga noder delar spots.
-    \item \textbf{Lokal spotting (\texttt{Ctrl+N}):} Samma vänsterruta som klustret. Spots delas bara över LAN och går aldrig till ett riktigt DX-kluster. I DX-läge syns spotten tills stationen körs på samma band efteråt. Redan körd på samma band visas grå. På annat band visas spotten. I Contest Mode ligger spotten kvar och färgas DUPE per band. Nya spots framhävs i 3 minuter och tas bort efter 30 minuter.
+    \item \textbf{Lokal spotting (\texttt{Ctrl+N}):} Samma vänsterruta som klustret. Spots delas bara över LAN och går aldrig till ett riktigt DX-kluster. I DX-läge syns spotten tills stationen körs på samma band efteråt. Redan körd på samma band visas grå. På annat band visas spotten. I Contest Mode ligger spotten kvar och färgas DUPE enligt tävlingsregeln. Nya spots framhävs i 3 minuter och tas bort efter 30 minuter.
     \item \textbf{ADIF 3.1.8, CSV och Cabrillo 3.0:} Smidig import/export för LoTW, eQSL, ClubLog och Excel/LibreOffice samt interaktiv tävlingsexport i Cabrillo 3.0-format (\texttt{.cbr}/\texttt{.log}).
     \item \textbf{Automatisk backup \& integritetsskydd:} WAL-säker databasbackup vid varje start (\texttt{.1}--\texttt{.5}) samt 5-versionsbackup med checksumma och rollback för \texttt{station.conf}.
     \item \textbf{DXCC-hjälpverktyg:} Fristående terminalprogram (\texttt{dxcc}) för databasuppdatering och statistik.
@@ -278,7 +278,7 @@ Det aktiva inmatningsfältet framhävs alltid med tydlig accentuerad färg och e
 Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
 \begin{itemize}
     \item Radnummer (\#), komprimerat datum (\texttt{YYMMDD}), UTC-tid (\texttt{HHMM}), Signal, Frekvens (\texttt{Frekv}, högerställd med fixerad decimalpunkt på samma kolumn), Band, Mode, kombinerad rapport (\texttt{RST}, t.ex.\ \texttt{599/599} eller \texttt{59+20/59+5}), Namn, QTH, QRB (avstånd som ren siffra, t.ex.\ \texttt{344}), QUJ (bäring i grader, t.ex.\ \texttt{145°}), Lokator, DXCC samt statusflagga (\texttt{Ny}).
-    \item \textbf{Dynamisk kolumnprioritering och QTH-expansion:} När terminalens fönsterbredd minskar döljs kolumner automatiskt i följande ordning: \textbf{DXCC}, därefter \textbf{Lokator}, därefter \textbf{QRB} och \textbf{QUJ} samtidigt och slutligen \textbf{QTH} (vid fönsterbredd under 80 kolumner). Fältet för \textbf{QTH} har en minimibredd på 10 tecken och expanderar dynamiskt upp till maximalt 30 tecken när utrymme finns, vilket ger gott om plats åt långa ortsnamn. För att spara plats och säkerställa att QTH förblir synligt ända ned till 80 kolumner tas kolumnen med QSO-nummer (\texttt{\#}) automatiskt bort så snart fönstret blir smalare än 90 kolumner. Kärndata (datum, tid, anropssignal, frekvens, band, mode och rapport) förblir alltid synliga.
+    \item \textbf{Dynamisk kolumnprioritering och QTH-expansion:} När terminalens fönsterbredd minskar döljs kolumner automatiskt i följande ordning: \textbf{DXCC}, därefter \textbf{Lokator}, därefter \textbf{QRB} och \textbf{QUJ} samtidigt och slutligen \textbf{QTH} (vid fönsterbredd under 80 kolumner). Fältet för \textbf{QTH} har en minimibredd på 10 tecken och expanderar dynamiskt upp till maximalt 30 tecken när utrymme finns, vilket ger gott om plats åt långa ortsnamn. För att spara plats och säkerställa att QTH förblir synligt ända ned till 80 kolumner tas kolumnen med QSO-nummer (\texttt{\#}) automatiskt bort så snart fönstret blir smalare än 90 kolumner. Samma fönsterregel gäller när spotrutan är synlig: vid 80 kolumner krymps RST så att namn och QTH får plats. Kärndata (datum, tid, anropssignal, frekvens, band, mode och rapport) förblir alltid synliga.
     \item \textbf{Ordning och färgkodning:} Loggradernas inbördes ordning kan justeras direkt från tangentbordet med tangenterna \texttt{w} (flytta rad uppåt) och \texttt{s} (flytta rad nedåt). Bakgrundsfärgen på aktuell rad kan cyklas med tangenten \texttt{c} i ordningen Standard/Normal $\rightarrow$ Grön $\rightarrow$ Gul $\rightarrow$ Röd $\rightarrow$ Standard. Radfärgen sparas permanent i SQLite3-databasen (\texttt{color}) och exporteras till ADIF under taggen \texttt{<APP\_QSOLOG\_COLOR>}.
     \item \textbf{Återgång till loggläget vid redigering:} När en loggrad öppnas för redigering med \texttt{Enter} laddas den upp i inmatningsformuläret. När ändringen sedan sparas med \texttt{Enter} återgår markören och fokus automatiskt direkt tillbaka till loggraderna, vilket gör snabba justeringar mycket smidiga.
     \item \textbf{Tydliga noteringar:} Om ett QSO har en sparad notering som inte ryms i tabellkolumnen, visas noteringen tydligt indragen på raden direkt under själva kontakten.
@@ -288,7 +288,7 @@ Mittersta delen av skärmen listar historiska kontakter. Varje rad presenterar:
 \end{itemize}
 
 \subsection{Rymdvädersruta}
-När terminalen har minst 26 rader och funktionen är aktiverad i inställningarna visas en informationsruta med data från \texttt{hf.avitec.se}. Samma ruta visas i Contest Mode. Tiden för senaste datahämtning presenteras högerställt i rutans titelrad (t.ex.\ \texttt{(kl 16:45)}). Kolumnerna följer rutans bredd: första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan. Solraden räknas lokalt, visas även om hämtningen saknas och uppdateras varje UTC-minut.
+När terminalen har minst 26 rader och funktionen är aktiverad i inställningarna visas en informationsruta med data från \texttt{hf.avitec.se}. Samma ruta visas i Contest Mode. Tiden för senaste datahämtning presenteras högerställt i rutans titelrad i UTC (t.ex.\ \texttt{(16:45 UTC)}). Kolumnerna följer rutans bredd: första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan. Solraden räknas lokalt, visas även om hämtningen saknas och uppdateras varje UTC-minut.
 \begin{itemize}
     \item \textbf{K/Kp:} Lokalt och planetärt geomagnetiskt K-index ($K \le 2$ betyder lugna förhållanden).
     \item \textbf{DX/NVIS:} Bästa amatörradioband just nu för DX respektive marknära NVIS-förbindelser (t.ex.\ \texttt{15m/80m}) hämtat direkt från HF Avitec.
@@ -453,7 +453,7 @@ Lokal spotting använder samma vänsterruta och layout som DX-klustret, men spot
 \begin{itemize}
     \item \textbf{Växling:} \texttt{Ctrl+N} slår läget på eller av. Medan det är på döljs klusterrutan. Klusterinställningen ändras inte, så när läget slås av återgår klustret till sitt tidigare läge. \texttt{F1} slår av lokal spotting och slår på klustret. Valet sparas som \texttt{SHOW\_LOCAL\_SPOT}.
     \item \textbf{LAN:} \texttt{Ctrl+S} lägger spotten i den lokala listan och delar den med alla anslutna LAN-klienter. Inkommande spots sparas även om rutan är dold. Display Mode visar inte rutan.
-    \item \textbf{Livstid:} I DX-läge syns spotten tills stationen körs på samma band efter att den spottades. En station som redan körts på samma band visas i grått. På ett annat band visas spotten som vanligt. När stationen körs på samma band försvinner spotten. I Contest Mode ligger spotten kvar och färgas DUPE per band, samma som i klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats. Vid databasbyte töms listan.
+    \item \textbf{Livstid:} I DX-läge syns spotten tills stationen körs på samma band efter att den spottades. En station som redan körts på samma band visas i grått. På ett annat band visas spotten som vanligt. När stationen körs på samma band försvinner spotten. I Contest Mode ligger spotten kvar och färgas DUPE enligt tävlingsregeln, samma som i klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats. Vid databasbyte töms listan.
     \item \textbf{Samma styrning som klustret:} \texttt{Ctrl+K}, \texttt{Ctrl+B}, \texttt{Enter} och klick fungerar som i klusterrutan.
 \end{itemize}
 
@@ -491,6 +491,7 @@ All loggdata lagras lokalt i användarens katalog \texttt{\textasciitilde/.ueilo
     \item \textbf{Prestanda i realtid:} Tangenttryckningar (F5/F7 för att ändra hanteringsstatus eller Del för radering) uppdaterar databasen omedelbart via SQL utan att skriva om tiotusentals rader på disk.
     \item \textbf{Kompakt visning med F6:} Med tangenten \texttt{F6} kan visningen av noteringar i loggraderna snabbt växlas på eller av. När noteringar är avstängda komprimeras tabellen så att varje QSO tar exakt en rad, vilket maximerar antalet synliga kontakter.
     \item \textbf{Sömlös migrering:} Om standarddatabasen \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.sq3} saknas men \texttt{\textasciitilde/\allowbreak .ueilogg/\allowbreak qsolog.adi} finns, migreras alla kontakter automatiskt vid första start.
+    \item \textbf{Skydd mot ADIF-överskrivning:} Om databasen är stängd skrivs ADIF-reserven till motsvarande \texttt{.adi}-fil. En \texttt{.sq3}-fil skrivs aldrig över med ADIF. En befintlig fil som inte är SQLite öppnas inte och lämnas orörd.
 \end{itemize}
 
 \subsection{Export av loggboken (ADIF och CSV)}
@@ -508,6 +509,7 @@ Via \textbf{Exp. Cabrillo} i inställningsmenyn (\texttt{F12}) öppnas en intera
     \item \textbf{Förifyllda stationsdata:} Signal, namn, e-post, klubb (\texttt{CLUB}), lokator och adress hämtas automatiskt från \texttt{station.conf} och kan justeras inför inlämning. \emph{Signal}, \emph{Lokator} och \emph{Klubb} kapitaliseras automatiskt till versaler i dialogen, \texttt{contest\_meta} och den exporterade \texttt{.cbr}-filen.
     \item \textbf{Kategorier sparade per databas:} Tävlingsnamn (\texttt{CONTEST}), \texttt{CATEGORY-OPERATOR}, \texttt{BAND}, \texttt{POWER}, \texttt{MODE}, \texttt{ASSISTED}, \texttt{STATION}, \texttt{TRANSMITTER}, \texttt{CLAIMED-SCORE} och \texttt{SOAPBOX} sparas i den aktiva databasens \texttt{contest\_meta}-tabell så att de kommer ihåg mellan exporttillfällen.
     \item \textbf{Korrekt frekvens- och modemappning:} HF-frekvenser skrivs i hela kHz, VHF/UHF/SHF med standardiserade Cabrillo-bandkoder (\texttt{50}, \texttt{144}, \texttt{432}, \texttt{1.2G} m.fl.) och trafiksätt mappas till \texttt{CW}, \texttt{PH}, \texttt{FM}, \texttt{RY} eller \texttt{DG}. Fildialogen föreslår \texttt{<SIGNAL>\_<CONTEST>.cbr}.
+    \item \textbf{Contest-QSO när loggen har tävlingsmarkörer:} Om någon rad har \texttt{contest\_id}, sänt utbyte eller mottaget utbyte exporteras bara sådana contest-QSO. En logg utan tävlingsmarkörer exporterar fortfarande alla rader.
 \end{itemize}
 
 \subsection{Import av ADIF}
@@ -612,7 +614,7 @@ Varje tävling definieras av en vanlig UTF-8-textfil med ändelsen \texttt{.cont
 \texttt{SENT} & \texttt{NR RST} & Mellanslagsseparerad mall för fältet \textbf{Sänt} (förval: \texttt{NR RST}). \\
 \texttt{RCVD} & \texttt{NR RST} & Mellanslagsseparerad mall för fältet \textbf{Mott} (förval: \texttt{NR RST}). \\
 \texttt{MY\_EXCH} & \texttt{02} & Fast eget utbyte som fylls i där nyckelordet \texttt{EXCH} används (kan även överskridas i \texttt{F12}-dialogen). \\
-\texttt{DUPE} & \texttt{BAND} & Dubblettregel: \texttt{BAND\_MODE}, \texttt{BAND} eller \texttt{ONCE} (förval: \texttt{BAND}). \\
+\texttt{DUPE} & \texttt{BAND\_MODE} & Dubblettregel: \texttt{BAND\_MODE}, \texttt{BAND} eller \texttt{ONCE} (förval: \texttt{BAND\_MODE}). \\
 \texttt{MULT} & \texttt{DXCC\_BAND} & Multiplikatorregel (se tabell nedan; förval: \texttt{NONE}). \\
 \texttt{SCORE} & \texttt{QSO\_X\_MULT} & Poängmodell för live-räkningen (se tabell nedan; förval: \texttt{QSO\_ONLY}). \\
 \bottomrule
@@ -658,7 +660,7 @@ I både \texttt{SENT=} och \texttt{RCVD=} anger du fältordningen med mellanslag
 
 \subsubsection{Tillåtna värden för \texttt{DUPE}, \texttt{MULT} och \texttt{SCORE}}
 \begin{itemize}
-    \item \textbf{\texttt{DUPE} (dubblettregel; \texttt{/P}-stationer räknas alltid som egna signaler):}
+    \item \textbf{\texttt{DUPE} (dubblettregel; \texttt{/P}-stationer räknas alltid som egna signaler).} Saknas nyckeln gäller \texttt{BAND\_MODE}: signal, mode och band måste alla vara samma för en dubblett. Annars är det ingen dubblett. Regeln styrs från \texttt{.contest}-filen.
     \begin{itemize}
         \item \texttt{BAND\_MODE} -- samma station får köras en gång per band \emph{och} trafiksätt (t.ex.\ både CW och SSB på 80\,m i SSA Portabeltest).
         \item \texttt{BAND} -- samma station får köras en gång per band oavsett trafiksätt.
@@ -836,7 +838,7 @@ HF-utbredningen styrs av solaktivitet och jordens jonosfär. UEI-Logg hämtar up
 
 \section{Automatiserad enhetstestning}
 
-Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 341 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
+Projektet inkluderar en separat testbinär, \texttt{bin/testing}, som kör 345 omfattande verifieringstester i en helt isolerad temporär \texttt{HOME}-katalog (rör aldrig användarens \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frekvens- och bandberäkning:} Verifiering av frekvenstolkning med enheter (kHz, MHz), decimalkomma samt automatisk våglängdsberäkning ($\lambda = 300 / f$) utanför amatörbanden (t.ex. \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF-import och minnestolkning:} Säkerställer att frekvenser utan decimaler (t.ex. \texttt{7}) tolkas som MHz, att felaktiga skalningar återställs och att minnesbaserad ADIF-import hanterar poster korrekt.
@@ -951,7 +953,7 @@ För en extra skärm på samma dator eller en dedikerad dator på lokalt nätver
 		\texttt{src/i18n.c} / \texttt{i18n.h} & Trådsäker språkmodul (\texttt{sv/en/fi/eo/da/no/es/fr/de}) med X-makrokatalog i \texttt{src/i18n\_strings.def}. \\
 		\texttt{src/help.c} / \texttt{help.h} & Flerspråkig flikbaserad onlinehjälp (\texttt{F9}, 9 flikar inkl.\ \emph{[9] Contest}). Texten ligger i \texttt{src/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 medföljande tävlingsregelfiler (bl.a.\ AM-testen, CQ WW, NAC, SAC, SSA Portabeltest och \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (341 tester, isolerad temporär \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Fristående automatiserad testsvit (350 tester, isolerad temporär \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Konfigurering med versions-/ABI-kontroll samt bygg- och paketregler. \\
 		\texttt{install\_dependencies.sh} & Distributionsoberoende installation och kontroll av byggpaket. \\
 		\texttt{manual/} & Användarmanualen (\texttt{UEI-Logg-manual-sv.tex}, \texttt{make manual}) och protokollbeskrivningen (\texttt{protocol.tex}, \texttt{make protocol}). \\

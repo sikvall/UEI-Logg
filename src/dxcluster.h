@@ -158,6 +158,15 @@ int dxcluster_lan_echo_is_dup(const char *call, double freq_khz, const char *spo
 void dxcluster_note_lan_spot(const char *call, double freq_khz, const char *spotter,
 			     const char *comment, const char *time_str, const char *band);
 
+/**
+ * @brief Tittar på nästa LAN-spot utan att ta bort den ur kön.
+ * Anroparen ska bara poppa efter att sändningen lyckats, så att en spot
+ * inte försvinner när telnet eller LAN-länken inte är uppe.
+ * @param out Mottagare för den främsta spotten.
+ * @return 1 om en spot fanns.
+ */
+int dxcluster_peek_lan_spot(DxSpot *out);
+
 /** @brief Tar nästa lokala spot som ska speglas på LAN. @return 1 om en spot fanns. */
 int dxcluster_pop_lan_spot(DxSpot *out);
 

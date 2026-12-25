@@ -4,6 +4,7 @@
  */
 
 #include "qrb.h"
+#include "contest.h"
 #include "db.h"
 #include "util.h"
 #include <ctype.h>
@@ -466,6 +467,35 @@ static int geocode_qth_osm(const char *qth, double *lat_out, double *lon_out)
 }
 
 /**
+ * @brief Hämtar hemma-lokator för QRB: tävlingens portabla grid när Contest är aktivt.
+ * @param my_st Stationsinställningar.
+ * @param out Buffert som fylls med effektiv lokator.
+ * @param out_sz Storlek på out.
+ */
+static void qrb_home_locator(const StationSettings *my_st, char *out, size_t out_sz)
+{
+	ContestState cs;
+	const char *grid;
+
+	if (out == NULL || out_sz == 0) return;
+	out[0] = '\0';
+	if (my_st == NULL) return;
+
+	contest_state_init(&cs);
+	if (db_is_open()) {
+		char meta[32];
+		if (db_get_meta("contest_enabled", meta, sizeof(meta)) == 1 && atoi(meta) == 1) {
+			cs.enabled = 1;
+			if (db_get_meta("contest_my_grid", cs.my_grid, sizeof(cs.my_grid)) != 1) {
+				cs.my_grid[0] = '\0';
+			}
+		}
+	}
+	grid = cs.enabled ? contest_effective_grid(&cs, my_st) : my_st->gridsquare;
+	copy_str(out, out_sz, grid ? grid : "");
+}
+
+/**
  * @brief Beräknar både QRB (avstånd i km) och QUJ (bäring i grader) mellan egen station och motstationen.
  * 1. Använder i första hand Maidenhead-lokator om motstationen har komplett lokator (4 el. 6 tecken).
  * 2. Om lokator saknas och QTH finns, geokodas motstationens ort via OpenStreetMap.
@@ -487,8 +517,10 @@ void compute_qrb_quj_str(const StationSettings *my_st, const QSO *target_qso,
 
 	double my_lat = 0, my_lon = 0;
 	int have_my_pos = 0;
+	char my_grid[16];
 
-	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
+	qrb_home_locator(my_st, my_grid, sizeof(my_grid));
+	if (locator_to_latlon(my_grid, &my_lat, &my_lon)) {
 		have_my_pos = 1;
 	} else if (my_st->qth[0] != '\0' && geocode_qth_cached_or_queue(my_st->qth, &my_lat, &my_lon)) {
 		have_my_pos = 1;
@@ -559,7 +591,10 @@ int update_qso_qrb(const StationSettings *my_st, QSO *target_qso)
 
 	double my_lat = 0, my_lon = 0;
 	int have_my_pos = 0;
-	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
+	char my_grid[16];
+
+	qrb_home_locator(my_st, my_grid, sizeof(my_grid));
+	if (locator_to_latlon(my_grid, &my_lat, &my_lon)) {
 		have_my_pos = 1;
 	} else if (my_st->qth[0] != '\0') {
 		pthread_mutex_lock(&g_qth_mutex);
@@ -664,7 +699,10 @@ void format_quj_display(const StationSettings *my_st, const QSO *qso, char *out,
 
 	double my_lat = 0, my_lon = 0;
 	int have_my_pos = 0;
-	if (locator_to_latlon(my_st->gridsquare, &my_lat, &my_lon)) {
+	char my_grid[16];
+
+	qrb_home_locator(my_st, my_grid, sizeof(my_grid));
+	if (locator_to_latlon(my_grid, &my_lat, &my_lon)) {
 		have_my_pos = 1;
 	} else if (my_st->qth[0] != '\0') {
 		pthread_mutex_lock(&g_qth_mutex);

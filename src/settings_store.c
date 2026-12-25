@@ -500,8 +500,15 @@ static int copy_config_backup_file(const char *src_path, const char *dst_path)
 	FILE *in = fopen(src_path, "rb");
 	if (in == NULL) return -1;
 
-	unlink(dst_path);
-	int fd = open(dst_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+	char tmp_path[PATH_MAX];
+	int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", dst_path, (long)getpid());
+	if (tn < 0 || tn >= (int)sizeof(tmp_path)) {
+		fclose(in);
+		return -1;
+	}
+
+	unlink(tmp_path);
+	int fd = open(tmp_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
 	if (fd < 0) {
 		fclose(in);
 		return -1;
@@ -511,7 +518,7 @@ static int copy_config_backup_file(const char *src_path, const char *dst_path)
 	FILE *out = fdopen(fd, "wb");
 	if (out == NULL) {
 		close(fd);
-		unlink(dst_path);
+		unlink(tmp_path);
 		fclose(in);
 		return -1;
 	}
@@ -529,7 +536,11 @@ static int copy_config_backup_file(const char *src_path, const char *dst_path)
 	fclose(in);
 	if (fclose(out) != 0) err = 1;
 	if (err) {
-		unlink(dst_path);
+		unlink(tmp_path);
+		return -1;
+	}
+	if (rename(tmp_path, dst_path) != 0) {
+		unlink(tmp_path);
 		return -1;
 	}
 	(void)chmod(dst_path, 0600);
@@ -537,9 +548,11 @@ static int copy_config_backup_file(const char *src_path, const char *dst_path)
 }
 
 /**
- * @brief Roterar befintliga backupfiler (.1 .. .5) och säkerhetskopierar aktuell konfigurationsfil till .1.
+ * @brief Roterar befintliga backupfiler (.1 .. .5) och lägger föregående konfiguration som .1.
+ * @param filename Sökväg till konfigurationsfilen (station.conf).
+ * @param prev_path Sökväg till den föregående konfigurationen som ska bli .1.
  */
-static void rotate_config_backups(const char *filename)
+static void rotate_config_backups(const char *filename, const char *prev_path)
 {
 	char src_path[PATH_MAX];
 	char dst_path[PATH_MAX];
@@ -557,8 +570,8 @@ static void rotate_config_backups(const char *filename)
 	}
 
 	int n1 = snprintf(dst_path, sizeof(dst_path), "%s.1", filename);
-	if (n1 > 0 && n1 < (int)sizeof(dst_path)) {
-		(void)copy_config_backup_file(filename, dst_path);
+	if (n1 > 0 && n1 < (int)sizeof(dst_path) && prev_path && prev_path[0] != '\0') {
+		(void)copy_config_backup_file(prev_path, dst_path);
 	}
 }
 
@@ -737,17 +750,22 @@ int save_station_settings(const char *filename, const StationSettings *st)
 
 	/* Beräkna och lägg till CHECKSUM-rad sist i filen */
 	uint64_t checksum = 0;
+	int checksum_written = 0;
 	if (fflush(fp) == 0) {
 		rewind(fp);
 		if (compute_config_checksum_fp(fp, &checksum, NULL, 0, NULL) == 0) {
 			if (fseek(fp, 0, SEEK_END) == 0) {
-				fprintf(fp, "CHECKSUM=%016llX\n", (unsigned long long)checksum);
+				if (fprintf(fp, "CHECKSUM=%016llX\n",
+					    (unsigned long long)checksum) > 0 &&
+				    fflush(fp) == 0) {
+					checksum_written = 1;
+				}
 			}
 		}
 	}
 
 	int write_err = ferror(fp);
-	if (fclose(fp) != 0 || write_err) {
+	if (fclose(fp) != 0 || write_err || !checksum_written) {
 		unlink(tmp_path);
 		return -1;
 	}
@@ -757,7 +775,27 @@ int save_station_settings(const char *filename, const StationSettings *st)
 			(void)chmod(filename, 0600);
 			return 0;
 		}
-		rotate_config_backups(filename);
+
+		char prev_path[PATH_MAX];
+		int pn = snprintf(prev_path, sizeof(prev_path), "%s.prev.%ld",
+				  filename, (long)getpid());
+		if (pn < 0 || pn >= (int)sizeof(prev_path)) {
+			unlink(tmp_path);
+			return -1;
+		}
+		if (copy_config_backup_file(filename, prev_path) != 0) {
+			unlink(tmp_path);
+			return -1;
+		}
+		if (rename(tmp_path, filename) != 0) {
+			unlink(tmp_path);
+			unlink(prev_path);
+			return -1;
+		}
+		(void)chmod(filename, 0600);
+		rotate_config_backups(filename, prev_path);
+		unlink(prev_path);
+		return 0;
 	}
 	if (rename(tmp_path, filename) != 0) {
 		unlink(tmp_path);

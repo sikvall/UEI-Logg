@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <unistd.h>
 
 #define SW_URL "https://hf.avitec.se/api/all"
@@ -309,7 +310,11 @@ static const char *json_arr_get(const char *arr, size_t index)
 static void format_sw_number(double val, int decimals, const char *unit,
 			     char *out, size_t out_sz)
 {
-	char num[32];
+	char num[384];
+	size_t n;
+
+	if (out == NULL || out_sz == 0)
+		return;
 	if (decimals <= 0) {
 		snprintf(num, sizeof(num), "%.0f", val);
 	} else {
@@ -318,10 +323,13 @@ static void format_sw_number(double val, int decimals, const char *unit,
 			if (*p == '.') *p = ',';
 		}
 	}
+	copy_str(out, out_sz, num);
 	if (unit != NULL && unit[0] != '\0') {
-		snprintf(out, out_sz, "%s %s", num, unit);
-	} else {
-		copy_str(out, out_sz, num);
+		n = strlen(out);
+		if (n + 1 < out_sz) {
+			out[n++] = ' ';
+			copy_str(out + n, out_sz - n, unit);
+		}
 	}
 }
 
@@ -431,10 +439,9 @@ int parse_space_weather_json(const char *json, SpaceWeatherData *out)
 			snprintf(temp.k_kiruna, sizeof(temp.k_kiruna), "-/%s", kp_str);
 		}
 		double ref_k = has_k ? k_val : kp_val;
-		if (ref_k <= 4.0)      temp.k_tone = SW_TONE_OK;
-		else if (ref_k <= 6.0) temp.k_tone = SW_TONE_WARN;
-		else if (ref_k <= 8.0) temp.k_tone = SW_TONE_BAD;
-		else                   temp.k_tone = SW_TONE_SEVERE;
+		if (ref_k <= 2.0)      temp.k_tone = SW_TONE_OK;
+		else if (ref_k <= 4.0) temp.k_tone = SW_TONE_WARN;
+		else                   temp.k_tone = SW_TONE_BAD;
 	} else {
 		copy_str(temp.k_kiruna, sizeof(temp.k_kiruna), "-");
 		temp.k_tone = SW_TONE_NORMAL;
@@ -572,9 +579,9 @@ int parse_space_weather_json(const char *json, SpaceWeatherData *out)
 	}
 
 	time_t now = time(NULL);
-	struct tm l_tm;
-	if (localtime_r(&now, &l_tm) != NULL) {
-		strftime(temp.updated_time, sizeof(temp.updated_time), "%H:%M", &l_tm);
+	struct tm utc_tm;
+	if (gmtime_r(&now, &utc_tm) != NULL) {
+		strftime(temp.updated_time, sizeof(temp.updated_time), "%H:%M", &utc_tm);
 	}
 	temp.has_data = 1;
 

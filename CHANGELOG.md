@@ -8,7 +8,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Lokal spotting (`Ctrl+N`)**:
   - Samma vänsterruta som DX-klustret. Läget döljer klustret utan att ändra klusterinställningen. `F1` slår av lokal spotting och slår på klustret.
   - `Ctrl+S` spottar lokalt och delar spotten över LAN till alla anslutna klienter. Spotten går aldrig till ett riktigt DX-kluster.
-  - I DX-läge syns en spot tills stationen körs på samma band efter spotten, även om den redan finns i loggen. En redan körd station på samma band visas grå. På annat band visas spotten som vanligt. I Contest Mode ligger spotten kvar och färgas DUPE per band, samma som klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats.
+  - I DX-läge syns en spot tills stationen körs på samma band efter spotten, även om den redan finns i loggen. En redan körd station på samma band visas grå. På annat band visas spotten som vanligt. I Contest Mode ligger spotten kvar och färgas DUPE enligt tävlingsregeln, samma som klustret. Nya spots framhävs i 3 minuter och får därefter temats normala färg. Efter 30 minuter försvinner spotten även om stationen inte loggats.
   - Valet sparas som `SHOW_LOCAL_SPOT` i `station.conf`. LAN-utbytet använder `LOCAL_SPOT` på `PROTO=1`.
 - **Grålinje i rymdvädersrutan**:
   - Tredje dataraden visar lokal solinfo från operatörens lokator och UTC: tillstånd (`Dag`, `GL150`, `GL300`, `Natt`), tid kvar, solhöjd samt soluppgång och solnedgång.
@@ -21,16 +21,24 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - Bekräftelsedialoger godtar `K`/`k` (Kyllä), `E`/`e` (Ei), `S`/`s` (Sí) och `O`/`o` (Oui). Esperanto, danska, norska och tyska använder `J`/`N`.
 
 ### Buggfixar
+- **Uppstart och ADIF-import** behåller giltiga QSO i samma minut och bevarar LAN-tombstones.
+- **Logg, QRZ och databasfel** rapporteras i stället för att tystas. QRZ-radering följer bekräftade LOGID. Uppladdning utan LOGID markeras inte som hanterad.
+- **Contest, CAT och F12** sparar bara det som ändrats, använder tävlingslokatorn och visar fel när sparning eller QSY misslyckas.
+- **TUI vid 80 kolumner** behåller namn och QTH även med spotrutan, visar contest-datum och håller contest-raden innanför ramen.
+- **Lokal spotting, grålinje, rymdväder och F9** tar bort DX-spot efter QSO i samma minut, räknar ned grålinjen även när D80 inte tänds, färgar K-index som hjälpen och visar hämtningstiden i UTC. Långa F9-rader bryts i stället för att klippas.
 - **Inmatningsrutans etiketter** följer språkets längd. Tyska `Rufzeichen` och andra långa etiketter stannar innanför ramen. Franska kommentaretiketten är `Comment.`.
 - **Uppgång och nedgång** i rymdvädersrutan visas på aktivt språk.
-- **Lokal spotting i Contest Mode** behåller en spot även om stationen körts på ett annat band. DUPE färgas per band.
+- **Lokal spotting i Contest Mode** behåller en spot även om stationen körts på ett annat band. DUPE färgas enligt tävlingsregeln.
 - **Finska vid 80 kolumner** behåller DXCC-fältets bredd. Datumetiketten är `Pvm`.
 - **Långa fältvärden** i namn, QTH och DXCC visar början av texten när fältet saknar fokus.
 - **Lokal spotting i DX-läge** visar en station som spottas igen tills den körs på samma band efter spotten eller 30 minuter har gått. Redan körd på samma band visas grå. På annat band visas spotten.
 - **`F1` i bottenlisten** visar klusteretiketten när lokal spotting är på.
 - **Databasbyte** tömmer den lokala spottinglistan.
+- **SQLite-filen** skrivs inte över med ADIF när databasen är stängd. Reservskrivning går till `.adi`. `db_open` vägrar en befintlig fil som inte är SQLite och lämnar den orörd.
 
 ### Ändrat
+- **Contest-DUPE**: Saknas `DUPE` i regelfilen krävs samma signal, mode och band. `BAND` och `ONCE` styrs fortfarande från `.contest`-filen.
+- **Bughunt**: Bekräftade fel från `PLAN.md` avsnitt 2 är åtgärdade. Kvarvarande enkla förbättringar ligger i avsnitt 4.
 - **Radering av loggrad** görs med `Del` i loggläget. `F8` är ledigt.
 - **Rymdvädersrutans kolumner** följer fönsterbredden. Första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan.
 - **F9-hjälptexten** ligger i `src/i18n_helptext.def`. `src/help.c` behåller dialogen.
@@ -42,7 +50,10 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 ### Tester
 - Katalog, `LANGUAGE`, `--lang`, DXCC-visning, bottenlist och `F9`-hjälp täcker nu även finska, esperanto, danska, norska, spanska, franska och tyska.
 - Grålinjeberäkning, skiktgränser, soluppgång/solnedgång, polarfall, tid kvar, minutuppdatering, contest-layout, kolumnfördelning i rymdvädersrutan och inmatningsetiketter.
-- Lokal spotting: sortering, bandfilter, 3 minuters highlight, borttagning när stationen körs på samma band efter spotten, kvarvarande spot när stationen redan körts tidigare, gråning på samma band, visning på annat band, Contest-spot på annat band, 30 minuters livstid, LAN utan vidaresändning, `LOCAL_SPOT`-rundtur, `SHOW_LOCAL_SPOT`, `F1`-etikett, databasbyte och finsk DXCC-bredd (totalt **341 tester**).
+- Lokal spotting: sortering, bandfilter, 3 minuters highlight, borttagning när stationen körs på samma band efter spotten, kvarvarande spot när stationen redan körts tidigare, gråning på samma band, visning på annat band, Contest-spot på annat band, 30 minuters livstid, LAN utan vidaresändning, `LOCAL_SPOT`-rundtur, `SHOW_LOCAL_SPOT`, `F1`-etikett, databasbyte och finsk DXCC-bredd.
+- Buggfixpasset lägger till kontroller för ADIF-heltal i kHz, DX-lokalspot i samma UTC-minut, Cabrillo med blandad logg och loggkolumner vid 80 kolumner med spotruta.
+- Contest-DUPE: saknad `DUPE` ger `BAND_MODE`, och `DUPE=BAND` i filen jämför bara signal och band.
+- SQLite-skydd: ADIF-skrivning vägrar `.sq3`, reservsökvägen blir `.adi`, `db_open` lämnar en icke-SQLite-fil orörd, och import med stängd databas skriver `.adi` (totalt **350 tester**).
 
 ## [1.7.0] - 2026-12-24
 

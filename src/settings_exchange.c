@@ -18,7 +18,8 @@
 #include <time.h>
 
 /**
- * @brief Rensa hela loggboken i minnet och på disk (qsolog.adi skrivs över med tom ADIF 3.1.8-header).
+ * @brief Rensa hela loggboken i minnet och på disk.
+ *        När databasen är stängd skrivs ADIF-reservfilen, aldrig .sq3.
  * @param log_list Logglistan.
  * @param st Stationsinställningar.
  * @return 0 vid framgång, -1 vid fel.
@@ -26,18 +27,20 @@
 int clear_log_book(QSOList *log_list, const StationSettings *st)
 {
 	(void)st;
+	if (db_is_open()) {
+		if (db_clear_all_qsos() != 0) {
+			return -1;
+		}
+	} else {
+		FILE *fp = fopen(get_log_adif_fallback_path(), "w");
+		if (fp == NULL) return -1;
+		write_adif_header(fp);
+		if (fclose(fp) != 0) return -1;
+	}
 	if (log_list != NULL) {
 		log_list->count = 0;
 	}
 	invalidate_log_stats_cache();
-	if (db_is_open()) {
-		db_clear_all_qsos();
-	} else {
-		FILE *fp = fopen(LOG_FILE, "w");
-		if (fp == NULL) return -1;
-		write_adif_header(fp);
-		fclose(fp);
-	}
 	return 0;
 }
 
@@ -74,13 +77,11 @@ void finalize_imported_qso(QSO *current, const StationSettings *st)
 	} else if (current->freq[0] != '\0') {
 		resolve_band_from_freq(current->freq, current->band, sizeof(current->band));
 	}
-	if (current->band[0] == '\0') {
-		copy_str(current->band, sizeof(current->band), "20 m");
-	}
-	if (current->freq[0] == '\0') {
+	if (current->freq[0] == '\0' && current->band[0] != '\0') {
 		int bidx = find_band_index(current->band);
-		if (bidx >= 0) copy_str(current->freq, sizeof(current->freq), BAND_DEFAULT_FREQ[bidx]);
-		else copy_str(current->freq, sizeof(current->freq), "14.200");
+		if (bidx >= 0) {
+			copy_str(current->freq, sizeof(current->freq), BAND_DEFAULT_FREQ[bidx]);
+		}
 	}
 
 	/* Trafiksätt */
@@ -135,20 +136,58 @@ void finalize_imported_qso(QSO *current, const StationSettings *st)
  * @param progress_title Titel för förloppsrutan (eller NULL för tyst läge utan UI-uppritning).
  * @return Antal importerade poster, eller -1 vid fel.
  */
-static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming)
+static void import_time_digits(const char *in, char *out, size_t out_sz)
+{
+	size_t j = 0;
+
+	if (out == NULL || out_sz == 0) return;
+	out[0] = '\0';
+	for (const char *p = in ? in : ""; *p != '\0' && j + 1 < out_sz; ++p) {
+		if (isdigit((unsigned char)*p)) {
+			out[j++] = *p;
+			if (j >= 6) break;
+		}
+	}
+	out[j] = '\0';
+}
+
+/**
+ * @brief 1 om två TIME_ON-värden identifierar samma QSO.
+ * Om båda har sekunder jämförs HHMMSS, annars bara minuten.
+ */
+static int import_times_same_qso(const char *a, const char *b)
+{
+	char da[8], db[8];
+	char na[16], nb[16];
+
+	import_time_digits(a, da, sizeof(da));
+	import_time_digits(b, db, sizeof(db));
+	if (strlen(da) >= 6 && strlen(db) >= 6) {
+		return strncmp(da, db, 6) == 0;
+	}
+	normalize_time_adif(a, na, sizeof(na));
+	normalize_time_adif(b, nb, sizeof(nb));
+	return strcmp(na, nb) == 0;
+}
+
+static void backfill_qrz_logid_if_missing(QSOList *list, const QSO *incoming,
+					  const char *incoming_time,
+					  char (*orig_times)[16], int *backfilled_out)
 {
 	if (!list || !incoming || incoming->qrz_logid[0] == '\0') return;
 	for (size_t i = 0; i < list->count; ++i) {
 		QSO *ex = &list->items[i];
+		const char *ex_t = (orig_times && orig_times[i][0] != '\0') ?
+				   orig_times[i] : ex->time_utc;
+		const char *in_t = (incoming_time && incoming_time[0] != '\0') ?
+				   incoming_time : incoming->time_utc;
 		if (ex->qrz_logid[0] != '\0') continue;
 		if (strcasecmp(ex->call, incoming->call) == 0 &&
 		    strcmp(ex->date, incoming->date) == 0 &&
-		    strcmp(ex->time_utc, incoming->time_utc) == 0 &&
+		    import_times_same_qso(ex_t, in_t) &&
 		    strcasecmp(ex->band, incoming->band) == 0) {
 			copy_str(ex->qrz_logid, sizeof(ex->qrz_logid), incoming->qrz_logid);
-			if (db_is_open() && ex->id > 0) {
-				db_set_qrz_logid(ex->id, ex->qrz_logid);
-			}
+			if (backfilled_out) *backfilled_out = 1;
 			break;
 		}
 	}
@@ -229,30 +268,46 @@ static void import_hash_insert(ImportHash *ih, const QSOList *list, size_t idx)
 }
 
 static int import_hash_find_dup_and_backfill(const ImportHash *ih, QSOList *list,
-					     const QSO *incoming, int *backfilled_out)
+					     const QSO *incoming, const char *incoming_time,
+					     char (*orig_times)[16], int *backfilled_out)
 {
+	const char *in_src = (incoming_time && incoming_time[0] != '\0') ?
+			     incoming_time : incoming->time_utc;
+
 	if (!ih->buckets) {
-		if (qso_is_duplicate(list, incoming)) {
-			backfill_qrz_logid_if_missing(list, incoming);
-			return 1;
+		for (size_t i = 0; i < list->count; ++i) {
+			const QSO *ex = &list->items[i];
+			const char *ex_t = (orig_times && orig_times[i][0] != '\0') ?
+					   orig_times[i] : ex->time_utc;
+			int band_match = (ex->band[0] == '\0' || incoming->band[0] == '\0' ||
+					  strcasecmp(ex->band, incoming->band) == 0 ||
+					  (ex->freq[0] != '\0' && incoming->freq[0] != '\0' &&
+					   strcmp(ex->freq, incoming->freq) == 0));
+			if (strcasecmp(ex->call, incoming->call) == 0 &&
+			    strcmp(ex->date, incoming->date) == 0 &&
+			    import_times_same_qso(ex_t, in_src) &&
+			    band_match) {
+				backfill_qrz_logid_if_missing(list, incoming, incoming_time,
+							      orig_times, backfilled_out);
+				return 1;
+			}
 		}
 		return 0;
 	}
-	char in_t[16];
-	normalize_time_adif(incoming->time_utc, in_t, sizeof(in_t));
 
 	size_t pos = (size_t)import_qso_hash(incoming) & ih->mask;
 	while (ih->buckets[pos] != (size_t)-1) {
-		QSO *ex = &list->items[ih->buckets[pos]];
-		char ex_t[16];
-		normalize_time_adif(ex->time_utc, ex_t, sizeof(ex_t));
+		size_t idx = ih->buckets[pos];
+		QSO *ex = &list->items[idx];
+		const char *ex_t = (orig_times && orig_times[idx][0] != '\0') ?
+				   orig_times[idx] : ex->time_utc;
 		int band_match = (ex->band[0] == '\0' || incoming->band[0] == '\0' ||
 				  strcasecmp(ex->band, incoming->band) == 0 ||
 				  (ex->freq[0] != '\0' && incoming->freq[0] != '\0' &&
 				   strcmp(ex->freq, incoming->freq) == 0));
 		if (strcasecmp(ex->call, incoming->call) == 0 &&
 		    strcmp(ex->date, incoming->date) == 0 &&
-		    strcmp(ex_t, in_t) == 0 &&
+		    import_times_same_qso(ex_t, in_src) &&
 		    band_match) {
 			if (ex->qrz_logid[0] == '\0' && incoming->qrz_logid[0] != '\0') {
 				copy_str(ex->qrz_logid, sizeof(ex->qrz_logid), incoming->qrz_logid);
@@ -286,16 +341,41 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		}
 	}
 
+	/* Hoppa bara över <EOH> om den kommer före första <EOR>. */
 	const char *p = content;
 	const char *cursor = content;
 	while ((cursor = strchr(cursor, '<')) != NULL) {
+		if (strncasecmp(cursor, "<EOR>", 5) == 0) {
+			break;
+		}
 		if (strncasecmp(cursor, "<EOH>", 5) == 0) {
 			p = cursor + 5;
 			break;
 		}
 		cursor++;
 	}
-	if (p == NULL) p = content;
+
+	QSO *snap_items = NULL;
+	size_t snap_count = list->count;
+	if (snap_count > 0) {
+		snap_items = (QSO *)malloc(snap_count * sizeof(QSO));
+		if (snap_items == NULL) {
+			if (unescaped_copy != NULL) free(unescaped_copy);
+			return -1;
+		}
+		memcpy(snap_items, list->items, snap_count * sizeof(QSO));
+	}
+
+	size_t orig_cap = list->count + 64;
+	char (*orig_times)[16] = (char (*)[16])calloc(orig_cap, sizeof(*orig_times));
+	if (orig_times == NULL) {
+		free(snap_items);
+		if (unescaped_copy != NULL) free(unescaped_copy);
+		return -1;
+	}
+	for (size_t i = 0; i < list->count; ++i) {
+		copy_str(orig_times[i], sizeof(orig_times[i]), list->items[i].time_utc);
+	}
 
 	ImportHash ih = { NULL, 0, 0 };
 	import_hash_init(&ih, list->count + 64);
@@ -303,9 +383,14 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		import_hash_insert(&ih, list, i);
 	}
 	int any_backfilled = 0;
+	int64_t *backfill_ids = NULL;
+	size_t backfill_n = 0;
+	size_t backfill_cap = 0;
 
 	int imported_count = 0;
+	int import_failed = 0;
 	QSO current;
+	char rec_time_on[32] = "";
 	memset(&current, 0, sizeof(current));
 
 	int lines_processed = 0;
@@ -343,16 +428,60 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 				if (mark_as_handled) {
 					current.handled = 1;
 				}
-				if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
-					size_t prev_cnt = list->count;
-					qso_list_push(list, &current);
-					if (list->count > prev_cnt) {
-						import_hash_insert(&ih, list, list->count - 1);
-						imported_count++;
+				if (!import_hash_find_dup_and_backfill(&ih, list, &current,
+								      rec_time_on, orig_times,
+								      &any_backfilled)) {
+					if (list->count >= orig_cap) {
+						size_t ncap = orig_cap * 2;
+						char (*nt)[16] = (char (*)[16])realloc(orig_times,
+										      ncap * sizeof(*orig_times));
+						if (nt == NULL) {
+							import_failed = 1;
+							break;
+						}
+						orig_times = nt;
+						orig_cap = ncap;
+					}
+					if (!qso_list_push(list, &current)) {
+						import_failed = 1;
+						break;
+					}
+					copy_str(orig_times[list->count - 1],
+						 sizeof(orig_times[0]),
+						 rec_time_on[0] ? rec_time_on : current.time_utc);
+					import_hash_insert(&ih, list, list->count - 1);
+					imported_count++;
+				} else if (any_backfilled) {
+					for (size_t bi = 0; bi < list->count; ++bi) {
+						if (list->items[bi].id <= 0) continue;
+						if (snap_items != NULL && bi < snap_count &&
+						    strcmp(list->items[bi].qrz_logid,
+							   snap_items[bi].qrz_logid) == 0) {
+							continue;
+						}
+						if (list->items[bi].qrz_logid[0] == '\0') continue;
+						int seen = 0;
+						for (size_t k = 0; k < backfill_n; ++k) {
+							if (backfill_ids[k] == list->items[bi].id) {
+								seen = 1;
+								break;
+							}
+						}
+						if (seen) continue;
+						if (backfill_n >= backfill_cap) {
+							size_t ncap = (backfill_cap == 0) ? 8 : backfill_cap * 2;
+							int64_t *nb = (int64_t *)realloc(backfill_ids,
+											 ncap * sizeof(int64_t));
+							if (nb == NULL) break;
+							backfill_ids = nb;
+							backfill_cap = ncap;
+						}
+						backfill_ids[backfill_n++] = list->items[bi].id;
 					}
 				}
 			}
 			memset(&current, 0, sizeof(current));
+			rec_time_on[0] = '\0';
 			p = end_tag + 1;
 			continue;
 		}
@@ -367,6 +496,9 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 			char val_buf[512];
 			size_t consumed = adif_extract_field_value(val_start, val_len, val_buf, sizeof(val_buf));
 
+			if (strcasecmp(tag_buf, "TIME_ON") == 0) {
+				copy_str(rec_time_on, sizeof(rec_time_on), val_buf);
+			}
 			assign_adif_field(&current, tag_buf, val_buf);
 			p = val_start + consumed;
 		} else {
@@ -374,33 +506,63 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		}
 	}
 
-	if (current.call[0] != '\0') {
+	if (!import_failed && current.call[0] != '\0') {
 		finalize_imported_qso(&current, st);
 		if (mark_as_handled) {
 			current.handled = 1;
 		}
-		if (!import_hash_find_dup_and_backfill(&ih, list, &current, &any_backfilled)) {
-			size_t prev_cnt = list->count;
-			qso_list_push(list, &current);
-			if (list->count > prev_cnt) {
+		if (!import_hash_find_dup_and_backfill(&ih, list, &current, rec_time_on,
+						      orig_times, &any_backfilled)) {
+			if (list->count >= orig_cap) {
+				size_t ncap = orig_cap * 2;
+				char (*nt)[16] = (char (*)[16])realloc(orig_times,
+								      ncap * sizeof(*orig_times));
+				if (nt == NULL) {
+					import_failed = 1;
+				} else {
+					orig_times = nt;
+					orig_cap = ncap;
+				}
+			}
+			if (!import_failed && !qso_list_push(list, &current)) {
+				import_failed = 1;
+			} else if (!import_failed) {
+				copy_str(orig_times[list->count - 1], sizeof(orig_times[0]),
+					 rec_time_on[0] ? rec_time_on : current.time_utc);
 				import_hash_insert(&ih, list, list->count - 1);
 				imported_count++;
 			}
 		}
 	}
 	free(ih.buckets);
+	free(orig_times);
+
+	if (import_failed) {
+		if (snap_items != NULL) {
+			memcpy(list->items, snap_items, snap_count * sizeof(QSO));
+		}
+		list->count = snap_count;
+		free(snap_items);
+		free(backfill_ids);
+		if (unescaped_copy != NULL) free(unescaped_copy);
+		return -1;
+	}
 
 	if (any_backfilled && imported_count == 0 && db_is_open()) {
 		int in_tx = (db_begin_transaction() == 0);
-		for (size_t i = 0; i < list->count; ++i) {
-			if (list->items[i].id > 0 && list->items[i].qrz_logid[0] != '\0') {
-				db_set_qrz_logid(list->items[i].id, list->items[i].qrz_logid);
+		for (size_t n = 0; n < backfill_n; ++n) {
+			for (size_t i = 0; i < list->count; ++i) {
+				if (list->items[i].id == backfill_ids[n]) {
+					db_set_qrz_logid(list->items[i].id, list->items[i].qrz_logid);
+					break;
+				}
 			}
 		}
 		if (in_tx) {
 			if (db_commit_transaction() != 0) db_rollback_transaction();
 		}
 	}
+	free(backfill_ids);
 
 	if (progress_title != NULL && stdscr != NULL && !isendwin()) {
 		while (line_scan < content + content_len) {
@@ -416,16 +578,30 @@ int import_qsos_from_memory(const char *content, size_t content_len, QSOList *li
 		qsort(list->items, list->count, sizeof(QSO), cmp_qso_chronological);
 		if (db_is_open()) {
 			if (db_replace_all_qsos(list->items, list->count) < 0) {
+				if (snap_items != NULL) {
+					memcpy(list->items, snap_items, snap_count * sizeof(QSO));
+				}
+				list->count = snap_count;
+				free(snap_items);
 				if (unescaped_copy != NULL) {
 					free(unescaped_copy);
 				}
 				return -1;
 			}
-		} else {
-			save_all_qsos_adif(LOG_FILE, list, st);
+		} else if (save_all_qsos_adif(get_log_adif_fallback_path(), list, st) != 0) {
+			if (snap_items != NULL) {
+				memcpy(list->items, snap_items, snap_count * sizeof(QSO));
+			}
+			list->count = snap_count;
+			free(snap_items);
+			if (unescaped_copy != NULL) {
+				free(unescaped_copy);
+			}
+			return -1;
 		}
 	}
 
+	free(snap_items);
 	if (unescaped_copy != NULL) {
 		free(unescaped_copy);
 	}
@@ -540,7 +716,7 @@ int export_qsos_adif(const char *filename, QSOList *list, const StationSettings 
 
 	/* Spara loggen om databas inte är öppen (fallback till ADIF) */
 	if (count > 0 && !db_is_open()) {
-		save_all_qsos_adif(LOG_FILE, list, st);
+		save_all_qsos_adif(get_log_adif_fallback_path(), list, st);
 	}
 
 	return count;
@@ -927,7 +1103,22 @@ static const char *cabrillo_map_mode(const char *mode)
 }
 
 /**
+ * @brief Returnerar 1 om QSO:t är loggat som tävlingskontakt.
+ * Contest-ID, sänt utbyte eller mottaget utbyte räcker som markör.
+ */
+static int cabrillo_qso_is_contest(const QSO *q)
+{
+	if (q == NULL)
+		return 0;
+	return q->contest_id[0] != '\0' || q->stx[0] != '\0' || q->srx[0] != '\0';
+}
+
+/**
  * @brief Exporterar QSO-listan i Cabrillo 3.0-format (START-OF-LOG: 3.0).
+ * Om loggen innehåller tävlings-QSO tas bara de med, så DX-QSO i samma
+ * databas inte hamnar i .cbr-filen. En logg utan tävlingsmarkörer exporteras
+ * i sin helhet, så äldre tävlingsloggar utan contest_id fortfarande går att
+ * lämna in.
  */
 int export_qsos_cabrillo(const char *filename, const QSOList *list,
 			 const StationSettings *st, const CabrilloMeta *meta)
@@ -963,10 +1154,20 @@ int export_qsos_cabrillo(const char *filename, const QSOList *list,
 	if (meta->operators[0])       fprintf(fp, "OPERATORS: %s\r\n", meta->operators);
 	if (meta->soapbox[0])         fprintf(fp, "SOAPBOX: %s\r\n", meta->soapbox);
 
+	int have_contest = 0;
 	int count = 0;
+
+	for (size_t i = 0; i < list->count; ++i) {
+		if (cabrillo_qso_is_contest(&list->items[i])) {
+			have_contest = 1;
+			break;
+		}
+	}
+
 	for (size_t i = 0; i < list->count; ++i) {
 		const QSO *q = &list->items[i];
 		if (q->call[0] == '\0') continue;
+		if (have_contest && !cabrillo_qso_is_contest(q)) continue;
 
 		char freq_s[16];
 		cabrillo_format_freq(q, freq_s, sizeof(freq_s));
@@ -1082,15 +1283,20 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 		int ok = qrz_logbook_insert_ex(st->qrz_api_key, &log_list->items[i], st,
 					       logid_buf, sizeof(logid_buf),
 					       err_buf, sizeof(err_buf));
-		if (ok) {
+		if (ok && logid_buf[0] != '\0') {
+			copy_str(log_list->items[i].qrz_logid, sizeof(log_list->items[i].qrz_logid), logid_buf);
 			log_list->items[i].handled = 1;
-			if (logid_buf[0] != '\0') {
-				copy_str(log_list->items[i].qrz_logid, sizeof(log_list->items[i].qrz_logid), logid_buf);
-			}
 			if (synced_n < (size_t)unhandled_count) {
 				synced_idx[synced_n++] = i;
 			}
 			ok_cnt++;
+		} else if (ok) {
+			fail_cnt++;
+			if (last_err[0] == '\0') {
+				snprintf(last_err, sizeof(last_err),
+					 i18n(MSG_LOG_QRZ_NO_LOGID),
+					 log_list->items[i].call);
+			}
 		} else {
 			fail_cnt++;
 			if (last_err[0] == '\0' && err_buf[0] != '\0') {
@@ -1104,9 +1310,9 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 		for (size_t n = 0; n < synced_n; ++n) {
 			QSO *q = &log_list->items[synced_idx[n]];
 			if (q->id > 0) {
-				db_set_handled(q->id, 1);
 				if (q->qrz_logid[0] != '\0') {
 					db_set_qrz_logid(q->id, q->qrz_logid);
+					db_set_handled(q->id, 1);
 				}
 			}
 		}
@@ -1117,7 +1323,7 @@ int sync_unhandled_qsos_to_qrz(QSOList *log_list, const StationSettings *st,
 	free(synced_idx);
 
 	if (!db_is_open()) {
-		save_all_qsos_adif(LOG_FILE, log_list, st);
+		save_all_qsos_adif(get_log_adif_fallback_path(), log_list, st);
 	}
 
 	if (status_msg && status_sz > 0) {

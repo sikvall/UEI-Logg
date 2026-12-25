@@ -44,6 +44,15 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 					 (*ctx->contest).enabled,
 					 cspots, MAX_CLUSTER_SPOTS, &cspot_cnt);
 
+		if (cspot_cnt <= 0) {
+			(*ctx->selected_cluster_pos) = 0;
+		} else {
+			if ((*ctx->selected_cluster_pos) < 0)
+				(*ctx->selected_cluster_pos) = 0;
+			if ((*ctx->selected_cluster_pos) >= cspot_cnt)
+				(*ctx->selected_cluster_pos) = cspot_cnt - 1;
+		}
+
 		if ((*ctx->ch) == KEY_UP || (*ctx->ch) == 'k' || (*ctx->ch) == 'K') {
 			if ((*ctx->selected_cluster_pos) > 0) {
 				(*ctx->selected_cluster_pos)--;
@@ -116,11 +125,29 @@ AppInputAction main_input_cluster(AppLoopCtx *ctx)
 				/* Beräkna QRB och QUJ om lokator finns */
 				compute_qrb_quj_str(&(*ctx->station), &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
 
-				/* Styr radion (QSY, endast frekvens – ändrar ej mode) om CAT är ansluten */
+				/* Styr radion (QSY) om CAT är ansluten; mode följer spot_auto_mode. */
 				int did_qsy = 0;
 				if ((*ctx->station).rig.enabled && (*ctx->station).rig.qsy_on_spot &&
 				    rig_cat_is_connected()) {
-					rig_form_issue_qsy(chosen->freq_khz * 1000.0, NULL);
+					const char *qsy_mode = NULL;
+					char rig_mode[16] = "";
+					char log_mode[16] = "";
+					int auto_mode = (*ctx->station).rig.spot_auto_mode;
+
+					if (auto_mode == 1 || auto_mode == 2) {
+						if (rig_cat_infer_spot_rig_mode(mhz, chosen->comment,
+										auto_mode == 2,
+										rig_mode, sizeof(rig_mode),
+										log_mode, sizeof(log_mode))) {
+							qsy_mode = rig_mode;
+							if (log_mode[0] != '\0') {
+								copy_str((*ctx->current_qso).mode,
+									 sizeof((*ctx->current_qso).mode),
+									 log_mode);
+							}
+						}
+					}
+					rig_form_issue_qsy(chosen->freq_khz * 1000.0, qsy_mode);
 					did_qsy = 1;
 				}
 

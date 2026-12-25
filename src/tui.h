@@ -139,7 +139,7 @@ void tui_reset_double_click(UiDoubleClickState *state);
 int tui_check_double_click(UiDoubleClickState *state, int item_id, int64_t now_ms);
 
 #define TUI_MAIN_FKEY_ROWS 1 /* minsta bottenlist; inmatning kan ta en andra rad */
-#define UI_MAX_HIT_ROWS    128
+#define UI_MAX_HIT_ROWS    512
 #define UI_MAX_FKEY_ITEMS  32
 #define UI_MAX_FKEY_HITS   32
 
@@ -354,6 +354,15 @@ typedef struct {
  * @param layout Utdatapekare till LogColumnLayout-struktur.
  */
 void calculate_log_column_layout(int total_cols, LogColumnLayout *layout);
+
+/**
+ * @brief Beräknar loggkolumner med fönsterbredd för synlighet och tabellbredd för placering.
+ * QTH- och #-trösklarna följer fönstret (COLS). Kolumnerna ryms inom table_w.
+ * @param window_cols Fönsterbredd (COLS).
+ * @param table_w Loggrutans bredd (main_w).
+ * @param layout Utdatapekare till LogColumnLayout-struktur.
+ */
+void calculate_log_column_layout_fit(int window_cols, int table_w, LogColumnLayout *layout);
 
 /**
  * @brief Bygger en array med index över loggrader som matchar ett visst sökfilter.
@@ -707,6 +716,16 @@ typedef struct {
  * @brief Fyller en UiKeyBarContext utifrån huvudskärmens aktuella MainScreenView-tillstånd.
  */
 void tui_populate_main_keybar_context(UiKeyBarContext *ctx, const MainScreenView *view);
+
+/**
+ * @brief Returnerar 1 om Contest-datumfältet ritades vid senaste contest-utritningen.
+ */
+int tui_contest_date_visible(void);
+
+/**
+ * @brief Returnerar kolumnen där Contest-bandvärdet ritades senast.
+ */
+int tui_contest_band_value_col(void);
 
 /**
  * @brief Ritar huvudskärmen i Contest Mode (statistik, inmatningsfack och loggtabell).

@@ -51,6 +51,36 @@ void seed_display_highlights_from_log(DisplayHighlightTracker *tr, const QSOList
 }
 
 /**
+ * @brief Sparar station.conf och skriver felstatus om sparningen misslyckas.
+ * @return 0 vid framgång, -1 vid skrivfel.
+ */
+static int save_station_or_report(const StationSettings *st, char *status_msg, size_t status_sz)
+{
+	if (save_station_settings(CONFIG_FILE, st) != 0) {
+		if (status_msg && status_sz > 0) {
+			copy_str(status_msg, status_sz, i18n(MSG_SET_ERR_SAVE_CONF));
+		}
+		return -1;
+	}
+	return 0;
+}
+
+/**
+ * @brief Sparar tävlingsläge och skriver felstatus om databasen avvisar sparningen.
+ * @return 0 vid framgång, -1 vid databasfel.
+ */
+static int save_contest_or_report(const ContestState *cs, char *status_msg, size_t status_sz)
+{
+	if (contest_state_save_to_db(cs) != 0) {
+		if (status_msg && status_sz > 0) {
+			copy_str(status_msg, status_sz, i18n(MSG_CT_STATE_SAVE_ERR));
+		}
+		return -1;
+	}
+	return 0;
+}
+
+/**
  * @brief Hanterar globala funktionstangenter och visningslägets tangenter.
  * @param ctx Loop-tillstånd som hanteraren läser och skriver.
  * @return APP_INPUT_CONTINUE, APP_INPUT_NEXT eller APP_INPUT_BREAK.
@@ -141,9 +171,10 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		/* Ctrl+E: växla automatisk loggfiltrering efter inmatad signal (samma som F12). */
 		(*ctx->band_selecting) = 0;
 		(*ctx->station).filter_log = !(*ctx->station).filter_log;
-		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_FILTER_LOG_STATE),
-			 (*ctx->station).filter_log ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
+		if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_FILTER_LOG_STATE),
+				 (*ctx->station).filter_log ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
+		}
 		return APP_INPUT_CONTINUE;
 	}
 	if ((*ctx->display_mode)) {
@@ -160,7 +191,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 			return APP_INPUT_CONTINUE;
 		} else if ((*ctx->ch) == KEY_F(6)) {
 			(*ctx->station).show_notes = !(*ctx->station).show_notes;
-			save_station_settings(CONFIG_FILE, &(*ctx->station));
+			(void)save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz);
 			return APP_INPUT_CONTINUE;
 		} else if ((*ctx->ch) == 1) {
 			show_statistics_view(&(*ctx->log_list), &(*ctx->station));
@@ -316,9 +347,10 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_F(6)) {
 		/* F6: Växla visning av noteringar i loggraderna (på/av) */
 		(*ctx->station).show_notes = !(*ctx->station).show_notes;
-		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_NOTES_STATE),
-			 (*ctx->station).show_notes ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
+		if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_NOTES_STATE),
+				 (*ctx->station).show_notes ? i18n(MSG_NETSET_ON_UPPER) : i18n(MSG_MODAL_NET_OFF));
+		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 1) {
 		/* Ctrl+A (^A): Utökad statistikskärm (globalt) */
@@ -327,7 +359,7 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == 16) {
 		/* Ctrl+P (^P): Snabbyte av aktiv operatörssignal (OP) */
 		if (run_operator_switch_modal(&(*ctx->station), &(*ctx->log_list), (ctx->status_msg), ctx->status_sz)) {
-			save_station_settings(CONFIG_FILE, &(*ctx->station));
+			(void)save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz);
 			net_sync_update_local_status(station_effective_operator(&(*ctx->station)),
 						     (*ctx->current_qso).band, (*ctx->current_qso).freq,
 						     (*ctx->contest).enabled ? (*ctx->contest).rule.id : "");
@@ -343,11 +375,12 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == 14) {
 		/* Ctrl+N: Toggla lokal spottingpanel i stället för DX-klustret */
 		(*ctx->station).show_local_spot = !(*ctx->station).show_local_spot;
-		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		if ((*ctx->station).show_local_spot) {
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_ON));
-		} else {
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_OFF));
+		if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+			if ((*ctx->station).show_local_spot) {
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_ON));
+			} else {
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_LOCAL_PANEL_OFF));
+			}
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(1) || (*ctx->ch) == KEY_F(11) || (*ctx->ch) == 4) {
@@ -355,32 +388,35 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		if ((*ctx->station).show_local_spot) {
 			(*ctx->station).show_local_spot = 0;
 			(*ctx->station).show_cluster = 1;
-			save_station_settings(CONFIG_FILE, &(*ctx->station));
-			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_ON));
+			if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_ON));
+			}
 		} else {
 			(*ctx->station).show_cluster = !(*ctx->station).show_cluster;
-			save_station_settings(CONFIG_FILE, &(*ctx->station));
-			if ((*ctx->station).show_cluster) {
-				copy_str((ctx->status_msg), ctx->status_sz,
-					 i18n(MSG_IN_CLU_PANEL_ON));
-			} else {
-				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_OFF));
+			if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+				if ((*ctx->station).show_cluster) {
+					copy_str((ctx->status_msg), ctx->status_sz,
+						 i18n(MSG_IN_CLU_PANEL_ON));
+				} else {
+					copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CLU_PANEL_OFF));
+				}
 			}
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 2) {
 		/* Ctrl+B: Toggla bandfilter för den synliga spotpanelen */
 		(*ctx->station).cluster_band_filter = !(*ctx->station).cluster_band_filter;
-		save_station_settings(CONFIG_FILE, &(*ctx->station));
-		if ((*ctx->station).cluster_band_filter) {
-			snprintf((ctx->status_msg), ctx->status_sz,
-				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ONLY)
-								     : i18n(MSG_IN_CLU_BAND_ONLY),
-				 (*ctx->current_qso).band[0] ? (*ctx->current_qso).band : i18n(MSG_ST_ALL));
-		} else {
-			copy_str((ctx->status_msg), ctx->status_sz,
-				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ALL)
-								     : i18n(MSG_IN_CLU_BAND_ALL));
+		if (save_station_or_report(&(*ctx->station), (ctx->status_msg), ctx->status_sz) == 0) {
+			if ((*ctx->station).cluster_band_filter) {
+				snprintf((ctx->status_msg), ctx->status_sz,
+					 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ONLY)
+									     : i18n(MSG_IN_CLU_BAND_ONLY),
+					 (*ctx->current_qso).band[0] ? (*ctx->current_qso).band : i18n(MSG_ST_ALL));
+			} else {
+				copy_str((ctx->status_msg), ctx->status_sz,
+					 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_BAND_ALL)
+									     : i18n(MSG_IN_CLU_BAND_ALL));
+			}
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 11) {
@@ -396,15 +432,20 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 									     : i18n(MSG_IN_CLU_TOO_NARROW));
 				return APP_INPUT_CONTINUE;
 			}
+			int cluster_save_ok = 1;
 			if (!tui_local_spot_on(&(*ctx->station)) && !(*ctx->station).show_cluster) {
 				(*ctx->station).show_cluster = 1;
-				save_station_settings(CONFIG_FILE, &(*ctx->station));
+				cluster_save_ok = (save_station_or_report(&(*ctx->station),
+									  (ctx->status_msg),
+									  ctx->status_sz) == 0);
 			}
 			(*ctx->prev_focus_mode) = (*ctx->focus_mode);
 			(*ctx->focus_mode) = FOCUS_CLUSTER;
-			copy_str((ctx->status_msg), ctx->status_sz,
-				 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_FOCUS_HINT)
-								     : i18n(MSG_IN_CLU_FOCUS_HINT));
+			if (cluster_save_ok) {
+				copy_str((ctx->status_msg), ctx->status_sz,
+					 tui_local_spot_on(&(*ctx->station)) ? i18n(MSG_IN_LOCAL_FOCUS_HINT)
+									     : i18n(MSG_IN_CLU_FOCUS_HINT));
+			}
 		}
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == 19) {
@@ -473,7 +514,11 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 		(*ctx->band_selecting) = 0;
 		if ((*ctx->contest).enabled) {
 			(*ctx->contest).enabled = 0;
-			contest_state_save_to_db(&(*ctx->contest));
+			if (save_contest_or_report(&(*ctx->contest), (ctx->status_msg),
+						   ctx->status_sz) != 0) {
+				(*ctx->contest).enabled = 1;
+				return APP_INPUT_CONTINUE;
+			}
 			snprintf((ctx->status_msg), ctx->status_sz,
 				 i18n(MSG_IN_SWITCH_DX_MODE),
 				 (*ctx->contest).rule.id[0] ? (*ctx->contest).rule.id : "Contest");
@@ -502,7 +547,11 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 				}
 			}
 			(*ctx->contest).enabled = 1;
-			contest_state_save_to_db(&(*ctx->contest));
+			if (save_contest_or_report(&(*ctx->contest), (ctx->status_msg),
+						   ctx->status_sz) != 0) {
+				(*ctx->contest).enabled = 0;
+				return APP_INPUT_CONTINUE;
+			}
 			if ((*ctx->editing_index) >= 0) {
 				contest_format_qso_sent(&(*ctx->contest).rule, &(*ctx->current_qso), (ctx->contest_sent), ctx->sent_sz);
 				contest_format_qso_rcvd(&(*ctx->contest).rule, &(*ctx->current_qso), (ctx->contest_rcvd), ctx->rcvd_sz);
@@ -532,7 +581,11 @@ AppInputAction main_input_global(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == 18 && (*ctx->contest).enabled) {
 		/* Ctrl+R i Contest Mode: Växla RUN <-> S&P */
 		(*ctx->contest).work_mode = ((*ctx->contest).work_mode == CONTEST_WORK_RUN) ? CONTEST_WORK_SP : CONTEST_WORK_RUN;
-		contest_state_save_to_db(&(*ctx->contest));
+		if (save_contest_or_report(&(*ctx->contest), (ctx->status_msg), ctx->status_sz) != 0) {
+			(*ctx->contest).work_mode = ((*ctx->contest).work_mode == CONTEST_WORK_RUN) ?
+						    CONTEST_WORK_SP : CONTEST_WORK_RUN;
+			return APP_INPUT_CONTINUE;
+		}
 		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_WORK_MODE),
 			 (*ctx->contest).work_mode == CONTEST_WORK_SP ? "S&P" : "RUN",
 			 (*ctx->contest).work_mode == CONTEST_WORK_SP ? i18n(MSG_IN_CT_VFO_WIPE_TAG) : "");

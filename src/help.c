@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 #include <curses.h>
 
 /* Hjälptexten (fliknamn, rubriker och rader) ligger i src/i18n_helptext.def. */
@@ -83,6 +84,133 @@ int help_topic_line_count(int topic_idx, I18nLang lang)
 	while (lines[count] != NULL)
 		count++;
 	return count;
+}
+
+/**
+ * @brief 1 om hjälpraden är en rubrik som ska ritas fet.
+ */
+static int help_line_is_heading(const char *line)
+{
+	return (line != NULL && line[0] != '\0' && line[0] != ' ' && line[0] != '*');
+}
+
+/**
+ * @brief Tar nästa visningsrad från en hjälprad, med radbrytning vid given bredd.
+ * @param cursor Pekare in i källraden. Flyttas framåt.
+ * @param width Tillgänglig kolumnbredd.
+ * @param out Mottagare för visningsraden.
+ * @param out_sz Storlek på out.
+ * @return 1 om en visningsrad skrevs, annars 0 när källraden är slut.
+ */
+static int help_next_wrap_row(const char **cursor, int width, char *out, size_t out_sz)
+{
+	const char *p;
+	const char *row_start;
+	const char *break_at;
+	const char *last_space;
+	int cur_w;
+	mbstate_t ps;
+
+	if (cursor == NULL || *cursor == NULL || out == NULL || out_sz == 0)
+		return 0;
+	if (width < 1)
+		width = 1;
+
+	p = *cursor;
+	if (*p == '\0') {
+		out[0] = '\0';
+		return 0;
+	}
+
+	row_start = p;
+	break_at = p;
+	last_space = NULL;
+	cur_w = 0;
+	memset(&ps, 0, sizeof(ps));
+
+	while (*p != '\0') {
+		const char *char_start = p;
+		wchar_t wc;
+		size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &ps);
+		int w;
+
+		if (len == (size_t)-1 || len == (size_t)-2 || len == 0) {
+			if (len == 0)
+				break;
+			p++;
+			w = 1;
+			memset(&ps, 0, sizeof(ps));
+		} else {
+			w = wcwidth(wc);
+			if (w < 0)
+				w = 1;
+			p += len;
+		}
+
+		if (cur_w + w > width) {
+			if (last_space != NULL && last_space > row_start) {
+				break_at = last_space;
+			} else if (char_start > row_start) {
+				break_at = char_start;
+			} else {
+				/* Ett enda tecken bredare än raden: ta med det ändå. */
+				break_at = p;
+			}
+			break;
+		}
+
+		cur_w += w;
+		break_at = p;
+		if (w == 1 && p > row_start && p[-1] == ' ')
+			last_space = p;
+	}
+
+	{
+		size_t n = (size_t)(break_at - row_start);
+		if (n >= out_sz)
+			n = out_sz - 1;
+		memcpy(out, row_start, n);
+		out[n] = '\0';
+		while (n > 0 && out[n - 1] == ' ') {
+			out[--n] = '\0';
+		}
+	}
+
+	p = break_at;
+	while (*p == ' ')
+		p++;
+	if (p == row_start && *p != '\0')
+		p++;
+	*cursor = p;
+	return 1;
+}
+
+/**
+ * @brief Antal visningsrader efter radbrytning för en hjälpflik.
+ */
+static int help_topic_display_rows(const char *const *lines, int line_count, int width)
+{
+	int total = 0;
+	int i;
+
+	if (lines == NULL || line_count <= 0)
+		return 0;
+	for (i = 0; i < line_count; ++i) {
+		const char *cursor = lines[i] ? lines[i] : "";
+		char row[512];
+		int rows = 0;
+
+		if (cursor[0] == '\0') {
+			total++;
+			continue;
+		}
+		while (help_next_wrap_row(&cursor, width, row, sizeof(row)))
+			rows++;
+		if (rows < 1)
+			rows = 1;
+		total += rows;
+	}
+	return total;
 }
 
 /* ============================================================================
@@ -200,37 +328,68 @@ void run_help_modal_topic(const StationSettings *st, int initial_topic)
 		mvprintw(sep_y + 1, left_x + 3, "%s", title_clip);
 		attroff(COLOR_PAIR(CP_STATUS_WARN) | A_BOLD);
 
-		/* Textinnehåll (räkna rader dynamiskt till NULL-sentinel) */
+		/* Textinnehåll: källrader bryts till visningsrader så att hela texten syns. */
 		int avail_text_rows = dialog_h - 8;
 		if (avail_text_rows < 1) avail_text_rows = 1;
 
 		const char *const *lines = help_topic_lines(current_topic, lang);
-		int total_lines = help_topic_line_count(current_topic, lang);
-		if (lines == NULL || total_lines == 0) {
+		int src_lines = help_topic_line_count(current_topic, lang);
+		int text_w = dialog_w - 6;
+		int total_lines;
+		if (lines == NULL || src_lines == 0) {
 			lines = help_topic_lines(current_topic, I18N_SV);
-			total_lines = help_topic_line_count(current_topic, I18N_SV);
+			src_lines = help_topic_line_count(current_topic, I18N_SV);
 		}
+		if (text_w < 1) text_w = 1;
+		total_lines = help_topic_display_rows(lines, src_lines, text_w);
 
 		if (scroll_offset + avail_text_rows > total_lines) {
 			scroll_offset = total_lines - avail_text_rows;
 		}
 		if (scroll_offset < 0) scroll_offset = 0;
 
-		for (int i = 0; i < avail_text_rows; ++i) {
-			int line_idx = scroll_offset + i;
-			int row_y = sep_y + 2 + i;
-			if (line_idx < total_lines && lines[line_idx] != NULL) {
-				const char *line = lines[line_idx];
-				char line_clip[256];
-				utf8_pad_or_clip(line_clip, sizeof(line_clip), line, dialog_w - 6, 0);
-				if (line[0] != '\0' && (line[0] != ' ' && line[0] != '*')) {
-					attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
-					mvprintw(row_y, left_x + 3, "%s", line_clip);
-					attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
-				} else {
-					attron(COLOR_PAIR(CP_LOG_ROW));
-					mvprintw(row_y, left_x + 3, "%s", line_clip);
-					attroff(COLOR_PAIR(CP_LOG_ROW));
+		{
+			int display_idx = 0;
+			int drawn = 0;
+			int src_i;
+
+			for (src_i = 0; src_i < src_lines && drawn < avail_text_rows; ++src_i) {
+				const char *src = (lines[src_i] != NULL) ? lines[src_i] : "";
+				const char *cursor = src;
+				int heading = help_line_is_heading(src);
+				char row[512];
+
+				if (src[0] == '\0') {
+					if (display_idx >= scroll_offset) {
+						int row_y = sep_y + 2 + drawn;
+						attron(COLOR_PAIR(CP_LOG_ROW));
+						mvprintw(row_y, left_x + 3, "%s", "");
+						attroff(COLOR_PAIR(CP_LOG_ROW));
+						drawn++;
+					}
+					display_idx++;
+					continue;
+				}
+
+				while (help_next_wrap_row(&cursor, text_w, row, sizeof(row))) {
+					if (display_idx >= scroll_offset && drawn < avail_text_rows) {
+						int row_y = sep_y + 2 + drawn;
+						char line_clip[256];
+						utf8_pad_or_clip(line_clip, sizeof(line_clip), row, text_w, 0);
+						if (heading) {
+							attron(COLOR_PAIR(CP_LABEL) | A_BOLD);
+							mvprintw(row_y, left_x + 3, "%s", line_clip);
+							attroff(COLOR_PAIR(CP_LABEL) | A_BOLD);
+						} else {
+							attron(COLOR_PAIR(CP_LOG_ROW));
+							mvprintw(row_y, left_x + 3, "%s", line_clip);
+							attroff(COLOR_PAIR(CP_LOG_ROW));
+						}
+						drawn++;
+					}
+					display_idx++;
+					if (drawn >= avail_text_rows && display_idx > scroll_offset)
+						break;
 				}
 			}
 		}

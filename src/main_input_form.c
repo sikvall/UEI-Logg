@@ -67,6 +67,37 @@ static void update_qso_derived_after_removal(QSO *qso, int active_field,
 }
 
 /**
+ * @brief Lämnar ett DX-fält och återställer LAST_FREQ/BAND/MODE vid redigering av gammalt QSO.
+ */
+static void apply_dx_field_leave(AppLoopCtx *ctx)
+{
+	char save_freq[32];
+	char save_band[16];
+	char save_mode[16];
+	int editing = ((*ctx->editing_index) >= 0);
+
+	if (editing) {
+		copy_str(save_freq, sizeof(save_freq), (*ctx->station).last_freq);
+		copy_str(save_band, sizeof(save_band), (*ctx->station).last_band);
+		copy_str(save_mode, sizeof(save_mode), (*ctx->station).last_mode);
+	}
+	apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list),
+				      &(*ctx->station), (ctx->last_lookup_call), ctx->lookup_sz,
+				      (ctx->status_msg), ctx->status_sz,
+				      (ctx->current_qrb), ctx->qrb_sz,
+				      (ctx->current_quj), ctx->quj_sz);
+	if (editing &&
+	    (strcmp(save_freq, (*ctx->station).last_freq) != 0 ||
+	     strcmp(save_band, (*ctx->station).last_band) != 0 ||
+	     strcmp(save_mode, (*ctx->station).last_mode) != 0)) {
+		copy_str((*ctx->station).last_freq, sizeof((*ctx->station).last_freq), save_freq);
+		copy_str((*ctx->station).last_band, sizeof((*ctx->station).last_band), save_band);
+		copy_str((*ctx->station).last_mode, sizeof((*ctx->station).last_mode), save_mode);
+		save_station_settings(CONFIG_FILE, &(*ctx->station));
+	}
+}
+
+/**
  * @brief Hanterar tangenter i inmatningsrutan, inklusive delegering till Contest Mode.
  * @param ctx Loop-tillstånd som hanteraren läser och skriver.
  * @return APP_INPUT_CONTINUE, APP_INPUT_NEXT eller APP_INPUT_BREAK.
@@ -102,7 +133,8 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 				(*ctx->field_fresh) = 1;
 			}
 			int sent_cat = 0;
-			if ((*ctx->editing_index) < 0 && (*ctx->station).rig.enabled && rig_cat_is_connected()) {
+			if ((*ctx->editing_index) < 0 && (*ctx->station).rig.enabled &&
+			    (*ctx->station).rig.qsy_on_form_edit && rig_cat_is_connected()) {
 				if (rig_form_issue_qsy((double)new_khz * 1000.0, NULL) == 0) {
 					sent_cat = 1;
 				}
@@ -157,17 +189,34 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		return APP_INPUT_CONTINUE;
 	} else if ((*ctx->ch) == KEY_F(7)) {
 		/* F7 i inmatningsfältet: Ny beräkning av QRB & QUJ för angiven lokator (föredras) och om den saknas i stället QTH */
+		StationSettings qrb_st = (*ctx->station);
+		QSO qrb_qso = (*ctx->current_qso);
+
 		(*ctx->band_selecting) = 0;
 		trim_str((*ctx->current_qso).gridsquare);
 		to_upper_str((*ctx->current_qso).gridsquare);
 		trim_str((*ctx->current_qso).qth);
+		qrb_qso = (*ctx->current_qso);
 
-		if (is_valid_locator((*ctx->current_qso).gridsquare)) {
-			compute_qrb_quj_str(&(*ctx->station), &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
+		if ((*ctx->contest).enabled) {
+			const char *home_grid = contest_effective_grid(&(*ctx->contest),
+								      &(*ctx->station));
+
+			if (home_grid != NULL && home_grid[0] != '\0') {
+				copy_str(qrb_st.gridsquare, sizeof(qrb_st.gridsquare), home_grid);
+			}
+			if (qrb_qso.gridsquare[0] == '\0' && (ctx->contest_rcvd)[0] != '\0') {
+				contest_parse_rcvd(&(*ctx->contest).rule, qrb_qso.mode,
+						   (ctx->contest_rcvd), &qrb_qso, home_grid);
+			}
+		}
+
+		if (is_valid_locator(qrb_qso.gridsquare)) {
+			compute_qrb_quj_str(&qrb_st, &qrb_qso, (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
 			if ((ctx->current_qrb)[0] != '\0' && strcmp((ctx->current_qrb), "-") != 0) {
 				snprintf((*ctx->current_qso).distance, sizeof((*ctx->current_qso).distance), "%ld", atol((ctx->current_qrb)));
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_FROM_GRID),
-					 (*ctx->current_qso).gridsquare, (ctx->current_qrb), (ctx->current_quj));
+					 qrb_qso.gridsquare, (ctx->current_qrb), (ctx->current_quj));
 			} else {
 				(*ctx->current_qso).distance[0] = '\0';
 				copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_GRID_ERR));
@@ -179,7 +228,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			draw_main_screen(&(*ctx->view), &(*ctx->cur_y), &(*ctx->cur_x));
 			refresh();
 
-			compute_qrb_quj_str(&(*ctx->station), &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
+			compute_qrb_quj_str(&qrb_st, &(*ctx->current_qso), (ctx->current_qrb), ctx->qrb_sz, (ctx->current_quj), ctx->quj_sz);
 			if ((ctx->current_qrb)[0] != '\0' && strcmp((ctx->current_qrb), "-") != 0) {
 				snprintf((*ctx->current_qso).distance, sizeof((*ctx->current_qso).distance), "%ld", atol((ctx->current_qrb)));
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_FROM_QTH),
@@ -189,12 +238,12 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 				snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_QTH_ERR),
 					 (*ctx->current_qso).qth);
 			}
-		} else if ((*ctx->current_qso).gridsquare[0] != '\0') {
+		} else if (qrb_qso.gridsquare[0] != '\0') {
 			copy_str((ctx->current_qrb), ctx->qrb_sz, "-");
 			copy_str((ctx->current_quj), ctx->quj_sz, "-");
 			(*ctx->current_qso).distance[0] = '\0';
 			snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_QRB_BAD_GRID),
-				 (*ctx->current_qso).gridsquare);
+				 qrb_qso.gridsquare);
 		} else {
 			copy_str((ctx->current_qrb), ctx->qrb_sz, "-");
 			copy_str((ctx->current_quj), ctx->quj_sz, "-");
@@ -216,8 +265,17 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		int cluster_w = tui_side_panel_visible(&(*ctx->station), (*ctx->display_mode)) ? 14 : 0;
 		int main_w = COLS - cluster_w;
 		int band_row = (*ctx->contest).enabled ? (1 + stat_h + 2) : (1 + stat_h + 3);
-		int band_col = (*ctx->contest).enabled ? (cluster_w + 8)
-					       : (cluster_w + ((main_w >= 95) ? 33 : (main_w >= 85 ? 31 : 29)));
+		int band_col;
+		int colon[4];
+		int dxcc_w = 0;
+
+		if ((*ctx->contest).enabled) {
+			/* Contest Band-värdet följer senast ritade Band-fält. */
+			band_col = tui_contest_band_value_col();
+		} else {
+			tui_input_form_columns(cluster_w, main_w, colon, &dxcc_w);
+			band_col = colon[1];
+		}
 		int ret = run_band_dropdown(&(*ctx->station), &(*ctx->current_qso), (*ctx->focus_mode), (*ctx->active_field),
 					    (*ctx->field_cursor_pos), &(*ctx->time_frozen), (*ctx->editing_index),
 					    &(*ctx->log_list), (*ctx->selected_log_pos), &(*ctx->log_scroll_offset),
@@ -308,11 +366,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 			return APP_INPUT_CONTINUE;
 		}
 		int was_edited = !(*ctx->field_fresh);
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), was_edited,
 				    (ctx->status_msg), ctx->status_sz);
@@ -354,11 +408,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == '\t' || (*ctx->ch) == KEY_RIGHT) {
 		/* Tab / Högerpil stegar till nästa inmatningsfält */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -369,11 +419,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_BTAB || (*ctx->ch) == KEY_LEFT) {
 		/* Shift-Tab / Vänsterpil stegar till föregående fält */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -384,11 +430,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_DOWN) {
 		/* Pil ned går till fältet rakt under, eller till QSO-listan från nedersta raden */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -407,11 +449,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_UP) {
 		/* Pil upp går till fältet rakt ovanför */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -422,11 +460,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_HOME || (*ctx->ch) == KEY_SHOME || (*ctx->ch) == KEY_A1 || (*ctx->ch) == KEY_CTRL_HOME) {
 		/* Home: hoppa till Signal (FLD_CALL) */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -437,11 +471,7 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 	} else if ((*ctx->ch) == KEY_END || (*ctx->ch) == KEY_SEND || (*ctx->ch) == KEY_LL || (*ctx->ch) == KEY_C1 || (*ctx->ch) == KEY_CTRL_END) {
 		/* End: hoppa till Not (FLD_COMM) */
 		(*ctx->band_selecting) = 0;
-		apply_field_defaults_on_leave(&(*ctx->current_qso), (*ctx->active_field), &(*ctx->log_list), &(*ctx->station),
-					      (ctx->last_lookup_call), ctx->lookup_sz,
-					      (ctx->status_msg), ctx->status_sz,
-					      (ctx->current_qrb), ctx->qrb_sz,
-					      (ctx->current_quj), ctx->quj_sz);
+		apply_dx_field_leave(ctx);
 		rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), (*ctx->active_field),
 				    (*ctx->editing_index), !(*ctx->field_fresh),
 				    (ctx->status_msg), ctx->status_sz);
@@ -451,7 +481,20 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		(*ctx->field_fresh) = 1;
 	} else if ((*ctx->ch) == KEY_PPAGE) {
 		/* PgUp: bläddra loggraderna uppåt */
+		const char *cur_filter = get_effective_log_filter((ctx->search_filter), &(*ctx->station),
+								  &(*ctx->current_qso),
+								  (*ctx->contest).enabled);
+		int max_entries = (int)(*ctx->log_list).count > 0 ? (int)(*ctx->log_list).count : 1;
+		int *tmp_f = malloc((size_t)max_entries * sizeof(int));
+		int max_f = tmp_f ? build_filtered_indices(&(*ctx->log_list), cur_filter, tmp_f, max_entries) : 0;
 		int avail = get_avail_log_rows(&(*ctx->station), (*ctx->contest).enabled);
+
+		if (tmp_f) free(tmp_f);
+		if (max_f <= 0) {
+			(*ctx->selected_log_pos) = 0;
+		} else if ((*ctx->selected_log_pos) >= max_f) {
+			(*ctx->selected_log_pos) = max_f - 1;
+		}
 		(*ctx->log_scroll_offset) -= avail;
 		if ((*ctx->log_scroll_offset) < 0) (*ctx->log_scroll_offset) = 0;
 		(*ctx->selected_log_pos) -= avail;
@@ -465,6 +508,11 @@ AppInputAction main_input_form(AppLoopCtx *ctx)
 		if (tmp_f) free(tmp_f);
 
 		int avail = get_avail_log_rows(&(*ctx->station), (*ctx->contest).enabled);
+		if (max_f <= 0) {
+			(*ctx->selected_log_pos) = 0;
+		} else if ((*ctx->selected_log_pos) >= max_f) {
+			(*ctx->selected_log_pos) = max_f - 1;
+		}
 		(*ctx->log_scroll_offset) += avail;
 		if ((*ctx->log_scroll_offset) + avail > max_f) {
 			(*ctx->log_scroll_offset) = max_f - avail;

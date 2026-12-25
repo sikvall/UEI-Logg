@@ -126,7 +126,9 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 		if (strcmp(log_name, "-SK-") == 0) {
 			copy_str(qso->name, sizeof(qso->name), "-SK-");
 			qso->qth[0] = '\0';
-			copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+			if (qso->comment[0] == '\0') {
+				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+			}
 			if (status_msg && status_sz > 0) {
 				copy_str(status_msg, status_sz, i18n(MSG_LKUP_LOG_SK));
 			}
@@ -162,7 +164,9 @@ void maybe_lookup_call_details(QSO *qso, const QSOList *log_list,
 				copy_str(qso->name, sizeof(qso->name), "-SK-");
 				qso->qth[0] = '\0';
 				qso->gridsquare[0] = '\0';
-				copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+				if (qso->comment[0] == '\0') {
+					copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+				}
 				if (status_msg && status_sz > 0) {
 					copy_str(status_msg, status_sz, i18n(MSG_LKUP_QRZ_SK));
 				}
@@ -219,7 +223,9 @@ int lookup_call_from_log(QSO *qso, const QSOList *log_list,
 		copy_str(qso->name, sizeof(qso->name), "-SK-");
 		qso->qth[0] = '\0';
 		qso->gridsquare[0] = '\0';
-		copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+		if (qso->comment[0] == '\0') {
+			copy_str(qso->comment, sizeof(qso->comment), "SILENT KEY");
+		}
 		if (qso->dxcc[0] == '\0') {
 			lookup_dxcc(qso->call, qso->dxcc, sizeof(qso->dxcc));
 		}

@@ -63,6 +63,8 @@ int contest_step_field(int cur_field, int dir)
 		}
 	}
 	idx = (idx + dir + 9) % 9;
+	if (!tui_contest_date_visible() && ORDER[idx] == FLD_DATE)
+		idx = (idx + dir + 9) % 9;
 	return ORDER[idx];
 }
 
@@ -93,13 +95,15 @@ void contest_commit_field_on_leave(QSO *qso, int leaving_field, int field_was_ed
 		if (nb[0] != '\0') {
 			copy_str(qso->band, sizeof(qso->band), nb);
 		}
-		persist_qso_radio_settings(qso, st);
+		if (editing_index < 0)
+			persist_qso_radio_settings(qso, st);
 		rig_qsy_from_form(qso, st, FLD_FREQ, editing_index, field_was_edited,
 				    status_msg, status_sz);
 	} else if (leaving_field == FLD_MODE && qso->mode[0] != '\0') {
 		trim_str(qso->mode);
 		to_upper_str(qso->mode);
-		persist_qso_radio_settings(qso, st);
+		if (editing_index < 0)
+			persist_qso_radio_settings(qso, st);
 		if (contest_sent && sent_sz > 0) {
 			contest_update_sent_rst_for_mode(&cs->rule, qso->mode, contest_sent, sent_sz);
 		}
@@ -140,8 +144,18 @@ void contest_prepare_new_entry(ContestState *cs, const StationSettings *st,
 AppInputAction main_input_contest(AppLoopCtx *ctx)
 {
 	/* === CONTEST MODE: Snabbt 3-facksflöde (OVR default, Space/Tab/Backspace, Upp-pil) === */
+	if (!tui_contest_date_visible() && (*ctx->active_field) == FLD_DATE) {
+		(*ctx->active_field) = FLD_TIME;
+		(*ctx->field_cursor_pos) = 0;
+		(*ctx->field_fresh) = 1;
+	}
 	if ((*ctx->ch) == KEY_IC) {
 		(*ctx->contest).overwrite_mode = !(*ctx->contest).overwrite_mode;
+		if (contest_state_save_to_db(&(*ctx->contest)) != 0) {
+			(*ctx->contest).overwrite_mode = !(*ctx->contest).overwrite_mode;
+			copy_str((ctx->status_msg), ctx->status_sz, i18n(MSG_CT_STATE_SAVE_ERR));
+			return APP_INPUT_CONTINUE;
+		}
 		snprintf((ctx->status_msg), ctx->status_sz, i18n(MSG_IN_CT_INPUT_MODE),
 			 (*ctx->contest).overwrite_mode ? i18n(MSG_IN_CT_OVR) : i18n(MSG_IN_CT_INS));
 		return APP_INPUT_CONTINUE;
@@ -157,7 +171,8 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			}
 			bi = (bi - 1 + BAND_OPTION_COUNT) % BAND_OPTION_COUNT;
 			copy_str((*ctx->current_qso).band, sizeof((*ctx->current_qso).band), BAND_OPTIONS[bi]);
-			persist_qso_radio_settings(&(*ctx->current_qso), &(*ctx->station));
+			if ((*ctx->editing_index) < 0)
+				persist_qso_radio_settings(&(*ctx->current_qso), &(*ctx->station));
 			rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), FLD_BAND,
 					    (*ctx->editing_index), 1,
 					    (ctx->status_msg), ctx->status_sz);
@@ -178,7 +193,8 @@ AppInputAction main_input_contest(AppLoopCtx *ctx)
 			}
 			bi = (bi + 1) % BAND_OPTION_COUNT;
 			copy_str((*ctx->current_qso).band, sizeof((*ctx->current_qso).band), BAND_OPTIONS[bi]);
-			persist_qso_radio_settings(&(*ctx->current_qso), &(*ctx->station));
+			if ((*ctx->editing_index) < 0)
+				persist_qso_radio_settings(&(*ctx->current_qso), &(*ctx->station));
 			rig_qsy_from_form(&(*ctx->current_qso), &(*ctx->station), FLD_BAND,
 					    (*ctx->editing_index), 1,
 					    (ctx->status_msg), ctx->status_sz);

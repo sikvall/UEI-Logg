@@ -17,6 +17,7 @@ extern "C" {
 /**
  * @brief Öppnar eller skapar SQLite3-databasen på angiven sökväg.
  * Initierar tabell 'qsos' och index samt sätter WAL-läge.
+ * Befintlig fil som inte är SQLite lämnas orörd och öppningen misslyckas.
  * @param path Sökväg till databasfilen (t.ex. "qsolog.sq3").
  * @return 0 vid framgång, -1 vid fel.
  */
@@ -172,8 +173,9 @@ int db_clear_all_qsos(void);
 int db_batch_insert(QSO *qsos, size_t count);
 
 /**
- * @brief Ersätter samtliga QSO-poster i databasen atomiskt i en enda transaktion
- * (DELETE + INSERT med ROLLBACK vid fel).
+ * @brief Ersätter aktiva QSO-poster i databasen atomiskt i en enda transaktion
+ * (DELETE av levande rader + INSERT med ROLLBACK vid fel).
+ * Mjukraderade tombstones (sync_deleted = 1) bevaras för LAN-synk.
  * @param qsos Array med QSO-poster.
  * @param count Antal poster.
  * @return Antal infogade poster, eller -1 vid fel (databasen förblir oförändrad).
