@@ -7,6 +7,7 @@
 #define DXCLUSTER_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <time.h>
 
 #ifdef __cplusplus
@@ -146,6 +147,23 @@ int dxcluster_should_own_telnet(int display_mode, int show_cluster, int net_runn
 #define CLUSTER_SHARE_DISCOVERY_DELAY_MS 8000
 /** @brief Väntan när noden just blivit koordinator, i ms. */
 #define CLUSTER_HANDOFF_DELAY_MS 3000
+
+/**
+ * @brief Millisekunder kvar innan telnet får startas.
+ * Utan LAN är väntan 0. Med LAN och inga handskakade grannar återstår
+ * discover-fönstret. Syns redan en granne återstår bara handoff-väntan
+ * från första grannen, så en ny koordinator inte ligger kvar i Byter...
+ * i onödan.
+ * @param net_on 1 om LAN-synken körs.
+ * @param peer_count Antal handskakade grannar.
+ * @param now_ms Monoton tid i millisekunder.
+ * @param net_t0_ms Tid då LAN-synken startade.
+ * @param peers_seen_ms Tid då första grannen syntes, eller 0.
+ * @return Återstående väntan i millisekunder.
+ */
+int64_t dxcluster_telnet_start_wait_ms(int net_on, int peer_count,
+				       int64_t now_ms, int64_t net_t0_ms,
+				       int64_t peers_seen_ms);
 
 /**
  * @brief 1 om en utgående spot är samma anrop, frekvens och spotter som föregående inom två sekunder.

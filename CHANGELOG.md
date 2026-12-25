@@ -21,6 +21,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - Bekräftelsedialoger godtar `K`/`k` (Kyllä), `E`/`e` (Ei), `S`/`s` (Sí) och `O`/`o` (Oui). Esperanto, danska, norska och tyska använder `J`/`N`.
 
 ### Buggfixar
+- **● CLU vid LAN-övertagande**: En ny koordinator som redan ser en handskakad granne väntar bara handoff-tiden, omkring 3 s, innan telnet. Följarens prick går därför tillbaka till gult utan att ligga grå i hela discover-fönstret.
 - **Uppstart och ADIF-import** behåller giltiga QSO i samma minut och bevarar LAN-tombstones.
 - **Logg, QRZ och databasfel** rapporteras i stället för att tystas. QRZ-radering följer bekräftade LOGID. Uppladdning utan LOGID markeras inte som hanterad.
 - **Contest, CAT och F12** sparar bara det som ändrats, använder tävlingslokatorn och visar fel när sparning eller QSY misslyckas.
@@ -53,7 +54,8 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - Lokal spotting: sortering, bandfilter, 3 minuters highlight, borttagning när stationen körs på samma band efter spotten, kvarvarande spot när stationen redan körts tidigare, gråning på samma band, visning på annat band, Contest-spot på annat band, 30 minuters livstid, LAN utan vidaresändning, `LOCAL_SPOT`-rundtur, `SHOW_LOCAL_SPOT`, `F1`-etikett, databasbyte och finsk DXCC-bredd.
 - Buggfixpasset lägger till kontroller för ADIF-heltal i kHz, DX-lokalspot i samma UTC-minut, Cabrillo med blandad logg och loggkolumner vid 80 kolumner med spotruta.
 - Contest-DUPE: saknad `DUPE` ger `BAND_MODE`, och `DUPE=BAND` i filen jämför bara signal och band.
-- SQLite-skydd: ADIF-skrivning vägrar `.sq3`, reservsökvägen blir `.adi`, `db_open` lämnar en icke-SQLite-fil orörd, och import med stängd databas skriver `.adi` (totalt **350 tester**).
+- SQLite-skydd: ADIF-skrivning vägrar `.sq3`, reservsökvägen blir `.adi`, `db_open` lämnar en icke-SQLite-fil orörd, och import med stängd databas skriver `.adi`.
+- Telnet-väntan: 8 s ensam på LAN, 3 s när en granne redan syns (totalt **351 tester**).
 
 ## [1.7.0] - 2026-12-24
 

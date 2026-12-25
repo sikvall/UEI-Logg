@@ -3709,6 +3709,25 @@ static void run_dxcluster_tests(void)
 			      CLUSTER_HANDOFF_DELAY_MS >= 3000,
 			      "CLUSTER_SHARE_DISCOVERY_DELAY_MS ger marginal efter +5 s LAN-discover", NULL);
 	}
+
+	/* 22. Synlig LAN-granne kortar telnet-väntan till handoff */
+	{
+		int64_t t0 = 100000;
+		int no_lan = dxcluster_telnet_start_wait_ms(0, 0, t0, t0, 0) == 0;
+		int solo = dxcluster_telnet_start_wait_ms(1, 0, t0, t0, 0) ==
+			CLUSTER_SHARE_DISCOVERY_DELAY_MS;
+		int solo_mid = dxcluster_telnet_start_wait_ms(1, 0, t0 + 3000, t0, 0) == 5000;
+		int solo_done = dxcluster_telnet_start_wait_ms(1, 0, t0 + 8000, t0, 0) == 0;
+		int peer = dxcluster_telnet_start_wait_ms(1, 1, t0 + 500, t0, t0 + 500) ==
+			CLUSTER_HANDOFF_DELAY_MS;
+		int peer_mid = dxcluster_telnet_start_wait_ms(1, 1, t0 + 2500, t0, t0 + 500) == 1000;
+		int peer_done = dxcluster_telnet_start_wait_ms(1, 1, t0 + 3500, t0, t0 + 500) == 0;
+		int late = dxcluster_telnet_start_wait_ms(1, 1, t0 + 2000, t0, t0 + 2000) ==
+			CLUSTER_HANDOFF_DELAY_MS;
+		record_result(no_lan && solo && solo_mid && solo_done &&
+			      peer && peer_mid && peer_done && late,
+			      "Telnet väntar 8 s ensam på LAN och 3 s när en granne redan syns", NULL);
+	}
 }
 
 /* ========================================================================= */

@@ -91,7 +91,7 @@ UEI-Logg/
 │   ├── i18n.c / i18n.h       # Trådsäker språkmodul med X-makrokatalog och formatsträngsparitet
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
-│   └── test_main.c           # Automatiserad testsvit (350 tester -> bin/testing)
+│   └── test_main.c           # Automatiserad testsvit (351 tester -> bin/testing)
 ├── contests/                 # Standardregelfiler (.contest) för AM-testen, CQ WW, NAC, SAC, SSA Portabeltest & TEMPLATE
 ├── packaging/
 │   ├── deb/control.in        # Mall för Debian/Ubuntu .deb-paket (make deb)

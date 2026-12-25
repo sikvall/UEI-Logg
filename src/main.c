@@ -221,11 +221,10 @@ static void sync_cluster_session(const StationSettings *st, const ContestState *
 				 int display_mode)
 {
 	static int was_own = 0;
-	static int was_coord = 0;
 	static int was_conn = 0;
 	static int saw_net = 0;
 	static int64_t net_t0 = 0;
-	static int64_t not_before = 0;
+	static int64_t peers_seen = 0;
 
 	int show = (st && st->show_cluster) ? 1 : 0;
 	int net_on = net_sync_is_running();
@@ -262,35 +261,32 @@ static void sync_cluster_session(const StationSettings *st, const ContestState *
 				dxcluster_clear_lan_link();
 			}
 		}
-		not_before = 0;
+		peers_seen = 0;
 	} else if (!running) {
-		if (not_before == 0) {
-			if (!net_on) {
-				not_before = now;
-			} else if (net_t0 > 0 && now < net_t0 + CLUSTER_SHARE_DISCOVERY_DELAY_MS) {
-				not_before = net_t0 + CLUSTER_SHARE_DISCOVERY_DELAY_MS;
-			} else if (!was_coord && ns.is_coordinator) {
-				not_before = now + CLUSTER_HANDOFF_DELAY_MS;
-			} else {
-				not_before = now;
-			}
+		int64_t wait;
+
+		if (!net_on) {
+			peers_seen = 0;
+		} else if (ns.peer_count > 0) {
+			if (peers_seen == 0)
+				peers_seen = now;
+		} else {
+			peers_seen = 0;
 		}
-		if (now >= not_before && st) {
+		wait = dxcluster_telnet_start_wait_ms(net_on, ns.peer_count, now,
+						      net_t0, peers_seen);
+		if (wait <= 0 && st) {
 			char dxcc[64] = "";
 			lookup_dxcc(st->call, dxcc, sizeof(dxcc));
 			dxcluster_clear_lan_link();
 			dxcluster_start(st->cluster_host, st->cluster_port, st->call,
 					cluster_login_grid(cs, st), dxcc);
-			not_before = 0;
 		}
 	} else if (st) {
 		char dxcc[64] = "";
 		lookup_dxcc(st->call, dxcc, sizeof(dxcc));
 		dxcluster_start(st->cluster_host, st->cluster_port, st->call,
 				cluster_login_grid(cs, st), dxcc);
-		not_before = 0;
-	} else {
-		not_before = 0;
 	}
 
 	int conn = own && dxcluster_is_connected();
@@ -326,7 +322,6 @@ static void sync_cluster_session(const StationSettings *st, const ContestState *
 
 	was_conn = conn;
 	was_own = own;
-	was_coord = ns.is_coordinator;
 }
 
 /**

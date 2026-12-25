@@ -448,7 +448,7 @@ UEI-Logg includes a fully integrated telnet client for DX Cluster (DXSpider) run
     \item \textbf{Color coding:} Three clear visual tiers: new spots (including on initial load, for up to 3 minutes) are highlighted brightly; spots older than 3 minutes use normal (non-bold) text; stations already present in the log are dimmed in gray.
     \item \textbf{Band filtering (\texttt{Ctrl+B}):} Toggles between showing only spots on the currently selected amateur band or all received spots across all bands.
     \item \textbf{Spotting (\texttt{Ctrl+S}):} Sends the current callsign and frequency directly to the DX Cluster. Terminal software flow control (\texttt{XON/XOFF}) is disabled so \texttt{Ctrl+S} never freezes terminal output.
-    \item \textbf{Shared cluster on Multi-op LAN:} DXSpider allows only one login per callsign. When LAN sync is enabled and the coordinator advertises \texttt{cluster\_share}, only that node holds the telnet session. Other nodes receive spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator. If the coordinator lacks this capability, each node keeps its own login. Display Mode never opens telnet.
+    \item \textbf{Shared cluster on Multi-op LAN:} DXSpider allows only one login per callsign. When LAN sync is enabled and the coordinator advertises \texttt{cluster\_share}, only that node holds the telnet session. Other nodes receive spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator. If the coordinator lacks this capability, each node keeps its own login. Display Mode never opens telnet. Alone on the LAN the node waits about eight seconds before the first login. If a peer is already visible, the new coordinator waits about three seconds, and \texttt{● CLU} stays gray during the handoff.
 \end{itemize}
 
 \subsection{Local spotting (\texttt{Ctrl+N})}
@@ -892,7 +892,7 @@ Enable under \texttt{F12} $\rightarrow$ \textbf{Contest Settings} $\rightarrow$ 
 	\item \textbf{TCP protocol (v1):} Line-oriented UTF-8 with tab-separated key=value fields, 5\,s \texttt{PING}/\texttt{PONG} keepalive (12\,s timeout) and \texttt{PEER\_STATUS} updates. Full wire specification is in \texttt{manual/protocol.tex} (\texttt{make protocol}).
 	\item \textbf{Conflict resolution and anti-entropy:} Every QSO carries a globally unique \texttt{sync\_uuid} (UUIDv4), \texttt{sync\_rev}, \texttt{sync\_deleted}, \texttt{sync\_updated\_ms} and \texttt{sync\_origin}. Highest \texttt{sync\_rev} wins, then highest \texttt{sync\_updated\_ms}, then lowest \texttt{sync\_origin}. Synced QSOs never trigger automatic QRZ uploads on receiving nodes.
 	\item \textbf{Automatic serial number coordinator and failover:} Among all online nodes, the node with highest \texttt{PRIO} (tie-broken by lowest \texttt{NODE}) is elected deterministically as STX coordinator. If the coordinator drops offline, remaining nodes immediately elect the same successor continuing from $\max(\text{STX}) + 1$.
-	\item \textbf{Shared DX Cluster:} The coordinator holds the single telnet session when advertising \texttt{cluster\_share}; other nodes display spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator.
+	\item \textbf{Shared DX Cluster:} The coordinator holds the single telnet session when advertising \texttt{cluster\_share}; other nodes display spots via LAN and forward \texttt{Ctrl+S} spots through the coordinator. Alone on the LAN the node waits about eight seconds before the first login. If a peer is already visible, the new coordinator waits about three seconds.
 	\item \textbf{Local spotting:} \texttt{LOCAL\_SPOT} is shared with every handshaken neighbour on \texttt{PROTO=1}. The spot never goes to a DX cluster. Older nodes ignore the verb.
 	\item \textbf{Version compatibility:} Protocol version (\texttt{NET\_SYNC\_PROTO\_VERSION = 1}) is decoupled from app version. Unknown fields are ignored; incompatible protocol versions trigger a clear warning and block reconnect until restart.
 \end{itemize}
@@ -942,7 +942,7 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
 		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/lang/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Standalone automated test suite (350 tests, isolated temporary \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Standalone automated test suite (351 tests, isolated temporary \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\
 		\texttt{install\_dependencies.sh} & Cross-distribution dependency installer and environment checker. \\
 		\texttt{man/en/*.1}, \texttt{man/*.1} & English (installed to \texttt{man1/}) and Swedish (\texttt{sv/man1/}) man pages. \\

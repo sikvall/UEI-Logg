@@ -1119,6 +1119,26 @@ int dxcluster_should_own_telnet(int display_mode, int show_cluster, int net_runn
 	return (show_cluster || peers_want > 0) ? 1 : 0;
 }
 
+int64_t dxcluster_telnet_start_wait_ms(int net_on, int peer_count,
+				       int64_t now_ms, int64_t net_t0_ms,
+				       int64_t peers_seen_ms)
+{
+	int64_t remain;
+
+	if (!net_on)
+		return 0;
+	if (peer_count <= 0) {
+		if (net_t0_ms <= 0)
+			return CLUSTER_SHARE_DISCOVERY_DELAY_MS;
+		remain = net_t0_ms + (int64_t)CLUSTER_SHARE_DISCOVERY_DELAY_MS - now_ms;
+		return remain > 0 ? remain : 0;
+	}
+	if (peers_seen_ms <= 0)
+		peers_seen_ms = now_ms;
+	remain = peers_seen_ms + (int64_t)CLUSTER_HANDOFF_DELAY_MS - now_ms;
+	return remain > 0 ? remain : 0;
+}
+
 int dxcluster_lan_echo_is_dup(const char *call, double freq_khz, const char *spotter,
 			      const char *prev_call, double prev_freq, const char *prev_spotter,
 			      time_t prev_at, time_t now)

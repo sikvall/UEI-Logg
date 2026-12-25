@@ -1699,10 +1699,12 @@ Byter koordinatorn och den nya noden har cap:en stänger den gamla
 telnet genast och skickar \texttt{CLUSTER\_STATE} med \texttt{UP=0}.
 Den nya väntar omkring tre sekunder innan den ringer klustret, så att
 den förra sessionen hinner dö. Väntan förhandlas inte. Vid uppstart
-med LAN-synk på väntar noden också ut discover-fönstret, omkring åtta
-sekunder, innan den första inloggningen, så att en redan vald
-koordinator hinner synas. Ensam på LAN är noden koordinator och
-loggar in själv efter den väntan.
+med LAN-synk på och ingen handskakad granne väntar noden ut
+discover-fönstret, omkring åtta sekunder, innan den första
+inloggningen, så att en redan vald koordinator hinner synas. Syns
+redan en granne räcker handoff-väntan, omkring tre sekunder, även om
+discover-fönstret inte är slut. Ensam på LAN är noden koordinator och
+loggar in själv efter discover-väntan.
 
 \subsection{\texttt{CLUSTER\_STATE}}
 
