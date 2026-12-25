@@ -1,6 +1,6 @@
 /**
  * @file space_weather.h
- * @brief Rymdvädersdata inhämtat asynkront från https://hf.avitec.se.
+ * @brief Rymdvädersdata inhämtat asynkront från JSON-API:t på https://hf.avitec.se/api/all.
  */
 
 #ifndef SPACE_WEATHER_H
@@ -82,12 +82,12 @@ void space_weather_get_data(SpaceWeatherData *out);
 void space_weather_refresh_async(void);
 
 /**
- * @brief Tolkar HTML-svar från hf.avitec.se och fyller i SpaceWeatherData.
- * @param html HTML-dokumentet från hf.avitec.se.
+ * @brief Tolkar JSON-svar från hf.avitec.se (/api/all) och fyller i SpaceWeatherData.
+ * @param json JSON-svaret från https://hf.avitec.se/api/all.
  * @param out Pekare till struktur där datat skrivs.
  * @return 1 vid framgång, annars 0.
  */
-int parse_space_weather_html(const char *html, SpaceWeatherData *out);
+int parse_space_weather_json(const char *json, SpaceWeatherData *out);
 
 #ifdef __cplusplus
 }

@@ -954,21 +954,49 @@ static void run_settings_tests(void)
 		int right_aligned_ok = (tx == 67 && (tx + tlen == width - 1));
 		int label_ok = (sw.k_kiruna[0] != '\0');
 
-		/* Testa tolkning av DX/NVIS (t.ex. "15m/80m") från hf.avitec.se HTML */
-		const char *sample_sw_html =
-			"<div class=\"whitespace-nowrap\">2/1</div><div>K-index</div>"
-			"<div class=\"whitespace-nowrap\">21,4<span class=\"text-muted\">MHz</span></div><div>MUF</div>"
-			"<h2>Bandval just nu</h2>"
-			"<div><h3>DX · 3 000 km</h3><p>Dagtid är <span class=\"font-medium text-ok\">15 m</span> bäst för DX på 3 000 km, bra läge.</p></div>"
-			"<div><h3>NVIS · 400 km</h3><p>Dagtid är <span class=\"font-medium text-ok\">80 m</span> bäst för NVIS på 400 km, bra läge.</p></div>";
+		/* Testa tolkning av alla rymdväderfält inkl. DX/NVIS ("15m/80m") från hf.avitec.se JSON-API */
+		const char *sample_sw_json =
+			"{"
+			"\"ok\":true,"
+			"\"nyckel\":\"all\","
+			"\"fetchedAt\":\"2026-12-25T09:38:08.639Z\","
+			"\"sources\":[\"IRF Kiruna\"],"
+			"\"data\":{"
+			"  \"k\":{\"k\":2,\"kp\":1,\"time\":\"2026-12-25T06:00:00Z\",\"source\":\"irf-kiruna\"},"
+			"  \"muf\":{\"foF2\":5.1,\"muf3000\":21.4,\"luf\":3.8},"
+			"  \"luf\":{\"luf\":3.8,\"low3\":1.5,\"high3\":4.3},"
+			"  \"cme\":{\"score\":12,\"arriving\":false,\"note\":\"Ingen CME\"},"
+			"  \"flare\":{\"cls\":\"B2.4\",\"level\":1.4,\"flux\":2.4e-07},"
+			"  \"wind\":{\"speed\":568,\"source\":\"SOLAR1\"},"
+			"  \"aurora-gw\":{\"gw\":41,\"source\":\"ovation\"},"
+			"  \"advice\":{"
+			"    \"dx\":[{\"name\":\"15 m\",\"mhz\":21.2,\"condition\":\"bra\"},{\"name\":\"20 m\",\"mhz\":14.2,\"condition\":\"anvandbar\"}],"
+			"    \"nvis\":[{\"name\":\"80 m\",\"mhz\":3.7,\"condition\":\"utmarkt\"}]"
+			"  }"
+			"}"
+			"}";
 		SpaceWeatherData parsed_sw;
 		memset(&parsed_sw, 0, sizeof(parsed_sw));
-		int sw_parse_ok = parse_space_weather_html(sample_sw_html, &parsed_sw) &&
+		int sw_parse_ok = parse_space_weather_json(sample_sw_json, &parsed_sw) &&
+			(strcmp(parsed_sw.k_kiruna, "2/1") == 0) &&
+			(parsed_sw.k_tone == SW_TONE_OK) &&
+			(strcmp(parsed_sw.muf, "21,4 MHz") == 0) &&
+			(parsed_sw.muf_tone == SW_TONE_OK) &&
+			(strcmp(parsed_sw.luf, "3,8 MHz") == 0) &&
+			(parsed_sw.luf_tone == SW_TONE_OK) &&
+			(strcmp(parsed_sw.cme, "12 %") == 0) &&
+			(parsed_sw.cme_tone == SW_TONE_OK) &&
+			(strcmp(parsed_sw.solfackla, "B2.4") == 0) &&
+			(parsed_sw.solfackla_tone == SW_TONE_OK) &&
+			(strcmp(parsed_sw.solvind, "568 km/s") == 0) &&
+			(parsed_sw.solvind_tone == SW_TONE_WARN) &&
+			(strcmp(parsed_sw.norrsken, "41 GW") == 0) &&
+			(parsed_sw.norrsken_tone == SW_TONE_WARN) &&
 			(strcmp(parsed_sw.dx_nvis, "15m/80m") == 0) &&
 			(parsed_sw.dx_nvis_tone == SW_TONE_OK);
 
 		record_result(right_aligned_ok && label_ok && sw_parse_ok,
-			      "Rymdvädersrutan: K/Kp, DX/NVIS ('15m/80m') och tidsstämpel högerställd i titelraden", NULL);
+			      "Rymdvädersrutan: JSON-API (/api/all), K/Kp, DX/NVIS ('15m/80m') och tidsstämpel högerställd i titelraden", NULL);
 	}
 
 	/* Titelrad (top bar): Anropssignal, QTH och Lokator utan parenteser */
@@ -4335,7 +4363,9 @@ static void run_plan_regression_tests(void)
 		int submode_ok = (strcmp(q.mode, "FT4") == 0);
 
 		SpaceWeatherData sw;
-		int sw_err_ok = (parse_space_weather_html("<html><body>503 Service Unavailable</body></html>", &sw) == 0);
+		int sw_err_ok = (parse_space_weather_json("<html><body>503 Service Unavailable</body></html>", &sw) == 0) &&
+			(parse_space_weather_json("{\"ok\":false,\"error\":\"Källorna svarar inte\"}", &sw) == 0) &&
+			(parse_space_weather_json("{\"ok\":true,\"data\":{}}", &sw) == 0);
 
 		record_result(tz_ok && utf8_ok && submode_ok && sw_err_ok,
 			      "UTC-tidszon, UTF-8 liten buffer, ADIF SUBMODE före MODE samt rymdväders-felsida hanteras korrekt", NULL);
@@ -5803,14 +5833,28 @@ static void run_prio0_regression_tests(void)
 			      "Ogiltig frekvens korrumperar aldrig qso->band via oinitierad buffert", NULL);
 	}
 
-	/* 27.2 Kort HTML (< 250 byte) i parse_space_weather_html utan UB */
+	/* 27.2 Partiellt/kort JSON-svar med fallbacks och null-värden i parse_space_weather_json */
 	{
 		SpaceWeatherData sw;
 		memset(&sw, 0, sizeof(sw));
-		const char *short_html = "whitespace-nowrap\">11,6 MHz</div>>MUF</div>";
-		int parsed = parse_space_weather_html(short_html, &sw);
-		record_result(parsed == 1 && strcmp(sw.muf, "11,6 MHz") == 0,
-			      "parse_space_weather_html hanterar kort HTML (<250 byte) säkert", NULL);
+		const char *partial_json =
+			"{\"ok\":true,\"data\":{"
+			"\"k\":{\"k\":null,\"kp\":5},"
+			"\"muf\":{\"muf3000\":9.5,\"luf\":6.2},"
+			"\"xray\":{\"cls\":\"M1.2\"},"
+			"\"advice\":{\"dx\":[{\"name\":\"40 m\",\"condition\":\"stangd\"}],\"nvis\":[]}"
+			"}}";
+		int parsed = parse_space_weather_json(partial_json, &sw);
+		int ok = (parsed == 1 &&
+			  strcmp(sw.k_kiruna, "-/5") == 0 && sw.k_tone == SW_TONE_WARN &&
+			  strcmp(sw.muf, "9,5 MHz") == 0 && sw.muf_tone == SW_TONE_WARN &&
+			  strcmp(sw.luf, "6,2 MHz") == 0 && sw.luf_tone == SW_TONE_WARN &&
+			  strcmp(sw.solfackla, "M1.2") == 0 && sw.solfackla_tone == SW_TONE_BAD &&
+			  strcmp(sw.dx_nvis, "40m/-") == 0 && sw.dx_nvis_tone == SW_TONE_BAD &&
+			  strcmp(sw.cme, "-") == 0 && strcmp(sw.solvind, "-") == 0 &&
+			  strcmp(sw.norrsken, "-") == 0);
+		record_result(ok,
+			      "parse_space_weather_json hanterar partiell JSON, null-värden och fallbacks säkert", NULL);
 	}
 
 	/* 27.3 Atomisk ADIF-sparning och felkontroll i save_all_qsos_adif / append_qso_adif */

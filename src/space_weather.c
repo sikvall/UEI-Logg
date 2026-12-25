@@ -1,6 +1,6 @@
 /**
  * @file space_weather.c
- * @brief Implementation av asynkron hämtning och tolkning av rymdvädersdata från https://hf.avitec.se.
+ * @brief Implementation av asynkron hämtning och tolkning av rymdvädersdata från JSON-API:t på https://hf.avitec.se/api/all.
  */
 
 #include "space_weather.h"
@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <curl/curl.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -16,8 +17,9 @@
 #include <strings.h>
 #include <unistd.h>
 
-#define SW_URL "https://hf.avitec.se"
+#define SW_URL "https://hf.avitec.se/api/all"
 #define SW_REFRESH_INTERVAL_SEC 600 /* Uppdatera var 10:e minut */
+#define SW_JSON_MAX_DEPTH 64
 
 static SpaceWeatherData g_sw_data;
 static pthread_mutex_t g_sw_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -43,243 +45,457 @@ static int sw_xferinfo_cb(void *clientp, curl_off_t dltotal, curl_off_t dlnow,
 	return !atomic_load(&g_sw_running) ? 1 : 0;
 }
 
-/**
- * @brief Hjälpfunktion för att extrahera ett flyttalsvärde från en sträng (hanterar både komma och punkt).
- * @param str Strängen (t.ex. "11,6 MHz" eller "627 km/s").
- * @return Värdet som double, eller 0.0 vid fel.
- */
-static double parse_first_double(const char *str)
-{
-	if (str == NULL) return 0.0;
-	while (*str != '\0' && !isdigit((unsigned char)*str) && *str != '-') {
-		str++;
-	}
-	if (*str == '\0') return 0.0;
+/* ========================================================================= */
+/* Minimal RFC 8259 JSON-navigering (utan externa bibliotek)                 */
+/* ========================================================================= */
 
-	char buf[32];
-	size_t bj = 0;
-	while (*str != '\0' && (isdigit((unsigned char)*str) || *str == '.' || *str == ',' || *str == '-') && bj < sizeof(buf) - 1) {
-		buf[bj++] = (*str == ',') ? '.' : *str;
-		str++;
+static const char *json_skip_ws(const char *p)
+{
+	if (p == NULL) return NULL;
+	while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+		p++;
 	}
-	buf[bj] = '\0';
-	return parse_double_c(buf, NULL);
+	return p;
 }
 
-/**
- * @brief Extraherar kortets mätvärde och enhet från HTML-koden för ett givet kortnamn.
- * @param html Hela HTML-dokumentet från hf.avitec.se.
- * @param card_name Kortets titel, t.ex. "K-index", "MUF", "LUF", "CME", etc.
- * @param val_out Buffer för det formaterade värdet (t.ex. "11,6 MHz").
- * @param val_sz Storlek på utdatabuffert.
- * @return 1 om värde hittades, annars 0.
- */
-static int extract_card_value(const char *html, const char *card_name, char *val_out, size_t val_sz)
+static const char *json_skip_string(const char *p)
 {
-	if (html == NULL || card_name == NULL || val_out == NULL || val_sz == 0) return 0;
-	val_out[0] = '\0';
-
-	char target[64];
-	snprintf(target, sizeof(target), ">%s</div>", card_name);
-	const char *pos = strstr(html, target);
-	if (pos == NULL) return 0;
-
-	/* Sök bakåt upp till 250 tecken efter 'whitespace-nowrap">' */
-	const char *search_start = ((size_t)(pos - html) > 250) ? (pos - 250) : html;
-	const char *val_tag = "whitespace-nowrap\">";
-	const char *val_start = NULL;
-
-	const char *scan = search_start;
-	while (scan < pos) {
-		const char *match = strstr(scan, val_tag);
-		if (match != NULL && match < pos) {
-			val_start = match + strlen(val_tag);
-			scan = val_start;
+	if (p == NULL || *p != '"') return NULL;
+	p++;
+	while (*p != '\0') {
+		if (*p == '\\') {
+			p++;
+			if (*p == '\0') return NULL;
+			p++;
+		} else if (*p == '"') {
+			return p + 1;
 		} else {
-			break;
+			p++;
 		}
 	}
+	return NULL;
+}
 
-	if (val_start == NULL || val_start >= pos) return 0;
+static const char *json_skip_value(const char *p, int depth);
 
-	/* Läs ut det primära värdet */
-	char raw_val[32] = "";
-	size_t vj = 0;
-	const char *vp = val_start;
-	while (vp < pos && *vp != '<' && vj < sizeof(raw_val) - 1) {
-		raw_val[vj++] = *vp++;
+static const char *json_skip_object(const char *p, int depth)
+{
+	if (p == NULL || *p != '{' || depth > SW_JSON_MAX_DEPTH) return NULL;
+	p = json_skip_ws(p + 1);
+	if (*p == '}') return p + 1;
+
+	while (*p != '\0') {
+		p = json_skip_string(p);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p != ':') return NULL;
+		p = json_skip_ws(p + 1);
+		p = json_skip_value(p, depth + 1);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p == ',') {
+			p = json_skip_ws(p + 1);
+		} else if (*p == '}') {
+			return p + 1;
+		} else {
+			return NULL;
+		}
 	}
-	raw_val[vj] = '\0';
-	trim_str(raw_val);
+	return NULL;
+}
 
-	/* Kontrollera om en enhet finns inuti <span ...>UNIT</span> före pos */
-	char raw_unit[32] = "";
-	if (vp < pos && strncmp(vp, "<span", 5) == 0) {
-		const char *span_close = strchr(vp, '>');
-		if (span_close != NULL && span_close < pos) {
-			const char *unit_start = span_close + 1;
-			const char *span_end = strstr(unit_start, "</span>");
-			if (span_end != NULL && span_end <= pos) {
-				size_t uj = 0;
-				while (unit_start < span_end && uj < sizeof(raw_unit) - 1) {
-					raw_unit[uj++] = *unit_start++;
-				}
-				raw_unit[uj] = '\0';
-				trim_str(raw_unit);
+static const char *json_skip_array(const char *p, int depth)
+{
+	if (p == NULL || *p != '[' || depth > SW_JSON_MAX_DEPTH) return NULL;
+	p = json_skip_ws(p + 1);
+	if (*p == ']') return p + 1;
+
+	while (*p != '\0') {
+		p = json_skip_value(p, depth + 1);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p == ',') {
+			p = json_skip_ws(p + 1);
+		} else if (*p == ']') {
+			return p + 1;
+		} else {
+			return NULL;
+		}
+	}
+	return NULL;
+}
+
+static const char *json_skip_number(const char *p)
+{
+	if (p == NULL) return NULL;
+	if (*p == '-') p++;
+	if (!isdigit((unsigned char)*p)) return NULL;
+	while (isdigit((unsigned char)*p)) p++;
+	if (*p == '.') {
+		p++;
+		if (!isdigit((unsigned char)*p)) return NULL;
+		while (isdigit((unsigned char)*p)) p++;
+	}
+	if (*p == 'e' || *p == 'E') {
+		p++;
+		if (*p == '+' || *p == '-') p++;
+		if (!isdigit((unsigned char)*p)) return NULL;
+		while (isdigit((unsigned char)*p)) p++;
+	}
+	return p;
+}
+
+static const char *json_skip_value(const char *p, int depth)
+{
+	if (p == NULL || depth > SW_JSON_MAX_DEPTH) return NULL;
+	p = json_skip_ws(p);
+	if (*p == '{') return json_skip_object(p, depth);
+	if (*p == '[') return json_skip_array(p, depth);
+	if (*p == '"') return json_skip_string(p);
+	if (*p == '-' || isdigit((unsigned char)*p)) return json_skip_number(p);
+	if (strncmp(p, "true", 4) == 0) return p + 4;
+	if (strncmp(p, "false", 5) == 0) return p + 5;
+	if (strncmp(p, "null", 4) == 0) return p + 4;
+	return NULL;
+}
+
+static int json_parse_string(const char *p, char *out, size_t out_sz)
+{
+	if (p == NULL || out == NULL || out_sz == 0) return 0;
+	out[0] = '\0';
+	p = json_skip_ws(p);
+	if (*p != '"') return 0;
+	p++;
+
+	size_t j = 0;
+	while (*p != '\0') {
+		if (*p == '"') {
+			out[j] = '\0';
+			return 1;
+		}
+		if (*p == '\\') {
+			p++;
+			if (*p == '\0') return 0;
+			char c = *p;
+			switch (*p) {
+			case '"':  c = '"';  break;
+			case '\\': c = '\\'; break;
+			case '/':  c = '/';  break;
+			case 'b':  c = '\b'; break;
+			case 'f':  c = '\f'; break;
+			case 'n':  c = '\n'; break;
+			case 'r':  c = '\r'; break;
+			case 't':  c = '\t'; break;
+			default:   c = *p;   break;
 			}
-		}
-	}
-
-	if (raw_val[0] == '\0') return 0;
-
-	if (raw_unit[0] != '\0') {
-		if (strcmp(raw_unit, "%") == 0) {
-			snprintf(val_out, val_sz, "%s %%", raw_val);
+			if (j < out_sz - 1) out[j++] = c;
+			p++;
 		} else {
-			snprintf(val_out, val_sz, "%s %s", raw_val, raw_unit);
+			if (j < out_sz - 1) out[j++] = *p;
+			p++;
 		}
-	} else {
-		copy_str(val_out, val_sz, raw_val);
 	}
+	out[0] = '\0';
+	return 0;
+}
 
+static int json_parse_bool(const char *p, int *out)
+{
+	if (p == NULL || out == NULL) return 0;
+	p = json_skip_ws(p);
+	if (strncmp(p, "true", 4) == 0 &&
+	    !isalnum((unsigned char)p[4]) && p[4] != '_') {
+		*out = 1;
+		return 1;
+	}
+	if (strncmp(p, "false", 5) == 0 &&
+	    !isalnum((unsigned char)p[5]) && p[5] != '_') {
+		*out = 0;
+		return 1;
+	}
+	return 0;
+}
+
+static int json_parse_number(const char *p, double *out)
+{
+	if (p == NULL || out == NULL) return 0;
+	p = json_skip_ws(p);
+	const char *end = json_skip_number(p);
+	if (end == NULL) return 0;
+
+	char buf[64];
+	size_t len = (size_t)(end - p);
+	if (len == 0 || len >= sizeof(buf)) return 0;
+	memcpy(buf, p, len);
+	buf[len] = '\0';
+
+	char *ep = NULL;
+	double val = parse_double_c(buf, &ep);
+	if (ep != NULL && (*ep == 'e' || *ep == 'E')) {
+		int exp_val = atoi(ep + 1);
+		val *= pow(10.0, (double)exp_val);
+	}
+	*out = val;
 	return 1;
 }
 
 /**
- * @brief Extraherar bästa band (t.ex. "15m" eller "80m", utan mellanslag) för en angiven
- * undersektion ("DX" eller "NVIS") under "Bandval just nu" i HTML-koden från hf.avitec.se.
- * @param html Hela HTML-dokumentet.
- * @param section_title Rubrikprefix i sektionen, t.ex. "DX" eller "NVIS".
- * @param band_out Buffer för kompakt bandnamn (t.ex. "15m").
- * @param band_sz Storlek på utdatabuffert.
- * @param tone_out Utdatapekare för färgstatus.
- * @return 1 om ett giltigt band hittades, annars 0.
+ * @brief Slår upp ett direkt nyckelvärde i ett JSON-objekt (utan att gå in i underobjekt).
  */
-static int extract_best_band_section(const char *html, const char *section_title,
-				     char *band_out, size_t band_sz, SwTone *tone_out)
+static const char *json_obj_get(const char *obj, const char *target_key)
 {
-	if (html == NULL || section_title == NULL || band_out == NULL || band_sz == 0) return 0;
+	if (obj == NULL || target_key == NULL) return NULL;
+	const char *p = json_skip_ws(obj);
+	if (*p != '{') return NULL;
+	p = json_skip_ws(p + 1);
+	if (*p == '}') return NULL;
+
+	while (*p != '\0') {
+		char key[64];
+		if (!json_parse_string(p, key, sizeof(key))) return NULL;
+		p = json_skip_string(p);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p != ':') return NULL;
+		p = json_skip_ws(p + 1);
+
+		if (strcmp(key, target_key) == 0) {
+			return p;
+		}
+
+		p = json_skip_value(p, 1);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p == ',') {
+			p = json_skip_ws(p + 1);
+		} else {
+			break;
+		}
+	}
+	return NULL;
+}
+
+/**
+ * @brief Hämtar element vid givet index i en JSON-array.
+ */
+static const char *json_arr_get(const char *arr, size_t index)
+{
+	if (arr == NULL) return NULL;
+	const char *p = json_skip_ws(arr);
+	if (*p != '[') return NULL;
+	p = json_skip_ws(p + 1);
+	if (*p == ']') return NULL;
+
+	size_t cur = 0;
+	while (*p != '\0') {
+		if (cur == index) return p;
+		p = json_skip_value(p, 1);
+		if (p == NULL) return NULL;
+		p = json_skip_ws(p);
+		if (*p == ',') {
+			p = json_skip_ws(p + 1);
+			cur++;
+		} else {
+			break;
+		}
+	}
+	return NULL;
+}
+
+/* ========================================================================= */
+/* Formatering och tolkning av hf.avitec.se/api/all                          */
+/* ========================================================================= */
+
+static void format_sw_number(double val, int decimals, const char *unit,
+			     char *out, size_t out_sz)
+{
+	char num[32];
+	if (decimals <= 0) {
+		snprintf(num, sizeof(num), "%.0f", val);
+	} else {
+		snprintf(num, sizeof(num), "%.*f", decimals, val);
+		for (char *p = num; *p != '\0'; ++p) {
+			if (*p == '.') *p = ',';
+		}
+	}
+	if (unit != NULL && unit[0] != '\0') {
+		snprintf(out, out_sz, "%s %s", num, unit);
+	} else {
+		copy_str(out, out_sz, num);
+	}
+}
+
+static void format_k_component(double val, char *out, size_t out_sz)
+{
+	double rounded = (val >= 0.0) ? (double)(long long)(val + 0.5)
+				      : (double)(long long)(val - 0.5);
+	if (fabs(val - rounded) < 0.05) {
+		snprintf(out, out_sz, "%.0f", rounded);
+	} else {
+		format_sw_number(val, 1, NULL, out, out_sz);
+	}
+}
+
+static SwTone condition_to_tone(const char *cond)
+{
+	if (cond == NULL) return SW_TONE_NORMAL;
+	if (strcmp(cond, "utmarkt") == 0 || strcmp(cond, "bra") == 0) {
+		return SW_TONE_OK;
+	}
+	if (strcmp(cond, "anvandbar") == 0 || strcmp(cond, "svag") == 0) {
+		return SW_TONE_WARN;
+	}
+	if (strcmp(cond, "stangd") == 0) {
+		return SW_TONE_BAD;
+	}
+	return SW_TONE_NORMAL;
+}
+
+static int extract_best_advice_band(const char *arr, char *band_out,
+				    size_t band_sz, SwTone *tone_out)
+{
+	if (arr == NULL || band_out == NULL || band_sz == 0) return 0;
 	band_out[0] = '\0';
 	if (tone_out) *tone_out = SW_TONE_NORMAL;
 
-	const char *base = strstr(html, "Bandval just nu");
-	if (base == NULL) base = html;
+	const char *first = json_arr_get(arr, 0);
+	if (first == NULL) return 0;
 
-	char h3_target[64];
-	snprintf(h3_target, sizeof(h3_target), ">%s", section_title);
-	const char *sec = strstr(base, h3_target);
-	if (sec == NULL) return 0;
+	const char *name_val = json_obj_get(first, "name");
+	char raw_name[32];
+	if (!json_parse_string(name_val, raw_name, sizeof(raw_name))) return 0;
 
-	size_t sec_rem = strlen(sec);
-	const char *sec_limit = sec + ((sec_rem < 800) ? sec_rem : 800);
-	const char *p_end = strstr(sec, "</p>");
-	if (p_end == NULL || p_end > sec_limit) {
-		p_end = sec_limit;
-	}
-
-	const char *span_open = strstr(sec, "<span");
-	if (span_open == NULL || span_open >= p_end) return 0;
-
-	const char *tag_close = strchr(span_open, '>');
-	if (tag_close == NULL || tag_close >= p_end) return 0;
-
-	const char *span_end = strstr(tag_close + 1, "</span>");
-	if (span_end == NULL || span_end >= p_end) return 0;
-
-	/* Tolkning av färgklass på span-elementet */
-	SwTone tone = SW_TONE_OK;
-	size_t attr_len = (size_t)(tag_close - span_open);
-	char attr_buf[128];
-	if (attr_len >= sizeof(attr_buf)) attr_len = sizeof(attr_buf) - 1;
-	memcpy(attr_buf, span_open, attr_len);
-	attr_buf[attr_len] = '\0';
-
-	if (strstr(attr_buf, "text-bad") != NULL) {
-		tone = SW_TONE_BAD;
-	} else if (strstr(attr_buf, "text-warn") != NULL) {
-		tone = SW_TONE_WARN;
-	} else if (strstr(attr_buf, "text-ok") != NULL || strstr(attr_buf, "text-accent") != NULL) {
-		tone = SW_TONE_OK;
-	}
-
-	/* Kopiera innehållet mellan > och </span> utan mellanslag (t.ex. "17 m" -> "17m") */
+	/* Ta bort mellanslag (t.ex. "15 m" -> "15m") */
 	size_t j = 0;
-	for (const char *p = tag_close + 1; p < span_end && j < band_sz - 1; ++p) {
+	for (const char *p = raw_name; *p != '\0' && j < band_sz - 1; ++p) {
 		if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
 			band_out[j++] = *p;
 		}
 	}
 	band_out[j] = '\0';
-
 	if (band_out[0] == '\0' || !isdigit((unsigned char)band_out[0])) {
 		band_out[0] = '\0';
 		return 0;
 	}
 
-	if (tone_out) *tone_out = tone;
+	const char *cond_val = json_obj_get(first, "condition");
+	char cond[32] = "";
+	if (json_parse_string(cond_val, cond, sizeof(cond)) && tone_out != NULL) {
+		*tone_out = condition_to_tone(cond);
+	}
 	return 1;
 }
 
 /**
- * @brief Tolkar hela HTML-svaret från hf.avitec.se och bygger upp en SpaceWeatherData-struktur med färgstatusar.
- * @param html Nedladdad HTML.
+ * @brief Tolkar JSON-svaret från https://hf.avitec.se/api/all och bygger upp SpaceWeatherData.
+ * @param json Nedladdat JSON-svar.
  * @param out Pekare till struktur som ska fyllas i.
- * @return 1 om minst K-index och MUF hittades, annars 0.
+ * @return 1 om svaret har ok=true och minst ett mätvärde tolkades, annars 0.
  */
-int parse_space_weather_html(const char *html, SpaceWeatherData *out)
+int parse_space_weather_json(const char *json, SpaceWeatherData *out)
 {
-	if (html == NULL || out == NULL) return 0;
+	if (json == NULL || out == NULL) return 0;
+
+	const char *root = json_skip_ws(json);
+	if (root == NULL || *root != '{') return 0;
+
+	int api_ok = 0;
+	const char *ok_val = json_obj_get(root, "ok");
+	if (ok_val != NULL && (!json_parse_bool(ok_val, &api_ok) || !api_ok)) {
+		return 0;
+	}
+
+	const char *data = json_obj_get(root, "data");
+	if (data == NULL) return 0;
+	data = json_skip_ws(data);
+	if (*data != '{') return 0;
 
 	SpaceWeatherData temp;
 	memset(&temp, 0, sizeof(temp));
 
-	/* 1. K-index Kiruna */
-	if (extract_card_value(html, "K-index", temp.k_kiruna, sizeof(temp.k_kiruna))) {
-		double k_val = parse_first_double(temp.k_kiruna);
-		if (k_val <= 4.0)       temp.k_tone = SW_TONE_OK;
-		else if (k_val <= 6.0)  temp.k_tone = SW_TONE_WARN;
-		else if (k_val <= 8.0)  temp.k_tone = SW_TONE_BAD;
-		else                    temp.k_tone = SW_TONE_SEVERE;
+	/* 1. K-index (Kiruna K / planetärt Kp) */
+	const char *k_obj = json_obj_get(data, "k");
+	double k_val = 0.0, kp_val = 0.0;
+	int has_k  = (k_obj != NULL && json_parse_number(json_obj_get(k_obj, "k"), &k_val));
+	int has_kp = (k_obj != NULL && json_parse_number(json_obj_get(k_obj, "kp"), &kp_val));
+	if (has_k || has_kp) {
+		char k_str[16], kp_str[16];
+		if (has_k && has_kp) {
+			format_k_component(k_val, k_str, sizeof(k_str));
+			format_k_component(kp_val, kp_str, sizeof(kp_str));
+			snprintf(temp.k_kiruna, sizeof(temp.k_kiruna), "%s/%s", k_str, kp_str);
+		} else if (has_k) {
+			format_k_component(k_val, temp.k_kiruna, sizeof(temp.k_kiruna));
+		} else {
+			format_k_component(kp_val, kp_str, sizeof(kp_str));
+			snprintf(temp.k_kiruna, sizeof(temp.k_kiruna), "-/%s", kp_str);
+		}
+		double ref_k = has_k ? k_val : kp_val;
+		if (ref_k <= 4.0)      temp.k_tone = SW_TONE_OK;
+		else if (ref_k <= 6.0) temp.k_tone = SW_TONE_WARN;
+		else if (ref_k <= 8.0) temp.k_tone = SW_TONE_BAD;
+		else                   temp.k_tone = SW_TONE_SEVERE;
 	} else {
 		copy_str(temp.k_kiruna, sizeof(temp.k_kiruna), "-");
 		temp.k_tone = SW_TONE_NORMAL;
 	}
 
-	/* 2. MUF */
-	if (extract_card_value(html, "MUF", temp.muf, sizeof(temp.muf))) {
-		double muf_val = parse_first_double(temp.muf);
-		if (muf_val < 10.0)     temp.muf_tone = SW_TONE_WARN;
-		else                    temp.muf_tone = SW_TONE_OK;
+	/* 2. MUF (muf.muf3000) */
+	const char *muf_obj = json_obj_get(data, "muf");
+	double muf_val = 0.0;
+	if (muf_obj != NULL && json_parse_number(json_obj_get(muf_obj, "muf3000"), &muf_val)) {
+		format_sw_number(muf_val, 1, "MHz", temp.muf, sizeof(temp.muf));
+		temp.muf_tone = (muf_val < 10.0) ? SW_TONE_WARN : SW_TONE_OK;
 	} else {
 		copy_str(temp.muf, sizeof(temp.muf), "-");
 		temp.muf_tone = SW_TONE_NORMAL;
 	}
 
-	/* 3. LUF */
-	if (extract_card_value(html, "LUF", temp.luf, sizeof(temp.luf))) {
-		double luf_val = parse_first_double(temp.luf);
-		if (luf_val <= 5.0)     temp.luf_tone = SW_TONE_OK;
-		else if (luf_val <= 10) temp.luf_tone = SW_TONE_WARN;
-		else                    temp.luf_tone = SW_TONE_BAD;
+	/* 3. LUF (luf.luf med fallback till muf.luf) */
+	const char *luf_obj = json_obj_get(data, "luf");
+	double luf_val = 0.0;
+	int has_luf = (luf_obj != NULL && json_parse_number(json_obj_get(luf_obj, "luf"), &luf_val));
+	if (!has_luf && muf_obj != NULL) {
+		has_luf = json_parse_number(json_obj_get(muf_obj, "luf"), &luf_val);
+	}
+	if (has_luf) {
+		format_sw_number(luf_val, 1, "MHz", temp.luf, sizeof(temp.luf));
+		if (luf_val <= 5.0)       temp.luf_tone = SW_TONE_OK;
+		else if (luf_val <= 10.0) temp.luf_tone = SW_TONE_WARN;
+		else                      temp.luf_tone = SW_TONE_BAD;
 	} else {
 		copy_str(temp.luf, sizeof(temp.luf), "-");
 		temp.luf_tone = SW_TONE_NORMAL;
 	}
 
-	/* 4. CME */
-	if (extract_card_value(html, "CME", temp.cme, sizeof(temp.cme))) {
-		double cme_val = parse_first_double(temp.cme);
-		if (cme_val <= 25.0)    temp.cme_tone = SW_TONE_OK;
-		else if (cme_val <= 55) temp.cme_tone = SW_TONE_WARN;
-		else if (cme_val <= 70) temp.cme_tone = SW_TONE_BAD;
-		else                    temp.cme_tone = SW_TONE_SEVERE;
+	/* 4. CME (cme.score) */
+	const char *cme_obj = json_obj_get(data, "cme");
+	double cme_val = 0.0;
+	if (cme_obj != NULL && json_parse_number(json_obj_get(cme_obj, "score"), &cme_val)) {
+		format_sw_number(cme_val, 0, "%", temp.cme, sizeof(temp.cme));
+		if (cme_val <= 25.0)      temp.cme_tone = SW_TONE_OK;
+		else if (cme_val <= 55.0) temp.cme_tone = SW_TONE_WARN;
+		else if (cme_val <= 70.0) temp.cme_tone = SW_TONE_BAD;
+		else                      temp.cme_tone = SW_TONE_SEVERE;
 	} else {
 		copy_str(temp.cme, sizeof(temp.cme), "-");
 		temp.cme_tone = SW_TONE_NORMAL;
 	}
 
-	/* 5. Solfackla */
-	if (extract_card_value(html, "Solfackla", temp.solfackla, sizeof(temp.solfackla))) {
+	/* 5. Solfackla (flare.cls med fallback till xray.cls) */
+	const char *flare_obj = json_obj_get(data, "flare");
+	const char *xray_obj  = json_obj_get(data, "xray");
+	char flare_cls[32] = "";
+	int has_flare = (flare_obj != NULL &&
+			 json_parse_string(json_obj_get(flare_obj, "cls"), flare_cls, sizeof(flare_cls)) &&
+			 flare_cls[0] != '\0');
+	if (!has_flare && xray_obj != NULL) {
+		has_flare = (json_parse_string(json_obj_get(xray_obj, "cls"), flare_cls, sizeof(flare_cls)) &&
+			     flare_cls[0] != '\0');
+	}
+	if (has_flare) {
+		trim_str(flare_cls);
+		copy_str(temp.solfackla, sizeof(temp.solfackla), flare_cls);
 		char cls = (char)toupper((unsigned char)temp.solfackla[0]);
 		if (cls == 'A' || cls == 'B') temp.solfackla_tone = SW_TONE_OK;
 		else if (cls == 'C')          temp.solfackla_tone = SW_TONE_WARN;
@@ -291,42 +507,51 @@ int parse_space_weather_html(const char *html, SpaceWeatherData *out)
 		temp.solfackla_tone = SW_TONE_NORMAL;
 	}
 
-	/* 6. Solvind */
-	if (extract_card_value(html, "Solvind", temp.solvind, sizeof(temp.solvind))) {
-		double v_val = parse_first_double(temp.solvind);
-		if (v_val < 450.0)      temp.solvind_tone = SW_TONE_OK;
-		else if (v_val <= 600)  temp.solvind_tone = SW_TONE_WARN;
-		else if (v_val <= 800)  temp.solvind_tone = SW_TONE_BAD;
-		else                    temp.solvind_tone = SW_TONE_SEVERE;
+	/* 6. Solvind (wind.speed) */
+	const char *wind_obj = json_obj_get(data, "wind");
+	double v_val = 0.0;
+	if (wind_obj != NULL && json_parse_number(json_obj_get(wind_obj, "speed"), &v_val)) {
+		format_sw_number(v_val, 0, "km/s", temp.solvind, sizeof(temp.solvind));
+		if (v_val < 450.0)       temp.solvind_tone = SW_TONE_OK;
+		else if (v_val <= 600.0) temp.solvind_tone = SW_TONE_WARN;
+		else if (v_val <= 800.0) temp.solvind_tone = SW_TONE_BAD;
+		else                     temp.solvind_tone = SW_TONE_SEVERE;
 	} else {
 		copy_str(temp.solvind, sizeof(temp.solvind), "-");
 		temp.solvind_tone = SW_TONE_NORMAL;
 	}
 
-	/* 7. Norrsken */
-	if (extract_card_value(html, "Norrsken", temp.norrsken, sizeof(temp.norrsken))) {
-		double n_val = parse_first_double(temp.norrsken);
-		if (n_val < 20.0)       temp.norrsken_tone = SW_TONE_OK;
-		else if (n_val <= 50.0) temp.norrsken_tone = SW_TONE_WARN;
-		else if (n_val <= 200)  temp.norrsken_tone = SW_TONE_BAD;
-		else                    temp.norrsken_tone = SW_TONE_SEVERE;
+	/* 7. Norrsken (aurora-gw.gw) */
+	const char *aur_obj = json_obj_get(data, "aurora-gw");
+	double n_val = 0.0;
+	if (aur_obj != NULL && json_parse_number(json_obj_get(aur_obj, "gw"), &n_val)) {
+		format_sw_number(n_val, 0, "GW", temp.norrsken, sizeof(temp.norrsken));
+		if (n_val < 20.0)        temp.norrsken_tone = SW_TONE_OK;
+		else if (n_val <= 50.0)  temp.norrsken_tone = SW_TONE_WARN;
+		else if (n_val <= 200.0) temp.norrsken_tone = SW_TONE_BAD;
+		else                     temp.norrsken_tone = SW_TONE_SEVERE;
 	} else {
 		copy_str(temp.norrsken, sizeof(temp.norrsken), "-");
 		temp.norrsken_tone = SW_TONE_NORMAL;
 	}
 
-	/* 8. DX/NVIS bästa band just nu (t.ex. "15m/80m") */
+	/* 8. DX/NVIS bästa band just nu (advice.dx[0] / advice.nvis[0]) */
+	const char *adv_obj = json_obj_get(data, "advice");
 	char dx_band[16] = "";
 	char nvis_band[16] = "";
 	SwTone dx_tone = SW_TONE_NORMAL;
 	SwTone nvis_tone = SW_TONE_NORMAL;
-	int has_dx   = extract_best_band_section(html, "DX",   dx_band,   sizeof(dx_band),   &dx_tone);
-	int has_nvis = extract_best_band_section(html, "NVIS", nvis_band, sizeof(nvis_band), &nvis_tone);
+	int has_dx = (adv_obj != NULL &&
+		      extract_best_advice_band(json_obj_get(adv_obj, "dx"),
+					       dx_band, sizeof(dx_band), &dx_tone));
+	int has_nvis = (adv_obj != NULL &&
+			extract_best_advice_band(json_obj_get(adv_obj, "nvis"),
+						 nvis_band, sizeof(nvis_band), &nvis_tone));
 
 	if (has_dx && has_nvis) {
 		snprintf(temp.dx_nvis, sizeof(temp.dx_nvis), "%s/%s", dx_band, nvis_band);
 		temp.dx_nvis_tone = (dx_tone == SW_TONE_BAD || nvis_tone == SW_TONE_BAD) ? SW_TONE_BAD :
-		(dx_tone == SW_TONE_WARN || nvis_tone == SW_TONE_WARN) ? SW_TONE_WARN : SW_TONE_OK;
+			(dx_tone == SW_TONE_WARN || nvis_tone == SW_TONE_WARN) ? SW_TONE_WARN : SW_TONE_OK;
 	} else if (has_dx) {
 		snprintf(temp.dx_nvis, sizeof(temp.dx_nvis), "%s/-", dx_band);
 		temp.dx_nvis_tone = dx_tone;
@@ -338,10 +563,11 @@ int parse_space_weather_html(const char *html, SpaceWeatherData *out)
 		temp.dx_nvis_tone = SW_TONE_NORMAL;
 	}
 
-	/* Verifiera att minst ett verkligt mätvärde tolkades (skriv ej över bra data med felsida) */
+	/* Verifiera att minst ett verkligt mätvärde tolkades (skriv ej över bra data med tomt/felaktigt svar) */
 	if (strcmp(temp.k_kiruna, "-") == 0 && strcmp(temp.muf, "-") == 0 &&
-	    strcmp(temp.luf, "-") == 0 && strcmp(temp.solvind, "-") == 0 &&
-	    strcmp(temp.dx_nvis, "-") == 0) {
+	    strcmp(temp.luf, "-") == 0 && strcmp(temp.cme, "-") == 0 &&
+	    strcmp(temp.solfackla, "-") == 0 && strcmp(temp.solvind, "-") == 0 &&
+	    strcmp(temp.norrsken, "-") == 0 && strcmp(temp.dx_nvis, "-") == 0) {
 		return 0;
 	}
 
@@ -357,7 +583,7 @@ int parse_space_weather_html(const char *html, SpaceWeatherData *out)
 }
 
 /**
- * @brief Hämtar data från https://hf.avitec.se via libcurl.
+ * @brief Hämtar data från https://hf.avitec.se/api/all via libcurl.
  * @param out Pekare till datastruktur.
  * @return 1 om lyckad hämtning och tolkning, annars 0.
  */
@@ -369,7 +595,7 @@ static int fetch_space_weather_online(SpaceWeatherData *out)
 	CurlBuf buf = {NULL, 0};
 	curl_easy_setopt(curl, CURLOPT_URL, SW_URL);
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, APP_PROGRAM_ID "-uei/" APP_VERSION " (amateur radio log; space weather reader)");
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, APP_PROGRAM_ID "-uei/" APP_VERSION " (amateur radio log; space weather API reader)");
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
 #if LIBCURL_VERSION_NUM >= 0x075500
@@ -393,7 +619,7 @@ static int fetch_space_weather_online(SpaceWeatherData *out)
 
 	int ok = 0;
 	if (res == CURLE_OK && http_code == 200 && buf.data != NULL) {
-		ok = parse_space_weather_html(buf.data, out);
+		ok = parse_space_weather_json(buf.data, out);
 	}
 	free(buf.data);
 	return ok;

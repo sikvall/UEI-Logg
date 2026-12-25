@@ -1,18 +1,18 @@
 # PROJECT.md – Arkitektur & Teknisk Specifikation för UEI-Logg
 
-Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.7.0`).
+Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.7.1`).
 
 ---
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.7.0, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
+- **Applikation**: **UEI-Logg** (v1.7.1, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek & versionskrav**: `ncursesw` (≥ 5.9, rekommenderat ≥ 6.0 för ABI 6 / `BUTTON5_PRESSED`, UTF-8 TUI), `sqlite3` (≥ 3.7.0, lokal WAL-databas och Online Backup API i `~/.ueilogg/`), `libcurl` (≥ 7.32.0 med SSL/HTTPS-stöd för QRZ.COM, rymdväder och DXCC-uppdatering), `libhamlib4` (Hamlib 4.x ABI ≥ 4.0, < 5.0, valfritt, laddas mjukt vid körning via `dlopen("libhamlib.so.4")`), `pthread`, `libm`, `libdl` samt C11 `<stdatomic.h>` (GCC ≥ 4.9 / Clang ≥ 3.6).
 - **Trådmodell**:
   - **Huvudtråd** (`src/main.c`, `src/tui.c`, `src/settings.c`, `src/rig_settings.c`): Äger all `ncurses`-ritning, `get_wch()` samt musstyrning (`KEY_MOUSE` + hitbox-tabell `MainScreenHitboxes`). Får **aldrig** blockeras av nätverks- eller serieports-I/O.
   - **Bakgrundstrådar**:
-    - `src/space_weather.c` – asynkron hämtning av rymdväder och HF-konditioner från `https://hf.avitec.se`.
+    - `src/space_weather.c` – asynkron hämtning av rymdväder och HF-konditioner från JSON-API:t på `https://hf.avitec.se/api/all`.
     - `src/dxcluster.c` – asynkron telnet-klient mot DXSpider/W3LPL (`dxc.w3lpl.net:7373`, fallback port `23`) med automatisk återanslutning och icke-blockerande spottning (`Ctrl+S`).
     - `src/qrz.c` – asynkrona anropssignalsuppslag (QRZ.COM XML Data Service) samt direktloggning och tvåvägssynkronisering mot QRZ Logbook API.
     - `src/net_sync.c` – Multi-op LAN-mesh. UDP-upptäckt, TCP-sessioner och löpnummerkoordinator körs i en bakgrundstråd. SQLite skrivs bara från huvudtråden. Protokollkodning och HMAC ligger i `src/net_sync_proto.c`.
@@ -60,7 +60,7 @@ UEI-Logg/
 ├── src/
 │   ├── main.c                # Huvudloop, CLI-flaggor (-l/--logfile, --help, --version), tangent-/musstyrning & samordning
 │   ├── qsolog.h              # Globala konstanter, sökvägs-API och kärnstrukturer (QSO, QSOList, StationSettings, CustomTheme)
-│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.7.0") och APP_BUILD_DATE
+│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.7.1") och APP_BUILD_DATE
 │   ├── tui.c / tui.h         # ncursesw-gränssnitt, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
 │   ├── tui_theme.c           # Färgteman och aktivt tema
 │   ├── tui_meter.c           # S-meter och TX-effektmätare
@@ -81,7 +81,7 @@ UEI-Logg/
 │   ├── dxcc_tool.c           # Fristående CLI-verktyg (bin/dxcc) för update, stat, lookup och version
 │   ├── qrz.c / qrz.h         # QRZ.COM XML-uppslag, direktloggning och tvåvägssynkronisering mot QRZ Logbook API
 │   ├── qrb.c / qrb.h         # Maidenhead-lokatorer, avstånds- (QRB) och bäringsberäkning (QUJ) samt OSM-geokodning
-│   ├── space_weather.c / space_weather.h # Bakgrundshämtning och parsning av rymdväder från hf.avitec.se
+│   ├── space_weather.c / space_weather.h # Bakgrundshämtning och JSON-tolkning av rymdväder från hf.avitec.se/api/all
 │   ├── file_dialog.c / file_dialog.h # Interaktiv modal filbläddrare i ncurses för ADIF/CSV/databasval
 │   ├── theme_editor.c / theme_editor.h # Interaktiv färgprofilseditor (F12 -> Egen färgprofil) med realtidsförhandsgranskning
 │   ├── help.c / help.h       # Inbyggd tvåspråkig flikbaserad hjälpdialog (F9, 9 flikar) inkl. kontextuell öppning per vy
@@ -118,7 +118,7 @@ UEI-Logg/
 Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
 1. **[README.md](README.md) & [README.en.md](README.en.md)** – Översiktlig användar- och utvecklardokumentation på svenska och engelska: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor (`--lang`, `-l`, `-d`), `dxcc`-verktyget och kortkommandon.
-2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.7.0`).
+2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.7.1`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
 4. **Användarmanualer i LaTeX/PDF ([manual/UEI-Logg-manual-sv.tex](manual/UEI-Logg-manual-sv.tex) & [manual/UEI-Logg-manual-en.tex](manual/UEI-Logg-manual-en.tex) → `manual/UEI-Logg-manual-{sv,en}.pdf`)** – Kompletta användarmanualer på svenska och engelska (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN, Display Mode och ringläge). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Protokollbeskrivning ([manual/protocol.tex](manual/protocol.tex) → `manual/protocol.pdf`)** – Multi-op LAN, protokollversion 1: UDP mot TCP, kodning, synk, koordinator och exempel på tråden. Byggs med `make protocol`.
@@ -136,7 +136,7 @@ Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
 ## 4. Kända buggar
 
-Öppna buggar följs i [PLAN.md](PLAN.md) avsnitt 2. De är inte en förteckning över sådant som redan är åtgärdat i v1.7.0.
+Öppna buggar följs i [PLAN.md](PLAN.md) avsnitt 2. De är inte en förteckning över sådant som redan är åtgärdat i v1.7.1.
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:
