@@ -16,6 +16,13 @@ extern "C" {
 typedef enum {
 	I18N_SV = 0,     /**< Svenska (standardspråk) */
 	I18N_EN = 1,     /**< Engelska */
+	I18N_FI = 2,     /**< Finska */
+	I18N_EO = 3,     /**< Esperanto */
+	I18N_DA = 4,     /**< Danska */
+	I18N_NO = 5,     /**< Norska (bokmål) */
+	I18N_ES = 6,     /**< Spanska */
+	I18N_FR = 7,     /**< Franska */
+	I18N_DE = 8,     /**< Tyska */
 	I18N_LANG_COUNT  /**< Antal språk i katalogen */
 } I18nLang;
 
@@ -23,7 +30,7 @@ typedef enum {
  * @brief Meddelande-ID genererade ur src/i18n_strings.def.
  */
 typedef enum {
-#define I18N_MSG(id, sv, en) id,
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) id,
 #include "i18n_strings.def"
 #undef I18N_MSG
 	MSG_COUNT
@@ -58,14 +65,14 @@ const char *i18n_get(I18nLang lang, MsgId id);
 /**
  * @brief Väljer sträng för angivet språk med fallback till svenska vid NULL/tom sträng.
  * @param sv Svensk grundsträng.
- * @param en Engelsk översättning (får vara NULL eller tom).
+ * @param translated Översatt sträng (får vara NULL eller tom).
  * @param lang Aktivt språk.
  * @return Vald sträng, eller "" om även sv saknas.
  */
-const char *i18n_select_str(const char *sv, const char *en, I18nLang lang);
+const char *i18n_select_str(const char *sv, const char *translated, I18nLang lang);
 
 /**
- * @brief Tolkar språkkod eller språknamn (sv, en, swedish, english), skiftlägesokänsligt.
+ * @brief Tolkar språkkod eller språknamn (sv, en, fi, eo, da, no, es, fr, de samt vanliga språknamn), skiftlägesokänsligt.
  * @param s Textsträng att tolka.
  * @param out Pekare till resultatvariabel (sätts endast vid framgång; får vara NULL).
  * @return 0 vid giltigt språk, -1 vid ogiltigt/tomt värde.
@@ -73,12 +80,12 @@ const char *i18n_select_str(const char *sv, const char *en, I18nLang lang);
 int i18n_parse_lang(const char *s, I18nLang *out);
 
 /**
- * @brief Returnerar kanonisk tvåbokstavskod ("sv" eller "en") för angivet språk.
+ * @brief Returnerar kanonisk tvåbokstavskod ("sv", "en", "fi", "eo", "da", "no", "es", "fr" eller "de") för angivet språk.
  */
 const char *i18n_lang_code(I18nLang lang);
 
 /**
- * @brief Returnerar språkets endonym ("Svenska" eller "English"), oberoende av aktivt språk.
+ * @brief Returnerar språkets endonym ("Svenska", "English", "Suomi", "Esperanto", "Dansk", "Norsk", "Español", "Français" eller "Deutsch"), oberoende av aktivt språk.
  */
 const char *i18n_lang_name(I18nLang lang);
 

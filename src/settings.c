@@ -704,10 +704,13 @@ void run_settings_modal(StationSettings *st, QSO *qso, int *editing_index,
 					(void)getmouse(&mev);
 					continue;
 				}
-				if (cch == 'j' || cch == 'J' || cch == 'y' || cch == 'Y') {
+				if (cch == 'j' || cch == 'J' || cch == 'y' || cch == 'Y' ||
+				    cch == 'k' || cch == 'K' || cch == 's' || cch == 'S' ||
+				    cch == 'o' || cch == 'O') {
 					confirm = 1;
 					break;
-				} else if (cch == 'n' || cch == 'N' || cch == 27 || cch == KEY_F(12)) {
+				} else if (cch == 'n' || cch == 'N' || cch == 'e' || cch == 'E' ||
+					   cch == 27 || cch == KEY_F(12)) {
 					confirm = 0;
 					break;
 				}

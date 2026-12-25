@@ -6,7 +6,7 @@ ueilogg \- text-based amateur radio logbook (TUI)
 .B ueilogg
 [\fB\-l\fR \fIfilename\fR | \fB\-\-logfile\fR \fIfilename\fR | \fB\-\-logfile=\fR\fIfilename\fR]
 [\fB\-d\fR | \fB\-\-display\fR]
-[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR]
 .br
 .B ueilogg
 [\fB\-h\fR | \fB\-\-help\fR]
@@ -44,10 +44,11 @@ box with connected peers' operator and band, and space weather at the bottom.
 Automatically follows active Contest Mode announced over LAN. Can also be
 toggled at runtime with \fBCtrl+V\fR.
 .TP
-.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+.BR \-\-lang " " \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR ", " \-\-lang= \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR
 Select language for the interface and command-line output for this run
-(\fBsv\fR for Swedish, \fBen\fR for English). Does not overwrite
-\fBLANGUAGE\fR in \fI~/.ueilogg/station.conf\fR.
+(\fBsv\fR Swedish, \fBen\fR English, \fBfi\fR Finnish, \fBeo\fR Esperanto,
+\fBda\fR Danish, \fBno\fR Norwegian, \fBes\fR Spanish, \fBfr\fR French, \fBde\fR German).
+Does not overwrite \fBLANGUAGE\fR in \fI~/.ueilogg/station.conf\fR.
 .TP
 .BR \-h ", " \-\-help
 Show brief command-line help and exit.
@@ -156,7 +157,7 @@ disables ring mode. Top bar shows \fB[RING]\fR while active.
 In Contest Mode: toggle between \fBRUN\fR and \fBS&P\fR (Search & Pounce).
 .TP
 .B F9
-Open the built-in bilingual help dialog (9 tabs, follows selected language).
+Open the built-in help dialog (9 tabs, follows selected language).
 Available everywhere: in the main screen, in Settings (\fBF12\fR, opens tab
 \fI[6] Settings\fR), in Radio/CAT settings (opens tab \fI[8] Radio\fR),
 and in the Contest wizard (opens tab \fI[9] Contest\fR).
@@ -200,7 +201,7 @@ My Station (incl. CQ/ITU zone, state, district, county, club and email),
 Radio Control (CAT), Database & Backup (\fBBackup DB\fR),
 \fBContest Settings\fR (\fBContest\fR and \fBMulti-op LAN\fR),
 QRZ.COM, Appearance & Interface (16 color themes, 19-zone custom theme editor,
-\fBLanguage\fR \fBSvenska\fR/\fBEnglish\fR without restart, Auto RST, Filter
+\fBLanguage\fR \fBSvenska\fR/\fBEnglish\fR/\fBSuomi\fR/\fBEsperanto\fR/\fBDansk\fR/\fBNorsk\fR/\fBEspañol\fR/\fBFrançais\fR/\fBDeutsch\fR without restart, Auto RST, Filter
 log, S-meter, mouse), Import/Export (ADIF, CSV, Cabrillo 3.0) and build info.
 Empty \fBCQ zone\fR and \fBITU zone\fR fields are auto-guessed offline from
 \fB@E:\fR metadata in \fIdxcc.txt\fR and your Maidenhead locator without
@@ -248,7 +249,7 @@ Station configuration (incl. CQ/ITU zone, state, district, county, club and
 email), timezone, active database, QRZ settings, CAT/Hamlib parameters
 (\fBRIG_*\fR), operator callsign (\fBOPERATOR_CALL\fR), Multi-op LAN sync
 (\fBNET_SYNC_*\fR), \fBFilter log\fR (\fBFILTER_LOG\fR), \fBLANGUAGE\fR
-(\fBsv\fR or \fBen\fR), and color theme. Saved atomically with mode \fB0600\fR
+(\fBsv\fR, \fBen\fR, \fBfi\fR or \fBeo\fR), and color theme. Saved atomically with mode \fB0600\fR
 and up to 5 rotated backups (\fIstation.conf.1\fR\-\fI.5\fR), with checksum
 verification against external edits.
 .TP

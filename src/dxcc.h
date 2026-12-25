@@ -58,7 +58,8 @@ void lookup_dxcc(const char *call_in, char *out, size_t out_sz);
  *
  * Lagrat och exporterat DXCC-namn (t.ex. "Sverige") ändras aldrig; denna funktion
  * översätter enbart visningen efter aktivt språk (i18n_lang()) med hjälp av
- * inläst @E:-metadata i DXCC-tabellen.
+ * inläst @E:-metadata i DXCC-tabellen. Svenska visar name_sv; övriga språk
+ * visar name_en eftersom dxcc.txt bara lagrar svenska och engelska namn.
  *
  * @param stored Lagrat DXCC-namn (får vara NULL eller tomt).
  * @return Pekare till namn i DXCC-tabellen eller till stored (aldrig NULL).

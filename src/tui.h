@@ -421,7 +421,7 @@ typedef enum {
 
 /**
  * @brief Visar en centrerad bekräftelsedialog inför radering av QSO (F8).
- * Kräver uttryckligt [J] (eller [L] när allow_local_only == 1); [N]/[Esc] avbryter.
+ * Kräver uttryckligt [J]/[Y]/[K] (eller [L] när allow_local_only == 1); [N]/[E]/[Esc] avbryter.
  * Enter och Space ignoreras medvetet för att förhindra oavsiktlig radering.
  */
 ConfirmChoice run_delete_confirm_modal(const char *title,

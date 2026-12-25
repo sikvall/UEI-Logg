@@ -4,11 +4,22 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 
 ## [1.7.1] - 2026-12-25
 
+### Nyheter
+- **Fler gränssnittsspråk**:
+  - Gränssnittet, CLI (`ueilogg`/`dxcc`) och `F9`-hjälpen finns nu även på finska (`fi`/`Suomi`), esperanto (`eo`/`Esperanto`), danska (`da`/`Dansk`), norska (`no`/`Norsk`), spanska (`es`/`Español`), franska (`fr`/`Français`) och tyska (`de`/`Deutsch`).
+  - Språkval i `F12` cyklar `Svenska` → `English` → `Suomi` → `Esperanto` → `Dansk` → `Norsk` → `Español` → `Français` → `Deutsch`. Sparas som `LANGUAGE=sv|en|fi|eo|da|no|es|fr|de`. `--lang` godtar samma koder.
+  - Visade DXCC-landnamn är svenska på svenska och engelska på övriga språk. Lagrade QSO och ADIF är oförändrade.
+  - Bekräftelsedialoger godtar `K`/`k` (Kyllä), `E`/`e` (Ei), `S`/`s` (Sí) och `O`/`o` (Oui). Esperanto, danska, norska och tyska använder `J`/`N`.
+
 ### Ändrat
+- **F9-hjälptexten** ligger i `src/i18n_helptext.def`. `src/help.c` behåller dialogen.
 - **Rymdväder via JSON-API (`hf.avitec.se/api/all`)**:
   - Rymdvädermodulen ([src/space_weather.c](src/space_weather.c)) har byggts om från HTML-skrapning till att hämta strukturerad JSON direkt från `https://hf.avitec.se/api/all`.
   - Infört en egen lättviktig, beroendefri RFC 8259 JSON-navigerare som validerar `"ok": true` och läser `k`, `muf`, `luf`, `cme`, `flare` (fallback `xray`), `wind`, `aurora-gw` samt rankade DX/NVIS-band ur `advice`.
-  - Uppdaterat enhetstesterna i `tests/test_main.c` till `parse_space_weather_json()` inkl. kontroll av felsvar, `null`-värden och fallbacks (totalt **296 tester**).
+  - Uppdaterat enhetstesterna i `tests/test_main.c` till `parse_space_weather_json()` inkl. kontroll av felsvar, `null`-värden och fallbacks.
+
+### Tester
+- Katalog, `LANGUAGE`, `--lang`, DXCC-visning, bottenlist och `F9`-hjälp täcker nu även finska, esperanto, danska, norska, spanska, franska och tyska (totalt **310 tester**).
 
 ## [1.7.0] - 2026-12-24
 

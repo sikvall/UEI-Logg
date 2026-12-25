@@ -133,13 +133,15 @@ ConfirmChoice run_delete_confirm_modal(const char *title,
 			}
 			continue;
 		}
-		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y') {
+		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y' ||
+		    wch == 'k' || wch == 'K' || wch == 's' || wch == 'S' ||
+		    wch == 'o' || wch == 'O') {
 			return CONFIRM_YES;
 		}
 		if (allow_local_only && (wch == 'l' || wch == 'L')) {
 			return CONFIRM_LOCAL_ONLY;
 		}
-		if (wch == 'n' || wch == 'N' || wch == 27) {
+		if (wch == 'n' || wch == 'N' || wch == 'e' || wch == 'E' || wch == 27) {
 			return CONFIRM_CANCEL;
 		}
 	}
@@ -245,13 +247,16 @@ ConfigCheckChoice run_config_checksum_modal(int is_missing, int can_rollback,
 			}
 			continue;
 		}
-		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y') {
+		if (wch == 'j' || wch == 'J' || wch == 'y' || wch == 'Y' ||
+		    wch == 'k' || wch == 'K' || wch == 's' || wch == 'S' ||
+		    wch == 'o' || wch == 'O') {
 			return CONFIG_CHOICE_YES;
 		}
 		if (can_rollback && (wch == 'r' || wch == 'R')) {
 			return CONFIG_CHOICE_ROLLBACK;
 		}
-		if (wch == 'n' || wch == 'N' || wch == 27 || wch == 'q' || wch == 'Q') {
+		if (wch == 'n' || wch == 'N' || wch == 'e' || wch == 'E' ||
+		    wch == 27 || wch == 'q' || wch == 'Q') {
 			return CONFIG_CHOICE_NO;
 		}
 	}

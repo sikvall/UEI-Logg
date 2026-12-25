@@ -41,7 +41,7 @@
 \thispagestyle{empty}
 
 \begin{abstract}
-\noindent\textbf{UEI-Logg} is a text-based (TUI) amateur radio logbook designed for fast, distraction-free real-time logging. Running in the Linux terminal via \texttt{ncurses}, it combines classic ergonomics from Turbo Pascal and Midnight Commander with modern capabilities: real-time automatic DXCC identification, asynchronous callsign lookups as well as direct logging, two-way synchronization and safe deletion with QRZ.COM, distance and bearing calculation (QRB/QUJ), real-time space weather, HF propagation conditions and optimal bands (DX/NVIS) from \texttt{hf.avitec.se}, automatic backup rotation for both the SQLite database and configuration, flexible color themes, bilingual Swedish/English UI, full support for ADIF 3.1.8, CSV and Cabrillo 3.0, and a standalone utility for maintaining the DXCC database.
+\noindent\textbf{UEI-Logg} is a text-based (TUI) amateur radio logbook designed for fast, distraction-free real-time logging. Running in the Linux terminal via \texttt{ncurses}, it combines classic ergonomics from Turbo Pascal and Midnight Commander with modern capabilities: real-time automatic DXCC identification, asynchronous callsign lookups as well as direct logging, two-way synchronization and safe deletion with QRZ.COM, distance and bearing calculation (QRB/QUJ), real-time space weather, HF propagation conditions and optimal bands (DX/NVIS) from \texttt{hf.avitec.se}, automatic backup rotation for both the SQLite database and configuration, flexible color themes, multilingual UI (Swedish, English, Finnish, Esperanto, Danish, Norwegian, Spanish, French, German), full support for ADIF 3.1.8, CSV and Cabrillo 3.0, and a standalone utility for maintaining the DXCC database.
 \end{abstract}
 
 \newpage
@@ -358,7 +358,7 @@ All interaction in UEI-Logg can be driven entirely from the keyboard.
 \texttt{Ctrl+T} & Input & Send ATU Tune command (\texttt{RIG\_OP\_TUNE}) to radio (with CAT) \\
 \texttt{Ctrl+Left/Right} & Input & Step frequency $-1$/$+1$\,kHz (updates radio via CAT) \\
 \texttt{Ctrl+Up/Down} & Input & Step frequency $+5$/$-5$\,kHz (updates radio via CAT) \\
-\texttt{F9} & Global & Built-in bilingual help dialog (main screen, Settings \texttt{F12}, Radio/CAT, Contest) \\
+\texttt{F9} & Global & Built-in help dialog in the selected language (main screen, Settings \texttt{F12}, Radio/CAT, Contest) \\
 \texttt{F10} / \texttt{Ctrl+Q} & Global & Exit application safely \\
 \texttt{Esc} & General & Reset active search, return from log mode to form, or clear form \\
 \texttt{F12} & Global & Open 2-column Settings screen (station, DB/backup, CAT, QRZ, themes, language, ADIF/CSV/Cabrillo) \\
@@ -416,7 +416,7 @@ Every time settings are modified, up to 5 previous versions are automatically ro
 
 \textbf{Right Column -- Appearance \& Interface:}
 \begin{itemize}
-    \item \textbf{Language (\texttt{LANGUAGE=sv|en}):} Switches between \emph{Svenska} (default) and \emph{English} immediately at runtime without restarting (including active CAT and LAN status messages and displayed DXCC entity names; stored QSOs and ADIF exports always retain unchanged names). Can also be overridden per run with \texttt{--lang sv} or \texttt{--lang en} on both \texttt{ueilogg} and \texttt{dxcc}.
+    \item \textbf{Language (\texttt{LANGUAGE=sv|en|fi|eo|da|no|es|fr|de}):} Switches between \emph{Svenska} (default), \emph{English}, \emph{Suomi}, \emph{Esperanto}, \emph{Dansk}, \emph{Norsk}, \emph{Español}, \emph{Français} and \emph{Deutsch} immediately at runtime without restarting (including active CAT and LAN status messages and displayed DXCC entity names; stored QSOs and ADIF exports always retain unchanged names). Swedish shows Swedish entity names; the other languages show English names. Can also be overridden per run with \texttt{--lang sv}, \texttt{--lang en}, \texttt{--lang fi}, \texttt{--lang eo}, \texttt{--lang da}, \texttt{--lang no}, \texttt{--lang es}, \texttt{--lang fr} or \texttt{--lang de} on both \texttt{ueilogg} and \texttt{dxcc}.
     \item \textbf{Color Theme (Dropdown) \& Custom Profile:} 16 built-in color themes (including \emph{UEI theme} default, \emph{Turbo Pascal}, \emph{MC Darkfar}, \emph{MC Matrix}, \emph{Amber CRT}, \emph{Arctic Night}, \emph{Field Day}, \emph{Dark Mode}, \emph{Solarized Dark}, \emph{Dracula}, \emph{Military Radio}, etc.) with real-time preview, plus the \emph{Custom profile} button opening the built-in 19-zone color editor.
     \item \textbf{Auto RST 59/59, Filter log, Statistics box, Space weather box, S-meter \& Mouse:} Toggles for input behavior, band filtering, panels and mouse support. \textbf{Filter log} (\texttt{FILTER\_LOG}) can also be toggled with \texttt{Ctrl+E}. \textbf{S-meter} (\texttt{SHOW\_SMETER}) cycles between \emph{Off}, \emph{On for DX} (default), \emph{On for Contest} and \emph{On for both}; the meter is shown only when CAT is connected and the radio reports S-meter data via Hamlib.
 \end{itemize}
@@ -776,7 +776,7 @@ Bundled with UEI-Logg is the standalone CLI utility \texttt{dxcc}, used to maint
 \subsection{Command Reference}
 Invoke \texttt{dxcc} as:
 \begin{verbatim}
-./bin/dxcc [--lang sv|en] <command> [argument]
+./bin/dxcc [--lang sv|en|fi|eo|da|no|es|fr|de] <command> [argument]
 \end{verbatim}
 Without \texttt{--lang}, the \texttt{LANGUAGE} setting from \texttt{\textasciitilde/.ueilogg/station.conf} is used (default Swedish).
 
@@ -822,7 +822,7 @@ HF propagation depends on solar activity and Earth's ionosphere. UEI-Logg fetche
 \section{Automated Unit Testing}
 \label{sec:testing}
 
-The project includes a standalone test binary, \texttt{bin/testing}, running 296 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
+The project includes a standalone test binary, \texttt{bin/testing}, running 300 comprehensive verification tests in a fully isolated temporary \texttt{HOME} directory (never touching your real \texttt{\textasciitilde/.ueilogg/}):
 \begin{itemize}
     \item \textbf{Frequency and band parsing:} Units (kHz, MHz), decimal commas and automatic wavelength calculation ($\lambda = 300 / f$) outside amateur bands (e.g.\ \texttt{8 MHz} $\rightarrow$ \texttt{38 m}, \texttt{27 MHz} $\rightarrow$ \texttt{11 m}).
     \item \textbf{ADIF import and memory parsing:} Ensures integer frequencies (e.g.\ \texttt{7}) parse as MHz, malformed scaling is corrected, and in-memory ADIF parsing works accurately.
@@ -843,7 +843,7 @@ The project includes a standalone test binary, \texttt{bin/testing}, running 296
     \item \textbf{Regression, backups, extended station data \& Cabrillo 3.0:} Locale-independent decimals, atomic \texttt{station.conf} with 5-version backup and checksum/rollback, WAL-safe SQLite backups, extended ADIF tags, QRZ deletion via \texttt{LOGID}, \texttt{contest\_meta} and Cabrillo 3.0 export.
     \item \textbf{Contest Mode:} Seeding, listing and validation of \texttt{.contest} files (with filename:line errors), template engine, 3-digit serials, omitted RST, DUPE/\texttt{/P}/band checks, Auto-fill, Check Partial, live scoring and ADIF 3.1.8 round-trip.
     \item \textbf{Offline zone guessing \& Club uppercasing:} \texttt{\# @E:} parsing, single-zone and locator-refined multi-zone lookups, non-destructive autofill in \texttt{F12} and automatic \texttt{CLUB} uppercasing.
-    \item \textbf{Multilingual support (\texttt{i18n}) \& bilingual \texttt{F9} help:} Catalog completeness and printf format-string parity between Swedish and English, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 bilingual help tabs in \texttt{src/help.c}.
+    \item \textbf{Multilingual support (\texttt{i18n}) \& \texttt{F9} help:} Catalog completeness and printf format-string parity across Swedish, English, Finnish, Esperanto, Danish, Norwegian, Spanish, French and German, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 help tabs (text in \texttt{src/i18n\_helptext.def}).
 \end{itemize}
 
 Run the test suite from the command line:
@@ -901,7 +901,7 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\midrule
 		\texttt{src/version.h} & Central definition of application name, version and build date. \\
 		\texttt{src/main.c} & Main loop, event dispatcher and CLI startup. \\
-		\texttt{src/i18n.c} / \texttt{i18n.h} & Thread-safe language module (Swedish/English) with X-macro catalog in \texttt{src/i18n\_strings.def}. \\
+		\texttt{src/i18n.c} / \texttt{i18n.h} & Thread-safe language module (\texttt{sv/en/fi/eo/da/no/es/fr/de}) with X-macro catalog in \texttt{src/i18n\_strings.def}. \\
 		\texttt{src/db.c} / \texttt{db.h} & SQLite3 database layer in \texttt{\textasciitilde/.ueilogg/} (schema, \texttt{contest\_meta}, WAL, backup rotation). \\
 		\texttt{src/tui.c} / \texttt{tui.h} & ncursesw UI, layout and mouse hitboxes (themes, S-meter, Contest view, key bar in \texttt{tui\_*.c}). \\
 		\texttt{src/theme\_editor.c} & Built-in 19-zone custom color profile editor (opened from \texttt{F12}). \\
@@ -920,9 +920,9 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\texttt{src/qrb.c} & Great-circle distance and bearing calculation from Maidenhead locators. \\
 		\texttt{src/qrz.c} & QRZ.COM XML/Logbook client (lookup, direct log, sync and deletion). \\
 		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
-		\texttt{src/help.c} / \texttt{help.h} & Bilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). \\
+		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
-		\texttt{tests/test\_main.c} & Standalone automated test suite (296 tests, isolated temporary \texttt{HOME}). \\
+		\texttt{tests/test\_main.c} & Standalone automated test suite (310 tests, isolated temporary \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\
 		\texttt{install\_dependencies.sh} & Cross-distribution dependency installer and environment checker. \\
 		\texttt{man/en/*.1}, \texttt{man/*.1} & English (installed to \texttt{man1/}) and Swedish (\texttt{sv/man1/}) man pages. \\

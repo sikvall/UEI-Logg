@@ -6,7 +6,7 @@ ueilogg \- textbaserat loggboksprogram (TUI) för radioamatörer
 .B ueilogg
 [\fB\-l\fR \fIfilnamn\fR | \fB\-\-logfile\fR \fIfilnamn\fR | \fB\-\-logfile=\fR\fIfilnamn\fR]
 [\fB\-d\fR | \fB\-\-display\fR]
-[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR]
 .br
 .B ueilogg
 [\fB\-h\fR | \fB\-\-help\fR]
@@ -43,10 +43,11 @@ logglistan (med 1 minuts highlight på nyanlända QSO), rutan \fBI luften\fR
 med anslutna peers operatör och band, samt rymdväder längst ned.
 Följer automatiskt aktivt Contest Mode annonserat över LAN. Kan även växlas under körning med \fBCtrl+V\fR.
 .TP
-.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
+.BR \-\-lang " " \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR ", " \-\-lang= \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR
 Välj språk för gränssnitt och kommandoradsutskrifter under denna körning
-(\fBsv\fR för svenska, \fBen\fR för engelska). Skriver inte över
-\fBLANGUAGE\fR i \fI~/.ueilogg/station.conf\fR.
+(\fBsv\fR svenska, \fBen\fR engelska, \fBfi\fR finska, \fBeo\fR esperanto,
+\fBda\fR danska, \fBno\fR norska, \fBes\fR spanska, \fBfr\fR franska, \fBde\fR tyska).
+Skriver inte över \fBLANGUAGE\fR i \fI~/.ueilogg/station.conf\fR.
 .TP
 .BR \-h ", " \-\-help
 Visa kortfattad kommandoradshjälp och avsluta.
@@ -156,7 +157,7 @@ läser hela loggen. Topplisten visar \fB[RING]\fR medan läget är på.
 I Contest Mode: växla mellan \fBRUN\fR och \fBS&P\fR (Search & Pounce).
 .TP
 .B F9
-Öppna den inbyggda tvåspråkiga hjälpdialogen (9 flikar, följer valt språk).
+Öppna den inbyggda hjälpdialogen (9 flikar, följer valt språk).
 Tillgänglig överallt: i huvudfönstret, i Inställningar (\fBF12\fR, öppnar fliken
 \fI[6] Inställningar\fR), i Radio/CAT-inställningar (öppnar fliken \fI[8] Radio\fR)
 samt i tävlingsguiden (öppnar fliken \fI[9] Contest\fR).
@@ -187,9 +188,10 @@ Radiostyrning (CAT), Databas & Backup (\fBBackup DB\fR),
 \fBTävlingsinställningar\fR (\fBTävling/Contest\fR samt \fBMulti-op LAN\fR med
 separat UDP-/TCP-port, NIC/IP-bindning, koordinatorprio, manuella peers och delad PIN),
 QRZ.COM, 16 färgteman och egen 19-zoners färgprofilseditor
-(inkl. statusrad och grön/gul/röd QSO-rad), import/export av ADIF, CSV och
-Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt bygginformation nederst i rutan. Fungerar
-från samtliga vyer i programmet.
+(inkl. statusrad och grön/gul/röd QSO-rad), \fBSpråk\fR
+(\fBSvenska\fR/\fBEnglish\fR/\fBSuomi\fR/\fBEsperanto\fR/\fBDansk\fR/\fBNorsk\fR/\fBEspañol\fR/\fBFrançais\fR/\fBDeutsch\fR utan omstart),
+import/export av ADIF, CSV och Cabrillo 3.0 (\fBExp. Cabrillo\fR) samt
+bygginformation nederst i rutan. Fungerar från samtliga vyer i programmet.
 \fBFiltrera logg\fR (\fBFILTER_LOG\fR) kan också växlas med \fBCtrl+E\fR.
 Tomma \fBCQ-zon\fR- och \fBITU-zon\fR-fält fylls automatiskt i med statusnotis
 helt offline utifrån \fB@E:\fR-metadata i \fIdxcc.txt\fR (exakt från signal
@@ -246,7 +248,8 @@ hemkatalog under \fI~/.ueilogg/\fR:
 Konfigurationsfil för station (inkl. CQ/ITU-zon, län, distrikt, kommun, klubb
 och e-post), tidszon, vald databas, QRZ-inställningar, CAT/Hamlib-parametrar
 (\fBRIG_*\fR), operatörssignal (\fBOPERATOR_CALL\fR), Multi-op LAN-synk
-(\fBNET_SYNC_*\fR), \fBFiltrera logg\fR (\fBFILTER_LOG\fR) och färgtema.
+(\fBNET_SYNC_*\fR), \fBFiltrera logg\fR (\fBFILTER_LOG\fR), \fBLANGUAGE\fR
+(\fBsv\fR, \fBen\fR, \fBfi\fR eller \fBeo\fR) och färgtema.
 \fBCLUB\fR kapitaliseras automatiskt till versaler
 liksom signal, lokator och län. Sparas atomärt med rättighet \fB0600\fR och
 roterar automatiskt upp till 5 backuper (\fIstation.conf.1\fR\-\fI.5\fR) vid

@@ -2,7 +2,7 @@
 
 *Also available in Swedish: [README.md](README.md)*
 
-**UEI-Logg** (`v1.7.1`) is a fast, lightweight text-based amateur radio logbook (TUI). It runs directly in the terminal in **English or Swedish** with full UTF-8 support, controllable with both keyboard and mouse.
+**UEI-Logg** (`v1.7.1`) is a fast, lightweight text-based amateur radio logbook (TUI). It runs directly in the terminal in **English, Swedish, Finnish, Esperanto, Danish, Norwegian, Spanish, French or German** with full UTF-8 support, controllable with both keyboard and mouse.
 
 ---
 
@@ -16,8 +16,8 @@
 - **Built-in DX Cluster (`F1`)**: Real-time list of DX spots sorted by frequency, band filter (`Ctrl+B`) and spotting (`Ctrl+S`). Top bar shows `● CLU` (green own telnet, yellow via LAN, gray disconnected).
 - **Live Statistics, Extended Statistics (`Ctrl+A`) & Space Weather**: Live log summary at the top, dedicated 5-tab statistics screen with band/mode matrix, weekdays/UTC hours, week/month/year, streaks, awards (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filters (`y`/`b`) and Markdown export (`e`), plus live HF propagation conditions at the bottom.
 - **Import, Export & Multiple Logbooks**: SQLite databases in `~/.ueilogg/` (with automatic backup rotation), full support for ADIF 3.1.8, CSV (Excel/LibreOffice) and **Cabrillo 3.0**, plus 16 color themes and a custom 19-zone theme editor.
-- **Bilingual Interface (English & Swedish)**: Switch language live without restarting under **`F12` → Appearance & Interface → Language** (saved as `LANGUAGE=en|sv` in `station.conf`, default Swedish) or override per run with `--lang en` / `--lang sv` on both `ueilogg` and `dxcc`. Displayed DXCC country names follow the selected language while stored QSOs and ADIF exports keep unchanged values.
-- **Mouse & Keyboard**: Click fields, spots and log rows or drive everything from the keyboard. Built-in bilingual help (9 tabs) is always available on **`F9`**.
+- **Multilingual Interface (English, Swedish, Finnish, Esperanto, Danish, Norwegian, Spanish, French & German)**: Switch language live without restarting under **`F12` → Appearance & Interface → Language** (saved as `LANGUAGE=en|sv|fi|eo|da|no|es|fr|de` in `station.conf`, default Swedish) or override per run with `--lang en` / `--lang sv` / `--lang fi` / `--lang eo` / `--lang da` / `--lang no` / `--lang es` / `--lang fr` / `--lang de` on both `ueilogg` and `dxcc`. Displayed DXCC country names are Swedish in Swedish and English in the other languages, while stored QSOs and ADIF exports keep unchanged values.
+- **Mouse & Keyboard**: Click fields, spots and log rows or drive everything from the keyboard. Built-in help (9 tabs) follows the selected language and is always available on **`F9`**.
 
 ---
 
@@ -133,7 +133,7 @@ Want to share the radio with WSJT-X? Start `rigctld` and select connection type 
 | **F6** | Compact log view (show/hide comment rows) |
 | **F7** | Recalculate QRB/bearing (in form) / Mark all rows handled (in log) |
 | **F8** | Delete selected or marked rows (with confirmation, also on QRZ.COM in Auto/Manual) |
-| **F9** | Open built-in bilingual help (works everywhere) |
+| **F9** | Open built-in help in the selected language (works everywhere) |
 | **F10** / **Ctrl+Q** | Exit safely (works everywhere) |
 | **F12** | Settings (2 columns: station, CAT, DB/backup, Contest Settings incl. Multi-op LAN, QRZ, themes/19-zone color editor, Language, ADIF/CSV/Cabrillo) |
 | **Ctrl+P** | Quick-switch active operator callsign (`OP`) without interrupting CAT, cluster or contest |
@@ -173,7 +173,7 @@ All user files are stored under **`~/.ueilogg/`**:
 
 ## Further Documentation & License
 
-- **Built-in help**: Press **`F9`** anywhere in the application (9 tabs, English & Swedish).
+- **Built-in help**: Press **`F9`** anywhere in the application (9 tabs, follows the selected language).
 - **Man pages**: `man ueilogg` and `man dxcc` (installed in `$(MANDIR)/man1/` for English and `$(MANDIR)/sv/man1/` for Swedish).
 - **User Manuals (PDF)**: Built with `make manual` (`manual/UEI-Logg-manual-en.pdf` and `manual/UEI-Logg-manual-sv.pdf`).
 - **Multi-op LAN Protocol Manual (PDF, Swedish)**: Built with `make protocol` (`manual/protocol.pdf`, source `manual/protocol.tex`).

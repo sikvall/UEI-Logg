@@ -2,7 +2,7 @@
 
 *Also available in English: [README.en.md](README.en.md)*
 
-**UEI-Logg** (`v1.7.1`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen på **svenska eller engelska** med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
+**UEI-Logg** (`v1.7.1`) är ett snabbt och lättanvänt textbaserat loggboksprogram för radioamatörer. Det körs direkt i terminalen på **svenska, engelska, finska, esperanto, danska, norska, spanska, franska eller tyska** med fullt stöd för svenska tecken (`Å`, `Ä`, `Ö`), både med tangentbord och mus.
 
 ---
 
@@ -16,8 +16,8 @@
 - **Inbyggt DX-kluster (`F1`)**: Realtidslista med DX-spots sorterade i frekvensordning, bandfilter (`Ctrl+B`) och spottning (`Ctrl+S`). Topplisten visar `● CLU` (grön egen telnet, gul via LAN, grå nere).
 - **Live-statistik, utökad statistikvy (`Ctrl+A`) & rymdväder**: Löpande loggstatistik överst, separat 5-fliks statistikskärm med band-/mode-matris, veckodagar, vecka/månad/år, streaks, diplom (`DXCC`/`WAZ`/`WAC`/`SM0`–`SM7`), filter (`y`/`b`) och Markdown-export (`e`), samt aktuella HF-konditioner längst ned.
 - **Import, export & flera loggböcker**: Lagring i SQLite-databaser i `~/.ueilogg/` (med automatisk backup), fullt stöd för ADIF 3.1.8, CSV (Excel/LibreOffice) och **Cabrillo 3.0** samt 16 färgteman och egen färgprofilseditor.
-- **Flerspråkigt gränssnitt (svenska & engelska)**: Byt språk direkt utan omstart under **`F12` → Utseende & Gränssnitt → Språk** (sparas som `LANGUAGE=sv|en` i `station.conf`, svenska är standard) eller tillfälligt per körning med `--lang sv` / `--lang en` på både `ueilogg` och `dxcc`. Visade DXCC-landnamn följer valt språk medan lagrade QSO och ADIF behåller oförändrade värden.
-- **Mus & tangentbord**: Klicka på fält, spots och loggrader eller styr allt snabbt från tangentbordet. Tvåspråkig inbyggd hjälp (9 flikar) finns alltid på **`F9`**.
+- **Flerspråkigt gränssnitt (svenska, engelska, finska, esperanto, danska, norska, spanska, franska & tyska)**: Byt språk direkt utan omstart under **`F12` → Utseende & Gränssnitt → Språk** (sparas som `LANGUAGE=sv|en|fi|eo|da|no|es|fr|de` i `station.conf`, svenska är standard) eller tillfälligt per körning med `--lang sv` / `--lang en` / `--lang fi` / `--lang eo` / `--lang da` / `--lang no` / `--lang es` / `--lang fr` / `--lang de` på både `ueilogg` och `dxcc`. Visade DXCC-landnamn är svenska på svenska och engelska på övriga språk, medan lagrade QSO och ADIF behåller oförändrade värden.
+- **Mus & tangentbord**: Klicka på fält, spots och loggrader eller styr allt snabbt från tangentbordet. Inbyggd hjälp (9 flikar) på valt språk finns alltid på **`F9`**.
 
 ---
 
@@ -92,7 +92,7 @@ Första gången du startar:
 2. Fyll i din **anropssignal**, **namn**, **QTH**, **lokator** och ev. **klubb** och **QRZ.COM**-uppgifter. Tomma **CQ-zon**/**ITU-zon** fylls i automatiskt offline (via `@E:`-data i `dxcc.txt` och din lokator) utan att skriva över egna värden, och **Signal**, **Lokator**, **Län** samt **Klubb** (t.ex. `SK5LW`) omvandlas automatiskt till versaler.
 3. Spara med **`F12`** (eller `Enter`). Nu är du redo att logga!
 
-Du kan också starta med en egen databasfil direkt från terminalen, byta språk för en körning (`--lang sv|en`) eller starta i skrivskyddat **Display Mode** för en LAN-ansluten informationsskärm:
+Du kan också starta med en egen databasfil direkt från terminalen, byta språk för en körning (`--lang sv|en|fi|eo|da|no|es|fr|de`) eller starta i skrivskyddat **Display Mode** för en LAN-ansluten informationsskärm:
 
 ```bash
 ./bin/ueilogg -l contest2026.sq3
@@ -173,7 +173,7 @@ Alla dina filer sparas samlat i **`~/.ueilogg/`**:
 
 ## Mer dokumentation & licens
 
-- **Inbyggd hjälp**: Tryck **`F9`** var som helst i programmet (9 flikar, svenska och engelska).
+- **Inbyggd hjälp**: Tryck **`F9`** var som helst i programmet (9 flikar, följer valt språk).
 - **Mansidor**: `man ueilogg` och `man dxcc` (installeras enligt Unix-konvention i `$(MANDIR)/man1/` för engelska och `$(MANDIR)/sv/man1/` för svenska).
 - **Användarmanualer (PDF)**: Byggs med `make manual` (`manual/UEI-Logg-manual-sv.pdf` och `manual/UEI-Logg-manual-en.pdf`).
 - **Protokollbeskrivning för Multi-op LAN (PDF)**: Byggs med `make protocol` (`manual/protocol.pdf`). Källan är `manual/protocol.tex`.

@@ -4,7 +4,7 @@
 dxcc \- manage the DXCC database and look up callsigns
 .SH SYNOPSIS
 .B dxcc
-[\fB\-\-lang\fR \fIsv\fR|\fIen\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR]
+[\fB\-\-lang\fR \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR | \fB\-\-lang=\fR\fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR]
 \fBhelp\fR | \fB\-h\fR | \fB\-\-help\fR
 .br
 .B dxcc
@@ -28,8 +28,10 @@ statistics of DXCC entities and prefixes, and looks up individual
 callsigns directly in the terminal.
 .SH COMMANDS
 .TP
-.BR \-\-lang " " \fIsv\fR|\fIen\fR ", " \-\-lang= \fIsv\fR|\fIen\fR
-Select language for output and displayed DXCC entity names for this run.
+.BR \-\-lang " " \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR ", " \-\-lang= \fIsv\fR|\fIen\fR|\fIfi\fR|\fIeo\fR|\fIda\fR|\fIno\fR|\fIes\fR|\fIfr\fR|\fIde\fR
+Select language for output and displayed DXCC entity names for this run
+(\fBsv\fR, \fBen\fR, \fBfi\fR, \fBeo\fR, \fBda\fR, \fBno\fR, \fBes\fR, \fBfr\fR or \fBde\fR). Swedish shows Swedish entity names;
+the other languages show English names.
 Without this option, \fBLANGUAGE\fR is read from \fI~/.ueilogg/station.conf\fR (default Swedish).
 .TP
 .BR help ", " \-h ", " \-\-help

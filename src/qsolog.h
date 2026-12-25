@@ -277,7 +277,7 @@ typedef struct {
 	int  show_space_weather; /**< 1 om rymdvädersrutan längst ned ska visas (default 1) */
 	int  show_smeter;      /**< S-meter-visningsläge: SMETER_MODE_OFF/DX/CONTEST/BOTH (default SMETER_MODE_DX) */
 	int  mouse_enabled;    /**< 1 om musstyrning i terminalen är aktiverad (default 1) */
-	I18nLang language;     /**< Aktivt programspråk (I18N_SV eller I18N_EN, default I18N_SV) */
+	I18nLang language;     /**< Aktivt programspråk (I18N_SV/EN/FI/EO, default I18N_SV) */
 	int  show_notes;       /**< 1 om noteringsrader i loggen ska visas (default 1) */
 	int  show_cluster;     /**< 1 om DX-klusterfönstret till vänster ska visas (F11/Ctrl+D) */
 	int  cluster_band_filter; /**< 1 om DX-klustret filtrerar på inställt band, 0 för alla band (Ctrl+B) */

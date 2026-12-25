@@ -14,12 +14,47 @@ static _Atomic int s_current_lang = I18N_SV;
 
 static const char *const i18n_table[I18N_LANG_COUNT][MSG_COUNT] = {
 	[I18N_SV] = {
-#define I18N_MSG(id, sv, en) [id] = sv,
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = sv,
 #include "i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_EN] = {
-#define I18N_MSG(id, sv, en) [id] = en,
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = en,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_FI] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = fi,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_EO] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = eo,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_DA] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = da,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_NO] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = no,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_ES] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = es,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_FR] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = fr,
+#include "i18n_strings.def"
+#undef I18N_MSG
+	},
+	[I18N_DE] = {
+#define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = de,
 #include "i18n_strings.def"
 #undef I18N_MSG
 	},
@@ -103,6 +138,55 @@ int i18n_parse_lang(const char *s, I18nLang *out)
 		}
 		return 0;
 	}
+	if (strcasecmp(buf, "fi") == 0 || strcasecmp(buf, "finnish") == 0 ||
+	    strcasecmp(buf, "suomi") == 0) {
+		if (out != NULL) {
+			*out = I18N_FI;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "eo") == 0 || strcasecmp(buf, "esperanto") == 0) {
+		if (out != NULL) {
+			*out = I18N_EO;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "da") == 0 || strcasecmp(buf, "danish") == 0 ||
+	    strcasecmp(buf, "dansk") == 0) {
+		if (out != NULL) {
+			*out = I18N_DA;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "no") == 0 || strcasecmp(buf, "nb") == 0 ||
+	    strcasecmp(buf, "norwegian") == 0 || strcasecmp(buf, "norsk") == 0 ||
+	    strcasecmp(buf, "bokmål") == 0 || strcasecmp(buf, "bokmal") == 0) {
+		if (out != NULL) {
+			*out = I18N_NO;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "es") == 0 || strcasecmp(buf, "spanish") == 0 ||
+	    strcasecmp(buf, "español") == 0 || strcasecmp(buf, "espanol") == 0) {
+		if (out != NULL) {
+			*out = I18N_ES;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "fr") == 0 || strcasecmp(buf, "french") == 0 ||
+	    strcasecmp(buf, "français") == 0 || strcasecmp(buf, "francais") == 0) {
+		if (out != NULL) {
+			*out = I18N_FR;
+		}
+		return 0;
+	}
+	if (strcasecmp(buf, "de") == 0 || strcasecmp(buf, "german") == 0 ||
+	    strcasecmp(buf, "deutsch") == 0) {
+		if (out != NULL) {
+			*out = I18N_DE;
+		}
+		return 0;
+	}
 	return -1;
 }
 
@@ -111,6 +195,20 @@ const char *i18n_lang_code(I18nLang lang)
 	switch (lang) {
 	case I18N_EN:
 		return "en";
+	case I18N_FI:
+		return "fi";
+	case I18N_EO:
+		return "eo";
+	case I18N_DA:
+		return "da";
+	case I18N_NO:
+		return "no";
+	case I18N_ES:
+		return "es";
+	case I18N_FR:
+		return "fr";
+	case I18N_DE:
+		return "de";
 	case I18N_SV:
 	default:
 		return "sv";
@@ -122,6 +220,20 @@ const char *i18n_lang_name(I18nLang lang)
 	switch (lang) {
 	case I18N_EN:
 		return "English";
+	case I18N_FI:
+		return "Suomi";
+	case I18N_EO:
+		return "Esperanto";
+	case I18N_DA:
+		return "Dansk";
+	case I18N_NO:
+		return "Norsk";
+	case I18N_ES:
+		return "Español";
+	case I18N_FR:
+		return "Français";
+	case I18N_DE:
+		return "Deutsch";
 	case I18N_SV:
 	default:
 		return "Svenska";
