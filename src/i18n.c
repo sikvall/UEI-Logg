@@ -15,47 +15,47 @@ static _Atomic int s_current_lang = I18N_SV;
 static const char *const i18n_table[I18N_LANG_COUNT][MSG_COUNT] = {
 	[I18N_SV] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = sv,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_EN] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = en,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_FI] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = fi,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_EO] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = eo,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_DA] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = da,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_NO] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = no,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_ES] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = es,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_FR] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = fr,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 	[I18N_DE] = {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) [id] = de,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	},
 };

@@ -41,7 +41,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **Bughunt**: Bekräftade fel från `PLAN.md` avsnitt 2 är åtgärdade. Kvarvarande enkla förbättringar ligger i avsnitt 4.
 - **Radering av loggrad** görs med `Del` i loggläget. `F8` är ledigt.
 - **Rymdvädersrutans kolumner** följer fönsterbredden. Första kolumnen ligger till vänster, höger kolumn följer högerkanten och de övriga fördelas däremellan.
-- **F9-hjälptexten** ligger i `src/i18n_helptext.def`. `src/help.c` behåller dialogen.
+- **Språkfilerna** ligger i `src/lang/`: `i18n_strings.def` och `i18n_helptext.def`. `src/i18n.c` och `src/help.c` behåller koden.
 - **Rymdväder via JSON-API (`hf.avitec.se/api/all`)**:
   - Rymdvädermodulen ([src/space_weather.c](src/space_weather.c)) har byggts om från HTML-skrapning till att hämta strukturerad JSON direkt från `https://hf.avitec.se/api/all`.
   - Infört en egen lättviktig, beroendefri RFC 8259 JSON-navigerare som validerar `"ok": true` och läser `k`, `muf`, `luf`, `cme`, `flare` (fallback `xray`), `wind`, `aurora-gw` samt rankade DX/NVIS-band ur `advice`.

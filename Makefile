@@ -173,7 +173,7 @@ SRCS = \
 	src/net_sync_proto.c
 
 OBJS = $(SRCS:.c=.o)
-HEADERS = $(wildcard src/*.h src/*.def)
+HEADERS = $(wildcard src/*.h src/*.def src/lang/*.def)
 
 TEST_SRCS = tests/test_main.c
 TEST_OBJS = $(TEST_SRCS:.c=.o)

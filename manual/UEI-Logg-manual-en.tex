@@ -858,7 +858,7 @@ The project includes a standalone test binary, \texttt{bin/testing}, running 345
     \item \textbf{Regression, backups, extended station data \& Cabrillo 3.0:} Locale-independent decimals, atomic \texttt{station.conf} with 5-version backup and checksum/rollback, WAL-safe SQLite backups, extended ADIF tags, QRZ deletion via \texttt{LOGID}, \texttt{contest\_meta} and Cabrillo 3.0 export.
     \item \textbf{Contest Mode:} Seeding, listing and validation of \texttt{.contest} files (with filename:line errors), template engine, 3-digit serials, omitted RST, DUPE/\texttt{/P}/band checks, Auto-fill, Check Partial, live scoring and ADIF 3.1.8 round-trip.
     \item \textbf{Offline zone guessing \& Club uppercasing:} \texttt{\# @E:} parsing, single-zone and locator-refined multi-zone lookups, non-destructive autofill in \texttt{F12} and automatic \texttt{CLUB} uppercasing.
-    \item \textbf{Multilingual support (\texttt{i18n}) \& \texttt{F9} help:} Catalog completeness and printf format-string parity across Swedish, English, Finnish, Esperanto, Danish, Norwegian, Spanish, French and German, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 help tabs (text in \texttt{src/i18n\_helptext.def}).
+    \item \textbf{Multilingual support (\texttt{i18n}) \& \texttt{F9} help:} Catalog completeness and printf format-string parity across Swedish, English, Finnish, Esperanto, Danish, Norwegian, Spanish, French and German, \texttt{LANGUAGE} persistence, \texttt{--lang} CLI override, localized DXCC display names with unchanged storage, key-bar layout at 80 and 60 columns, live language switching for CAT/LAN status and verification of all 9 help tabs (text in \texttt{src/lang/i18n\_helptext.def}).
     \item \textbf{Greyline and local solar calculation:} Layer angles for 80, 150 and 300\,km, Day/GL150/GL300/Night states, Sunrise/Sunset, remaining time, polar cases, and Contest reserving the same space-weather height as DX.
     \item \textbf{Local spotting:} Frequency sorting, band filter, 3-minute highlight, removal when the station is worked on the same band after the spot, a remaining spot when the station was already worked earlier, gray display on the same band, normal display on another band, Contest spots kept on another band, 30-minute lifetime, LAN spots not being forwarded, \texttt{LOCAL\_SPOT} round-trip, \texttt{SHOW\_LOCAL\_SPOT} persistence, \texttt{F1} label, clearing on database switch and Finnish DXCC width.
 \end{itemize}
@@ -919,7 +919,7 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\midrule
 		\texttt{src/version.h} & Central definition of application name, version and build date. \\
 		\texttt{src/main.c} & Main loop, event dispatcher and CLI startup. \\
-		\texttt{src/i18n.c} / \texttt{i18n.h} & Thread-safe language module (\texttt{sv/en/fi/eo/da/no/es/fr/de}) with X-macro catalog in \texttt{src/i18n\_strings.def}. \\
+		\texttt{src/i18n.c} / \texttt{i18n.h} & Thread-safe language module (\texttt{sv/en/fi/eo/da/no/es/fr/de}) with X-macro catalog in \texttt{src/lang/i18n\_strings.def}. \\
 		\texttt{src/db.c} / \texttt{db.h} & SQLite3 database layer in \texttt{\textasciitilde/.ueilogg/} (schema, \texttt{contest\_meta}, WAL, backup rotation). \\
 		\texttt{src/tui.c} / \texttt{tui.h} & ncursesw UI, layout and mouse hitboxes (themes, S-meter, Contest view, key bar in \texttt{tui\_*.c}). \\
 		\texttt{src/theme\_editor.c} & Built-in 19-zone custom color profile editor (opened from \texttt{F12}). \\
@@ -940,7 +940,7 @@ For an extra monitor on the same host or a dedicated club/field-day display on t
 		\texttt{src/greyline.c} / \texttt{greyline.h} & Local solar elevation, D/F layer illumination and greyline state from locator and UTC. \\
 		\texttt{src/qrz.c} & QRZ.COM XML/Logbook client (lookup, direct log, sync and deletion). \\
 		\texttt{src/file\_dialog.c} & Interactive file browser modal for ADIF/CSV/Cabrillo/SQLite. \\
-		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/i18n\_helptext.def}. \\
+		\texttt{src/help.c} / \texttt{help.h} & Multilingual 9-tab online help dialog (\texttt{F9}, including \emph{[9] Contest}). The text lives in \texttt{src/lang/i18n\_helptext.def}. \\
 		\texttt{contests/*.contest} & 8 bundled contest rule files (AM-testen, CQ WW, NAC, SAC, SSA Portable and \texttt{TEMPLATE.contest}). \\
 		\texttt{tests/test\_main.c} & Standalone automated test suite (350 tests, isolated temporary \texttt{HOME}). \\
 		\texttt{configure} / \texttt{Makefile} & Version/ABI-checking configure script and build/packaging rules. \\

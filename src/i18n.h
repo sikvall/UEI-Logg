@@ -27,11 +27,11 @@ typedef enum {
 } I18nLang;
 
 /**
- * @brief Meddelande-ID genererade ur src/i18n_strings.def.
+ * @brief Meddelande-ID genererade ur src/lang/i18n_strings.def.
  */
 typedef enum {
 #define I18N_MSG(id, sv, en, fi, eo, da, no, es, fr, de) id,
-#include "i18n_strings.def"
+#include "lang/i18n_strings.def"
 #undef I18N_MSG
 	MSG_COUNT
 } MsgId;

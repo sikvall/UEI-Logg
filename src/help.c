@@ -28,7 +28,7 @@
 #include <wchar.h>
 #include <curses.h>
 
-/* Hjälptexten (fliknamn, rubriker och rader) ligger i src/i18n_helptext.def. */
+/* Hjälptexten (fliknamn, rubriker och rader) ligger i src/lang/i18n_helptext.def. */
 
 /**
  * @brief Flerspråkig hjälpsektion / flik.
@@ -39,7 +39,7 @@ typedef struct {
 	const char *const *lines[I18N_LANG_COUNT];
 } HelpTopic;
 
-#include "i18n_helptext.def"
+#include "lang/i18n_helptext.def"
 
 static const int NUM_HELP_TOPICS = (int)(sizeof(HELP_TOPICS) / sizeof(HELP_TOPICS[0]));
 

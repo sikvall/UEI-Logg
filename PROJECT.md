@@ -87,8 +87,8 @@ UEI-Logg/
 │   ├── file_dialog.c / file_dialog.h # Interaktiv modal filbläddrare i ncurses för ADIF/CSV/databasval
 │   ├── theme_editor.c / theme_editor.h # Interaktiv färgprofilseditor (F12 -> Egen färgprofil) med realtidsförhandsgranskning
 │   ├── help.c / help.h       # Inbyggd flerspråkig flikbaserad hjälpdialog (F9, 9 flikar) inkl. kontextuell öppning per vy
-│   ├── i18n_helptext.def     # F9-hjälpens fliknamn, rubriker och radtexter (sv/en/fi/eo/da/no/es/fr/de)
-│   ├── i18n.c / i18n.h / i18n_strings.def # Trådsäker språkmodul (sv/en/fi/eo/da/no/es/fr/de) med X-makrokatalog och formatsträngsparitet
+│   ├── lang/                 # Språkfiler: i18n_strings.def och i18n_helptext.def (sv/en/fi/eo/da/no/es/fr/de)
+│   ├── i18n.c / i18n.h       # Trådsäker språkmodul med X-makrokatalog och formatsträngsparitet
 │   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
 ├── tests/
 │   └── test_main.c           # Automatiserad testsvit (350 tester -> bin/testing)
@@ -126,7 +126,7 @@ Projektets dokumentation är uppdelad i sju sammanhängande delar:
 4. **Användarmanualer i LaTeX/PDF ([manual/UEI-Logg-manual-sv.tex](manual/UEI-Logg-manual-sv.tex) & [manual/UEI-Logg-manual-en.tex](manual/UEI-Logg-manual-en.tex) → `manual/UEI-Logg-manual-{sv,en}.pdf`)** – Kompletta användarmanualer på svenska och engelska (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN, Display Mode och ringläge). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Protokollbeskrivning ([manual/protocol.tex](manual/protocol.tex) → `manual/protocol.pdf`)** – Multi-op LAN, protokollversion 1: UDP mot TCP, kodning, synk, koordinator och exempel på tråden. Byggs med `make protocol`.
 6. **Linux-manualsidor ([man/en/ueilogg.1](man/en/ueilogg.1), [man/en/dxcc.1](man/en/dxcc.1), [man/ueilogg.1](man/ueilogg.1) & [man/dxcc.1](man/dxcc.1))** – Manualsidor i sektion 1 som installeras enligt Unix-konvention i `$(MANDIR)/man1` (engelska) och `$(MANDIR)/sv/man1` (svenska) via `make install`, `packaging/install.sh` och distributionspaketen (`man ueilogg`, `man dxcc`).
-7. **Inbyggd flerspråkig onlinehjälp (`F9`, dialog i [src/help.c](src/help.c), text i [src/i18n_helptext.def](src/i18n_helptext.def))** – Flikbaserad hjälpdialog på svenska, engelska, finska, esperanto, danska, norska, spanska, franska och tyska (9 flikar) direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*). Fliken Inställningar pekar på `manual/protocol.tex`.
+7. **Inbyggd flerspråkig onlinehjälp (`F9`, dialog i [src/help.c](src/help.c), text i [src/lang/i18n_helptext.def](src/lang/i18n_helptext.def))** – Flikbaserad hjälpdialog på svenska, engelska, finska, esperanto, danska, norska, spanska, franska och tyska (9 flikar) direkt i programmet med kontextuell öppning beroende på var användaren befinner sig (t.ex. `[6] Inställningar` från `F12` och `[8] Radio` från `F12` → *Radiostyrning*). Fliken Inställningar pekar på `manual/protocol.tex`.
 
 ---
 
