@@ -88,8 +88,8 @@ enum {
 
 typedef enum {
 	RIG_CONN_DISABLED = 0,
-	RIG_CONN_CONNECTING,
-	RIG_CONN_CONNECTED,
+	RIG_CONN_CONNECTING, /* Öppnar porten eller väntar på första svar */
+	RIG_CONN_CONNECTED,  /* Radion har svarat på en läsning */
 	RIG_CONN_ERROR,
 	RIG_CONN_LOCKED
 } RigConnState;

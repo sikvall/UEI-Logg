@@ -288,6 +288,7 @@ static void draw_rig_debug_box(int top_y, int left_x, int box_h, int box_w,
 	if (st_y > top_y && fr_y < top_y + box_h - 1) {
 		char st_line[160];
 		int st_pair = (snap->state == RIG_CONN_CONNECTED) ? CP_SW_OK :
+			      (snap->state == RIG_CONN_CONNECTING) ? CP_SW_WARN :
 			      (snap->state == RIG_CONN_ERROR || snap->state == RIG_CONN_LOCKED) ?
 			      CP_STATUS_WARN : CP_LABEL;
 		snprintf(st_line, sizeof(st_line), " Status: %s",

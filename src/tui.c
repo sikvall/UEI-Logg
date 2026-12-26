@@ -530,15 +530,22 @@ void draw_top_bar_ex(const StationSettings *st, int display_mode, int ring_mode)
 		if (st != NULL && st->rig.enabled) {
 			rig_cat_get_snapshot(&top_snap);
 		}
-		int cat_conn = (st != NULL && st->rig.enabled && top_snap.state == RIG_CONN_CONNECTED);
-		int cat_locked = (st != NULL && st->rig.enabled && top_snap.state == RIG_CONN_LOCKED);
+		int cat_on = (st != NULL && st->rig.enabled &&
+			      top_snap.state == RIG_CONN_CONNECTED);
+		int cat_try = (st != NULL && st->rig.enabled &&
+			       top_snap.state == RIG_CONN_CONNECTING);
+		int cat_locked = (st != NULL && st->rig.enabled &&
+				  top_snap.state == RIG_CONN_LOCKED);
 		int cat_w = cat_locked ? 6 : 5;
 		if (cat_col + cat_w + 1 < COLS) {
-			attron(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
-			       (cat_conn ? A_BOLD : A_DIM));
+			/* Gul medan försöket pågår. Grön först när radion har svarat. */
+			int cat_pair = cat_on ? CP_TOPBAR_CAT_ON :
+				       cat_try ? CP_TOPBAR_CLU_LAN :
+						 CP_TOPBAR_CAT_OFF;
+			int cat_attr = (cat_on || cat_try) ? A_BOLD : A_DIM;
+			attron(COLOR_PAIR(cat_pair) | cat_attr);
 			mvprintw(0, cat_col, "●");
-			attroff(COLOR_PAIR(cat_conn ? CP_TOPBAR_CAT_ON : CP_TOPBAR_CAT_OFF) |
-				(cat_conn ? A_BOLD : A_DIM));
+			attroff(COLOR_PAIR(cat_pair) | cat_attr);
 			attron(COLOR_PAIR(CP_TOPBAR));
 			mvprintw(0, cat_col + 1, " CAT");
 			attroff(COLOR_PAIR(CP_TOPBAR));

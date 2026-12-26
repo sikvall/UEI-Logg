@@ -678,6 +678,9 @@ static void *rig_cat_thread_fn(void *arg)
 				g_rig_snap.state = RIG_CONN_DISABLED;
 				rig_set_status_rec_locked(g_hl.loaded ? RIG_STAT_DISABLED : RIG_STAT_NO_HAMLIB,
 							  NULL, NULL, 0);
+			} else {
+				g_rig_snap.state = RIG_CONN_CONNECTING;
+				rig_set_status_rec_locked(RIG_STAT_CONNECTING, NULL, NULL, 0);
 			}
 			g_rig_snap.seq++;
 			pthread_mutex_unlock(&g_rig_mutex);
@@ -859,14 +862,13 @@ static void *rig_cat_thread_fn(void *arg)
 										    NULL);
 						}
 					}
-					debug_log(RIG_DIR_INFO, i18n(MSG_RIG_DBG_CONNECTED), cached_model_name,
-						  active_port[0] ? active_port : "dummy");
+					/* Porten är öppen. Grönt väntar på första svar från radion. */
 					pthread_mutex_lock(&g_rig_mutex);
-					g_rig_snap.state = RIG_CONN_CONNECTED;
+					g_rig_snap.state = RIG_CONN_CONNECTING;
 					g_rig_snap.perm_denied = 0;
 					g_rig_snap.lock_owner_pid = 0;
-					g_rig_snap.seq++;
-					rig_set_status_rec_locked(RIG_STAT_CONNECTED, cached_model_name, NULL, 0);
+					rig_set_status_rec_locked(RIG_STAT_CONNECTING,
+								  cached_model_name, NULL, 0);
 					pthread_mutex_unlock(&g_rig_mutex);
 				} else {
 					char err_buf[128];
@@ -1019,6 +1021,7 @@ static void *rig_cat_thread_fn(void *arg)
 				rig_cat_format_freq_mmmm_kkk((double)freq, fstr, sizeof(fstr));
 				const char *band = guess_band_from_mhz((double)freq / 1000000.0);
 
+				int became_live = 0;
 				pthread_mutex_lock(&g_rig_mutex);
 				g_rig_snap.freq_hz = (double)freq;
 				copy_str(g_rig_snap.freq_mhz_str, sizeof(g_rig_snap.freq_mhz_str), fstr);
@@ -1030,7 +1033,15 @@ static void *rig_cat_thread_fn(void *arg)
 								       g_rig_snap.log_mode,
 								       sizeof(g_rig_snap.log_mode));
 				}
-				if (changed) {
+				if (g_rig_snap.state != RIG_CONN_CONNECTED) {
+					g_rig_snap.state = RIG_CONN_CONNECTED;
+					g_rig_snap.perm_denied = 0;
+					g_rig_snap.lock_owner_pid = 0;
+					rig_set_status_rec_locked(RIG_STAT_CONNECTED,
+								  cached_model_name, NULL, 0);
+					became_live = 1;
+				}
+				if (changed || became_live) {
 					last_khz = khz;
 					if (mstr && mstr[0]) {
 						copy_str(last_raw_mode, sizeof(last_raw_mode), mstr);
@@ -1038,6 +1049,11 @@ static void *rig_cat_thread_fn(void *arg)
 					g_rig_snap.seq++;
 				}
 				pthread_mutex_unlock(&g_rig_mutex);
+				if (became_live) {
+					debug_log(RIG_DIR_INFO, i18n(MSG_RIG_DBG_CONNECTED),
+						  cached_model_name,
+						  active_port[0] ? active_port : "dummy");
+				}
 			} else {
 				/* Hårt I/O-fel (urdragen USB/död fd) kopplar ned omedelbart;
 				 * vanliga timeouts (t.ex. under TX/PTT) tolereras upp till 3 gånger. */

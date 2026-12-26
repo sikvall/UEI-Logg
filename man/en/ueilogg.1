@@ -392,8 +392,10 @@ Start a dedicated read-only LAN display with \fBueilogg \-d\fR (\fB\-\-display\f
 or toggle with \fBCtrl+V\fR.
 .SH RADIO CONTROL (CAT)
 Configured under \fBF12\fR \-> \fBRadio Control\fR (or by clicking \fB● CAT\fR
-in the top bar). Supports over 400 radio models via Hamlib (dynamically loaded
-via \fBdlopen\fR; if \fIlibhamlib4\fR is missing, \fBueilogg\fR still starts
+in the top bar: yellow while connecting, green only after the radio answers,
+gray when disconnected). Supports over 400 radio models via Hamlib
+(dynamically loaded via \fBdlopen\fR; if \fIlibhamlib4\fR is missing,
+\fBueilogg\fR still starts
 with CAT disabled) plus \fBrigctld\fR and \fBflrig\fR. Includes searchable model
 picker (\fBF3\fR), port scanner (\fBF3\fR), polling down to 20 ms, optional ATU
 tune on band change, manual ATU tune (\fBCtrl+T\fR), USB hotplug reconnect with

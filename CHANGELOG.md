@@ -21,6 +21,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
   - Bekräftelsedialoger godtar `K`/`k` (Kyllä), `E`/`e` (Ei), `S`/`s` (Sí) och `O`/`o` (Oui). Esperanto, danska, norska och tyska använder `J`/`N`.
 
 ### Buggfixar
+- **● CAT under anslutning**: Pluppen är gul medan CAT försöker ansluta och blir grön först när radion svarar.
 - **● CLU vid LAN-övertagande**: En ny koordinator som redan ser en handskakad granne väntar bara handoff-tiden, omkring 3 s, innan telnet. Följarens prick går därför tillbaka till gult utan att ligga grå i hela discover-fönstret.
 - **Uppstart och ADIF-import** behåller giltiga QSO i samma minut och bevarar LAN-tombstones.
 - **Logg, QRZ och databasfel** rapporteras i stället för att tystas. QRZ-radering följer bekräftade LOGID. Uppladdning utan LOGID markeras inte som hanterad.
