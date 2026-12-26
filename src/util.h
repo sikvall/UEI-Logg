@@ -7,7 +7,6 @@
 #define UTIL_H
 
 #include "qsolog.h"
-#include <curl/curl.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <wchar.h>

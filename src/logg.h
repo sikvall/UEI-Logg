@@ -62,14 +62,6 @@ void qso_list_delete_at(QSOList *list, size_t index);
 int qso_list_delete_marked(QSOList *list);
 
 /**
- * @brief Kontrollerar om ett QSO är en dubblett av ett redan loggat QSO (samma anrop, band och datum).
- * @param list Pekare till QSO-listan.
- * @param q Det QSO som kontrolleras.
- * @return 1 om dubblett föreligger, annars 0.
- */
-int qso_is_duplicate(const QSOList *list, const QSO *q);
-
-/**
  * @brief Jämförelsefunktion för qsort för att sortera QSO-poster kronologiskt (datum och tid).
  * @param a_ptr Pekare till första QSO-posten.
  * @param b_ptr Pekare till andra QSO-posten.

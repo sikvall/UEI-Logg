@@ -12,7 +12,6 @@
 #include "file_dialog.h"
 #include "help.h"
 #include "i18n.h"
-#include "qsolog.h"
 #include "util.h"
 #include "tui.h"
 

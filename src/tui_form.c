@@ -171,7 +171,7 @@ void sync_cursor_to_field_end(QSO *qso, int active_field, int *cursor_pos)
 }
 
 /**
- * @brief Returnerar förvald visningskolumn (0..4) för ett inmatningsfält.
+ * @brief Returnerar förvald visningskolumn (0..3) för ett inmatningsfält.
  * @param fld Fältindex.
  * @return Kolumnindex.
  */
@@ -188,7 +188,7 @@ int field_default_col(int fld)
 }
 
 /**
- * @brief Returnerar formulärrad (0..2) i inmatningsformuläret för ett givet fält.
+ * @brief Returnerar formulärrad (0..3) i inmatningsformuläret för ett givet fält.
  * @param fld Fältindex.
  * @return Radindex.
  */
@@ -395,7 +395,6 @@ int run_band_dropdown(StationSettings *st, QSO *qso,
 		      const ContestState *contest, const char *contest_sent,
 		      const char *contest_rcvd)
 {
-	(void)time_frozen;
 	int cur_idx = find_band_index(qso->band);
 	char save_freq[32] = "";
 	char save_band[16] = "";

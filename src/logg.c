@@ -335,33 +335,6 @@ int qso_list_delete_marked(QSOList *list)
 }
 
 /**
- * @brief Kontrollerar om ett QSO redan existerar i listan baserat på signal, datum, tid och band/frekvens.
- * @param list Listan.
- * @param q Det nya QSO:t.
- * @return 1 om dubblett, annars 0.
- */
-int qso_is_duplicate(const QSOList *list, const QSO *q)
-{
-	if (q->call[0] == '\0') return 0;
-	char q_time[16];
-	normalize_time_adif(q->time_utc, q_time, sizeof(q_time));
-	for (size_t i = 0; i < list->count; ++i) {
-		const QSO *ex = &list->items[i];
-		char ex_time[16];
-		normalize_time_adif(ex->time_utc, ex_time, sizeof(ex_time));
-		if (strcasecmp(ex->call, q->call) == 0 &&
-		    strcmp(ex->date, q->date) == 0 &&
-		    strcmp(ex_time, q_time) == 0) {
-			if (ex->band[0] == '\0' || q->band[0] == '\0' || strcasecmp(ex->band, q->band) == 0 ||
-			    (ex->freq[0] != '\0' && q->freq[0] != '\0' && strcmp(ex->freq, q->freq) == 0)) {
-				return 1;
-			}
-		}
-	}
-	return 0;
-}
-
-/**
  * @brief Jämförelsefunktion för qsort som sorterar QSO kronologiskt efter datum och tid UTC.
  * @param a_ptr Pekare till första QSO.
  * @param b_ptr Pekare till andra QSO.

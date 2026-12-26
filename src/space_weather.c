@@ -7,16 +7,13 @@
 #include "util.h"
 #include <ctype.h>
 #include <curl/curl.h>
-#include <errno.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <time.h>
-#include <unistd.h>
 
 #define SW_URL "https://hf.avitec.se/api/all"
 #define SW_REFRESH_INTERVAL_SEC 600 /* Uppdatera var 10:e minut */

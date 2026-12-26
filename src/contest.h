@@ -57,10 +57,10 @@ typedef enum {
 /**
  * @brief Operatörsläge i Contest Mode (växlas med Ctrl+R).
  */
-typedef enum {
+enum {
 	CONTEST_WORK_RUN = 0, /**< RUN (ropar CQ på fast frekvens) */
 	CONTEST_WORK_SP  = 1  /**< S&P (Search & Pounce, VFO-wipe aktiverad) */
-} ContestWorkMode;
+};
 
 /**
  * @brief Inläst och validerad tävlingsprofil (.contest-fil).
@@ -83,7 +83,6 @@ typedef struct {
 	ContestScoreModel score_model;
 	int has_nr_sent;
 	int has_grid_rcvd;
-	int has_cqz_rcvd;
 } ContestRule;
 
 /**

@@ -7,28 +7,20 @@
 #include "qsolog.h"
 #include "contest.h"
 #include "db.h"
-#include "dxcc.h"
-#include "logg.h"
 #include "qrb.h"
-#include "qrz.h"
 #include "settings.h"
 #include "space_weather.h"
 #include "stats_view.h"
 #include "dxcluster.h"
 #include "local_spot.h"
 #include "rig_cat.h"
-#include "rig_form.h"
-#include "rig_settings.h"
 #include "ring_mode.h"
 #include "net_sync.h"
 #include "tui.h"
 #include "util.h"
 #include "help.h"
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
-#include <wctype.h>
 
 /**
  * @brief Initierar Display Mode-highlights från QSO som loggats inom senaste minuten.

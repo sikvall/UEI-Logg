@@ -102,8 +102,8 @@ typedef struct {
 	int  baud_rate;        /* 0 = Modellstandard, annars 1200..115200 */
 	int  data_bits;        /* 0 = Modellstandard, 7 eller 8 */
 	int  stop_bits;        /* 0 = Modellstandard, 1 eller 2 */
-	int  parity;           /* RIG_PARITY_* */
-	int  handshake;        /* RIG_HANDSHAKE_* */
+	int  parity;           /* RIG_CFG_PARITY_* */
+	int  handshake;        /* RIG_CFG_HS_* */
 	int  dtr_state;        /* RIG_LINE_* (default RIG_LINE_OFF) */
 	int  rts_state;        /* RIG_LINE_* (default RIG_LINE_OFF) */
 	char civ_addr[16];     /* Tom = modellstandard, t.ex. "0x94" */

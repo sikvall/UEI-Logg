@@ -6,8 +6,6 @@
 #include "tui.h"
 #include "i18n.h"
 #include "net_sync.h"
-#include "help.h"
-#include "db.h"
 #include "dxcc.h"
 #include "logg.h"
 #include "qrb.h"
@@ -19,9 +17,7 @@
 #include "util.h"
 #include <ctype.h>
 #include <errno.h>
-#include <math.h>
 #include <poll.h>
-#include "theme_editor.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -14,7 +14,6 @@
 
 #include <ctype.h>
 #include <dirent.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -318,7 +317,6 @@ int contest_rule_load_file(const char *path, ContestRule *rule, char *err_buf, s
 	int n_rcvd = split_tokens(rule->rcvd_tpl, toks, CONTEST_MAX_TOKENS);
 	for (int i = 0; i < n_rcvd; ++i) {
 		if (is_grid_kw(toks[i])) rule->has_grid_rcvd = 1;
-		if (is_keyword(toks[i], "CQZ")) rule->has_cqz_rcvd = 1;
 	}
 	return 0;
 }

@@ -17,12 +17,7 @@
 #include "util.h"
 
 #include <arpa/inet.h>
-#include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -404,10 +399,9 @@ static void *net_sync_thread_fn(void *arg)
 					pthread_mutex_unlock(&node->mu);
 					continue;
 				}
-				int d_ver = 0;
-				char d_node[24], d_call[32], d_log[64];
-				if (net_sync_parse_discover(ubuf, &d_ver, d_node, sizeof(d_node),
-							    d_call, sizeof(d_call), d_log, sizeof(d_log))) {
+				char d_node[24], d_log[64];
+				if (net_sync_parse_discover(ubuf, NULL, d_node, sizeof(d_node),
+							    NULL, 0, d_log, sizeof(d_log))) {
 					if (strcmp(d_node, node->cfg.node_id) == 0) continue;
 					if (strcmp(d_log, node->cfg.log_name) == 0) {
 						/* Svara alltid med broadcast så lokala SO_REUSEPORT-instanser & LAN får svaret */

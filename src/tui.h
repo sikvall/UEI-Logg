@@ -218,7 +218,7 @@ UiHitResult tui_hit_test_main(const MainScreenHitboxes *hb, int y, int x);
 int tui_hit_test_fkey_bar(int y, int x);
 
 /**
- * @brief Aktiverar ett av de definierade färgschemana i THEME_NAMES.
+ * @brief Aktiverar ett av de definierade färgschemana.
  * @param theme_idx Index för färgschemat (0..THEME_COUNT-1).
  */
 void tui_apply_color_theme(int theme_idx);

@@ -24,7 +24,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
   - Dedikerad helskärmsinställningssida (`F12` → *Radiostyrning* / klick på `● CAT`) med sökbar modellväljare, serieportsskanner, CI-V-adress, DTR/RTS (säkert förval `Av`) och live-debugruta i hexdump-format (`hex |ASCII|`).
 - **Integrerad musstyrning**:
   - Aktiveras/avaktiveras i `F12` (`MOUSE_ENABLED`, default `1`).
-  - Bygger på en uppdaterad hitbox-tabell (`MainScreenHitboxes` i `src/tui.h` / `src/tui.c`) för klick på inmatningsfält, den enradiga kontext- och `Ctrl`-styrda bottenraden (inkl. klick medan `Ctrl` hålls nedtryckt i både X11 och Linux-konsolläge), `● CAT`-indikator, DX-klusterspots (enkelklick väljer och QSY:ar), loggrader (enkelklick markerar, dubbelklick redigerar, högerklick växlar Ny `✗` / Hanterad `✓`) samt mushjulsskrollning i logg, kluster, fildialog och hjälp.
+  - Bygger på en uppdaterad hitbox-tabell (`MainScreenHitboxes` i `src/tui.h` / `src/tui.c`) för klick på inmatningsfält, bottenlisten (en eller två rader beroende på bredd), `● CAT`-indikator, DX-klusterspots (enkelklick väljer och QSY:ar), loggrader (enkelklick markerar, dubbelklick redigerar, högerklick växlar Ny `✗` / Hanterad `✓`) samt mushjulsskrollning i logg, kluster, fildialog och hjälp.
 - **Lagring & datamodell**:
   - Användardata lagras samlat i `~/.ueilogg/`:
     - `qsolog.sq3` (standarddatabas, valbar/bytbar i `F12` eller via `-l` / `--logfile`) – SQLite3 i **WAL-läge** (`PRAGMA journal_mode=WAL`) med `busy_timeout=5000 ms`, tabellen `qsos` (18 kolumner inkl. `handled`, `color` och `qrz_logid`) och index på `call`, `(qso_date, time_utc)`, `band` och `handled`. Automatisk engångsmigrering från `qsolog.adi` och Latin-1-till-UTF-8-sanering.
@@ -40,7 +40,7 @@ Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen 
     - *Helt statisk länkning* (`--enable-static`): länkar med `-static` (varnar om Hamlib är aktiverat eftersom `glibc` `-static` begränsar `dlopen()`).
   - **Övriga flaggor i `./configure`**: `--prefix`, `--exec-prefix`, `--bindir`, `--datarootdir`, `--datadir`, `--docdir`, `--mandir`, `--enable-debug`, `--enable-werror`, `--enable-sanitize[=LIST]`, `--enable-lto`, `--enable-hardening`, `--enable-native`, `--enable-strip`/`--disable-strip`, `--enable-strict-versions`, `--enable-color`/`--disable-color`, `--enable-manual`/`--disable-manual` (`--with-manual`/`--without-manual`), `--enable-hamlib`/`--disable-hamlib` (`--with-hamlib[=DIR]`/`--without-hamlib`), `--with-ncurses=DIR`, `--with-curl=DIR`, `--with-sqlite=DIR`, `--with-pkg-config=PATH` samt miljövariabler (`CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `MAKE`, `PKG_CONFIG`, `STRIP`, `PDFLATEX`).
   - **Byggmål i `Makefile`**: `all`, `ueilogg` (`bin/ueilogg`), `dxcc` (`bin/dxcc`), `testing` (`bin/testing`), `check`/`test`, `manual` (`manual/UEI-Logg-manual-sv.pdf`), `protocol` (`manual/protocol.pdf`), `install`/`install-strip`/`uninstall`, `deb`, `tarball`, `dist`, `package`/`pkg`, `release` (bygger komplett releasekatalog + `.tar.gz` med `SHA256SUMS` och portabelt `install.sh`), `clean` och `distclean`.
-  - **Automatiserad testsvit (`bin/testing`)**: **345 enhets- och regressionstester**, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, grålinje/solberäkning, lokal spotting, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil med temaarv/läsbarhetsskydd, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning och LAN-uppstart, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, exklusivt CAT-lås/failover och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, enradig/tvåradig bottenlist med prioritetsgallring, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng, operatörssignal, Multi-op LAN-synk inkl. flera instanser på samma maskin, Display Mode, ringläge samt komplett flerspråkigt stöd `i18n` och `F9`-hjälp på svenska, engelska, finska, esperanto, danska, norska, spanska, franska och tyska).
+  - **Automatiserad testsvit (`bin/testing`)**: **351 enhets- och regressionstester**, körda i isolerad temporär `HOME`-katalog (täcker frekvens/band, ADIF, logghantering, navigering/filter, QRB/Maidenhead, grålinje/solberäkning, lokal spotting, DXCC, `station.conf` inkl. backup-rotation, `SHOW_SMETER` och checksumma/rollback, UTF-8/ÅÄÖ, SQLite3 inkl. automatisk backup-rotation, `db_clear_all_colors` och `contest_meta`, 16 färgteman + 19-zoners egen färgprofil med temaarv/läsbarhetsskydd, QRZ-direktloggning, synk & radering via `LOGID`, radordning/färgcykling, CSV- & Cabrillo 3.0-export, `version.h`/blank RST, `~/.ueilogg`/databasbyte, DX-kluster inkl. respottning och LAN-uppstart, Hamlib CAT inkl. `RIG_MODEL_DUMMY`, exklusivt CAT-lås/failover och S-meter/peak-hold/brusgolv/skalning, mus-hitboxes/dubbelklick, enradig/tvåradig bottenlist med prioritetsgallring, locale-oberoende talparsning, offline CQ/ITU-zongissning, automatisk versalisering av `CLUB`, komplett Contest Mode-motor inkl. radpoäng, operatörssignal, Multi-op LAN-synk inkl. flera instanser på samma maskin, Display Mode, ringläge samt komplett flerspråkigt stöd `i18n` och `F9`-hjälp på svenska, engelska, finska, esperanto, danska, norska, spanska, franska och tyska).
 
 ---
 
@@ -58,23 +58,41 @@ UEI-Logg/
 ├── lib/
 │   └── libcurl.a             # Statiskt libcurl-arkiv för --enable-static / --enable-partial-static / --enable-static-curl
 ├── src/
-│   ├── main.c                # Huvudloop, CLI-flaggor (-l/--logfile, --help, --version), tangent-/musstyrning & samordning
+│   ├── main.c                # Huvudloop, CLI-flaggor (-l/--logfile, --help, --version) och samordning
+│   ├── main_loop.h           # Privat brygga mellan huvudloopen och tangent-/mushanterarna
+│   ├── main_input_*.c        # Mus, globala tangenter, kluster, logg, formulär och Contest-inmatning
 │   ├── qsolog.h              # Globala konstanter, sökvägs-API och kärnstrukturer (QSO, QSOList, StationSettings, CustomTheme)
 │   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.7.1") och APP_BUILD_DATE
-│   ├── tui.c / tui.h         # ncursesw-gränssnitt, responsiv logglayout, statistik-/rymdväders-/klusterrutor & hitboxes
+│   ├── tui.c / tui.h         # ncursesw-init, poll/mus, huvudskärm och hitboxes
 │   ├── tui_theme.c           # Färgteman och aktivt tema
 │   ├── tui_meter.c           # S-meter och TX-effektmätare
 │   ├── tui_contest.c         # Contest-huvudskärm
-│   ├── logg.c / logg.h       # QSO-hantering i minne, validering, ADIF 3.1.8-import/export samt CSV-export
+│   ├── tui_keybar.c          # Bottenlist, en eller två rader beroende på bredd
+│   ├── tui_modal.c           # Gemensamma modaler och bekräftelser
+│   ├── tui_display.c         # Display Mode
+│   ├── tui_log_view.c        # Logglista, kolumner och filtervisning
+│   ├── tui_form.c            # Inmatningsformulär och fältnavigering
+│   ├── logg.c / logg.h       # QSO-hantering i minne, validering och sparning
+│   ├── logg_adif.c           # ADIF 3.1.8-läsning och -skrivning
+│   ├── logg_lookup.c         # Anropssignalsuppslag i logg, QRZ och DXCC
 │   ├── db.c / db.h           # SQLite3-databaslager (WAL-läge, CRUD, migrering från ADIF, databasbyte)
-│   ├── settings.c / settings.h # F12-inställningar, Cabrillo 3.0 & Contest-guide
+│   ├── settings.c / settings.h # F12-inställningar, spara/applicera och zonifyllnad
+│   ├── settings_ui.c         # F12-fält, import/export-dialoger och mus
+│   ├── settings_contest_ui.c # Contest-guide och Cabrillo-dialog
+│   ├── settings_net_ui.c     # LAN-synkinställningar
 │   ├── settings_store.c      # Inläsning och sparning av station.conf
 │   ├── settings_exchange.c   # ADIF/CSV/Cabrillo-utbyte, tömning och QRZ-loggsynk
 │   ├── contest.c / contest.h # ncurses-fri tävlingsmotor (.contest-parser, mallmotor, DUPE, Auto-fill, Check Partial & poäng)
 │   ├── stats_view.c / stats_view.h # Utökad statistikberäkning och separat 5-fliks statistikskärm (Ctrl+A) med filter & Markdown-export
-│   ├── rig_cat.c / rig_cat.h # Hamlib CAT/CI-V-klient via dlopen, bakgrundstråd, QSY, ATU-tuning & hexdump-ringbuffert
+│   ├── rig_cat.c / rig_cat.h # Hamlib CAT/CI-V-klient via dlopen, bakgrundstråd, QSY, ATU-tuning
+│   ├── rig_cat_*.c           # S-meter, mode, debugring, portlås och Hamlib-dlopen
+│   ├── rig_form.c / rig_form.h # QSY från formulär, CAT-poll och on-air-status
+│   ├── ring_mode.c / ring_mode.h # Ringläge
 │   ├── rig_settings.c / rig_settings.h # Helskärmsinställningssida för Radio/CAT (F12 -> Radiostyrning), modellväljare, portskanner & live-debug
-│   ├── net_sync.c / net_sync.h # Multi-op LAN-mesh, UDP-upptäckt, TCP-sessioner och löpnummerkoordinator
+│   ├── net_sync.c / net_sync.h # Multi-op LAN-mesh, NetSyncNode-API och globala wrappers
+│   ├── net_sync_peer.c       # UDP-upptäckt och TCP-sessioner
+│   ├── net_sync_handlers.c   # Inkommande TCP-rader
+│   ├── net_sync_coord.c      # Löpnummerkoordinator och STX
 │   ├── net_sync_proto.c      # Protokollversion 1: kodning, HMAC-SHA256 och meddelanden
 │   ├── dxcluster.c / dxcluster.h # Asynkron telnet-klient mot DXSpider/W3LPL, spot-parsning, frekvenssortering & spottning
 │   ├── local_spot.c / local_spot.h # Lokal spottinglista, 3 min highlight, 30 min livstid och LAN-kö
@@ -89,7 +107,9 @@ UEI-Logg/
 │   ├── help.c / help.h       # Inbyggd flerspråkig flikbaserad hjälpdialog (F9, 9 flikar) inkl. kontextuell öppning per vy
 │   ├── lang/                 # Språkfiler: i18n_strings.def och i18n_helptext.def (sv/en/fi/eo/da/no/es/fr/de)
 │   ├── i18n.c / i18n.h       # Trådsäker språkmodul med X-makrokatalog och formatsträngsparitet
-│   └── util.c / util.h       # UTF-8-strängverktyg, datum/tid, frekvensnormalisering, bandtabeller & sökvägsfunktioner
+│   ├── util.c / util.h       # UTF-8-strängverktyg, datum/tid och ADIF-hjälpare
+│   ├── util_freq.c           # Frekvensnormalisering och bandtabeller
+│   └── util_path.c           # Appdatakatalog, sökvägar och DXCC/contest-seedning
 ├── tests/
 │   └── test_main.c           # Automatiserad testsvit (351 tester -> bin/testing)
 ├── contests/                 # Standardregelfiler (.contest) för AM-testen, CQ WW, NAC, SAC, SSA Portabeltest & TEMPLATE

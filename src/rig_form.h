@@ -9,7 +9,6 @@
 #include "contest.h"
 #include "qsolog.h"
 #include "rig_cat.h"
-#include "settings.h"
 #include <stddef.h>
 #include <stdint.h>
 

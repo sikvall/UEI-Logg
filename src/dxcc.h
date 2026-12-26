@@ -6,7 +6,6 @@
 #ifndef DXCC_H
 #define DXCC_H
 
-#include "qsolog.h"
 #include <stddef.h>
 
 #ifdef __cplusplus

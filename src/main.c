@@ -15,30 +15,23 @@
 #include "qrz.h"
 #include "settings.h"
 #include "space_weather.h"
-#include "stats_view.h"
 #include "dxcluster.h"
 #include "local_spot.h"
 #include "rig_cat.h"
 #include "rig_form.h"
-#include "rig_settings.h"
 #include "ring_mode.h"
 #include "net_sync.h"
 #include "tui.h"
 #include "util.h"
-#include "help.h"
 #include "main_loop.h"
 #include <curl/curl.h>
-#include <errno.h>
 #include <locale.h>
 #include <math.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 #include <wchar.h>
-#include <wctype.h>
 
 /**
  * @brief Letar upp ett QSO i minneslistan via sync_uuid.

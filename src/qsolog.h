@@ -18,9 +18,6 @@
 #include "rig_cat.h"
 #include <ctype.h>
 #include <limits.h>
-#include <locale.h>
-#include <math.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -130,9 +127,6 @@ enum {
 extern const char * const BAND_OPTIONS[];
 extern const char * const BAND_DEFAULT_FREQ[];
 #define BAND_OPTION_COUNT 14
-
-/* Färgscheman (UEI-tema, Borland Turbo Pascal, Midnight Commander, Monokrom, Retro Ambra, Arktisk Natt, Field Day, Mörkerläge, Solarized Dark, Dracula, Militärradio samt Egen profil) */
-extern const char * const THEME_NAMES[];
 
 /**
  * @brief Returnerar lokaliserat visningsnamn för ett färgschema (0..THEME_COUNT-1).

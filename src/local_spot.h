@@ -8,7 +8,6 @@
 
 #include "dxcluster.h"
 #include "qsolog.h"
-#include <stddef.h>
 #include <time.h>
 
 #ifdef __cplusplus

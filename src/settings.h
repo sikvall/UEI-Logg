@@ -7,7 +7,6 @@
 #define SETTINGS_H
 
 #include "qsolog.h"
-#include "file_dialog.h"
 #include <stddef.h>
 
 #ifdef __cplusplus

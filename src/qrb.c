@@ -66,10 +66,10 @@ static int qrb_curl_xferinfo_cb(void *clientp, curl_off_t dltotal, curl_off_t dl
 }
 
 /**
- * @brief Kontrollerar om en sträng är en giltig och komplett Maidenhead-lokator (4 eller 6 tecken).
- * Exempel: "JO89" (4 tecken) eller "JO89xi" (6 tecken).
+ * @brief Kontrollerar om en sträng är en giltig och komplett Maidenhead-lokator (4, 6 eller 8 tecken).
+ * Exempel: "JO89" (4 tecken), "JO89xi" (6 tecken) eller "JO89xi12" (8 tecken).
  * @param loc Lokatorsträng.
- * @return 4 eller 6 vid giltig lokator, annars 0.
+ * @return 4, 6 eller 8 vid giltig lokator, annars 0.
  */
 int is_valid_locator(const char *loc)
 {
@@ -99,7 +99,7 @@ int is_valid_locator(const char *loc)
 }
 
 /**
- * @brief Konverterar Maidenhead-lokator (4 eller 6 tecken) till latitud och longitud i decimalgrader.
+ * @brief Konverterar Maidenhead-lokator (4, 6 eller 8 tecken) till latitud och longitud i decimalgrader.
  * Punkten placeras i centrum av rutan.
  * @param loc Lokatorsträng.
  * @param lat_out Pekare till variabel för latitud.
@@ -497,7 +497,7 @@ static void qrb_home_locator(const StationSettings *my_st, char *out, size_t out
 
 /**
  * @brief Beräknar både QRB (avstånd i km) och QUJ (bäring i grader) mellan egen station och motstationen.
- * 1. Använder i första hand Maidenhead-lokator om motstationen har komplett lokator (4 el. 6 tecken).
+ * 1. Använder i första hand Maidenhead-lokator om motstationen har komplett lokator (4, 6 eller 8 tecken).
  * 2. Om lokator saknas och QTH finns, geokodas motstationens ort via OpenStreetMap.
  * @param my_st Min stations inställningar med lokator och/eller QTH.
  * @param target_qso Motstationens QSO-data med lokator och/eller QTH.

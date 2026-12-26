@@ -1,17 +1,14 @@
 /**
  * @file util.c
- * @brief Implementation av hjälpfunktioner för strängar, UTF-8, datum, tid, frekvenser och band.
+ * @brief Implementation av hjälpfunktioner för strängar, UTF-8, datum och tid.
  */
 
 #include "util.h"
 #include <ctype.h>
-#include <errno.h>
-#include <pwd.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 #include <time.h>
 #include <wchar.h>
 #include <wctype.h>

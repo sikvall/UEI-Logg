@@ -9,7 +9,6 @@
 #ifndef MAIN_LOOP_H
 #define MAIN_LOOP_H
 
-#include "settings.h"
 #include "tui.h"
 #include <wchar.h>
 
@@ -175,7 +174,7 @@ AppInputAction main_input_log(AppLoopCtx *ctx);
 AppInputAction main_input_form(AppLoopCtx *ctx);
 
 /**
- * @brief Contest Modes snabba 3-facksflöde (OVR, Space/Tab/Backspace, pilar).
+ * @brief Contest Modes inmatning över de synliga tävlingsfälten (OVR, Space/Tab/Backspace, pilar).
  */
 AppInputAction main_input_contest(AppLoopCtx *ctx);
 

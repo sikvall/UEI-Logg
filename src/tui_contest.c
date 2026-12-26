@@ -175,7 +175,7 @@ static void draw_contest_slot(int row, int x, const char *label, const char *val
 }
 
 /**
- * @brief Ritar hela huvudskärmen i Contest Mode (3-facksinmatning, Check-remsa & 1-raders loggtabell).
+ * @brief Ritar hela huvudskärmen i Contest Mode (inmatningsfält, Check-remsa & 1-raders loggtabell).
  */
 void draw_contest_main_screen(const MainScreenView *view, int main_x, int main_w,
 				     int *cur_y, int *cur_x)

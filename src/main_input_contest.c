@@ -1,6 +1,6 @@
 /**
  * @file main_input_contest.c
- * @brief Contest Modes snabba 3-facksflöde och fältsteg mellan synliga tävlingsfält.
+ * @brief Contest Modes inmatningsflöde och fältsteg mellan synliga tävlingsfält.
  */
 
 #include "main_loop.h"
@@ -10,22 +10,11 @@
 #include "dxcc.h"
 #include "logg.h"
 #include "qrb.h"
-#include "qrz.h"
 #include "settings.h"
-#include "space_weather.h"
-#include "stats_view.h"
-#include "dxcluster.h"
-#include "rig_cat.h"
 #include "rig_form.h"
-#include "rig_settings.h"
-#include "ring_mode.h"
 #include "net_sync.h"
 #include "tui.h"
 #include "util.h"
-#include "help.h"
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
 #include <wchar.h>
 #include <wctype.h>
 
@@ -45,7 +34,7 @@ static int is_freq_shortcut_string(const char *s)
 }
 
 /**
- * @brief Returnerar nästa/föregående fält i Contest Modes 7-fältsordning
+ * @brief Returnerar nästa/föregående fält i Contest Modes 9-fältsordning
  * (alla synliga fält i inmatningsrutan: Signal, Sänt, Mott, Band, Frekv, Mode, Datum, Tid, Not).
  */
 int contest_step_field(int cur_field, int dir)
@@ -137,13 +126,13 @@ void contest_prepare_new_entry(ContestState *cs, const StationSettings *st,
 }
 
 /**
- * @brief Hanterar Contest Modes snabba 3-facksflöde.
+ * @brief Hanterar Contest Modes inmatning över de synliga tävlingsfälten.
  * @param ctx Loop-tillstånd som hanteraren läser och skriver.
  * @return APP_INPUT_CONTINUE, APP_INPUT_NEXT eller APP_INPUT_BREAK.
  */
 AppInputAction main_input_contest(AppLoopCtx *ctx)
 {
-	/* === CONTEST MODE: Snabbt 3-facksflöde (OVR default, Space/Tab/Backspace, Upp-pil) === */
+	/* === CONTEST MODE: inmatning över synliga fält (OVR default, Space/Tab/Backspace, pilar) === */
 	if (!tui_contest_date_visible() && (*ctx->active_field) == FLD_DATE) {
 		(*ctx->active_field) = FLD_TIME;
 		(*ctx->field_cursor_pos) = 0;

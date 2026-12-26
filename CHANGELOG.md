@@ -38,6 +38,7 @@ Här listas de viktigaste nyheterna och förbättringarna i **UEI-Logg**.
 - **SQLite-filen** skrivs inte över med ADIF när databasen är stängd. Reservskrivning går till `.adi`. `db_open` vägrar en befintlig fil som inte är SQLite och lämnar den orörd.
 
 ### Ändrat
+- **Kodstädning**: Oanvända includes, den oanvända dubblettkontrollen `qso_is_duplicate` och den parallella temanamns-tabellen `THEME_NAMES` är borttagna. Temanamn kommer från `theme_display_name()`. Föråldrade kommentarer och projektdokumentation är rättade.
 - **Contest-DUPE**: Saknas `DUPE` i regelfilen krävs samma signal, mode och band. `BAND` och `ONCE` styrs fortfarande från `.contest`-filen.
 - **Bughunt**: Bekräftade fel från `PLAN.md` avsnitt 2 är åtgärdade. Kvarvarande enkla förbättringar ligger i avsnitt 4.
 - **Radering av loggrad** görs med `Del` i loggläget. `F8` är ledigt.

@@ -1,5 +1,6 @@
 # 1. Utvecklingsplan för UEI-Logg (Generellt)
 
+## 1.0 Buggfixar har prio
 Buggfixar har alltid prioritet så de kommer släppas successivt under
 ökande patchlevels på main, här finns också grenen *bughunt* som
 innebär lite större rundröjning i koden med risk att något går
@@ -65,7 +66,7 @@ Inga öppna buggar just nu. Åtgärdade punkter tas bort när de är testade.
 Vid genomgång av koden identifieras följande kopplingar som behöver lösas upp:
 
 1. **Hårdkodade teman och datatyper i kärnan:**
-   - `src/qsolog.h:120-160`: `THEME_NAMES[]`, `THEME_COUNT` (16), `THEME_DEFAULT` (0), `THEME_CUSTOM` (15) och `CustomTheme` (19 heltal som indexerar en låst 22-färgspalett) ligger i applikationens globala header och är inbäddade direkt i `StationSettings` (`theme` + `custom_theme`).
+   - `src/qsolog.h`: `THEME_COUNT` (16), `THEME_DEFAULT` (0), `THEME_CUSTOM` (15) och `CustomTheme` (19 heltal som indexerar en låst 22-färgspalett) ligger i applikationens globala header och är inbäddade direkt i `StationSettings` (`theme` + `custom_theme`). Visningsnamn kommer från `theme_display_name()`.
    - `src/tui.c:25-45, 341-1026`: `apply_color_theme()` innehåller en ~680 rader lång `switch (theme_idx)` med 15 hårdkodade teman och direktanrop till `init_pair()`, plus globala tillståndsvariabler (`g_custom_theme`, `s_active_theme`).
    - `src/tui.c:2063, 2078`: Dold specialkoppling i DX-klustret: `(s_active_theme == 0) ? CP_TITLE : CP_SW_WARN` kontrollerar direkt om UEI-temat är aktivt.
 2. **Blandning av generella och applikationsspecifika färgpar (`src/tui.h:21-68`):**
@@ -77,7 +78,7 @@ Vid genomgång av koden identifieras följande kopplingar som behöver lösas up
    - *(Mindre befintlig bugg att rätta vid utbrytning: `src/theme_editor.c:778` anropar `apply_custom_theme_pairs(&temp)` i stället för `apply_preview_pairs(&temp)` vid snabbval `1`–`8` i mallpopupen.)*
 4. **Inställningar och persistens (`src/settings.c`):**
    - `station.conf` lagrar `THEME=<0..15>` och `CUSTOM_THEME=<19 kommateckenseparerade palettindex>` (`src/settings.c:114-157, 615-635`).
-   - `run_theme_dropdown()` (`src/settings.c:2263-2434`) itererar över det statiska antalet `THEME_COUNT` och `THEME_NAMES[]`.
+   - `run_theme_dropdown()` itererar över det statiska antalet `THEME_COUNT` och hämtar namn via `theme_display_name()`.
 
 ---
 
@@ -205,7 +206,7 @@ modules/tui_theme/
 - [ ] **Steg 5 – Exportera standardteman (`themes/*.theme`):** Konvertera alla 15 nuvarande teman från `src/tui.c` + skapa `themes/TEMPLATE.theme` (`HIDDEN=true`) i ren ASCII med tydliga kommentarer. Verifiera visuellt att varje exporterat tema matchar det ursprungliga utseendet.
 - [ ] **Steg 6 – Integrera i UEI-Logg (`src/ueilogg_theme.{h,c}`):**
   - Skapa tunn adapter som mappar `TuiTheme` → UEI-Loggs `CP_*` (inkl. `CP_CLUSTER_NEW` som tar bort `s_active_theme == 0`-specialfallet i `src/tui.c`) och kopplar in svenska `TuiThemeUiStrings` + UEI-förhandsgranskning via callback.
-  - Rensa bort den 680-raders hårdkodade `switch`-satsen ur `src/tui.c`, ta bort `CustomTheme`/`THEME_NAMES`/`THEME_COUNT` ur `src/qsolog.h` och ersätt `src/theme_editor.{h,c}` med modulens UI (`tui_theme_run_picker()` och `tui_theme_run_config_page()`).
+  - Rensa bort den 680-raders hårdkodade `switch`-satsen ur `src/tui.c`, ta bort `CustomTheme`/`THEME_COUNT` ur `src/qsolog.h` och ersätt `src/theme_editor.{h,c}` med modulens UI (`tui_theme_run_picker()` och `tui_theme_run_config_page()`).
   - Uppdatera `src/settings.c` för `THEME_ID` + automatisk migrering av äldre `THEME`/`CUSTOM_THEME`.
   - Uppdatera `src/util.c`/`src/main.c` för `themes/`-katalog och seeding.
 - [ ] **Steg 7 – Bygge, paketering, tester och dokumentation:**
@@ -316,7 +317,6 @@ Multi-op LAN-synken (P2P-mesh, protokoll v1), ringläget (`Ctrl+G`) och delat DX
 
 Enkla ändringar som kan göras utan större ombyggnad.
 
-- [ ] **Storlek på TUI-spotcache:** Deklarera den lokala cachen med `MAX_LOCAL_SPOTS` och klustercachen med `MAX_CLUSTER_SPOTS`, även om båda är 256 i dag.
 - [ ] **Korta F9-rader till 70 tecken:** Skriv om de rader som fortfarande är längre än 70 tecken, med samma radantal i alla nio språk. Dialogen bryter redan långa rader.
 
 ---

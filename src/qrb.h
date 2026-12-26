@@ -14,9 +14,9 @@ extern "C" {
 #endif
 
 /**
- * @brief Kontrollerar om en sträng är en giltig Maidenhead-lokator (4 eller 6 tecken).
+ * @brief Kontrollerar om en sträng är en giltig Maidenhead-lokator (4, 6 eller 8 tecken).
  * @param loc Sträng att validera (t.ex. "JO89VJ").
- * @return 4 eller 6 vid giltig lokator, annars 0.
+ * @return 4, 6 eller 8 vid giltig lokator, annars 0.
  */
 int is_valid_locator(const char *loc);
 

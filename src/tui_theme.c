@@ -7,26 +7,6 @@
 #include "i18n.h"
 #include "theme_editor.h"
 
-/* Färgscheman (UEI-tema som default, Borland Turbo Pascal, Midnight Commander, ren gråskala, ambra, arktisk natt, field day, mörkerläge, solarized dark, dracula, militärradio samt egen profil) */
-const char * const THEME_NAMES[] = {
-	"UEI-tema",
-	"Turbo Pascal (MC Default)",
-	"MC Darkfar (Svart/Blå)",
-	"MC Gotar (Svart/Gul)",
-	"MC Sand (Ljusgrå/Blå)",
-	"MC Matrix (Fosforgrön)",
-	"Ljust (Grå/Orange/Blå)",
-	"Monokrom gråskala",
-	"Ambra (Retro CRT)",
-	"Arktisk Natt (Nord Frost)",
-	"Field Day (Vintage Radio)",
-	"Mörkerläge (Crimson Night)",
-	"Solarized Dark (Djuphav)",
-	"Dracula (Neon Skymning)",
-	"Militärradio (Fältgrön)",
-	"Egen profil (Anpassad)"
-};
-
 const char *theme_display_name(int idx)
 {
 	if (idx < 0 || idx >= THEME_COUNT) {

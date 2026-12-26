@@ -11,23 +11,11 @@
 #include "logg.h"
 #include "qrb.h"
 #include "qrz.h"
-#include "settings.h"
-#include "space_weather.h"
-#include "stats_view.h"
-#include "dxcluster.h"
-#include "rig_cat.h"
-#include "rig_form.h"
-#include "rig_settings.h"
-#include "ring_mode.h"
 #include "net_sync.h"
 #include "tui.h"
 #include "util.h"
-#include "help.h"
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
-#include <wctype.h>
 
 /**
  * @brief Läser tillbaka uppdaterad synk-metadata (sync_rev/updated_ms/origin) från SQLite

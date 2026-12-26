@@ -16,9 +16,7 @@
 #include "util.h"
 #include "rig_cat_internal.h"
 
-#include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>

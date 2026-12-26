@@ -7,7 +7,6 @@
 #define STATS_VIEW_H
 
 #include "qsolog.h"
-#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus

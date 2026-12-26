@@ -15,15 +15,12 @@
 #include "tui.h"
 #include "util.h"
 
-#include <ctype.h>
 #include <dirent.h>
 #include <ncurses.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <wchar.h>
-#include <wctype.h>
 
 #define RIG_SETTINGS_FIELDS 19
 

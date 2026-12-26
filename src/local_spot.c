@@ -4,7 +4,6 @@
  */
 
 #include "local_spot.h"
-#include "logg.h"
 #include "util.h"
 
 #include <stdio.h>

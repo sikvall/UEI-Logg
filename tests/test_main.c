@@ -1145,12 +1145,7 @@ static void run_string_and_utf8_tests(void)
 		copy_str(qb.time_utc, sizeof(qb.time_utc), "2158");
 		copy_str(qb.band, sizeof(qb.band), "20 m");
 
-		QSOList dlist;
-		memset(&dlist, 0, sizeof(dlist));
-		qso_list_push(&dlist, &qa);
-		int is_dup = qso_is_duplicate(&dlist, &qb);
 		int cmp_eq = (cmp_qso_chronological(&qa, &qb) == 0);
-		free(dlist.items);
 
 		int time_eq_ok = (strcmp(t_colon_ui, "21:58") == 0) &&
 			(strcmp(t_digits_ui, "21:58") == 0) &&
@@ -1159,7 +1154,7 @@ static void run_string_and_utf8_tests(void)
 			(strcmp(t_colon_hhmm, "2158") == 0) &&
 			(strcmp(t_digits_hhmm, "2158") == 0) &&
 			(strcmp(q_leave.time_utc, "21:58") == 0) &&
-			(is_dup == 1) && cmp_eq;
+			cmp_eq;
 		record_result(time_eq_ok, "Tidsinmatning '21:58' (HH:MM) och '2158' (HHMM) normaliseras och tolkas identiskt", NULL);
 	}
 
@@ -2141,24 +2136,26 @@ static void run_theme_tests(void)
 	record_result(THEME_COUNT == 16, "THEME_COUNT är definierat som 16 teman (inkl. UEI-tema och Egen profil)", NULL);
 
 	/* 2. Temanamn och validering */
+	i18n_set_lang(I18N_SV);
 	int names_ok = 1;
 	for (int i = 0; i < THEME_COUNT; ++i) {
-		if (THEME_NAMES[i] == NULL || strlen(THEME_NAMES[i]) == 0) {
+		const char *nm = theme_display_name(i);
+		if (nm == NULL || strlen(nm) == 0) {
 			names_ok = 0;
 			break;
 		}
 	}
 	int expected_names = 0;
 	if (names_ok &&
-	    strcmp(THEME_NAMES[0], "UEI-tema") == 0 &&
-	    strcmp(THEME_NAMES[1], "Turbo Pascal (MC Default)") == 0 &&
-	    strcmp(THEME_NAMES[9], "Arktisk Natt (Nord Frost)") == 0 &&
-	    strcmp(THEME_NAMES[10], "Field Day (Vintage Radio)") == 0 &&
-	    strcmp(THEME_NAMES[11], "Mörkerläge (Crimson Night)") == 0 &&
-	    strcmp(THEME_NAMES[12], "Solarized Dark (Djuphav)") == 0 &&
-	    strcmp(THEME_NAMES[13], "Dracula (Neon Skymning)") == 0 &&
-	    strcmp(THEME_NAMES[14], "Militärradio (Fältgrön)") == 0 &&
-	    strcmp(THEME_NAMES[15], "Egen profil (Anpassad)") == 0) {
+	    strcmp(theme_display_name(0), "UEI-tema") == 0 &&
+	    strcmp(theme_display_name(1), "Turbo Pascal (MC Default)") == 0 &&
+	    strcmp(theme_display_name(9), "Arktisk Natt (Nord Frost)") == 0 &&
+	    strcmp(theme_display_name(10), "Field Day (Vintage Radio)") == 0 &&
+	    strcmp(theme_display_name(11), "Mörkerläge (Crimson Night)") == 0 &&
+	    strcmp(theme_display_name(12), "Solarized Dark (Djuphav)") == 0 &&
+	    strcmp(theme_display_name(13), "Dracula (Neon Skymning)") == 0 &&
+	    strcmp(theme_display_name(14), "Militärradio (Fältgrön)") == 0 &&
+	    strcmp(theme_display_name(15), "Egen profil (Anpassad)") == 0) {
 		expected_names = 1;
 	}
 	record_result(names_ok && expected_names, "Alla 16 temanamn definierade, med UEI-tema som default och Egen profil som anpassad", NULL);
@@ -9950,14 +9947,13 @@ static void run_i18n_tests(void)
 		i18n_set_lang(I18N_EN);
 		theme_ok = theme_ok &&
 			   (strcmp(theme_display_name(0), "UEI theme") == 0 &&
-			    strcmp(theme_display_name(THEME_CUSTOM), "Custom profile (User)") == 0 &&
-			    strcmp(THEME_NAMES[0], "UEI-tema") == 0);
+			    strcmp(theme_display_name(THEME_CUSTOM), "Custom profile (User)") == 0);
 		for (int i = 0; i < THEME_COUNT; ++i) {
 			const char *dn = theme_display_name(i);
 			if (!dn || dn[0] == '\0') theme_ok = 0;
 		}
 		record_result(theme_ok,
-			      "theme_display_name: returnerar svenska/engelska temanamn med oförändrade THEME_NAMES[]",
+			      "theme_display_name: returnerar svenska och engelska temanamn",
 			      NULL);
 
 		/* CSV-rubrik & Markdown-statistikrapport på engelska */

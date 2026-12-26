@@ -6,8 +6,6 @@
 #ifndef SPACE_WEATHER_H
 #define SPACE_WEATHER_H
 
-#include "qsolog.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
