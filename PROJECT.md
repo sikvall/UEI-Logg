@@ -1,12 +1,12 @@
 # PROJECT.md – Arkitektur & Teknisk Specifikation för UEI-Logg
 
-Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.7.1`).
+Detta dokument utgör den tekniska arkitektur-, modul- och planeringsreferensen för **UEI-Logg** (`v1.7.2`).
 
 ---
 
 ## 1. Projektöversikt & nuvarande arkitektur
 
-- **Applikation**: **UEI-Logg** (v1.7.1, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
+- **Applikation**: **UEI-Logg** (v1.7.2, byggdatum definieras centralt i `src/version.h`) – textbaserat (TUI) amatörradiologgprogram i C11 för Linux/POSIX-terminaler med fullt UTF-8-stöd (inkl. svenska Å, Ä, Ö).
 - **Kodstil**: **Linux Kernel Coding Style** (Linus Torvalds) – tabbindrag (`8` kolumner), K&R-klammerparenteser (funktioners `{` på egen rad i kolumn 0), `case`/`default` på samma indragsnivå som `switch`, enbart C-kommentarer (`/* ... */`), inga avslutande blanksteg.
 - **Kärnbibliotek & versionskrav**: `ncursesw` (≥ 5.9, rekommenderat ≥ 6.0 för ABI 6 / `BUTTON5_PRESSED`, UTF-8 TUI), `sqlite3` (≥ 3.7.0, lokal WAL-databas och Online Backup API i `~/.ueilogg/`), `libcurl` (≥ 7.32.0 med SSL/HTTPS-stöd för QRZ.COM, rymdväder och DXCC-uppdatering), `libhamlib4` (Hamlib 4.x ABI ≥ 4.0, < 5.0, valfritt, laddas mjukt vid körning via `dlopen("libhamlib.so.4")`), `pthread`, `libm`, `libdl` samt C11 `<stdatomic.h>` (GCC ≥ 4.9 / Clang ≥ 3.6).
 - **Trådmodell**:
@@ -62,7 +62,7 @@ UEI-Logg/
 │   ├── main_loop.h           # Privat brygga mellan huvudloopen och tangent-/mushanterarna
 │   ├── main_input_*.c        # Mus, globala tangenter, kluster, logg, formulär och Contest-inmatning
 │   ├── qsolog.h              # Globala konstanter, sökvägs-API och kärnstrukturer (QSO, QSOList, StationSettings, CustomTheme)
-│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.7.1") och APP_BUILD_DATE
+│   ├── version.h             # Central definition av APP_NAME, APP_VERSION ("1.7.2") och APP_BUILD_DATE
 │   ├── tui.c / tui.h         # ncursesw-init, poll/mus, huvudskärm och hitboxes
 │   ├── tui_theme.c           # Färgteman och aktivt tema
 │   ├── tui_meter.c           # S-meter och TX-effektmätare
@@ -141,7 +141,7 @@ UEI-Logg/
 Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
 1. **[README.md](README.md) & [README.en.md](README.en.md)** – Översiktlig användar- och utvecklardokumentation på svenska och engelska: funktionslista, statistik- och rymdvädersrutor, Hamlib CAT-guide (inkl. `dialout`-behörighet, Icom IC-7300 och `rigctld`), systemkrav, distributionsspecifik paketinstallation, bygg-/paketkommandon, CLI-flaggor (`--lang`, `-l`, `-d`), `dxcc`-verktyget och kortkommandon.
-2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.7.1`).
+2. **[CHANGELOG.md](CHANGELOG.md)** – Kronologisk ändringslogg enligt *Keep a Changelog* och *Semantic Versioning* (täcker versionerna `1.0.0` till `1.7.2`).
 3. **[PROJECT.md](PROJECT.md)** – Detta dokument: teknisk arkitektur, tråd- och datamodell, källkodsträd, bygg-/länkningsalternativ, planerade förbättringar och kända begränsningar.
 4. **Användarmanualer i LaTeX/PDF ([manual/UEI-Logg-manual-sv.tex](manual/UEI-Logg-manual-sv.tex) & [manual/UEI-Logg-manual-en.tex](manual/UEI-Logg-manual-en.tex) → `manual/UEI-Logg-manual-{sv,en}.pdf`)** – Kompletta användarmanualer på svenska och engelska (Introduktion, Installation och Bygge, Gränssnittets layout, Tangentbordsnavigering, Inställningar & DX-Kluster/QRZ/Färgprofilseditor, SQLite3/ADIF/CSV/Cabrillo 3.0, Radiostyrning CAT via Hamlib, Musstyrning, Hjälpprogrammet `dxcc`, Rymdväder, Automatiserad testning, Filstruktur samt Operatörssignal, Multi-op LAN, Display Mode och ringläge). Byggs med `make manual` när `pdflatex` finns installerat.
 5. **Protokollbeskrivning ([manual/protocol.tex](manual/protocol.tex) → `manual/protocol.pdf`)** – Multi-op LAN, protokollversion 1: UDP mot TCP, kodning, synk, koordinator och exempel på tråden. Byggs med `make protocol`.
@@ -159,7 +159,7 @@ Projektets dokumentation är uppdelad i sju sammanhängande delar:
 
 ## 4. Kända buggar
 
-Öppna buggar följs i [PLAN.md](PLAN.md) avsnitt 2. De är inte en förteckning över sådant som redan är åtgärdat i v1.7.1.
+Öppna buggar följs i [PLAN.md](PLAN.md) avsnitt 2. De är inte en förteckning över sådant som redan är åtgärdat i v1.7.2.
 
 ### Kända tekniska begränsningar
 - **Helt statisk länkning (`./configure --enable-static`) på moderna Linux-system**:

@@ -19,7 +19,7 @@
 #define APP_PROGRAM_ID   "qsolog"
 
 /** Applikationens versionsnummer */
-#define APP_VERSION      "1.7.1"
+#define APP_VERSION      "1.7.2"
 
 /** Byggdatum (ISO YYYY-MM-DD; kan även sättas till __DATE__ vid behov) */
 #define APP_BUILD_DATE   __DATE__

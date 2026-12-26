@@ -2,7 +2,7 @@
 
 *Also available in Swedish: [README.md](README.md)*
 
-**UEI-Logg** (`v1.7.1`) is a fast, lightweight text-based amateur radio logbook (TUI). It runs directly in the terminal in **English, Swedish, Finnish, Esperanto, Danish, Norwegian, Spanish, French or German** with full UTF-8 support, controllable with both keyboard and mouse.
+**UEI-Logg** (`v1.7.2`) is a fast, lightweight text-based amateur radio logbook (TUI). It runs directly in the terminal in **English, Swedish, Finnish, Esperanto, Danish, Norwegian, Spanish, French or German** with full UTF-8 support, controllable with both keyboard and mouse.
 
 ---
 
